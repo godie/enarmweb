@@ -102,28 +102,31 @@ const V2SessionSummary = () => {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
+      // Avoid triggering shortcuts when typing in inputs/textareas or if contentEditable
+      if (
+        e.target.tagName === 'INPUT' ||
+        e.target.tagName === 'TEXTAREA' ||
+        e.target.isContentEditable
+      ) return;
 
       const key = e.key.toLowerCase();
+      const hasErrors = totalQuestions - correctAnswers > 0;
 
       if (key === 'enter') {
-        // Only trigger if not already on a button to avoid double activation
-        if (e.target.tagName !== 'BUTTON') {
-          e.preventDefault();
+        // Only trigger if not already on a button or link to avoid double activation
+        if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') {
           handleNewSession();
         }
       } else if (key === 'i') {
         handleGoToDashboard();
-      } else if (key === 'r') {
-        if (totalQuestions - correctAnswers > 0) {
-          handleReviewMistakes();
-        }
+      } else if (key === 'r' && hasErrors) {
+        handleReviewMistakes();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleNewSession, handleGoToDashboard, handleReviewMistakes, totalQuestions, correctAnswers]);
+  }, [totalQuestions, correctAnswers, handleNewSession, handleGoToDashboard, handleReviewMistakes]);
 
   return (
     <div className='v2-page-medium v2-text-center'>
@@ -231,38 +234,38 @@ const V2SessionSummary = () => {
       {/* Action Buttons */}
       <div className='v2-flex v2-gap-16 v2-flex-justify-center v2-flex-wrap'>
         <button 
-          className='v2-btn-tonal v2-btn-h-56'
+          className='v2-btn-tonal v2-btn-h-56 v2-gap-4'
           onClick={handleGoToDashboard}
           style={{ padding: '0 32px' }}
-          aria-label='Volver al inicio (atajo: tecla I)'
-          title='Atajo: I'
+          aria-label='Volver al inicio (atajo: i)'
+          title='Atajo: i'
         >
           <i className='material-icons' aria-hidden='true'>home</i>
-          Inicio <span className='v2-opacity-50' style={{ fontSize: '0.8em', marginLeft: '4px' }}>[i]</span>
+          Inicio <span className='v2-opacity-50 v2-label-small'>[i]</span>
         </button>
         
         {totalQuestions - correctAnswers > 0 && (
           <button 
-            className='v2-btn-tonal v2-btn-h-56'
+            className='v2-btn-tonal v2-btn-h-56 v2-gap-4'
             onClick={handleReviewMistakes}
             style={{ padding: '0 32px' }}
-            aria-label='Revisar errores (atajo: tecla R)'
-            title='Atajo: R'
+            aria-label='Revisar errores (atajo: r)'
+            title='Atajo: r'
           >
             <i className='material-icons' aria-hidden='true'>error_outline</i>
-            Revisar Errores <span className='v2-opacity-50' style={{ fontSize: '0.8em', marginLeft: '4px' }}>[r]</span>
+            Revisar Errores <span className='v2-opacity-50 v2-label-small'>[r]</span>
           </button>
         )}
         
         <button 
-          className='v2-btn-filled v2-btn-h-56' 
+          className='v2-btn-filled v2-btn-h-56 v2-gap-4'
           onClick={handleNewSession}
           style={{ padding: '0 32px' }}
-          aria-label='Nueva sesión de práctica (atajo: tecla Enter)'
+          aria-label='Nueva sesión de práctica (atajo: Enter)'
           title='Atajo: Enter'
         >
           <i className='material-icons' aria-hidden='true'>refresh</i>
-          Nueva Sesión <span className='v2-opacity-50' style={{ fontSize: '0.8em', marginLeft: '4px' }}>[Enter]</span>
+          Nueva Sesión <span className='v2-opacity-50 v2-label-small'>[Enter]</span>
         </button>
       </div>
 
