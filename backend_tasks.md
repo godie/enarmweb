@@ -22,19 +22,21 @@ Base de datos de temas y artículos (filtro por `topic` y `search`). `V2Knowledg
 ### 5. Error Review (`GET /v2/errors/summary`) — ✅ implementado
 Resumen de errores y especialidades más falladas. `V2ErrorsController#summary`.
 
-### 6. Public Profile (`GET /v2/users/:id/public-profile`) — ❌ NO implementado
-**Estado:** no existe la ruta, ni la acción, ni referencia alguna en el backend.
-El frontend ya la usa: `src/services/UserService.js` → `users/${userId}/public-profile` (pantalla `V2PublicProfile`).
-**Nota de ruta:** el frontend llama `users/:id/public-profile` (sin el prefijo `v2/`); el backend tampoco tiene esa variante.
+### 6. Public Profile (`GET /v2/users/:id/public-profile`) — ✅ implementado
+Backend: `V2UsersController#public_profile`. Devuelve `{ id, nickname, name, specialty, verified, avatar, stats: { totalPoints, casesSolved, accuracy }, achievements: [...] }`.
+Frontend alineado: `UserService.getPublicProfile` usa `v2/users/${userId}/public-profile`.
 
-### 7. Checkout (`POST /v2/payments/create-checkout-session`) — ❌ NO implementado
-**Estado:** no existe ruta, controlador `payments`, ni el gem `stripe` en el `Gemfile`. Cero implementación.
-El frontend ya la usa: `src/services/PaymentService.js` → `payments/create-checkout-session` (pantalla `V2Checkout`).
+### 7. Checkout (`POST /v2/payments/create-checkout-session`) — ⚠️ ruta implementada, proveedor pendiente
+Backend: `V2PaymentsController#create_checkout_session` responde `501 Not Implemented` con
+`{ error: "Pagos no configurados" }`. Falta decidir proveedor e integrarlo (issue enarmapi#126).
+Frontend alineado: `PaymentService.createCheckoutSession` usa `v2/payments/create-checkout-session`.
 
-### 8. Admin Endpoints (Base) — ⚠️ parcial
-- Listado de usuarios (`GET /users`, admin): ✅ existe (`UsersController#index`, protegido por `authenticate_admin!`).
-- Estadísticas globales (`GET /v2/admin/stats`): ❌ NO implementado. El frontend lo usa (`UserService.getAdminStats`, pantalla `V2AdminDashboard`).
-- Logs / configuraciones globales: ❌ no hay endpoints.
+### 8. Admin Endpoints (Base) — ✅ implementado
+- Listado de usuarios (`GET /users`, admin): ✅ `UsersController#index`.
+- Estadísticas globales (`GET /v2/admin/stats`): ✅ `V2AdminController#stats` devuelve `totalUsers`, `activeUsersToday`, `newSubscriptions`, `revenueToday`.
+- Logs / configuraciones globales: ❌ siguen sin implementarse (no los consume el frontend V2).
+
+> Convención unificada (issue enarmapi#129): todo endpoint V2 nuevo vive bajo `/v2/`.
 
 ## PENDIENTES / NUEVOS — ahora implementados en el backend
 
@@ -59,7 +61,7 @@ El frontend (`V2AIFlashcardGenerator`) espera un **array de sugerencias** para r
 ## Resumen
 
 - Implementados y coincidentes con el frontend: leaderboard, images, flashcards (review/answer/create), knowledge-base, errors, coupons, AI generator*.
-- **Faltantes en el backend** (el frontend ya los consume): public-profile, payments/checkout, admin/stats.
+- **Rutas unificadas bajo `/v2/`**: public-profile y admin/stats implementados; checkout con ruta lista y proveedor pendiente (#126).
 - **Por aclarar:** contrato del AI Flashcard Generator (guarda vs. sugiere).
 
 *El AI generator tiene diferencias de contrato (admin + guarda en vez de sugerir).

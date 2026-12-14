@@ -35,7 +35,7 @@ class UserService extends BaseService {
   // V2: Obtener perfil público
   static getPublicProfile(userId) {
     const headers = this.getHeaders();
-    return axios.get(BaseService.getURL(`users/${userId}/public-profile`), headers);
+    return axios.get(BaseService.getURL(`v2/users/${userId}/public-profile`), headers);
   }
 
   // Admin: Listar usuarios

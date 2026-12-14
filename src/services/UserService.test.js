@@ -70,7 +70,7 @@ describe("UserService", () => {
   describe("getPublicProfile", () => {
     it("should call axios.get with correct URL and headers", async () => {
       const userId = "user123";
-      const expectedUrl = "http://api.example.com/users/user123/public-profile";
+      const expectedUrl = "http://api.example.com/v2/users/user123/public-profile";
       const headers = { headers: { Authorization: "bearer token" } };
 
       vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
@@ -79,7 +79,7 @@ describe("UserService", () => {
 
       await UserService.getPublicProfile(userId);
 
-      expect(BaseService.getURL).toHaveBeenCalledWith(`users/${userId}/public-profile`);
+      expect(BaseService.getURL).toHaveBeenCalledWith(`v2/users/${userId}/public-profile`);
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, headers);
     });
   });

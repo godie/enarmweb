@@ -15,7 +15,7 @@ describe('PaymentService', () => {
     const response = await PaymentService.createCheckoutSession(params);
 
     expect(axios.post).toHaveBeenCalledWith(
-      expect.stringContaining('payments/create-checkout-session'),
+      expect.stringContaining('v2/payments/create-checkout-session'),
       params,
       expect.objectContaining({
         headers: { Authorization: 'bearer test-token' }
