@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { alertSuccess } from '../../services/AlertService';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
+import { getErrorMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
 const V2KnowledgeBase = () => {
@@ -22,7 +23,7 @@ const V2KnowledgeBase = () => {
             setTopics(response.data.topics || []);
         } catch (err) {
             console.error('Error loading knowledge base:', err);
-            setError('Error al cargar la base de conocimientos');
+            setError(getErrorMessage(err, 'Error al cargar la base de conocimientos'));
             setTopics([]);
         } finally {
             setLoading(false);

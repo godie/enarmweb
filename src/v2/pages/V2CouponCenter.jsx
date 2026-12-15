@@ -3,6 +3,7 @@ import { useHistory } from 'react-router-dom';
 import CouponService from '../../services/CouponService';
 import Util from '../../commons/Util';
 import CustomPreloader from '../../components/custom/CustomPreloader';
+import { getErrorMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
 const V2CouponCenter = () => {
@@ -12,20 +13,22 @@ const V2CouponCenter = () => {
     const [error, setError] = useState(null);
 
     useEffect(() => {
-        const fetchCoupons = async () => {
-            try {
-                const response = await CouponService.getCoupons();
-                setCoupons(response.data || []);
-            } catch (err) {
-                console.error("Error fetching coupons:", err);
-                setError("No se pudieron cargar los cupones. Por favor, intenta de nuevo más tarde.");
-            } finally {
-                setLoading(false);
-            }
-        };
-
         fetchCoupons();
     }, []);
+
+    const fetchCoupons = async () => {
+        try {
+            setLoading(true);
+            setError(null);
+            const response = await CouponService.getCoupons();
+            setCoupons(response.data || []);
+        } catch (err) {
+            console.error("Error fetching coupons:", err);
+            setError(getErrorMessage(err, "No se pudieron cargar los cupones."));
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const copyToClipboard = (code) => {
         navigator.clipboard.writeText(code);
@@ -53,6 +56,9 @@ const V2CouponCenter = () => {
                 <div className='v2-card v2-text-center v2-p-32'>
                     <i className='material-icons v2-error-icon v2-mb-16' aria-hidden='true'>error_outline</i>
                     <p className="v2-body-large">{error}</p>
+                    <button className='v2-btn-tonal v2-mt-16' onClick={fetchCoupons}>
+                        Reintentar
+                    </button>
                 </div>
             ) : coupons.length === 0 ? (
                 <div className='v2-card v2-text-center v2-p-32'>
