@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import V2ForgotPassword from '../pages/V2ForgotPassword';
+import PasswordService from '../../services/PasswordService';
 
 const mockPush = vi.fn();
 
@@ -20,9 +21,12 @@ vi.mock('../../services/AlertService', () => ({
   alertError: vi.fn(),
 }));
 
+vi.mock('../../services/PasswordService');
+
 describe('V2ForgotPassword', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    PasswordService.requestReset.mockResolvedValue({ data: { message: 'ok' } });
   });
 
   it('renders initial recovery form with email input and back link', () => {
@@ -38,7 +42,7 @@ describe('V2ForgotPassword', () => {
     expect(screen.getByRole('link', { name: /Regresar al Login/i })).toHaveAttribute('href', '/v2/login');
   });
 
-  it('handles reset request submission and states recovery is not available yet', async () => {
+  it('requests the reset and confirms the generic message', async () => {
     render(
       <MemoryRouter>
         <V2ForgotPassword />
@@ -51,11 +55,10 @@ describe('V2ForgotPassword', () => {
     const submitBtn = screen.getByRole('button', { name: /Enviar Instrucciones/i });
     fireEvent.click(submitBtn);
 
-    // El backend aun no tiene endpoint de recuperacion: la UI no debe fingir
-    // que se envio un correo (enarmapi#140).
     await waitFor(() => {
-      expect(screen.getByText(/recuperación automática todavía no está disponible/i)).toBeInTheDocument();
+      expect(PasswordService.requestReset).toHaveBeenCalledWith('user@example.com');
     });
+    expect(screen.getByText(/Si el correo está registrado/i)).toBeInTheDocument();
 
     const backBtn = screen.getByRole('button', { name: /Volver al Inicio de Sesión/i });
     fireEvent.click(backBtn);

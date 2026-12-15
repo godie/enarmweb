@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
 
 const V2Checkout = () => {
@@ -9,6 +10,7 @@ const V2Checkout = () => {
     const [promoCode, setPromoCode] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [notAvailable, setNotAvailable] = useState(false);
 
     const handlePayment = async () => {
         try {
@@ -29,7 +31,12 @@ const V2Checkout = () => {
             }
         } catch (err) {
             console.error("Payment error:", err);
-            setError("No se pudo iniciar el proceso de pago. Inténtalo de nuevo.");
+            // 503 = Stripe no esta configurado todavia.
+            if (err.response?.status === 503) {
+                setNotAvailable(true);
+            } else {
+                setError("No se pudo iniciar el proceso de pago. Inténtalo de nuevo.");
+            }
             setLoading(false);
         }
     };
@@ -54,6 +61,19 @@ const V2Checkout = () => {
                 </div>
             )}
 
+            {notAvailable && (
+                <V2UnderConstruction
+                    icon='payments'
+                    title='Pagos en construcción'
+                    description='El pago de la suscripción Premium todavía no está disponible. Te avisaremos en cuanto esté listo.'
+                >
+                    <button className='v2-btn-tonal' onClick={() => history.push('/dashboard')}>
+                        Volver al inicio
+                    </button>
+                </V2UnderConstruction>
+            )}
+
+            {!notAvailable && (
             <div className='v2-grid-auto-fit v2-gap-24'>
                 {/* Left Column: Plan & Form */}
                 <div className='v2-flex-col v2-gap-24'>
@@ -138,6 +158,7 @@ const V2Checkout = () => {
                     </section>
                 </div>
             </div>
+            )}
         </div>
     );
 };

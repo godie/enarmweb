@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
+import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
 
 const V2AIFlashcardGenerator = () => {
@@ -9,6 +10,7 @@ const V2AIFlashcardGenerator = () => {
     const [count, setCount] = useState(5);
     const [generating, setGenerating] = useState(false);
     const [suggestions, setSuggestions] = useState([]);
+    const [notAvailable, setNotAvailable] = useState(false);
 
     const handleGenerate = async (e) => {
         e.preventDefault();
@@ -20,7 +22,12 @@ const V2AIFlashcardGenerator = () => {
             setSuggestions(response.data || []);
         } catch (err) {
             console.error("Error generating flashcards:", err);
-            alert("Error al generar sugerencias. Por favor, intenta de nuevo.");
+            // 503 = el servicio de IA no esta configurado todavia.
+            if (err.response?.status === 503) {
+                setNotAvailable(true);
+            } else {
+                alert("Error al generar sugerencias. Por favor, intenta de nuevo.");
+            }
         } finally {
             setGenerating(false);
         }
@@ -35,6 +42,17 @@ const V2AIFlashcardGenerator = () => {
                 <h1 className="v2-headline-small">Generador de Flashcards con IA</h1>
             </header>
 
+            {notAvailable ? (
+                <V2UnderConstruction
+                    icon='auto_awesome'
+                    title='Generación con IA en construcción'
+                    description='El generador con inteligencia artificial todavía no está disponible. Mientras tanto puedes crear tus flashcards manualmente.'
+                >
+                    <button className='v2-btn-primary' onClick={() => history.push('/flashcards/crear')}>
+                        Crear flashcard manualmente
+                    </button>
+                </V2UnderConstruction>
+            ) : (
             <div className='v2-grid v2-gap-32' style={{ gridTemplateColumns: suggestions.length > 0 ? '1fr 1.5fr' : '1fr' }}>
                 <section>
                     <form className="v2-card" onSubmit={handleGenerate}>
@@ -95,6 +113,7 @@ const V2AIFlashcardGenerator = () => {
                     </section>
                 )}
             </div>
+            )}
         </div>
     );
 };

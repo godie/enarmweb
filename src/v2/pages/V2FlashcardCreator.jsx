@@ -183,7 +183,12 @@ const V2FlashcardCreator = () => {
       }
     } catch (err) {
       console.error('Error generating flashcard with AI:', err);
-      setAiError('Error al conectar con el servicio de IA. Intenta de nuevo.');
+      // 503 = el servicio de IA no esta configurado todavia.
+      if (err.response?.status === 503) {
+        setAiError('La generación con IA todavía no está disponible. Escribe la flashcard a mano.');
+      } else {
+        setAiError('Error al conectar con el servicio de IA. Intenta de nuevo.');
+      }
     } finally {
       setGenerating(false);
     }

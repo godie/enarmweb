@@ -16,6 +16,7 @@ import V2Landing from "../v2/pages/V2Landing";
 import V2Login from "../v2/pages/V2Login";
 import V2Signup from "../v2/pages/V2Signup";
 import V2ForgotPassword from "../v2/pages/V2ForgotPassword";
+import V2ResetPassword from "../v2/pages/V2ResetPassword";
 
 // V2 Player Pages
 import V2PlayerDashboard from "../v2/pages/V2PlayerDashboard";
@@ -275,6 +276,7 @@ export default function AppRoutes() {
       <Route path="/v2/login"><Redirect to="/login" /></Route>
       <Route path="/v2/signup"><Redirect to="/signup" /></Route>
       <Route path="/v2/forgot-password"><Redirect to="/forgot-password" /></Route>
+      <Route path="/v2/reset-password"><Redirect to="/reset-password" /></Route>
 
       {/* ── Redirects from old V1 paths ── */}
       <Route path="/loginfb" exact><Redirect to="/login" /></Route>
@@ -287,6 +289,7 @@ export default function AppRoutes() {
       <Route path="/login" exact component={V2Login} />
       <Route path="/signup" exact component={V2Signup} />
       <Route path="/forgot-password" exact component={V2ForgotPassword} />
+      <Route path="/reset-password" exact component={V2ResetPassword} />
       <Route path="/logout" exact component={Logout} />
 
       {/* ── Player Protected Routes ── */}

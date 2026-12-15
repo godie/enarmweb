@@ -84,4 +84,22 @@ describe('V2AIFlashcardGenerator', () => {
 
     expect(mockPush).toHaveBeenCalledWith('/flashcards/repaso');
   });
+
+  it('shows the under construction state when the AI service is unavailable', async () => {
+    AIService.generateFlashcards.mockRejectedValue({ response: { status: 503 } });
+
+    render(
+      <MemoryRouter>
+        <V2AIFlashcardGenerator />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/Diabetes Mellitus/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByText('Generar Sugerencias'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Generación con IA en construcción/i)).toBeTruthy();
+    });
+    expect(screen.getByText(/todavía no está disponible/i)).toBeTruthy();
+  });
 });
