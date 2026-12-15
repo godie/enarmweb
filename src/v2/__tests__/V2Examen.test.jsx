@@ -155,6 +155,11 @@ describe('V2Examen', () => {
     // Select answer
     fireEvent.keyDown(window, { key: '1' });
 
+    // Wait for the selection to be committed: the Enter handler reads
+    // selectedAnswers from state, which React updates asynchronously.
+    const confirmBtn = await screen.findByRole('button', { name: /Confirmar respuesta/i });
+    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
+
     // Simulate pressing 'Enter'
     fireEvent.keyDown(window, { key: 'Enter' });
 
