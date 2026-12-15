@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2AIFlashcardGenerator from './V2AIFlashcardGenerator';
 import AIService from '../../services/AIService';
-import FlashcardService from '../../services/FlashcardService';
 
 const mockPush = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -18,7 +17,6 @@ vi.mock('react-router-dom', async () => {
 });
 
 vi.mock('../../services/AIService');
-vi.mock('../../services/FlashcardService');
 
 describe('V2AIFlashcardGenerator', () => {
   beforeEach(() => {
@@ -47,11 +45,10 @@ describe('V2AIFlashcardGenerator', () => {
     });
   });
 
-  it('saves all suggestions', async () => {
+  it('does not save the generated flashcards again', async () => {
     AIService.generateFlashcards.mockResolvedValue({
-      data: [{ front: 'Q1', back: 'A1' }, { front: 'Q2', back: 'A2' }]
+      data: [{ id: 10, front: 'Q1', back: 'A1', status: 'waiting_approval' }]
     });
-    FlashcardService.createFlashcard.mockResolvedValue({});
 
     render(
       <MemoryRouter>
@@ -62,12 +59,29 @@ describe('V2AIFlashcardGenerator', () => {
     fireEvent.change(screen.getByPlaceholderText(/Diabetes Mellitus/i), { target: { value: 'Diabetes' } });
     fireEvent.click(screen.getByText('Generar Sugerencias'));
 
-    await waitFor(() => screen.getByText('Guardar Todas'));
-    fireEvent.click(screen.getByText('Guardar Todas'));
+    await waitFor(() => screen.getByText('Q: Q1'));
+    // El backend ya las guardo: no debe haber boton de guardar por sugerencia.
+    expect(screen.queryByText('Guardar')).toBeNull();
+    expect(screen.queryByText('Guardar Todas')).toBeNull();
+  });
 
-    await waitFor(() => {
-      expect(FlashcardService.createFlashcard).toHaveBeenCalledTimes(2);
-      expect(mockPush).toHaveBeenCalledWith('/flashcards/repaso');
+  it('navigates to the study page', async () => {
+    AIService.generateFlashcards.mockResolvedValue({
+      data: [{ front: 'Q1', back: 'A1' }]
     });
+
+    render(
+      <MemoryRouter>
+        <V2AIFlashcardGenerator />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/Diabetes Mellitus/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByText('Generar Sugerencias'));
+
+    await waitFor(() => screen.getByText('Ir al repaso'));
+    fireEvent.click(screen.getByText('Ir al repaso'));
+
+    expect(mockPush).toHaveBeenCalledWith('/flashcards/repaso');
   });
 });

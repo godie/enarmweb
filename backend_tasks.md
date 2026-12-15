@@ -26,10 +26,14 @@ Resumen de errores y especialidades más falladas. `V2ErrorsController#summary`.
 Backend: `V2UsersController#public_profile`. Devuelve `{ id, nickname, name, specialty, verified, avatar, stats: { totalPoints, casesSolved, accuracy }, achievements: [...] }`.
 Frontend alineado: `UserService.getPublicProfile` usa `v2/users/${userId}/public-profile`.
 
-### 7. Checkout (`POST /v2/payments/create-checkout-session`) — ⚠️ ruta implementada, proveedor pendiente
-Backend: `V2PaymentsController#create_checkout_session` responde `501 Not Implemented` con
-`{ error: "Pagos no configurados" }`. Falta decidir proveedor e integrarlo (issue enarmapi#126).
-Frontend alineado: `PaymentService.createCheckoutSession` usa `v2/payments/create-checkout-session`.
+### 7. Checkout (`POST /v2/payments/create-checkout-session`) — ✅ implementado (Stripe)
+Backend: `V2PaymentsController#create_checkout_session` crea la sesión de checkout en Stripe y
+devuelve `{ url, session_id }`. Stripe en México cobra tarjetas mexicanas (Visa/Mastercard/Amex)
+en MXN. El monto lo define el servidor; el frontend solo manda `planId`.
+También existe `POST /v2/payments/webhook` para recibir los eventos de Stripe.
+Frontend alineado: `PaymentService.createCheckoutSession` usa `v2/payments/create-checkout-session`
+y `V2Checkout` redirige con `window.location.href = response.data.url`.
+Pendiente de configuración: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` y `APP_URL` en el backend.
 
 ### 8. Admin Endpoints (Base) — ✅ implementado
 - Listado de usuarios (`GET /users`, admin): ✅ `UsersController#index`.
@@ -48,13 +52,15 @@ Frontend alineado: `PaymentService.createCheckoutSession` usa `v2/payments/creat
 **Endpoint:** `POST /v2/flashcards`
 **Payload:** `{ front, back, specialtyId, tags }` (el backend mapea `specialtyId` → `category_id` y asocia la tarjeta al usuario).
 
-### 3. AI Flashcard Generator — ✅ implementado (revisar contrato)
+### 3. AI Flashcard Generator — ✅ implementado (contrato acordado, opción b)
 **Endpoint:** `POST /v2/ai/generate-flashcards`
-**Payload:** `{ topic, count, difficulty }`
-**Diferencia de contrato:** el backend **requiere rol admin** (`authenticate_admin!`) y **guarda** las flashcards de inmediato con `status: "waiting_approval"` (no devuelve solo sugerencias).
-El frontend (`V2AIFlashcardGenerator`) espera un **array de sugerencias** para revisar y guardar una por una vía `POST /v2/flashcards`. Hay que decidir cuál gana:
-- (a) el backend devuelve sugerencias sin guardar, o
-- (b) el frontend asume que ya se guardaron y solo las muestra.
+**Payload:** `{ topic, count, difficulty, save }`
+**Contrato (b):** el backend **guarda** las flashcards (`status: "waiting_approval"`), las asocia
+al usuario y devuelve las ya guardadas. **El frontend ya no las vuelve a guardar**, así que
+`V2AIFlashcardGenerator` solo las muestra y ya no llama a `POST /v2/flashcards` (se duplicaban).
+Con `save: false` el backend devuelve sugerencias sin persistir: eso es lo que usa
+`V2FlashcardCreator`, donde el usuario edita la sugerencia antes de guardarla desde el formulario.
+**Rol:** cualquier usuario autenticado (ya no exige admin).
 
 ---
 

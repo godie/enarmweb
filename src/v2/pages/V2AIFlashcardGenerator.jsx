@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
-import FlashcardService from '../../services/FlashcardService';
 import '../styles/v2-theme.css';
 
 const V2AIFlashcardGenerator = () => {
@@ -10,12 +9,13 @@ const V2AIFlashcardGenerator = () => {
     const [count, setCount] = useState(5);
     const [generating, setGenerating] = useState(false);
     const [suggestions, setSuggestions] = useState([]);
-    const [savingAll, setSavingAll] = useState(false);
 
     const handleGenerate = async (e) => {
         e.preventDefault();
         setGenerating(true);
         try {
+            // El backend guarda las flashcards (status "waiting_approval") y
+            // devuelve las ya guardadas: no hay que volver a guardarlas aqui.
             const response = await AIService.generateFlashcards({ topic, count });
             setSuggestions(response.data || []);
         } catch (err) {
@@ -23,42 +23,6 @@ const V2AIFlashcardGenerator = () => {
             alert("Error al generar sugerencias. Por favor, intenta de nuevo.");
         } finally {
             setGenerating(false);
-        }
-    };
-
-    const handleSaveOne = async (suggestion, index) => {
-        try {
-            await FlashcardService.createFlashcard({
-                front: suggestion.front,
-                back: suggestion.back,
-                specialty_id: suggestion.specialty_id || 1 // Fallback or derived specialty
-            });
-            // Mark as saved in UI
-            const newSuggestions = [...suggestions];
-            newSuggestions[index].saved = true;
-            setSuggestions(newSuggestions);
-        } catch (err) {
-            console.error("Error saving individual flashcard:", err);
-        }
-    };
-
-    const handleSaveAll = async () => {
-        setSavingAll(true);
-        try {
-            const unsaved = suggestions.filter(s => !s.saved);
-            for (const s of unsaved) {
-                await FlashcardService.createFlashcard({
-                    front: s.front,
-                    back: s.back,
-                    specialty_id: s.specialty_id || 1
-                });
-            }
-            history.push('/flashcards/repaso');
-        } catch (err) {
-            console.error("Error saving all flashcards:", err);
-            alert("Ocurrió un error al guardar todas las flashcards.");
-        } finally {
-            setSavingAll(false);
         }
     };
 
@@ -109,33 +73,24 @@ const V2AIFlashcardGenerator = () => {
 
                 {suggestions.length > 0 && (
                     <section>
-                        <h2 className='v2-title-large v2-mb-16'>Sugerencias Generadas</h2>
+                        <h2 className='v2-title-large v2-mb-16'>Flashcards Generadas</h2>
+                        <div className='v2-label-medium v2-opacity-70 v2-mb-16'>
+                            Guardadas y en espera de aprobación por un administrador.
+                        </div>
                         <div className='v2-flex-col v2-gap-16 v2-overflow-y-auto' style={{ maxHeight: '600px', paddingRight: '8px' }}>
                             {suggestions.map((s, idx) => (
                                 <div key={idx} className="v2-card-tonal" style={{ position: 'relative' }}>
-                                <div className='v2-label-medium v2-opacity-70 v2-mb-8'>Sugerencia {idx + 1}</div>
+                                <div className='v2-label-medium v2-opacity-70 v2-mb-8'>Flashcard {idx + 1}</div>
                                 <div className='v2-body-large v2-text-bold v2-mb-8'>Q: {s.front}</div>
                                     <div className="v2-body-medium">A: {s.back}</div>
-                                    <div className='v2-flex v2-flex-justify-end v2-mt-16'>
-                                        <button
-                                            className="v2-btn-tonal"
-                                            style={{ height: '44px', fontSize: '12px', minWidth: '44px' }}
-                                            onClick={() => handleSaveOne(s, idx)}
-                                            disabled={s.saved}
-                                        >
-                                            <i className="material-icons" style={{ fontSize: '16px', marginRight: '4px' }}>{s.saved ? 'check' : 'add'}</i>
-                                            {s.saved ? 'Guardada' : 'Guardar'}
-                                        </button>
-                                    </div>
                                 </div>
                             ))}
                         </div>
                         <button
                             className='v2-btn-primary v2-btn-full v2-mt-24'
-                            onClick={handleSaveAll}
-                            disabled={savingAll || suggestions.every(s => s.saved)}
+                            onClick={() => history.push('/flashcards/repaso')}
                         >
-                            {savingAll ? 'Guardando...' : 'Guardar Todas'}
+                            Ir al repaso
                         </button>
                     </section>
                 )}

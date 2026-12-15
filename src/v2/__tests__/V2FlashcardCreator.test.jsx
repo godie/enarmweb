@@ -231,7 +231,8 @@ describe('V2FlashcardCreator', () => {
         expect.objectContaining({
           topic: 'Tríada de Virchow',
           specialty_id: 1,
-          count: 1
+          count: 1,
+          save: false
         })
       );
     });

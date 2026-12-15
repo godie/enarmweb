@@ -15,7 +15,6 @@ const V2Checkout = () => {
             setLoading(true);
             setError(null);
 
-            // In a real implementation, we send the planId to get a Stripe session
             const response = await PaymentService.createCheckoutSession({
                 planId: 'premium_monthly',
                 successUrl: window.location.origin + '/dashboard?payment=success',
@@ -23,7 +22,7 @@ const V2Checkout = () => {
             });
 
             if (response.data && response.data.url) {
-                // Redirect to Stripe
+                // Redirige al checkout de Stripe
                 window.location.href = response.data.url;
             } else {
                 throw new Error("Respuesta de pago inválida");
@@ -31,11 +30,7 @@ const V2Checkout = () => {
         } catch (err) {
             console.error("Payment error:", err);
             setError("No se pudo iniciar el proceso de pago. Inténtalo de nuevo.");
-            // For demo: simulation if service fails
-            setTimeout(() => {
-                setLoading(false);
-                alert('Implementación simulada: Serías redirigido a Stripe.');
-            }, 1000);
+            setLoading(false);
         }
     };
 

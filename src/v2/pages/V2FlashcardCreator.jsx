@@ -165,13 +165,17 @@ const V2FlashcardCreator = () => {
       const response = await AIService.generateFlashcards({
         topic: aiPrompt.trim(),
         specialty_id: parseInt(specialtyId, 10),
-        count: 1
+        count: 1,
+        save: false
       });
       
       const data = response.data;
-      if (data && data.front && data.back) {
-        setFront(data.front);
-        setBack(data.back);
+      // save=false: la IA devuelve el borrador, el usuario lo edita y lo guarda
+      // desde el formulario (evita duplicados).
+      const suggestion = Array.isArray(data) ? data[0] : data;
+      if (suggestion && suggestion.front && suggestion.back) {
+        setFront(suggestion.front);
+        setBack(suggestion.back);
         setShowAIGenerator(false);
         setAiPrompt('');
       } else {
