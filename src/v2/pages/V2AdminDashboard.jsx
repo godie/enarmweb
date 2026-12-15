@@ -82,13 +82,29 @@ const V2AdminDashboard = () => {
                             <i className="material-icons" style={{ marginRight: '12px' }}>people</i>
                             Gestionar Usuarios
                         </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start">
-                            <i className="material-icons" style={{ marginRight: '12px' }}>description</i>
-                            Logs de Actividad
+                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/casos/1')}>
+                            <i className="material-icons" style={{ marginRight: '12px' }}>assignment</i>
+                            Casos Clínicos
                         </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start">
-                            <i className="material-icons" style={{ marginRight: '12px' }}>settings</i>
-                            Configuración de Límites
+                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/questions')}>
+                            <i className="material-icons" style={{ marginRight: '12px' }}>help</i>
+                            Preguntas
+                        </button>
+                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/examenes')}>
+                            <i className="material-icons" style={{ marginRight: '12px' }}>library_books</i>
+                            Exámenes
+                        </button>
+                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/especialidades')}>
+                            <i className="material-icons" style={{ marginRight: '12px' }}>local_hospital</i>
+                            Especialidades
+                        </button>
+                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/flashcards')}>
+                            <i className="material-icons" style={{ marginRight: '12px' }}>style</i>
+                            Flashcards
+                        </button>
+                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/logros')}>
+                            <i className="material-icons" style={{ marginRight: '12px' }}>emoji_events</i>
+                            Logros
                         </button>
                     </div>
                 </section>

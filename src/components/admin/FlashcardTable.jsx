@@ -74,7 +74,7 @@ const FlashcardTable = () => {
           <div className="right-align" style={{ marginBottom: "1rem" }}>
             <CustomButton
               node="a"
-              to="/dashboard/flashcards/new"
+              to="/admin/flashcards/new"
               className="green"
               icon="add"
               iconPosition="right"
@@ -145,7 +145,7 @@ const FlashcardTable = () => {
       </CustomRow>
       <CustomButton
         node="a"
-        to="/dashboard/flashcards/new"
+        to="/admin/flashcards/new"
         className="red"
         large
         floating

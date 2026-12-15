@@ -8,6 +8,7 @@ import {
   FIXED_ITEMS 
 } from '../utils/navFrequency';
 import V2NavDrawer from './V2NavDrawer';
+import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
 
 const V2Navi = () => {
@@ -30,10 +31,22 @@ const V2Navi = () => {
   // Get navigation state based on frequency
   const navState = useMemo(() => {
     const frequency = getNavFrequency();
-    return getSortedNavItems(DEFAULT_NAV_ORDER, frequency, 4);
+    // El item Admin solo se muestra a admins (enarmweb#116).
+    const items = Auth.isAdmin()
+      ? DEFAULT_NAV_ORDER
+      : DEFAULT_NAV_ORDER.filter(item => item.path !== '/admin');
+    return getSortedNavItems(items, frequency, 4);
   }, [location.pathname]); // Recalculate on navigation
-  
+
   const { visible, drawer } = navState;
+
+  // El drawer movil muestra la lista completa (filtrada por rol).
+  const visibleNavItems = useMemo(
+    () => (Auth.isAdmin()
+      ? DEFAULT_NAV_ORDER
+      : DEFAULT_NAV_ORDER.filter(item => item.path !== '/admin')),
+    []
+  );
 
   // Track navigation frequency
   useEffect(() => {
@@ -115,7 +128,7 @@ const V2Navi = () => {
       <V2NavDrawer 
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        items={isMobile ? DEFAULT_NAV_ORDER : drawer}
+        items={isMobile ? visibleNavItems : drawer}
         variant={isMobile ? 'mobile' : 'desktop'}
       />
     </>

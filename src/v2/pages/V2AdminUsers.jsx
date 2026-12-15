@@ -75,18 +75,23 @@ const V2AdminUsers = () => {
                                     <td className="v2-body-medium v2-px-24">{user.name || (user.first_name ? `${user.first_name} ${user.last_name || ''}` : 'Sin nombre')}</td>
                                     <td className="v2-body-medium">{user.email}</td>
                                     <td className="v2-body-medium">
-                                        <span className={`v2-badge ${(user.role === 'Admin' || user.role === 'admin') ? 'v2-badge-error' : (user.role === 'Premium' || user.role === 'premium') ? 'v2-badge-primary' : ''}`}>
+                                        <span className={`v2-badge ${user.role === 'admin' ? 'v2-badge-error' : (user.role === 'specialist' ? 'v2-badge-primary' : '')}`}>
                                             {user.role}
                                         </span>
                                     </td>
                                     <td className="v2-body-medium">
-                                        <div className="v2-flex-align-center v2-gap-8">
-                                            <div className={`v2-status-dot ${(user.status === 'active' || user.active) ? 'v2-status-dot-active' : 'v2-status-dot-inactive'}`}></div>
-                                            {(user.status === 'active' || user.active) ? 'Activo' : 'Inactivo'}
-                                        </div>
+                                        {/* El backend no expone status/active: mostrar
+                                            "—" en vez de afirmar "Inactivo" (#117). */}
+                                        <span className="v2-opacity-60">—</span>
                                     </td>
                                     <td className="v2-text-right v2-px-24">
-                                        <button className="v2-btn-icon-lg" aria-label='Editar usuario'>
+                                        {/* La gestion de usuarios (editar rol, eliminar)
+                                            vive en el CRUD V1: /admin/players */}
+                                        <button
+                                            className="v2-btn-icon-lg"
+                                            aria-label={`Editar usuario ${user.email}`}
+                                            onClick={() => history.push('/admin/players')}
+                                        >
                                             <i className="material-icons">edit</i>
                                         </button>
                                     </td>

@@ -32,7 +32,7 @@ const UserForm = () => {
       setSaving(true);
       await UserService.createUser(form);
       await alertSuccess("Jugadores", "Usuario creado correctamente.");
-      history.push("/dashboard/players");
+      history.push("/admin/players");
     } catch (error) {
       console.error("Error creating user", error);
       alertError("Jugadores", "No se pudo crear el usuario.");
@@ -87,7 +87,7 @@ const UserForm = () => {
             </CustomSelect>
 
             <div className="right-align" style={{ marginTop: "1rem" }}>
-              <CustomButton flat className="grey-text" type="button" onClick={() => history.push("/dashboard/players")}>
+              <CustomButton flat className="grey-text" type="button" onClick={() => history.push("/admin/players")}>
                 Cancelar
               </CustomButton>
               <CustomButton className="green" type="submit" isPending={saving} isPendingText="GUARDANDO...">

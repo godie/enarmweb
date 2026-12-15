@@ -314,34 +314,60 @@ export default function AppRoutes() {
       <PlayerRoute path="/flashcards/generar" component={() => (<V2App><V2AIFlashcardGenerator /></V2App>)} />
 
       {/* ── Admin Protected Routes (V2) ── */}
-      {/* TODO (Phase 2): V2Login needs admin login support — currently uses loginPlayer() only */}
       <PrivateRoute path="/admin" exact component={() => (<V2App><V2AdminDashboard /></V2App>)} />
       <PrivateRoute path="/admin/usuarios" component={() => (<V2App><V2AdminUsers /></V2App>)} />
+      <Route path="/admin/logout" exact component={AdminLogout} />
       <Route path="/dashboard/logout" exact component={AdminLogout} />
 
-      {/* ── Admin Protected Routes (V1 — temporary until Phase 5) ── */}
-      <PrivateRoute path="/dashboard" exact component={DashBoardSummary} />
-      <PrivateRoute path="/dashboard/casos/:page" exact component={DashboardCases} />
-      <PrivateRoute path="/dashboard/edit/caso/:identificador" component={DashboardEditCaso} />
-      <PrivateRoute path="/dashboard/new/caso" component={DashboardEditCaso} />
-      <PrivateRoute path="/dashboard/add/caso" component={DashboardEditCaso} />
-      <PrivateRoute path="/dashboard/especialidades" component={DashboardEspecialidades} />
-      <PrivateRoute path="/dashboard/new/especialidad" component={DashboardEditEspecialidades} />
-      <PrivateRoute path="/dashboard/edit/especialidad/:identificador" component={DashboardEditEspecialidades} />
-      <PrivateRoute path="/dashboard/players" exact component={DashboardUsers} />
-      <PrivateRoute path="/dashboard/players/new" component={DashboardUserCreate} />
-      <PrivateRoute path="/dashboard/questions" exact component={DashboardQuestions} />
-      <PrivateRoute path="/dashboard/questions/new" component={DashboardQuestionCreate} />
-      <PrivateRoute path="/dashboard/questions/:id/edit" component={DashboardQuestionEdit} />
-      <PrivateRoute path="/dashboard/questions/:id" component={DashboardQuestionView} />
-      <PrivateRoute path="/dashboard/flashcards" exact component={DashboardFlashcards} />
-      <PrivateRoute path="/dashboard/flashcards/new" component={DashboardFlashcardsCreate} />
-      <PrivateRoute path="/dashboard/examenes" component={DashboardExams} />
-      <PrivateRoute path="/dashboard/logros" exact component={DashboardAchievements} />
-      <PrivateRoute path="/dashboard/logros/new" component={DashboardAchievementCreate} />
-      <PrivateRoute path="/dashboard/logros/edit/:id" component={DashboardAchievementEdit} />
-      <PrivateRoute path="/dashboard/new/exam" component={DashboardEditExamen} />
-      <PrivateRoute path="/dashboard/edit/exam/:identificador" component={DashboardEditExamen} />
+      {/* ── Admin CRUD (V1 — temporary until Phase 5) ──
+          Movido de /dashboard/* a /admin/*: /dashboard lo usa el jugador y
+          ambos en el mismo <Switch> hacian que la ruta V1 fuera inalcanzable.
+          Ver enarmweb#116. */}
+      <PrivateRoute path="/admin/resumen" exact component={DashBoardSummary} />
+      <PrivateRoute path="/admin/casos/:page" exact component={DashboardCases} />
+      <PrivateRoute path="/admin/edit/caso/:identificador" component={DashboardEditCaso} />
+      <PrivateRoute path="/admin/new/caso" component={DashboardEditCaso} />
+      <PrivateRoute path="/admin/add/caso" component={DashboardEditCaso} />
+      <PrivateRoute path="/admin/especialidades" component={DashboardEspecialidades} />
+      <PrivateRoute path="/admin/new/especialidad" component={DashboardEditEspecialidades} />
+      <PrivateRoute path="/admin/edit/especialidad/:identificador" component={DashboardEditEspecialidades} />
+      <PrivateRoute path="/admin/players" exact component={DashboardUsers} />
+      <PrivateRoute path="/admin/players/new" component={DashboardUserCreate} />
+      <PrivateRoute path="/admin/questions" exact component={DashboardQuestions} />
+      <PrivateRoute path="/admin/questions/new" component={DashboardQuestionCreate} />
+      <PrivateRoute path="/admin/questions/:id/edit" component={DashboardQuestionEdit} />
+      <PrivateRoute path="/admin/questions/:id" component={DashboardQuestionView} />
+      <PrivateRoute path="/admin/flashcards" exact component={DashboardFlashcards} />
+      <PrivateRoute path="/admin/flashcards/new" component={DashboardFlashcardsCreate} />
+      <PrivateRoute path="/admin/examenes" component={DashboardExams} />
+      <PrivateRoute path="/admin/logros" exact component={DashboardAchievements} />
+      <PrivateRoute path="/admin/logros/new" component={DashboardAchievementCreate} />
+      <PrivateRoute path="/admin/logros/edit/:id" component={DashboardAchievementEdit} />
+      <PrivateRoute path="/admin/new/exam" component={DashboardEditExamen} />
+      <PrivateRoute path="/admin/edit/exam/:identificador" component={DashboardEditExamen} />
+
+      {/* Rutas V1 viejas de admin: se redirigen al path nuevo */}
+      <Route path="/dashboard/casos/:page" exact><Redirect to="/admin/casos/:page" /></Route>
+      <Route path="/dashboard/especialidades"><Redirect to="/admin/especialidades" /></Route>
+      <Route path="/dashboard/examenes"><Redirect to="/admin/examenes" /></Route>
+      <Route path="/dashboard/players"><Redirect to="/admin/players" /></Route>
+      <Route path="/dashboard/questions"><Redirect to="/admin/questions" /></Route>
+      <Route path="/dashboard/flashcards"><Redirect to="/admin/flashcards" /></Route>
+      <Route path="/dashboard/logros"><Redirect to="/admin/logros" /></Route>
+      <Route path="/dashboard/edit/caso/:identificador"><Redirect to="/admin/edit/caso/:identificador" /></Route>
+      <Route path="/dashboard/edit/especialidad/:identificador"><Redirect to="/admin/edit/especialidad/:identificador" /></Route>
+      <Route path="/dashboard/edit/exam/:identificador"><Redirect to="/admin/edit/exam/:identificador" /></Route>
+      <Route path="/dashboard/new/caso"><Redirect to="/admin/new/caso" /></Route>
+      <Route path="/dashboard/add/caso"><Redirect to="/admin/add/caso" /></Route>
+      <Route path="/dashboard/new/especialidad"><Redirect to="/admin/new/especialidad" /></Route>
+      <Route path="/dashboard/new/exam"><Redirect to="/admin/new/exam" /></Route>
+      <Route path="/dashboard/players/new"><Redirect to="/admin/players/new" /></Route>
+      <Route path="/dashboard/questions/new"><Redirect to="/admin/questions/new" /></Route>
+      <Route path="/dashboard/questions/:id/edit"><Redirect to="/admin/questions/:id/edit" /></Route>
+      <Route path="/dashboard/questions/:id"><Redirect to="/admin/questions/:id" /></Route>
+      <Route path="/dashboard/flashcards/new"><Redirect to="/admin/flashcards/new" /></Route>
+      <Route path="/dashboard/logros/new"><Redirect to="/admin/logros/new" /></Route>
+      <Route path="/dashboard/logros/edit/:id"><Redirect to="/admin/logros/edit/:id" /></Route>
 
       {/* ── Catch-all ── */}
       <Route path="*">

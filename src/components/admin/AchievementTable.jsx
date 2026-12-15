@@ -57,7 +57,7 @@ const AchievementTable = () => {
           <div className="right-align" style={{ marginBottom: "1rem" }}>
             <CustomButton
               node="a"
-              to="/dashboard/logros/new"
+              to="/admin/logros/new"
               className="green"
               icon="emoji_events"
               iconPosition="right"
@@ -91,7 +91,7 @@ const AchievementTable = () => {
                       <CustomButton
                         flat
                         node="a"
-                        to={`/dashboard/logros/edit/${achievement.id}`}
+                        to={`/admin/logros/edit/${achievement.id}`}
                         className="blue-text"
                         icon="edit"
                         tooltip="Editar logro"
@@ -113,7 +113,7 @@ const AchievementTable = () => {
       </CustomRow>
       <CustomButton
         node="a"
-        to="/dashboard/logros/new"
+        to="/admin/logros/new"
         className="red"
         large
         floating

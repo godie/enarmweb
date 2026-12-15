@@ -226,9 +226,9 @@ const QuestionDetail = ({ mode = "view" }) => {
       await ExamService.saveQuestion(payload);
       await alertSuccess("Preguntas", `Pregunta ${isCreateMode ? "creada" : "actualizada"} correctamente.`);
       if (isCreateMode) {
-        history.push("/dashboard/questions");
+        history.push("/admin/questions");
       } else {
-        history.push(`/dashboard/questions/${question.id}`);
+        history.push(`/admin/questions/${question.id}`);
       }
     } catch (error) {
       console.error("Error saving question", error);
@@ -398,7 +398,7 @@ const QuestionDetail = ({ mode = "view" }) => {
 
       <CustomRow>
         <CustomCol s={12} className="right-align">
-          <CustomButton flat className="grey-text text-darken-2" onClick={() => history.push("/dashboard/questions")}>
+          <CustomButton flat className="grey-text text-darken-2" onClick={() => history.push("/admin/questions")}>
             Volver
           </CustomButton>
           {!isEditMode && !isCreateMode ? (
@@ -406,7 +406,7 @@ const QuestionDetail = ({ mode = "view" }) => {
               className="green"
               icon="edit"
               iconPosition="right"
-              onClick={() => history.push(`/dashboard/questions/${question.id}/edit`)}
+              onClick={() => history.push(`/admin/questions/${question.id}/edit`)}
             >
               Editar
             </CustomButton>

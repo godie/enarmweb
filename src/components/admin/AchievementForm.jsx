@@ -26,7 +26,7 @@ const AchievementForm = () => {
         const current = data.find((achievement) => String(achievement.id) === String(id));
         if (!current) {
           alertError("Logros", "No se encontró el logro solicitado.");
-          history.push("/dashboard/logros");
+          history.push("/admin/logros");
           return;
         }
         setForm({
@@ -60,7 +60,7 @@ const AchievementForm = () => {
         await AchievementService.createAchievement(form);
       }
       await alertSuccess("Logros", `Logro ${isEdit ? "actualizado" : "creado"} correctamente.`);
-      history.push("/dashboard/logros");
+      history.push("/admin/logros");
     } catch (error) {
       console.error("Error saving achievement", error);
       alertError("Logros", "No se pudo guardar el logro.");
@@ -103,7 +103,7 @@ const AchievementForm = () => {
             />
 
             <div className="right-align" style={{ marginTop: "1rem" }}>
-              <CustomButton flat className="grey-text" type="button" onClick={() => history.push("/dashboard/logros")}>
+              <CustomButton flat className="grey-text" type="button" onClick={() => history.push("/admin/logros")}>
                 Cancelar
               </CustomButton>
               <CustomButton className="green" type="submit" isPending={saving} isPendingText="GUARDANDO...">

@@ -85,13 +85,13 @@ const Summary = () => {
                     title="Especialidades"
                     items={recentCategories}
                     headers={['Nombre', 'Acciones']}
-                    addItemLink="#/dashboard/new/especialidad"
-                    viewAllLink="/dashboard/especialidades"
+                    addItemLink="#/admin/new/especialidad"
+                    viewAllLink="/admin/especialidades"
                     renderRow={(cat) => (
                         <tr key={cat.id}>
                             <td>{cat.name}</td>
                             <td className="right-align">
-                                <Link to={`/dashboard/edit/especialidad/${cat.id}`}>
+                                <Link to={`/admin/edit/especialidad/${cat.id}`}>
                                     <i className="material-icons grey-text">edit</i>
                                 </Link>
                             </td>
@@ -106,13 +106,13 @@ const Summary = () => {
                     // Note: Original had 'Preguntas' column but data was just {caso.questions} which might be count? 
                     // Let's keep it simple or add if needed. The original code had nested td with center-align for questions.
                     // Let's add 'Preguntas' back to headers if needed.
-                    addItemLink="#/dashboard/add/caso"
-                    viewAllLink="/dashboard/casos/1"
+                    addItemLink="#/admin/add/caso"
+                    viewAllLink="/admin/casos/1"
                     renderRow={(caso) => (
                         <tr key={caso.id}>
                             <td>{caso.name || (caso.description ? caso.description.slice(0, 30) : 'Sin título')}</td>
                             <td className="right-align">
-                                <Link to={`/dashboard/edit/caso/${caso.id}`}>
+                                <Link to={`/admin/edit/caso/${caso.id}`}>
                                     <i className="material-icons grey-text">edit</i>
                                 </Link>
                             </td>

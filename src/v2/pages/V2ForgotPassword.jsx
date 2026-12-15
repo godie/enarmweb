@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useHistory, Link } from 'react-router-dom';
-import { alertSuccess, alertError } from '../../services/AlertService';
+import { alertError } from '../../services/AlertService';
 import CustomPreloader from '../../components/custom/CustomPreloader';
 import '../styles/v2-theme.css';
 
@@ -14,10 +14,9 @@ const V2ForgotPassword = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      // Mocking the reset request
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      // No hay endpoint de recuperacion en el backend todavia (enarmapi#140).
+      // Decir la verdad en vez de fingir que se envio un correo.
       setSubmitted(true);
-      alertSuccess('¡Enviado!', 'Revisa tu correo para las instrucciones de recuperación.');
     } catch (err) {
       alertError('Error', 'No pudimos procesar tu solicitud. Intenta más tarde.'); console.error(err);
     } finally {
@@ -35,7 +34,7 @@ const V2ForgotPassword = () => {
           <h1 className='v2-headline-medium v2-text-primary'>Recuperar Acceso</h1>
           <p className='v2-body-large v2-opacity-70'>
             {submitted
-                ? 'Las instrucciones han sido enviadas a tu correo.'
+                ? 'La recuperación automática todavía no está disponible. Escríbenos para restablecer tu contraseña.'
                 : 'Ingresa tu correo para restablecer tu contraseña.'}
           </p>
         </div>

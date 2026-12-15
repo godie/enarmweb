@@ -1,10 +1,17 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Navi from './V2Navi';
+import Auth from '../../modules/Auth';
 
 describe('V2Navi', () => {
-  it('renders all navigation items', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('renders all navigation items for an admin', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(true);
+
     render(
       <MemoryRouter>
         <V2Navi />
@@ -20,6 +27,19 @@ describe('V2Navi', () => {
     navItems.forEach(item => {
       expect(screen.getByText(item)).toBeDefined();
     });
+  });
+
+  it('hides the Admin item for non-admin users', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+
+    render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText('Admin')).toBeNull();
+    expect(screen.getByText('Perfil')).toBeDefined();
   });
 
   it('contains refactored CSS classes', () => {

@@ -6,7 +6,7 @@ const EspecialidadRow = ({ especialidad }) => (
         <td>{especialidad.name}</td>
         <td>{especialidad.description}</td>
         <td className="right-align">
-            <Link to={`/dashboard/edit/especialidad/${especialidad.id}`}>
+            <Link to={`/admin/edit/especialidad/${especialidad.id}`}>
                 <CustomButton
                     flat
                     tooltip="Editar especialidad"

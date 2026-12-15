@@ -30,6 +30,6 @@ describe('EspecialidadRow Component', () => {
     test('renders edit link with correct path', () => {
         renderComponent();
         const link = screen.getByRole('link');
-        expect(link).toHaveAttribute('href', '/dashboard/edit/especialidad/10');
+        expect(link).toHaveAttribute('href', '/admin/edit/especialidad/10');
     });
 });

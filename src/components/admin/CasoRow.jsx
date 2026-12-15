@@ -25,7 +25,7 @@ const CasoRow = ({ caso, especialidadesOptions }) => {
                 <CustomButton
                     flat
                     node="a"
-                    href={`#/dashboard/edit/caso/${caso.id}`}
+                    href={`#/admin/edit/caso/${caso.id}`}
                     tooltip="Editar Caso clínico"
                     icon="edit"
                     className="blue-text"

@@ -108,7 +108,7 @@ const QuestionTable = () => {
           <div className="right-align" style={{ marginBottom: "1rem" }}>
             <CustomButton
               node="a"
-              to="/dashboard/questions/new"
+              to="/admin/questions/new"
               className="green"
               icon="add"
               iconPosition="right"
@@ -200,7 +200,7 @@ const QuestionTable = () => {
                       <CustomButton
                         flat
                         node="a"
-                        to={`/dashboard/questions/${question.id}`}
+                        to={`/admin/questions/${question.id}`}
                         className="blue-text"
                         icon="visibility"
                         tooltip="Ver pregunta"
@@ -208,7 +208,7 @@ const QuestionTable = () => {
                       <CustomButton
                         flat
                         node="a"
-                        to={`/dashboard/questions/${question.id}/edit`}
+                        to={`/admin/questions/${question.id}/edit`}
                         className="green-text text-darken-2"
                         icon="edit"
                         tooltip="Editar pregunta"
@@ -230,7 +230,7 @@ const QuestionTable = () => {
       </CustomRow>
       <CustomButton
         node="a"
-        to="/dashboard/questions/new"
+        to="/admin/questions/new"
         className="red"
         large
         floating

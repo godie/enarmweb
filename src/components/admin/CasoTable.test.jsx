@@ -61,10 +61,10 @@ const mockCategories = [
 ];
 
 // --- Helper ---
-const renderCasoTable = (initialPath = '/dashboard/casos/1') =>
+const renderCasoTable = (initialPath = '/admin/casos/1') =>
   render(
     <MemoryRouter initialEntries={[initialPath]}>
-      <Route path="/dashboard/casos/:page">
+      <Route path="/admin/casos/:page">
         <CasoTable />
       </Route>
     </MemoryRouter>,
@@ -252,7 +252,7 @@ describe('CasoTable Component', () => {
       mockCases.forEach((caso, idx) => {
         expect(editLinks[idx]).toHaveAttribute(
           'href',
-          `#/dashboard/edit/caso/${caso.id}`,
+          `#/admin/edit/caso/${caso.id}`,
         );
       });
     });
@@ -308,7 +308,7 @@ describe('CasoTable Component', () => {
 
   test('calls getClinicalCases with page from URL params', async () => {
     mockUrlParams = { page: '5' };
-    renderCasoTable('/dashboard/casos/5');
+    renderCasoTable('/admin/casos/5');
 
     await waitFor(() => {
       expect(ExamService.getClinicalCases).toHaveBeenCalledWith(5);
@@ -317,7 +317,7 @@ describe('CasoTable Component', () => {
 
   test('defaults to page 1 for invalid page param', async () => {
     mockUrlParams = { page: 'abc' };
-    renderCasoTable('/dashboard/casos/abc');
+    renderCasoTable('/admin/casos/abc');
 
     await waitFor(() => {
       expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1);
@@ -335,8 +335,8 @@ describe('CasoTable Component', () => {
     mockUrlParams = { page: '3' };
 
     rerender(
-      <MemoryRouter initialEntries={['/dashboard/casos/3']}>
-        <Route path="/dashboard/casos/:page">
+      <MemoryRouter initialEntries={['/admin/casos/3']}>
+        <Route path="/admin/casos/:page">
           <CasoTable />
         </Route>
       </MemoryRouter>,
@@ -352,7 +352,7 @@ describe('CasoTable Component', () => {
       data: { clinical_cases: mockCases, total_entries: 30 }, // 30 items / 10 per page = 3 pages
     });
 
-    const { container } = renderCasoTable('/dashboard/casos/1');
+    const { container } = renderCasoTable('/admin/casos/1');
 
     await waitFor(() => {
       expect(screen.getByText(`Casos Clínicos (30)`)).toBeInTheDocument();
@@ -366,6 +366,6 @@ describe('CasoTable Component', () => {
     expect(page2Button).toBeTruthy();
     fireEvent.click(page2Button);
 
-    expect(mockHistoryPush).toHaveBeenCalledWith('/dashboard/casos/2');
+    expect(mockHistoryPush).toHaveBeenCalledWith('/admin/casos/2');
   });
 });

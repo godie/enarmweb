@@ -91,7 +91,7 @@ const CasoTable = () => {
   const handlePageClick = (newPage) => {
     if (newPage === currentPage) return;
     setState(prev => ({ ...prev, loading: true }));
-    history.push(`/dashboard/casos/${newPage}`);
+    history.push(`/admin/casos/${newPage}`);
   };
 
   const numPages = Math.ceil(totalCases / perPage);

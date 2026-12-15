@@ -38,7 +38,7 @@ describe('V2ForgotPassword', () => {
     expect(screen.getByRole('link', { name: /Regresar al Login/i })).toHaveAttribute('href', '/v2/login');
   });
 
-  it('handles reset request submission and shows success state', async () => {
+  it('handles reset request submission and states recovery is not available yet', async () => {
     render(
       <MemoryRouter>
         <V2ForgotPassword />
@@ -51,11 +51,11 @@ describe('V2ForgotPassword', () => {
     const submitBtn = screen.getByRole('button', { name: /Enviar Instrucciones/i });
     fireEvent.click(submitBtn);
 
-    expect(screen.getByText(/Procesando.../i)).toBeInTheDocument();
-
+    // El backend aun no tiene endpoint de recuperacion: la UI no debe fingir
+    // que se envio un correo (enarmapi#140).
     await waitFor(() => {
-      expect(screen.getByText(/Las instrucciones han sido enviadas a tu correo./i)).toBeInTheDocument();
-    }, { timeout: 2000 });
+      expect(screen.getByText(/recuperación automática todavía no está disponible/i)).toBeInTheDocument();
+    });
 
     const backBtn = screen.getByRole('button', { name: /Volver al Inicio de Sesión/i });
     fireEvent.click(backBtn);

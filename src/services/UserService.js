@@ -38,6 +38,12 @@ class UserService extends BaseService {
     return axios.get(BaseService.getURL(`v2/users/${userId}/public-profile`), headers);
   }
 
+  // Contribuciones del usuario (casos clínicos que ha creado)
+  static getContributions() {
+    const headers = this.getHeaders();
+    return axios.get(BaseService.getURL("users/me/contributions"), headers);
+  }
+
   // Admin: Listar usuarios
   static getUsers() {
     const headers = this.getHeaders();

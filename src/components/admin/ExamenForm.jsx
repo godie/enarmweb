@@ -56,7 +56,7 @@ const ExamenForm = () => {
         try {
             await ExamService.saveExam(exam);
             alertSuccess("Éxito", `Examen ${isEdit ? 'actualizado' : 'creado'} correctamente`);
-            history.push('/dashboard/examenes');
+            history.push('/admin/examenes');
         } catch (error) {
             console.error("Error saving exam", error);
             alertError("Error", "No se pudo guardar el examen");
@@ -110,7 +110,7 @@ const ExamenForm = () => {
                             <CustomButton
                                 flat
                                 className="grey-text"
-                                onClick={() => history.push('/dashboard/examenes')}
+                                onClick={() => history.push('/admin/examenes')}
                                 type="button"
                             >
                                 Cancelar
