@@ -60,7 +60,7 @@ describe('V2Login', () => {
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeDefined();
     // Social buttons should be present - use aria-label
     expect(screen.getByRole('button', { name: /Iniciar sesión con Google/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /Iniciar sesión con Facebook/i })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Iniciar sesión con Facebook/i })).toBeNull();
   });
 
   it('shows divider between social and email login', () => {
