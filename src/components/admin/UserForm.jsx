@@ -35,7 +35,9 @@ const UserForm = () => {
       history.push("/admin/players");
     } catch (error) {
       console.error("Error creating user", error);
-      alertError("Jugadores", "No se pudo crear el usuario.");
+      alertError("Jugadores", error.response?.status === 409
+        ? "Ese correo ya está registrado"
+        : "No se pudo crear el usuario.");
     } finally {
       setSaving(false);
     }

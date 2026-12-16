@@ -26,23 +26,8 @@ function GoogleSocialButton({ onClick }) {
   );
 }
 
-// Facebook Signup Button Component
-function FacebookSocialButton({ onClick }) {
-  return (
-    <button
-      type='button'
-      className='v2-btn-social'
-      onClick={onClick}
-      aria-label='Registrarse con Facebook'
-    >
-      <svg width='20' height='20' viewBox='0 0 24 24' aria-hidden='true' fill='#1877F2'>
-        <path d='M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z'/>
-      </svg>
-      <span className='v2-text-semibold'>Registrarse con Facebook</span>
-    </button>
-  );
-}
-
+// Sin botón de Facebook: la API responderá 409 en registros duplicados
+// (enarmapi#146), lo que rompe ese flujo. Ver issue de tracking #123.
 const V2Signup = () => {
   const [formData, setFormData] = useState({
     name: '',
@@ -111,53 +96,6 @@ const V2Signup = () => {
     }
   }, [history]);
 
-  // Facebook Signup Handler (no useCallback to avoid stale closure)
-  const handleFacebookSignup = () => {
-    if (typeof window.FB === 'undefined') {
-      alertError('Error', 'Facebook SDK no está disponible. Por favor, intenta más tarde.');
-      return;
-    }
-    window.FB.login((response) => {
-      if (response.status === 'connected') {
-        handleFacebookResponse(response);
-      }
-    }, { scope: 'public_profile,email' });
-  };
-
-  const handleFacebookResponse = useCallback(async (response) => {
-    setLoading(true);
-    try {
-      const fbResponse = await new Promise((resolve, reject) => {
-        window.FB.api('/me', { fields: 'id,name,email' }, (res) => {
-          if (res && !res.error) resolve(res);
-          else reject(res.error);
-        });
-      });
-
-      const params = {
-        name: fbResponse.name,
-        facebook_id: fbResponse.id,
-        email: fbResponse.email || `${fbResponse.id}@facebook.local`
-      };
-
-      const res = await UserService.createUser(params);
-      Auth.authenticateUser(res.data.token);
-      Auth.saveUserInfo({
-        name: params.name,
-        email: params.email,
-        id: res.data.id,
-        role: res.data.role
-      });
-
-      history.replace('/onboarding');
-    } catch (err) {
-      console.error('Facebook Signup error:', err);
-      alertError('Error', 'No se pudo registrar con Facebook');
-    } finally {
-      setLoading(false);
-    }
-  }, [history]);
-
   // Email Signup Handler
   const handleSignup = async (e) => {
     e.preventDefault();
@@ -175,7 +113,10 @@ const V2Signup = () => {
       history.push('/onboarding');
     } catch (err) {
       console.error(err);
-      const errorMsg = err.response?.data?.error || 'Error al registrarse';
+      // 409 = el correo ya existe (enarmapi#146 responde sin token)
+      const errorMsg = err.response?.status === 409
+        ? 'Ese correo ya está registrado'
+        : err.response?.data?.error || 'Error al registrarse';
       alertError('Error!', errorMsg);
     } finally {
       setLoading(false);
@@ -227,7 +168,6 @@ const V2Signup = () => {
         {/* Social Signup Buttons */}
         <div className='v2-flex-col v2-gap-12 v2-mb-24'>
           <GoogleSocialButton onClick={handleGoogleSignup} />
-          <FacebookSocialButton onClick={handleFacebookSignup} />
         </div>
 
         <div className='v2-divider v2-mb-24'>

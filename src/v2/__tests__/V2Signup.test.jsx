@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Signup from '../pages/V2Signup';
 import UserService from '../../services/UserService';
+import { alertError } from '../../services/AlertService';
 
 // Mock UserService
 vi.mock('../../services/UserService', () => ({
@@ -60,7 +61,7 @@ describe('V2Signup', () => {
     expect(screen.getAllByRole('button', { name: /Registrarse/i }).length).toBeGreaterThan(0);
     // Social buttons should be present
     expect(screen.getByRole('button', { name: /Registrarse con Google/i })).toBeDefined();
-    expect(screen.getByRole('button', { name: /Registrarse con Facebook/i })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Registrarse con Facebook/i })).toBeNull();
   });
 
   it('shows divider between social and email signup', () => {
@@ -155,6 +156,24 @@ describe('V2Signup', () => {
         username: 'drgarcialopez',
         password: 'securepass123'
       });
+    });
+  });
+
+  it('shows "Ese correo ya está registrado" on 409', async () => {
+    UserService.createUser.mockRejectedValue({ response: { status: 409, data: {} } });
+    render(
+      <MemoryRouter>
+        <V2Signup />
+      </MemoryRouter>
+    );
+    fireEvent.change(screen.getByPlaceholderText('Dr. García'), { target: { value: 'Dr. García' } });
+    fireEvent.change(screen.getByPlaceholderText('doctor@medical.com'), { target: { value: 'dup@medical.com' } });
+    fireEvent.change(screen.getByPlaceholderText('drgarcia'), { target: { value: 'drgarcia' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'securepass123' } });
+    const submitButton = screen.getAllByRole('button', { name: /Registrarse/i }).find(btn => btn.type === 'submit');
+    fireEvent.click(submitButton);
+    await waitFor(() => {
+      expect(alertError).toHaveBeenCalledWith('Error!', 'Ese correo ya está registrado');
     });
   });
 
