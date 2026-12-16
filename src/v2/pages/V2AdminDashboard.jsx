@@ -102,6 +102,10 @@ const V2AdminDashboard = () => {
                             <i className="material-icons" style={{ marginRight: '12px' }}>style</i>
                             Flashcards
                         </button>
+                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/flashcards/moderacion')}>
+                            <i className="material-icons" style={{ marginRight: '12px' }}>fact_check</i>
+                            Moderar Flashcards (IA)
+                        </button>
                         <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/logros')}>
                             <i className="material-icons" style={{ marginRight: '12px' }}>emoji_events</i>
                             Logros

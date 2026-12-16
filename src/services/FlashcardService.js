@@ -23,6 +23,22 @@ export default class FlashcardService extends BaseService {
     return axios.post(BaseService.getURL(`flashcards/${id}/review`), { quality }, headers);
   }
 
+  // Moderation (admin): AI-generated cards waiting approval
+  static getPendingFlashcards() {
+    const headers = this.getHeaders();
+    return axios.get(BaseService.getURL("v2/admin/flashcards/pending"), headers);
+  }
+
+  static approveFlashcard(id) {
+    const headers = this.getHeaders();
+    return axios.post(BaseService.getURL(`v2/admin/flashcards/${id}/approve`), {}, headers);
+  }
+
+  static rejectFlashcard(id) {
+    const headers = this.getHeaders();
+    return axios.post(BaseService.getURL(`v2/admin/flashcards/${id}/reject`), {}, headers);
+  }
+
   static createFlashcard(payload) {
     const headers = this.getHeaders();
     return axios.post(BaseService.getURL("v2/flashcards"), payload, headers);

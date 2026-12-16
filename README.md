@@ -46,6 +46,43 @@ This will typically open the application in your default web browser at `http://
 *   **Facebook App ID:** `401225480247747`
 *   **Location:** The Facebook App ID is configured in the file `src/components/facebook/FacebookLoginContainer.js`. It is also used as a prop in the `src/components/facebook/FacebookComments.js` component.
 
+## Stitch (ENARM V2 Design)
+
+*   **Stitch Project ID:** `6526373873470249380`
+*   **Canvas:** [Open in Stitch Canvas](https://stitch.google.com/projects/6526373873470249380)
+*   **Device type:** Mobile (Material Design 3, dark, Lexend)
+
+### Setup
+
+The repo is bound to the project above via `.stitch.json` in the repo root
+(only the project ID — never commit credentials from `~/.stitch/`).
+
+```bash
+# 1. Install the Stitch CLI (see the official Stitch CLI docs) and sign in
+stitch login
+
+# 2. Verify auth + Canvas access
+stitch status --json
+stitch status --flow=design --json   # flow state, next action, bound project
+
+# 3. Bind this repo to the ENARM V2 project (writes ./.stitch.json)
+stitch config set project 6526373873470249380
+stitch config get project            # -> { "project": "6526373873470249380" }
+
+# 4. Inspect the design
+stitch url project 6526373873470249380
+stitch get project 6526373873470249380 --json
+stitch find screens --project 6526373873470249380 --fields id,title --format json --limit 100
+```
+
+Notes:
+
+*   `stitch status --flow=design` currently reports `NEEDS_DESIGN_MD`:
+    the next setup step is authoring a `DESIGN.md` and uploading it with
+    `stitch upload design DESIGN.md`.
+*   Screens in Stitch are the design source for V2 pages in `src/v2/pages/`;
+    not every Stitch screen is implemented yet (mostly admin screens).
+
 ## ENARM V2 Progress
 
 We are currently upgrading the platform to V2 using Material Design 3.
