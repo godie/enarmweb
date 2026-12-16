@@ -85,7 +85,7 @@ const Summary = () => {
                     title="Especialidades"
                     items={recentCategories}
                     headers={['Nombre', 'Acciones']}
-                    addItemLink="#/admin/new/especialidad"
+                    addItemLink="/admin/new/especialidad"
                     viewAllLink="/admin/especialidades"
                     renderRow={(cat) => (
                         <tr key={cat.id}>
@@ -106,7 +106,7 @@ const Summary = () => {
                     // Note: Original had 'Preguntas' column but data was just {caso.questions} which might be count? 
                     // Let's keep it simple or add if needed. The original code had nested td with center-align for questions.
                     // Let's add 'Preguntas' back to headers if needed.
-                    addItemLink="#/admin/add/caso"
+                    addItemLink="/admin/add/caso"
                     viewAllLink="/admin/casos/1"
                     renderRow={(caso) => (
                         <tr key={caso.id}>

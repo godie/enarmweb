@@ -7,7 +7,7 @@ const RecentSummaryTable = ({ title, items, headers, renderRow, addItemLink, vie
             <div className="valign-wrapper" style={{ justifyContent: 'space-between', marginBottom: '1.5rem' }}>
                 <h5 className="grey-text text-darken-3" style={{ margin: 0 }}>{title}</h5>
                 <CustomButton
-                    href={addItemLink}
+                    to={addItemLink}
                     node='a'
                     className="green darken-1 btn white-text"
                     icon="add"

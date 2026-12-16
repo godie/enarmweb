@@ -17,7 +17,7 @@ vi.mock('react-router-dom', async () => {
     ...actual,
     useParams: () => mockUrlParams,
     useHistory: () => ({ push: mockHistoryPush }),
-    Link: ({ to, children }) => <a href={to}>{children}</a>,
+    Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
   };
 });
 
@@ -252,7 +252,7 @@ describe('CasoTable Component', () => {
       mockCases.forEach((caso, idx) => {
         expect(editLinks[idx]).toHaveAttribute(
           'href',
-          `#/admin/edit/caso/${caso.id}`,
+          `/admin/edit/caso/${caso.id}`,
         );
       });
     });

@@ -67,6 +67,7 @@ jobs:
         with:
           name: production-files
           path: ./dist
+          include-hidden-files: true # public/.htaccess (fallback SPA)
 
   deploy:
     name: Deploy
@@ -127,16 +128,9 @@ jobs:
           REMOTE_PORT: ${{ secrets.REMOTE_PORT }}
           REMOTE_TARGET: ${{ secrets.REMOTE_TARGET }}
         run: |
-          ssh -i ~/.ssh/deploy_key -p ${REMOTE_PORT} -o IdentitiesOnly=yes -o StrictHostKeyChecking=no ${REMOTE_USER}@${REMOTE_HOST} << 'EOF'
-            echo "=== Directory contents ==="
-            ls -la ${REMOTE_TARGET}/
-            echo ""
-            echo "=== .htaccess content ==="
-            cat ${REMOTE_TARGET}/.htaccess || echo 'NOT FOUND'
-            echo ""
-            echo "=== Fixing permissions ==="
-            chmod 644 ${REMOTE_TARGET}/.htaccess 2>/dev/null && echo 'Permissions set to 644' || echo 'No .htaccess to fix'
-          EOF
+          # las rutas se expanden en el runner; falla el job si .htaccess no llegó
+          ssh -i ~/.ssh/deploy_key -p ${REMOTE_PORT} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes ${REMOTE_USER}@${REMOTE_HOST} \
+            "test -f ${REMOTE_TARGET}/.htaccess && chmod 644 ${REMOTE_TARGET}/.htaccess"
 
       - name: Clean up SSH key
         if: always()
