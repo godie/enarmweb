@@ -70,6 +70,10 @@ vi.mock('../v2/pages/V2AIFlashcardGenerator', () => ({ default: () => <div data-
 // --- Mock V2 Admin Pages ---
 vi.mock('../v2/pages/V2AdminDashboard', () => ({ default: () => <div data-testid="v2-admin-mock">V2AdminDashboard</div> }));
 vi.mock('../v2/pages/V2AdminUsers', () => ({ default: () => <div data-testid="v2-admin-users-mock">V2AdminUsers</div> }));
+vi.mock('../v2/pages/V2AdminEspecialidades', () => ({ default: () => <div data-testid="v2-admin-especialidades-mock">V2AdminEspecialidades</div> }));
+vi.mock('../v2/pages/V2AdminEspecialidadForm', () => ({ default: () => <div data-testid="v2-admin-especialidad-form-mock">V2AdminEspecialidadForm</div> }));
+vi.mock('../v2/pages/V2AdminLogros', () => ({ default: () => <div data-testid="v2-admin-logros-mock">V2AdminLogros</div> }));
+vi.mock('../v2/pages/V2AdminLogroForm', () => ({ default: () => <div data-testid="v2-admin-logro-form-mock">V2AdminLogroForm</div> }));
 
 // --- Mock V2 Layout ---
 vi.mock('../v2/layouts/V2App', () => ({ default: ({ children }) => <div data-testid="v2-app-mock">{children}</div> }));
@@ -275,22 +279,23 @@ describe('AppRoutes', () => {
       await waitFor(() => expect(screen.getByTestId('casocontainer-mock')).toBeInTheDocument());
     });
 
-    it('renders Dashboard with Especialidades for /dashboard/especialidades when authenticated', async () => {
+    // Especialidades migró a V2 (lista y form); las rutas V1 quedan sombreadas.
+    it('renders V2AdminEspecialidades for /dashboard/especialidades when authenticated', async () => {
       mockIsAuthenticated = true;
       renderWithRouter(['/dashboard/especialidades']);
-      await waitFor(() => expect(screen.getByTestId('especialidades-mock')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('v2-admin-especialidades-mock')).toBeInTheDocument());
     });
 
-    it('renders Dashboard with EspecialidadForm for /dashboard/new/especialidad when authenticated', async () => {
+    it('renders V2AdminEspecialidadForm for /dashboard/new/especialidad when authenticated', async () => {
       mockIsAuthenticated = true;
       renderWithRouter(['/dashboard/new/especialidad']);
-      await waitFor(() => expect(screen.getByTestId('especialidadform-mock')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('v2-admin-especialidad-form-mock')).toBeInTheDocument());
     });
 
-    it('renders Dashboard with EspecialidadForm for /dashboard/edit/especialidad/:identificador when authenticated', async () => {
+    it('renders V2AdminEspecialidadForm for /dashboard/edit/especialidad/:identificador when authenticated', async () => {
       mockIsAuthenticated = true;
       renderWithRouter(['/dashboard/edit/especialidad/esp123']);
-      await waitFor(() => expect(screen.getByTestId('especialidadform-mock')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('v2-admin-especialidad-form-mock')).toBeInTheDocument());
     });
   });
 

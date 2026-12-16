@@ -159,7 +159,7 @@ describe("ExamService", () => {
       await ExamService.saveCategory(categoryNew);
       expect(BaseService.getURL).toHaveBeenCalledWith("categories");
       expect(getHeadersSpy).toHaveBeenCalled();
-      expect(axios.post).toHaveBeenCalledWith(expectedUrl, categoryNew, expectedHeaders);
+      expect(axios.post).toHaveBeenCalledWith(expectedUrl, { category: categoryNew }, expectedHeaders);
       expect(axios.put).not.toHaveBeenCalled();
     });
 
@@ -168,7 +168,7 @@ describe("ExamService", () => {
       await ExamService.saveCategory(categoryExisting);
       expect(BaseService.getURL).toHaveBeenCalledWith(`categories/${categoryExisting.id}`);
       expect(getHeadersSpy).toHaveBeenCalled();
-      expect(axios.put).toHaveBeenCalledWith(expectedUrl, categoryExisting, expectedHeaders);
+      expect(axios.put).toHaveBeenCalledWith(expectedUrl, { category: categoryExisting }, expectedHeaders);
       expect(axios.post).not.toHaveBeenCalled();
     });
   });
