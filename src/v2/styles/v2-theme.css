@@ -798,6 +798,7 @@ button:focus-visible,
 .v2-grid-auto-fill-sm { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .v2-grid-auto-fill { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .v2-grid-span-2 { grid-column: span 2; }
+.v2-profile-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 32px; }
 .v2-text-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v2-overflow-hidden { overflow: hidden; }
 .v2-overflow-y-auto { overflow-y: auto; }
@@ -2151,6 +2152,10 @@ button:focus-visible,
 .v2-landing-hero {
   max-width: 100%;
   padding: 60px 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 48px;
+  align-items: center;
 }
 .v2-landing-section {
   max-width: 1200px;
@@ -2181,11 +2186,44 @@ button:focus-visible,
   }
 }
 
-/* Mobile (< 768px): specialties 1 column */
+/* Mobile (< 768px): specialties 1 column and profile 1 column (enarmweb#144) */
 @media (max-width: 767px) {
   .v2-landing-specialties-grid {
     grid-template-columns: 1fr;
     gap: 16px !important;
+  }
+  .v2-profile-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .v2-profile-grid > * {
+    min-width: 0;
+  }
+  .v2-profile-grid .v2-flex-justify-between {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .v2-landing-hero {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .v2-landing-hero > * {
+    min-width: 0;
+  }
+}
+
+.v2-case-study-grid {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 24px;
+}
+
+@media (max-width: 767px) {
+  .v2-case-study-grid {
+    grid-template-columns: 1fr;
+  }
+  .v2-case-study-grid > * {
+    min-width: 0;
   }
 }
 

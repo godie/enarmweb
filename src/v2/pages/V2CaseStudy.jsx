@@ -95,7 +95,7 @@ const V2CaseStudy = () => {
                 </div>
             </header>
 
-            <div className='v2-grid v2-gap-24' style={{ gridTemplateColumns: '1fr 300px' }}>
+            <div className='v2-grid v2-case-study-grid'>
                 {/* Main Content */}
                 <div className='v2-flex-col v2-gap-24'>
                     <section className='v2-card'>

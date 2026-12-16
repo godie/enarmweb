@@ -99,7 +99,7 @@ const V2PlayerDashboard = () => {
     return (
       <div className='v2-center-state v2-min-h-60vh'>
         <div className='v2-card-tonal v2-flex-align-center v2-gap-16 v2-p-24 v2-px-24'>
-          <i className='material-icons v2-text-primary' style={{ fontSize: '32px' }}>stethoscope</i>
+          <i className='material-icons v2-text-primary' style={{ fontSize: '32px' }}>medical_services</i>
           <span className='v2-headline-medium'>Cargando...</span>
         </div>
         <div className='v2-linear-progress' role='progressbar' aria-label='Cargando dashboard' style={{ width: '200px' }}>

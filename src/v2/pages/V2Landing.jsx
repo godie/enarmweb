@@ -5,7 +5,7 @@ const V2Landing = () => {
   return (
     <main className='v2-app-container v2-min-h-screen'>
       {/* Hero Section */}
-      <section className='v2-landing-hero' style={{ padding: '60px 24px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '48px', alignItems: 'center' }}>
+      <section className='v2-landing-hero'>
         <div className='v2-flex-col v2-gap-32'>
           <div className='v2-flex-align-center v2-gap-12 v2-bg-primary-container v2-fit-content' style={{ padding: '8px 24px', borderRadius: '40px' }}>
             <i className="material-icons">verified</i>
@@ -93,7 +93,7 @@ const V2Landing = () => {
         <div className='v2-page-hero v2-flex v2-flex-justify-between v2-flex-wrap v2-gap-32 v2-landing-footer-content' style={{ gap: '40px' }}>
           <div style={{ maxWidth: '400px' }}>
             <div className='v2-flex-align-center v2-gap-12 v2-mb-24'>
-              <i className="material-icons" style={{ color: 'var(--md-sys-color-primary)', fontSize: '32px' }}>stethoscope</i>
+              <i className="material-icons" style={{ color: 'var(--md-sys-color-primary)', fontSize: '32px' }}>medical_services</i>
               <span className="v2-headline-medium" style={{ color: 'var(--md-sys-color-background)', fontWeight: 'bold' }}>ENARM V2</span>
             </div>
             <p className='v2-body-large v2-opacity-60'>

@@ -151,7 +151,7 @@ const V2Login = () => {
       <div className='v2-card v2-page-centered-content'>
         <div className='v2-mb-24'>
           <div className='v2-icon-box-xl v2-icon-box-primary v2-mx-auto v2-mb-16'>
-            <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>stethoscope</i>
+            <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>medical_services</i>
           </div>
           <h1 className='v2-headline-medium v2-text-primary'>ENARM V2</h1>
           <p className='v2-body-large v2-opacity-70'>Bienvenido de nuevo, Doctor</p>
