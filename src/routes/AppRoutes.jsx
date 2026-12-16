@@ -45,6 +45,7 @@ import V2AIFlashcardGenerator from "../v2/pages/V2AIFlashcardGenerator";
 // V2 Admin Pages
 import V2AdminDashboard from "../v2/pages/V2AdminDashboard";
 import V2AdminUsers from "../v2/pages/V2AdminUsers";
+import V2AdminFlashcardModeration from "../v2/pages/V2AdminFlashcardModeration";
 
 // V1 Admin (temporary — will be migrated to V2 in Phase 5)
 import App from "../App";
@@ -319,6 +320,7 @@ export default function AppRoutes() {
       {/* ── Admin Protected Routes (V2) ── */}
       <PrivateRoute path="/admin" exact component={() => (<V2App><V2AdminDashboard /></V2App>)} />
       <PrivateRoute path="/admin/usuarios" component={() => (<V2App><V2AdminUsers /></V2App>)} />
+      <PrivateRoute path="/admin/flashcards/moderacion" component={() => (<V2App><V2AdminFlashcardModeration /></V2App>)} />
       <Route path="/admin/logout" exact component={AdminLogout} />
       <Route path="/dashboard/logout" exact component={AdminLogout} />
 
