@@ -175,7 +175,7 @@ export default class ExamService extends BaseService {
     const headers = this.getHeaders();
     headers.params = { page: 1 };
     const res = await axios.get(BaseService.getURL("clinical_cases"), headers);
-    const cases = res.data || [];
+    const cases = res.data?.clinical_cases || [];
     if (cases.length === 0) {
       throw new Error('No clinical cases available');
     }

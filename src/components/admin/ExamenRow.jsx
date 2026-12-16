@@ -9,7 +9,7 @@ const ExamenRow = ({ exam, onDelete }) => {
             <td className="right-align">
                 <CustomButton
                     flat
-                    href={`#/admin/edit/exam/${exam.id}`}
+                    to={`/admin/edit/exam/${exam.id}`}
                     icon="edit"
                     className="blue-text"
                     tooltip="Editar Examen"

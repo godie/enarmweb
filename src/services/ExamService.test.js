@@ -47,6 +47,14 @@ describe("ExamService", () => {
     });
   });
 
+  describe("loadRandomCaso", () => {
+    it("reads clinical_cases from the response and fetches that case", async () => {
+      vi.mocked(axios.get).mockResolvedValueOnce({ data: { clinical_cases: [{ id: 9 }] } });
+      await ExamService.loadRandomCaso();
+      expect(axios.get).toHaveBeenLastCalledWith(`${baseApiUrl}/clinical_cases/9`, expect.anything());
+    });
+  });
+
   describe("getQuestions", () => {
     it("should call axios.get with correct URL and headers", async () => {
       const clinicCaseId = "case123";

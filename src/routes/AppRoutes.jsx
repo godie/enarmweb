@@ -1,4 +1,4 @@
-import { Route, Redirect, Switch } from "react-router-dom";
+import { Route, Redirect, Switch, generatePath } from "react-router-dom";
 import Auth from "../modules/Auth";
 // ScrollToTop component (to be implemented in Phase 5)
 // import { ScrollToTop } from "../components/custom";
@@ -70,6 +70,13 @@ import FlashcardCreate from "../pages/Player/FlashcardCreate";
 import AchievementTable from "../components/admin/AchievementTable";
 import AchievementForm from "../components/admin/AchievementForm";
 import { CustomButton } from "../components/custom";
+
+// <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
+function redirectWithParams(to) {
+  return function RedirectWithParams({ match }) {
+    return <Redirect to={generatePath(to, match.params)} />;
+  };
+}
 
 /* ── V1 Admin Dashboard Wrappers (temporary) ────────────────────── */
 
@@ -364,27 +371,27 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/edit/exam/:identificador" component={DashboardEditExamen} />
 
       {/* Rutas V1 viejas de admin: se redirigen al path nuevo */}
-      <Route path="/dashboard/casos/:page" exact><Redirect to="/admin/casos/:page" /></Route>
+      <Route path="/dashboard/casos/:page" exact render={redirectWithParams("/admin/casos/:page")} />
       <Route path="/dashboard/especialidades"><Redirect to="/admin/especialidades" /></Route>
       <Route path="/dashboard/examenes"><Redirect to="/admin/examenes" /></Route>
-      <Route path="/dashboard/players"><Redirect to="/admin/players" /></Route>
-      <Route path="/dashboard/questions"><Redirect to="/admin/questions" /></Route>
-      <Route path="/dashboard/flashcards"><Redirect to="/admin/flashcards" /></Route>
-      <Route path="/dashboard/logros"><Redirect to="/admin/logros" /></Route>
-      <Route path="/dashboard/edit/caso/:identificador"><Redirect to="/admin/edit/caso/:identificador" /></Route>
-      <Route path="/dashboard/edit/especialidad/:identificador"><Redirect to="/admin/edit/especialidad/:identificador" /></Route>
-      <Route path="/dashboard/edit/exam/:identificador"><Redirect to="/admin/edit/exam/:identificador" /></Route>
+      <Route path="/dashboard/players" exact><Redirect to="/admin/players" /></Route>
+      <Route path="/dashboard/questions" exact><Redirect to="/admin/questions" /></Route>
+      <Route path="/dashboard/flashcards" exact><Redirect to="/admin/flashcards" /></Route>
+      <Route path="/dashboard/logros" exact><Redirect to="/admin/logros" /></Route>
+      <Route path="/dashboard/edit/caso/:identificador" render={redirectWithParams("/admin/edit/caso/:identificador")} />
+      <Route path="/dashboard/edit/especialidad/:identificador" render={redirectWithParams("/admin/edit/especialidad/:identificador")} />
+      <Route path="/dashboard/edit/exam/:identificador" render={redirectWithParams("/admin/edit/exam/:identificador")} />
       <Route path="/dashboard/new/caso"><Redirect to="/admin/new/caso" /></Route>
       <Route path="/dashboard/add/caso"><Redirect to="/admin/add/caso" /></Route>
       <Route path="/dashboard/new/especialidad"><Redirect to="/admin/new/especialidad" /></Route>
       <Route path="/dashboard/new/exam"><Redirect to="/admin/new/exam" /></Route>
       <Route path="/dashboard/players/new"><Redirect to="/admin/players/new" /></Route>
       <Route path="/dashboard/questions/new"><Redirect to="/admin/questions/new" /></Route>
-      <Route path="/dashboard/questions/:id/edit"><Redirect to="/admin/questions/:id/edit" /></Route>
-      <Route path="/dashboard/questions/:id"><Redirect to="/admin/questions/:id" /></Route>
+      <Route path="/dashboard/questions/:id/edit" render={redirectWithParams("/admin/questions/:id/edit")} />
+      <Route path="/dashboard/questions/:id" render={redirectWithParams("/admin/questions/:id")} />
       <Route path="/dashboard/flashcards/new"><Redirect to="/admin/flashcards/new" /></Route>
       <Route path="/dashboard/logros/new"><Redirect to="/admin/logros/new" /></Route>
-      <Route path="/dashboard/logros/edit/:id"><Redirect to="/admin/logros/edit/:id" /></Route>
+      <Route path="/dashboard/logros/edit/:id" render={redirectWithParams("/admin/logros/edit/:id")} />
 
       {/* ── Catch-all ── */}
       <Route path="*">

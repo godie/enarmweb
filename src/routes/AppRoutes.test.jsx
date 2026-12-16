@@ -1,7 +1,7 @@
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route } from 'react-router-dom';
 import AppRoutes from './AppRoutes';
 
 // --- Mock Control Variables ---
@@ -185,6 +185,22 @@ describe('AppRoutes', () => {
   });
 
   afterEach(() => {});
+
+  it.each([
+    ['/dashboard/casos/2', '/admin/casos/2'],
+    ['/dashboard/edit/caso/55', '/admin/edit/caso/55'],
+    ['/dashboard/logros/edit/7', '/admin/logros/edit/7'],
+    ['/dashboard/logros/new', '/admin/logros/new'],
+  ])('redirects %s to %s keeping params', async (from, to) => {
+    let pathname;
+    render(
+      <MemoryRouter initialEntries={[from]}>
+        <AppRoutes />
+        <Route path="*" render={({ location }) => { pathname = location.pathname; return null; }} />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(pathname).toBe(to));
+  });
 
   // ── Public Routes ──
   describe('Public Routes', () => {
