@@ -11,7 +11,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    setupFiles: './src/test/setupTests.js'
+    setupFiles: './src/test/setupTests.js',
+    // e2e/ son specs de Playwright contra prod; vitest no debe ejecutarlas.
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.git/**', '**/e2e/**']
   },
   resolve: {
     alias: {
