@@ -49,7 +49,7 @@ const V2Profile = () => {
                 <p className='v2-body-large v2-opacity-70'>Gestiona tus datos y preferencias de estudio.</p>
             </header>
 
-            <div className='v2-grid' style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '32px' }}>
+            <div className='v2-grid v2-profile-grid'>
                 {/* User Info Card */}
                 <section className='v2-card v2-card-elevated v2-text-center'>
                    <div className='v2-flex-col v2-flex-align-center v2-gap-20'>

@@ -74,7 +74,7 @@ const V2Navi = () => {
           aria-label="Ir al inicio"
           title="Ir al inicio"
         >
-          <i className="material-icons" style={{ fontSize: '32px' }} aria-hidden="true">stethoscope</i>
+          <i className="material-icons" style={{ fontSize: '32px' }} aria-hidden="true">medical_services</i>
         </Link>
 
         <div className="v2-nav-items-container">
