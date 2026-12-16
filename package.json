@@ -18,6 +18,7 @@
     "start": "vite",
     "build": "vite build",
     "test": "vitest run",
+    "test:e2e": "playwright test -c e2e/playwright.config.js",
     "lint": "eslint src/"
   },
   "browserslist": {
