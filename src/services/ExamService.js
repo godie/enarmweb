@@ -90,11 +90,12 @@ export default class ExamService extends BaseService {
   static saveCategory(category) {
     const headers = this.getHeaders();
     let url = 'categories';
+    // Backend exige params.require(:category); sin envolver, el form V1 siempre fallaba.
     if (category.id > 0) {
       url = `${url}/${category.id}`;
-      return axios.put(BaseService.getURL(url), category, headers);
+      return axios.put(BaseService.getURL(url), { category }, headers);
     } else {
-      return axios.post(BaseService.getURL(url), category, headers);
+      return axios.post(BaseService.getURL(url), { category }, headers);
     }
   }
 

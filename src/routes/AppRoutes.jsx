@@ -46,6 +46,10 @@ import V2AIFlashcardGenerator from "../v2/pages/V2AIFlashcardGenerator";
 import V2AdminDashboard from "../v2/pages/V2AdminDashboard";
 import V2AdminUsers from "../v2/pages/V2AdminUsers";
 import V2AdminFlashcardModeration from "../v2/pages/V2AdminFlashcardModeration";
+import V2AdminEspecialidades from "../v2/pages/V2AdminEspecialidades";
+import V2AdminEspecialidadForm from "../v2/pages/V2AdminEspecialidadForm";
+import V2AdminLogros from "../v2/pages/V2AdminLogros";
+import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
 
 // V1 Admin (temporary — will be migrated to V2 in Phase 5)
 import App from "../App";
@@ -321,6 +325,14 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin" exact component={() => (<V2App><V2AdminDashboard /></V2App>)} />
       <PrivateRoute path="/admin/usuarios" component={() => (<V2App><V2AdminUsers /></V2App>)} />
       <PrivateRoute path="/admin/flashcards/moderacion" component={() => (<V2App><V2AdminFlashcardModeration /></V2App>)} />
+      {/* V2 admin CRUD (antes del bloque V1: el Switch usa la primera coincidencia).
+          Las rutas V1 equivalentes quedan inalcanzables y se borran en la limpieza. */}
+      <PrivateRoute path="/admin/especialidades" exact component={() => (<V2App><V2AdminEspecialidades /></V2App>)} />
+      <PrivateRoute path="/admin/new/especialidad" component={() => (<V2App><V2AdminEspecialidadForm /></V2App>)} />
+      <PrivateRoute path="/admin/edit/especialidad/:identificador" component={() => (<V2App><V2AdminEspecialidadForm /></V2App>)} />
+      <PrivateRoute path="/admin/logros/new" component={() => (<V2App><V2AdminLogroForm /></V2App>)} />
+      <PrivateRoute path="/admin/logros/edit/:id" component={() => (<V2App><V2AdminLogroForm /></V2App>)} />
+      <PrivateRoute path="/admin/logros" exact component={() => (<V2App><V2AdminLogros /></V2App>)} />
       <Route path="/admin/logout" exact component={AdminLogout} />
       <Route path="/dashboard/logout" exact component={AdminLogout} />
 
