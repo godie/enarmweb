@@ -88,4 +88,36 @@ describe('V2ResetPassword', () => {
     });
     expect(await screen.findByText(/Contraseña actualizada/i)).toBeTruthy();
   });
+
+  it('reads the token from the URL fragment and clears browser history on mount', async () => {
+    PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+
+    render(
+      <MemoryRouter initialEntries={['/reset-password#token=hash-token-456']}>
+        <V2ResetPassword />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(PasswordService.validateToken).toHaveBeenCalledWith('hash-token-456');
+    });
+    expect(replaceStateSpy).toHaveBeenCalledWith({}, document.title, '/reset-password');
+    expect(screen.getByLabelText(/Nueva contraseña/i)).toBeTruthy();
+    replaceStateSpy.mockRestore();
+  });
+
+  it('prefers the URL fragment token over the query string fallback', async () => {
+    PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
+
+    render(
+      <MemoryRouter initialEntries={['/reset-password?token=legacy-query#token=preferred-hash']}>
+        <V2ResetPassword />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(PasswordService.validateToken).toHaveBeenCalledWith('preferred-hash');
+    });
+  });
 });

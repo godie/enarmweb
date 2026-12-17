@@ -70,11 +70,11 @@ export const GTMRouteTracker = () => {
   const { pushEvent } = useGTMEvent();
 
   useEffect(() => {
-    // Enviar page_view cada vez que cambia la ruta
+    // Enviar page_view cada vez que cambia la ruta sin query string ni fragmento
     pushEvent({
       event: 'page_view',
       page_path: location.pathname,
-      page_location: window.location.href,
+      page_location: `${window.location.origin}${location.pathname}`,
       page_title: document.title,
       timestamp: new Date().toISOString()
     });

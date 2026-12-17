@@ -4,6 +4,14 @@ import PasswordService from '../../services/PasswordService';
 import CustomPreloader from '../../components/custom/CustomPreloader';
 import '../styles/v2-theme.css';
 
+const extractResetToken = (location) => {
+  const hashToken = new URLSearchParams((location.hash || '').replace(/^#/, '')).get('token');
+  if (hashToken) {
+    return hashToken;
+  }
+  return new URLSearchParams(location.search || '').get('token') || '';
+};
+
 const V2ResetPassword = () => {
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
@@ -14,8 +22,17 @@ const V2ResetPassword = () => {
   const [error, setError] = useState(null);
   const history = useHistory();
   const location = useLocation();
+  const [token] = useState(() => extractResetToken(location));
 
-  const token = new URLSearchParams(location.search).get('token');
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.history?.replaceState &&
+      (location.hash || location.search || window.location.hash || window.location.search)
+    ) {
+      window.history.replaceState({}, document.title, location.pathname);
+    }
+  }, [location.hash, location.pathname, location.search]);
 
   useEffect(() => {
     const checkToken = async () => {

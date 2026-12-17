@@ -10,7 +10,7 @@ class PasswordService extends BaseService {
 
   // Comprueba si el token del link sigue siendo valido.
   static validateToken(token) {
-    return axios.get(BaseService.getURL("users/password/reset/validate"), { params: { token } });
+    return axios.post(BaseService.getURL("users/password/reset/validate"), { token });
   }
 
   // Aplica la nueva contrasena.

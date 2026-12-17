@@ -47,14 +47,15 @@ test.describe('E2E acceso: recuperar y restablecer contraseña', () => {
   test('E2E reset-password con token inválido consulta validate y muestra enlace inválido', async ({ page }) => {
     const token = `E2E-invalid-token-${Date.now()}`;
     const validatePromise = page.waitForResponse(
-      (res) => res.url().includes('/users/password/reset/validate') && res.request().method() === 'GET'
+      (res) => res.url().includes('/users/password/reset/validate') && res.request().method() === 'POST'
     );
-    await page.goto(`/reset-password?token=${encodeURIComponent(token)}`, {
+    await page.goto(`/reset-password#token=${encodeURIComponent(token)}`, {
       waitUntil: 'domcontentloaded',
     });
 
     const validateResponse = await validatePromise;
     expect(validateResponse.status()).toBeLessThan(500);
+    expect(page.url()).not.toContain(token);
     await expect(page.getByText('Enlace inválido o expirado')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Regresar al Login' })).toHaveAttribute('href', '/login');
   });
