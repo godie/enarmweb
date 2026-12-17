@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ExamService from '../../services/ExamService';
 import { alertSuccess, alertError } from '../../services/AlertService';
-import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 const EMPTY_FORM = {
@@ -250,7 +250,7 @@ const V2Contribuir = () => {
                     >
                         {loading ? (
                             <span className='v2-flex-align-center v2-gap-12'>
-                                <CustomPreloader size='small' />
+                                <V2Spinner size='small' />
                                 Enviando...
                             </span>
                         ) : (

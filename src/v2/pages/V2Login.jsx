@@ -3,7 +3,7 @@ import { useHistory, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import { alertError } from '../../services/AlertService';
-import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 // Google Login Button Component
@@ -225,7 +225,7 @@ const V2Login = () => {
           <button type='submit' className='v2-btn-filled v2-btn-full v2-btn-h-56' disabled={loading}>
             {loading ? (
               <span className='v2-flex-align-center v2-gap-12'>
-                <CustomPreloader size='small' />
+                <V2Spinner size='small' />
                 Iniciando sesión...
               </span>
             ) : (

@@ -1,7 +1,7 @@
 import { useReducer, useEffect, useCallback } from 'react';
 import { useParams, useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
-import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 const initialState = {
@@ -51,7 +51,7 @@ const V2PublicProfile = () => {
 
     const { loading, error, user, isFollowing } = state;
 
-    if (loading) return <div className='v2-center-state v2-p-40'><CustomPreloader /></div>;
+    if (loading) return <div className='v2-center-state v2-p-40'><V2Spinner /></div>;
     if (error) {
         return (
             <div className='v2-error-state v2-p-40' role='alert'>

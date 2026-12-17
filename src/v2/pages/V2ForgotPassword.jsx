@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useHistory, Link } from 'react-router-dom';
 import { alertError } from '../../services/AlertService';
 import PasswordService from '../../services/PasswordService';
-import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 const V2ForgotPassword = () => {
@@ -62,7 +62,7 @@ const V2ForgotPassword = () => {
             <button type='submit' className='v2-btn-filled v2-btn-full v2-btn-h-56' disabled={loading}>
               {loading ? (
                 <span className='v2-flex-align-center v2-gap-12'>
-                  <CustomPreloader size='small' />
+                  <V2Spinner size='small' />
                   Procesando...
                 </span>
               ) : (

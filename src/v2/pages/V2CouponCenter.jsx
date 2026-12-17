@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useHistory } from 'react-router-dom';
 import CouponService from '../../services/CouponService';
 import Util from '../../commons/Util';
-import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2Spinner from '../components/V2Spinner';
 import { getErrorMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
@@ -76,7 +76,7 @@ const V2CouponCenter = () => {
 
             {loading ? (
                 <div className='v2-center-state v2-p-40'>
-                    <CustomPreloader color="green" size="big" />
+                    <V2Spinner size="big" />
                 </div>
             ) : error ? (
                 <div className='v2-card v2-text-center v2-p-32' role='alert'>
