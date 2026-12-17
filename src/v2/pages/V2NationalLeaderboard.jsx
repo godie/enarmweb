@@ -44,7 +44,6 @@ const PlayerAvatar = ({ player, size = 48 }) => {
 };
 
 const V2NationalLeaderboard = () => {
-  const [period, setPeriod] = useState('weekly');
   const [currentUser, setCurrentUser] = useState(null);
   const [topPlayers, setTopPlayers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -79,17 +78,33 @@ const V2NationalLeaderboard = () => {
         <p className='v2-body-large v2-opacity-70'>Compite con médicos de todo el país</p>
       </header>
 
-      <div className='v2-flex v2-flex-justify-center v2-gap-8 v2-mb-32'>
-        {['weekly', 'monthly', 'all'].map((p) => (
-          <button
-            key={p}
-            className={period === p ? 'v2-btn-filled' : 'v2-btn-tonal'}
-            onClick={() => setPeriod(p)}
-            style={{ padding: '8px 16px', fontSize: '14px' }}
-          >
-            {p === 'weekly' ? 'Semanal' : p === 'monthly' ? 'Mensual' : 'Histórico'}
-          </button>
-        ))}
+      <div className='v2-flex v2-flex-justify-center v2-flex-wrap v2-gap-8 v2-mb-32'>
+        <button
+          type='button'
+          className='v2-btn-tonal'
+          disabled
+          title='Próximamente'
+          style={{ padding: '8px 16px', fontSize: '14px' }}
+        >
+          Semanal · Próximamente
+        </button>
+        <button
+          type='button'
+          className='v2-btn-tonal'
+          disabled
+          title='Próximamente'
+          style={{ padding: '8px 16px', fontSize: '14px' }}
+        >
+          Mensual · Próximamente
+        </button>
+        <button
+          type='button'
+          className='v2-btn-filled'
+          aria-pressed='true'
+          style={{ padding: '8px 16px', fontSize: '14px' }}
+        >
+          Histórico
+        </button>
       </div>
 
       {loading && (

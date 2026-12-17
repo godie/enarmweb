@@ -62,13 +62,20 @@ describe('V2NationalLeaderboard', () => {
     await waitFor(() => expect(LeaderboardService.getNationalLeaderboard).toHaveBeenCalledTimes(2));
   });
 
-  it('changes selected period without refetching invented data', async () => {
+  it('disables weekly/monthly with Próximamente and keeps Histórico active', async () => {
     render(<V2NationalLeaderboard />);
     await screen.findByText('e2e_player');
 
-    const monthly = screen.getByRole('button', { name: 'Mensual' });
-    fireEvent.click(monthly);
-    expect(monthly.className).toContain('v2-btn-filled');
+    const weekly = screen.getByRole('button', { name: /Semanal/ });
+    const monthly = screen.getByRole('button', { name: /Mensual/ });
+    const historico = screen.getByRole('button', { name: 'Histórico' });
+
+    expect(weekly).toBeDisabled();
+    expect(monthly).toBeDisabled();
+    expect(weekly.textContent).toContain('Próximamente');
+    expect(monthly.textContent).toContain('Próximamente');
+    expect(historico).not.toBeDisabled();
+    expect(historico.className).toContain('v2-btn-filled');
     expect(LeaderboardService.getNationalLeaderboard).toHaveBeenCalledTimes(1);
   });
 });
