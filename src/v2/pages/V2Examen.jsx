@@ -154,54 +154,57 @@ const V2Examen = () => {
     history.push('/dashboard');
   }, [history]);
 
-  // Keyboard shortcuts (defined after callbacks to avoid ReferenceError)
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-      if (loading || !caso) return;
+  // Keyboard shortcuts: listener único montado una vez; el handler siempre lee el render actual.
+  // Re-suscribir el listener en cada cambio de estado dejaba una ventana sin listener.
+  const keyHandlerRef = useRef(null);
+  keyHandlerRef.current = (e) => {
+    if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
+    if (loading || !caso) return;
 
-      const currentQuestion = caso?.questions?.[currentQuestionIndex];
-      if (!currentQuestion) return;
+    const currentQuestion = caso?.questions?.[currentQuestionIndex];
+    if (!currentQuestion) return;
 
-      const key = e.key.toLowerCase();
+    const key = e.key.toLowerCase();
 
-      // Select answer options (1-4 or A-D)
+    // Select answer options (1-4 or A-D)
+    if (!showFeedback) {
+      const optionKeys = ['1', '2', '3', '4'];
+      const alphaKeys = ['a', 'b', 'c', 'd'];
+
+      let index = -1;
+      if (optionKeys.includes(key)) {
+        index = optionKeys.indexOf(key);
+      } else if (alphaKeys.includes(key)) {
+        index = alphaKeys.indexOf(key);
+      }
+
+      if (index !== -1 && index < currentQuestion.answers.length) {
+        handleSelectAnswer(currentQuestionIndex, index);
+      }
+    }
+
+    // Submit or Next (Enter)
+    if (key === 'enter') {
       if (!showFeedback) {
-        const optionKeys = ['1', '2', '3', '4'];
-        const alphaKeys = ['a', 'b', 'c', 'd'];
-
-        let index = -1;
-        if (optionKeys.includes(key)) {
-          index = optionKeys.indexOf(key);
-        } else if (alphaKeys.includes(key)) {
-          index = alphaKeys.indexOf(key);
+        if (selectedAnswers[currentQuestionIndex] !== undefined) {
+          handleSubmitAnswer();
         }
-
-        if (index !== -1 && index < currentQuestion.answers.length) {
-          handleSelectAnswer(currentQuestionIndex, index);
-        }
+      } else {
+        handleNext();
       }
+    }
 
-      // Submit or Next (Enter)
-      if (key === 'enter') {
-        if (!showFeedback) {
-          if (selectedAnswers[currentQuestionIndex] !== undefined) {
-            handleSubmitAnswer();
-          }
-        } else {
-          handleNext();
-        }
-      }
+    // Exit (Escape)
+    if (key === 'escape') {
+      handleExit();
+    }
+  };
 
-      // Exit (Escape)
-      if (key === 'escape') {
-        handleExit();
-      }
-    };
-
+  useEffect(() => {
+    const handleKeyDown = (e) => keyHandlerRef.current?.(e);
     window.addEventListener('keydown', handleKeyDown, { passive: true });
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [loading, caso, showFeedback, currentQuestionIndex, selectedAnswers, handleSelectAnswer, handleSubmitAnswer, handleNext, handleExit]);
+  }, []);
 
   if (loading) {
     return (
