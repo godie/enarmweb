@@ -28,6 +28,39 @@ test.describe('E2E acceso: login', () => {
     await expect(page).toHaveURL(/\/dashboard$/);
   });
 
+
+  test('E2E login jugador con nombre de usuario redirige a /dashboard', async ({ page }) => {
+    const email = requireE2EEnv('E2E_PLAYER_EMAIL');
+    const password = requireE2EEnv('E2E_PLAYER_PASSWORD');
+    const loginRes = await fetch('https://enarmapi.godieboy.com/users/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    expect(loginRes.ok).toBeTruthy();
+    const { username } = await loginRes.json();
+    expect(username).toBeTruthy();
+
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'ENARM V2' })).toBeVisible();
+    const identifier = page.getByLabel('Correo o usuario');
+    await expect(identifier).toHaveAttribute('type', 'text');
+    await identifier.fill(username);
+    await page.locator('#password').fill(password);
+    await page.locator('button[type=submit]').click();
+
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const role = await page.evaluate(() => {
+      const info = localStorage.getItem('userInfo');
+      return {
+        token: localStorage.getItem('token') !== null,
+        role: info ? JSON.parse(info).role : null,
+      };
+    });
+    expect(role.token).toBe(true);
+    expect(role.role).toBe('player');
+  });
+
   test('E2E login admin redirige a /admin y persiste al recargar', async ({ page }) => {
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
 
