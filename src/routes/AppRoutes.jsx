@@ -3,8 +3,10 @@ import Auth from "../modules/Auth";
 // ScrollToTop component (to be implemented in Phase 5)
 // import { ScrollToTop } from "../components/custom";
 
-// V2 Layout
+// V2 Layouts
 import V2App from "../v2/layouts/V2App";
+import V2AdminApp from "../v2/layouts/V2AdminApp";
+import V2UnderConstruction from "../v2/components/V2UnderConstruction";
 
 // Auth & Route Guards
 import PrivateRoute from "./PrivateRoute";
@@ -52,15 +54,9 @@ import V2AdminEspecialidadForm from "../v2/pages/V2AdminEspecialidadForm";
 import V2AdminLogros from "../v2/pages/V2AdminLogros";
 import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
 
-// V1 Admin (temporary — will be migrated to V2 in Phase 5)
-import App from "../App";
-import Dashboard from "../components/admin/Dashboard";
-import Summary from "../components/admin/Summary";
+// V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
 import CasoTable from "../components/admin/CasoTable";
-import Especialidades from "../components/admin/Especialidades";
-import EspecialidadForm from "../components/admin/EspecialidadForm";
 import CasoContainer from "../components/admin/CasoContainer";
-import UserTable from "../components/admin/UserTable";
 import UserForm from "../components/admin/UserForm";
 import ExamenTable from "../components/admin/ExamenTable";
 import ExamenForm from "../components/admin/ExamenForm";
@@ -68,9 +64,6 @@ import QuestionTable from "../components/admin/QuestionTable";
 import QuestionDetail from "../components/admin/QuestionDetail";
 import FlashcardTable from "../components/admin/FlashcardTable";
 import FlashcardCreate from "../pages/Player/FlashcardCreate";
-import AchievementTable from "../components/admin/AchievementTable";
-import AchievementForm from "../components/admin/AchievementForm";
-import { CustomButton } from "../components/custom";
 
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
 function redirectWithParams(to) {
@@ -79,177 +72,25 @@ function redirectWithParams(to) {
   };
 }
 
-/* ── V1 Admin Dashboard Wrappers (temporary) ────────────────────── */
+/* ── Admin shell helpers ─────────────────────────────────────────── */
 
-function DashboardCases(props) {
+function AdminPlaceholder({ icon, title, description, children }) {
   return (
-    <Dashboard>
-      <CasoTable {...props} />
-      <CustomButton
-        to="/dashboard/add/caso"
-        className="red"
-        large
-        floating
-        fab
-        icon="add"
-        tooltip={{ text: "Agregar Caso", position: 'top' }}
-        waves="light"
-      />
-    </Dashboard>
+    <V2AdminApp>
+      <div className="v2-page-container">
+        <V2UnderConstruction icon={icon} title={title} description={description}>
+          {children}
+        </V2UnderConstruction>
+      </div>
+    </V2AdminApp>
   );
 }
 
-function DashBoardSummary(props) {
+function AdminLegacy({ children }) {
   return (
-    <Dashboard>
-      <Summary {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardEditCaso(props) {
-  return (
-    <Dashboard>
-      <CasoContainer {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardEditEspecialidades() {
-  return (
-    <Dashboard>
-      <EspecialidadForm />
-    </Dashboard>
-  )
-}
-
-function DashboardEspecialidades(props) {
-  return (
-    <Dashboard>
-      <Especialidades {...props} />
-      <CustomButton
-        to="/dashboard/new/especialidad"
-        className="red btn-large btn-floating direction-top active"
-        node="a"
-        fab
-        icon="add"
-        tooltip={{ text: "Agregar especialidad", position: 'top' }}
-        waves="light"
-      />
-    </Dashboard>
-  );
-}
-
-function DashboardUsers(props) {
-  return (
-    <Dashboard>
-      <UserTable {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardExams(props) {
-  return (
-    <Dashboard>
-      <ExamenTable {...props} />
-      <CustomButton
-        to="/dashboard/new/exam"
-        className="red btn-large btn-floating direction-top active"
-        node="a"
-        fab
-        icon="add"
-        tooltip={{ text: "Agregar examen", position: 'top' }}
-        waves="light"
-      />
-    </Dashboard>
-  );
-}
-
-function DashboardEditExamen(props) {
-  return (
-    <Dashboard>
-      <ExamenForm {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardUserCreate(props) {
-  return (
-    <Dashboard>
-      <UserForm {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardQuestions(props) {
-  return (
-    <Dashboard>
-      <QuestionTable {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardQuestionView(props) {
-  return (
-    <Dashboard>
-      <QuestionDetail mode="view" {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardQuestionEdit(props) {
-  return (
-    <Dashboard>
-      <QuestionDetail mode="edit" {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardQuestionCreate(props) {
-  return (
-    <Dashboard>
-      <QuestionDetail mode="create" {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardFlashcards(props) {
-  return (
-    <Dashboard>
-      <FlashcardTable {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardFlashcardsCreate(props) {
-  return (
-    <Dashboard>
-      <FlashcardCreate {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardAchievements(props) {
-  return (
-    <Dashboard>
-      <AchievementTable {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardAchievementCreate(props) {
-  return (
-    <Dashboard>
-      <AchievementForm {...props} />
-    </Dashboard>
-  );
-}
-
-function DashboardAchievementEdit(props) {
-  return (
-    <Dashboard>
-      <AchievementForm {...props} />
-    </Dashboard>
+    <V2AdminApp>
+      <div className="v2-admin-legacy">{children}</div>
+    </V2AdminApp>
   );
 }
 
@@ -330,47 +171,44 @@ export default function AppRoutes() {
       <PlayerRoute path="/flashcards/crear" component={() => (<V2App><V2FlashcardCreator /></V2App>)} />
       <PlayerRoute path="/flashcards/generar" component={() => (<V2App><V2AIFlashcardGenerator /></V2App>)} />
 
-      {/* ── Admin Protected Routes (V2) ── */}
-      <PrivateRoute path="/admin" exact component={() => (<V2App><V2AdminDashboard /></V2App>)} />
-      <PrivateRoute path="/admin/usuarios" component={() => (<V2App><V2AdminUsers /></V2App>)} />
-      <PrivateRoute path="/admin/flashcards/moderacion" component={() => (<V2App><V2AdminFlashcardModeration /></V2App>)} />
-      {/* V2 admin CRUD (antes del bloque V1: el Switch usa la primera coincidencia).
-          Las rutas V1 equivalentes quedan inalcanzables y se borran en la limpieza. */}
-      <PrivateRoute path="/admin/especialidades" exact component={() => (<V2App><V2AdminEspecialidades /></V2App>)} />
-      <PrivateRoute path="/admin/new/especialidad" component={() => (<V2App><V2AdminEspecialidadForm /></V2App>)} />
-      <PrivateRoute path="/admin/edit/especialidad/:identificador" component={() => (<V2App><V2AdminEspecialidadForm /></V2App>)} />
-      <PrivateRoute path="/admin/logros/new" component={() => (<V2App><V2AdminLogroForm /></V2App>)} />
-      <PrivateRoute path="/admin/logros/edit/:id" component={() => (<V2App><V2AdminLogroForm /></V2App>)} />
-      <PrivateRoute path="/admin/logros" exact component={() => (<V2App><V2AdminLogros /></V2App>)} />
+      {/* ── Admin Protected Routes (shell V2AdminApp) ── */}
+      <PrivateRoute path="/admin" exact component={() => (<V2AdminApp><V2AdminDashboard /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/resumen" exact component={() => <Redirect to="/admin" />} />
+      <PrivateRoute path="/admin/usuarios" exact component={() => (<V2AdminApp><V2AdminUsers /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/players" exact component={() => <Redirect to="/admin/usuarios" />} />
+      <PrivateRoute path="/admin/players/new" component={(props) => (<AdminLegacy><UserForm {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/flashcards/moderacion" exact component={() => (<V2AdminApp><V2AdminFlashcardModeration /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/flashcards" exact component={(props) => (<AdminLegacy><FlashcardTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/flashcards/new" exact component={(props) => (<AdminLegacy><FlashcardCreate {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/especialidades" exact component={() => (<V2AdminApp><V2AdminEspecialidades /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/new/especialidad" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/edit/especialidad/:identificador" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/logros/new" component={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/logros/edit/:id" component={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/logros" exact component={() => (<V2AdminApp><V2AdminLogros /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/contribuciones" component={() => (
+        <AdminPlaceholder
+          icon='volunteer_activism'
+          title='Contribuciones'
+          description='La revisión de contribuciones de casos clínicos estará disponible en una próxima fase.'
+        />
+      )} />
+      <PrivateRoute path="/admin/questions" exact component={(props) => (<AdminLegacy><QuestionTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/questions/new" exact component={(props) => (<AdminLegacy><QuestionDetail mode="create" {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/questions/:id/edit" exact component={(props) => (<AdminLegacy><QuestionDetail mode="edit" {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/questions/:id" exact component={(props) => (<AdminLegacy><QuestionDetail mode="view" {...props} /></AdminLegacy>)} />
+
+      {/* Casos y exámenes: listas y editores actuales dentro del shell V2 mientras llega su pantalla V2 */}
+      <PrivateRoute path="/admin/casos" exact component={() => <Redirect to="/admin/casos/1" />} />
+      <PrivateRoute path="/admin/casos/:page" exact component={(props) => (<AdminLegacy><CasoTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/edit/caso/:identificador" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/new/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/add/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/examenes" exact component={(props) => (<AdminLegacy><ExamenTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/new/exam" component={(props) => (<AdminLegacy><ExamenForm {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/edit/exam/:identificador" component={(props) => (<AdminLegacy><ExamenForm {...props} /></AdminLegacy>)} />
       <Route path="/admin/logout" exact component={AdminLogout} />
       <Route path="/dashboard/logout" exact component={AdminLogout} />
-
-      {/* ── Admin CRUD (V1 — temporary until Phase 5) ──
-          Movido de /dashboard/* a /admin/*: /dashboard lo usa el jugador y
-          ambos en el mismo <Switch> hacian que la ruta V1 fuera inalcanzable.
-          Ver enarmweb#116. */}
-      <PrivateRoute path="/admin/resumen" exact component={DashBoardSummary} />
-      <PrivateRoute path="/admin/casos/:page" exact component={DashboardCases} />
-      <PrivateRoute path="/admin/edit/caso/:identificador" component={DashboardEditCaso} />
-      <PrivateRoute path="/admin/new/caso" component={DashboardEditCaso} />
-      <PrivateRoute path="/admin/add/caso" component={DashboardEditCaso} />
-      <PrivateRoute path="/admin/especialidades" component={DashboardEspecialidades} />
-      <PrivateRoute path="/admin/new/especialidad" component={DashboardEditEspecialidades} />
-      <PrivateRoute path="/admin/edit/especialidad/:identificador" component={DashboardEditEspecialidades} />
-      <PrivateRoute path="/admin/players" exact component={DashboardUsers} />
-      <PrivateRoute path="/admin/players/new" component={DashboardUserCreate} />
-      <PrivateRoute path="/admin/questions" exact component={DashboardQuestions} />
-      <PrivateRoute path="/admin/questions/new" component={DashboardQuestionCreate} />
-      <PrivateRoute path="/admin/questions/:id/edit" component={DashboardQuestionEdit} />
-      <PrivateRoute path="/admin/questions/:id" component={DashboardQuestionView} />
-      <PrivateRoute path="/admin/flashcards" exact component={DashboardFlashcards} />
-      <PrivateRoute path="/admin/flashcards/new" component={DashboardFlashcardsCreate} />
-      <PrivateRoute path="/admin/examenes" component={DashboardExams} />
-      <PrivateRoute path="/admin/logros" exact component={DashboardAchievements} />
-      <PrivateRoute path="/admin/logros/new" component={DashboardAchievementCreate} />
-      <PrivateRoute path="/admin/logros/edit/:id" component={DashboardAchievementEdit} />
-      <PrivateRoute path="/admin/new/exam" component={DashboardEditExamen} />
-      <PrivateRoute path="/admin/edit/exam/:identificador" component={DashboardEditExamen} />
 
       {/* Rutas V1 viejas de admin: se redirigen al path nuevo */}
       <Route path="/dashboard/casos/:page" exact render={redirectWithParams("/admin/casos/:page")} />

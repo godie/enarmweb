@@ -94,4 +94,31 @@ describe('V2Navi', () => {
     const logoLink = screen.getByLabelText('Ir al inicio');
     expect(logoLink.getAttribute('href')).toBe('/dashboard');
   });
+
+  it('keeps a fixed order independent of stored frequency and removes the frequency hint', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    localStorage.setItem('v2_nav_frequency', JSON.stringify({ '/perfil': 99, '/mensajes': 50 }));
+
+    const { container } = render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const railLabels = [...container.querySelectorAll('.v2-nav-items-container .v2-nav-label')]
+      .map((el) => el.textContent);
+    expect(railLabels).toEqual([
+      'Inicio', 'Práctica', 'Simulacro', 'Ranking', 'Imágenes', 'Repaso', 'Ver más',
+    ]);
+
+    const drawerLabels = [...container.querySelectorAll('.v2-nav-drawer-item .v2-label-large')]
+      .map((el) => el.textContent);
+    expect(drawerLabels).toEqual([
+      'Biblioteca', 'Errores', 'Contribuir', 'Mis Casos', 'Mensajes',
+      'Suscripción', 'Cupones', 'Perfil',
+    ]);
+
+    expect(screen.queryByText('Los items se ordenan según tu uso')).toBeNull();
+    localStorage.removeItem('v2_nav_frequency');
+  });
 });
