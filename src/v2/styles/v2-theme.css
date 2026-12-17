@@ -2596,3 +2596,14 @@ button:focus-visible,
     background: var(--v2-scrim);
   }
 }
+
+/* Admin V2 simple tables: scroll horizontal interno sin desbordar el documento */
+.v2-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.v2-table-wrap > .v2-table {
+  min-width: 680px;
+}
