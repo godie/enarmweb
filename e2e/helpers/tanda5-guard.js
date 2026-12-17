@@ -1,0 +1,157 @@
+export const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+export const CREATE_FIELDS = {
+  user: { wrapper: 'user', markerField: 'username', markerPrefix: /^e2e_t5_/i },
+  flashcard: { wrapper: null, markerField: 'front', markerPrefix: /^E2E T5 / },
+  clinical_case: { wrapper: 'clinical_case', markerField: 'name', markerPrefix: /^E2E T5 / },
+  exam: { wrapper: 'exam', markerField: 'name', markerPrefix: /^E2E T5 / },
+  achievement: { wrapper: 'achievement', markerField: 'name', markerPrefix: /^E2E T5 / },
+  question: { wrapper: 'question', markerField: 'text', markerPrefix: /^E2E T5 / },
+};
+
+const MUTATION_PATTERNS = [
+  [/^\/users\/(\d+)$/, 'user'],
+  [/^\/v2\/admin\/flashcards\/(\d+)$/, 'flashcard'],
+  [/^\/clinical_cases\/(\d+)$/, 'clinical_case'],
+  [/^\/exams\/(\d+)$/, 'exam'],
+  [/^\/achievements\/(\d+)$/, 'achievement'],
+  [/^\/questions\/(\d+)$/, 'question'],
+];
+
+export function parseMutationTarget(pathname) {
+  for (const [pattern, type] of MUTATION_PATTERNS) {
+    const match = pathname.match(pattern);
+    if (match) return { type, id: Number(match[1]) };
+  }
+  return null;
+}
+
+function parseJson(raw) {
+  if (raw === null || raw === undefined || raw === '') return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export class Tanda5WriteGuard {
+  constructor({
+    verifyMarker = async () => ({ found: true }),
+    allowPublishedFlashcards = false,
+  } = {}) {
+    this.verifyMarker = verifyMarker;
+    this.allowPublishedFlashcards = allowPublishedFlashcards;
+    this.expectedCreates = [];
+    this.expectedMutations = [];
+    this.blocked = [];
+  }
+
+  expectCreate({ type, origin, pathname, marker }) {
+    const config = CREATE_FIELDS[type];
+    if (!config) throw new Error(`Tipo de alta no soportado: ${type}`);
+    if (!config.markerPrefix.test(String(marker || ''))) throw new Error(`Marcador inválido para alta ${type}`);
+    const item = { type, origin, pathname, marker, authorized: false, responseHandled: false };
+    this.expectedCreates.push(item);
+    return item;
+  }
+
+  expectMutation({ method, type, id, marker }) {
+    const item = {
+      method: String(method).toUpperCase(),
+      type,
+      id: Number(id),
+      marker,
+      authorized: false,
+    };
+    this.expectedMutations.push(item);
+    return item;
+  }
+
+  validateCreate(item, payload) {
+    const config = CREATE_FIELDS[item.type];
+    const body = config.wrapper ? payload?.[config.wrapper] : payload;
+    if (!body || typeof body !== 'object') throw new Error('payload de alta inválido');
+    const marker = body[config.markerField];
+    if (marker !== item.marker || !config.markerPrefix.test(String(marker || ''))) {
+      throw new Error('marcador de alta no coincide');
+    }
+    if (item.type === 'clinical_case' && body.status !== 'pending') {
+      throw new Error('el alta de caso debe ser pending');
+    }
+    if (item.type === 'exam' && body.active !== false) {
+      throw new Error('el alta de examen debe ser active:false');
+    }
+    if (item.type === 'flashcard' && !this.allowPublishedFlashcards) {
+      throw new Error('alta de flashcard publicada solo permitida en entorno aislado');
+    }
+  }
+
+  async evaluateRequest(method, url, postData) {
+    const upper = String(method || '').toUpperCase();
+    if (SAFE_METHODS.has(upper)) return { action: 'continue' };
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      return { action: 'abort', blocked: { method: upper, type: 'unknown', id: null, reason: 'url inválida' } };
+    }
+    const origin = parsedUrl.origin;
+    const pathname = parsedUrl.pathname;
+
+    if (upper === 'POST') {
+      const item = this.expectedCreates.find(
+        (candidate) => !candidate.authorized && candidate.origin === origin && candidate.pathname === pathname
+      );
+      if (!item) {
+        return { action: 'abort', blocked: { method: upper, type: 'unexpected', id: null, reason: 'alta no prevista' } };
+      }
+      const payload = parseJson(postData);
+      if (payload === null) {
+        return { action: 'abort', blocked: { method: upper, type: item.type, id: null, reason: 'payload inválido' } };
+      }
+      try {
+        this.validateCreate(item, payload);
+      } catch (err) {
+        return { action: 'abort', blocked: { method: upper, type: item.type, id: null, reason: err.message } };
+      }
+      item.authorized = true;
+      return { action: 'continue', create: item };
+    }
+
+    if (['PUT', 'PATCH', 'DELETE'].includes(upper)) {
+      const target = parseMutationTarget(pathname);
+      if (!target) {
+        return { action: 'abort', blocked: { method: upper, type: 'unexpected', id: null, reason: 'ruta de mutación no prevista' } };
+      }
+      const item = this.expectedMutations.find(
+        (candidate) => !candidate.authorized
+          && candidate.method === upper
+          && candidate.type === target.type
+          && candidate.id === target.id
+      );
+      if (!item) {
+        return { action: 'abort', blocked: { method: upper, type: target.type, id: target.id, reason: 'mutación no prevista' } };
+      }
+      const verdict = await this.verifyMarker(item.type, item.id, item.marker);
+      if (!verdict?.found) {
+        return { action: 'abort', blocked: { method: upper, type: item.type, id: item.id, reason: 'marcador no verificado' } };
+      }
+      item.authorized = true;
+      return { action: 'continue', mutation: item };
+    }
+
+    return { action: 'abort', blocked: { method: upper, type: 'unexpected', id: null, reason: 'método de escritura no previsto' } };
+  }
+
+  async install(context) {
+    return context.route('**/*', async (route) => {
+      const request = route.request();
+      const decision = await this.evaluateRequest(request.method(), request.url(), request.postData());
+      if (decision.action === 'continue') return route.continue();
+      this.blocked.push(decision.blocked);
+      return route.abort('blockedbyclient');
+    });
+  }
+}
