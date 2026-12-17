@@ -8,7 +8,7 @@ import Auth from '../../modules/Auth';
 // Mock services
 vi.mock('../../services/LeaderboardService', () => ({
   default: {
-    getTopUsers: vi.fn()
+    getNationalLeaderboard: vi.fn()
   }
 }));
 
@@ -41,7 +41,7 @@ describe('V2SessionSummary', () => {
     vi.clearAllMocks();
     Auth.getUserInfo.mockReturnValue({ id: '123', name: 'García' });
     // Make service return a never-resolving promise to avoid act() warnings during initial render tests
-    LeaderboardService.getTopUsers.mockReturnValue(new Promise(() => {}));
+    LeaderboardService.getNationalLeaderboard.mockReturnValue(new Promise(() => {}));
   });
 
   it('renders correctly with session data', async () => {

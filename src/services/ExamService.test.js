@@ -45,6 +45,15 @@ describe("ExamService", () => {
         params: { page: page },
       });
     });
+
+    it("passes category_id when filtering exams", async () => {
+      const expectedUrl = `${baseApiUrl}/exams`;
+      await ExamService.getExams(1, 3);
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
+        ...expectedHeaders,
+        params: { page: 1, category_id: 3 },
+      });
+    });
   });
 
   describe("loadRandomCaso", () => {
