@@ -122,7 +122,7 @@ describe('V2Examen', () => {
 
     // Confirm button should be enabled
     const confirmBtn = await screen.findByRole('button', { name: /Confirmar respuesta/i });
-    expect(confirmBtn).not.toBeDisabled();
+    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
   });
 
   it('allows selecting an answer using alpha keyboard shortcut', async () => {
@@ -139,7 +139,7 @@ describe('V2Examen', () => {
 
     // Confirm button should be enabled
     const confirmBtn = await screen.findByRole('button', { name: /Confirmar respuesta/i });
-    expect(confirmBtn).not.toBeDisabled();
+    await waitFor(() => expect(confirmBtn).not.toBeDisabled());
   });
 
   it('allows submitting an answer using Enter key', async () => {
