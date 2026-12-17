@@ -181,13 +181,16 @@ const QuestionCard = ({ error, isExpanded, onToggle }) => {
   );
 };
 
-const SpecialtyProgress = ({ specialty, maxCount }) => {
+const SpecialtyProgress = ({ specialty, maxCount, isMine }) => {
   const percentage = (specialty.count / maxCount) * 100;
 
   return (
     <div className='v2-mb-16'>
       <div className='v2-flex-justify-between v2-mb-8'>
-        <span className='v2-label-large'>{specialty.name}</span>
+        <span className='v2-label-large'>
+          {specialty.name}
+          {isMine && <span className='v2-badge' style={{ marginLeft: '8px' }}>Tu especialidad</span>}
+        </span>
         <span className='v2-label-large' style={{ color: specialty.color }}>
           {specialty.count} {specialty.count === 1 ? 'error' : 'errores'}
         </span>
@@ -209,25 +212,31 @@ const V2ErrorReview = () => {
   const [failedAnswers, setFailedAnswers] = useState([]);
   const [weaknesses, setWeaknesses] = useState([]);
   const [expandedId, setExpandedId] = useState(null);
-  const [showAllWeaknesses, setShowAllWeaknesses] = useState(false);
-  const { preferredIds } = useMySpecialties({ loadCategories: false });
+  const { preferredIds } = useMySpecialties();
   const hasPreferences = preferredIds.length > 0;
 
-  const myWeaknesses = useMemo(() => {
+  const rawSpecialtyId = (item) => String(item?.id || '').replace(/^esp/, '');
+
+  const sortedWeaknesses = useMemo(() => {
     if (!hasPreferences) return weaknesses;
-    const byId = new Map();
-    weaknesses.forEach((item) => {
-      const rawId = String(item.id || '').replace(/^esp/, '');
-      if (preferredIds.includes(rawId)) byId.set(rawId, item);
+    return [...weaknesses].sort((a, b) => {
+      const aIndex = preferredIds.indexOf(rawSpecialtyId(a));
+      const bIndex = preferredIds.indexOf(rawSpecialtyId(b));
+      if (aIndex >= 0 && bIndex >= 0) return aIndex - bIndex;
+      if (aIndex >= 0) return -1;
+      if (bIndex >= 0) return 1;
+      return 0;
     });
-    return preferredIds.map((id) => byId.get(id)).filter(Boolean);
   }, [weaknesses, preferredIds, hasPreferences]);
 
-  const displayedWeaknesses = !hasPreferences || showAllWeaknesses ? weaknesses : myWeaknesses;
+  const displayedWeaknesses = sortedWeaknesses;
+  const chartMax = Math.max(1, ...displayedWeaknesses.map((item) => Number(item.count) || 0));
 
   const stats = useMemo(() => {
     const totalErrors = weaknesses.reduce((sum, item) => sum + (item.count || 0), 0) || failedAnswers.length;
-    const mostFailedSpecialty = displayedWeaknesses.length > 0 ? displayedWeaknesses[0] : null;
+    const mostFailedSpecialty = displayedWeaknesses.reduce((weakest, item) => (
+      !weakest || (Number(item.count) || 0) > (Number(weakest.count) || 0) ? item : weakest
+    ), null);
     return { totalErrors, mostFailedSpecialty };
   }, [failedAnswers, weaknesses, displayedWeaknesses]);
 
@@ -310,30 +319,22 @@ const V2ErrorReview = () => {
             {!hasPreferences && (
               <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
             )}
-            {hasPreferences && (
-              <button
-                type='button'
-                className='v2-btn-flat v2-label-medium'
-                onClick={() => setShowAllWeaknesses((prev) => !prev)}
-              >
-                {showAllWeaknesses ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
-              </button>
-            )}
             <Link to='/perfil' className='v2-label-medium v2-text-primary'>Editar mis especialidades</Link>
           </div>
-          {displayedWeaknesses.length === 0 ? (
-            <p className='v2-body-medium v2-opacity-70'>Sin errores registrados en tus especialidades.</p>
-          ) : (
-            <div className='v2-flex-col v2-gap-16'>
-              {displayedWeaknesses.slice(0, 5).map((specialty) => (
+          <div id='error-weaknesses-list' className='v2-flex-col v2-gap-16'>
+            {displayedWeaknesses.length === 0 ? (
+              <p className='v2-body-medium v2-opacity-70'>No hay debilidades por especialidad en el resumen.</p>
+            ) : (
+              displayedWeaknesses.slice(0, 5).map((specialty) => (
                 <SpecialtyProgress
                   key={specialty.id || specialty.name}
                   specialty={specialty}
-                  maxCount={displayedWeaknesses[0]?.count || 1}
+                  maxCount={chartMax}
+                  isMine={hasPreferences && preferredIds.includes(rawSpecialtyId(specialty))}
                 />
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </section>
 
         <section

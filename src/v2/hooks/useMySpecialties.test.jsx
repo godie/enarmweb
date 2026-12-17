@@ -62,6 +62,24 @@ describe('useMySpecialties helper', () => {
     expect(getOrderedPreferredIds({ specialties: [] }).ids).toEqual([]);
   });
 
+  it('uses legacy priority_category_id as a single selection only when the list is absent', () => {
+    expect(getOrderedPreferredIds({ priority_category_id: 2 }).ids).toEqual(['2']);
+    const legacy = applyMySpecialties(categories, { priority_category_id: 2 });
+    expect(legacy.mySpecialties.map((c) => c.id)).toEqual([2]);
+    const cleared = applyMySpecialties(categories, { specialties: [], priority_category_id: 2 });
+    expect(cleared.usingFallback).toBe(true);
+    expect(getOrderedPreferredIds({ specialties: [], priority_category_id: 2 }).ids).toEqual([]);
+  });
+
+  it('treats stale-only configured ids as fallback and exposes no preferred ids', async () => {
+    Auth.getUserInfo.mockReturnValue({ id: 1, preferences: { specialties: [999] } });
+    const { result } = renderHook(() => useMySpecialties());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.usingFallback).toBe(true);
+    expect(result.current.visibleSpecialties).toEqual(categories);
+    expect(result.current.preferredIds).toEqual([]);
+  });
+
   it('filters specialty options by search text', () => {
     expect(filterSpecialtyOptions(categories, 'cardio').map((c) => c.id)).toEqual([3]);
     expect(filterSpecialtyOptions(categories, '  ')).toEqual(categories);

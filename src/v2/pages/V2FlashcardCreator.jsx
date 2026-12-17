@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import AIService from '../../services/AIService';
@@ -102,6 +102,12 @@ const V2FlashcardCreator = () => {
     ? MOCK_SPECIALTIES
     : visibleSpecialties;
   const shownError = error || (categoriesError ? 'Modo de demostración. Los datos reales no están disponibles.' : null);
+
+  useEffect(() => {
+    if (specialtyId && !specialties.some((spec) => String(spec.id) === String(specialtyId))) {
+      setSpecialtyId('');
+    }
+  }, [specialties, specialtyId]);
   
   // Preview mode
   const [showPreview, setShowPreview] = useState(false);
@@ -116,12 +122,13 @@ const V2FlashcardCreator = () => {
   const [showSuccess, setShowSuccess] = useState(false);
 
   // Validate form
-  const isFormValid = front.trim().length > 0 && back.trim().length > 0 && specialtyId;
+  const hasVisibleSpecialty = specialties.some((spec) => String(spec.id) === String(specialtyId));
+  const isFormValid = front.trim().length > 0 && back.trim().length > 0 && hasVisibleSpecialty;
 
   // Handle save
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!isFormValid) return;
+    if (!isFormValid || !hasVisibleSpecialty) return;
 
     setSaving(true);
     setError(null);
@@ -143,7 +150,7 @@ const V2FlashcardCreator = () => {
 
   // Handle AI generation
   const handleAIGenerate = async () => {
-    if (!aiPrompt.trim() || !specialtyId) {
+    if (!aiPrompt.trim() || !hasVisibleSpecialty) {
       setAiError('Por favor, ingresa un tema y selecciona una especialidad.');
       return;
     }
@@ -286,7 +293,7 @@ const V2FlashcardCreator = () => {
               <button 
                 className='v2-btn-primary'
                 onClick={handleAIGenerate}
-                disabled={generating || !specialtyId || !aiPrompt.trim()}
+                disabled={generating || !hasVisibleSpecialty || !aiPrompt.trim()}
               >
                 {generating ? (
                   <>
@@ -301,7 +308,7 @@ const V2FlashcardCreator = () => {
                 )}
               </button>
             </div>
-            {!specialtyId && (
+            {!hasVisibleSpecialty && (
               <p className='v2-ai-hint'>
                 <i className='material-icons'>info</i>
                 Selecciona una especialidad primero para usar el generador de IA
@@ -345,7 +352,13 @@ const V2FlashcardCreator = () => {
                 <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
               )}
               {showAllToggleVisible && (
-                <button type='button' className='v2-btn-flat v2-label-medium' onClick={toggleShowAll}>
+                <button
+                  type='button'
+                  className='v2-btn-flat v2-label-medium'
+                  onClick={toggleShowAll}
+                  aria-expanded={showAll}
+                  aria-controls='specialty-select'
+                >
                   {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
                 </button>
               )}

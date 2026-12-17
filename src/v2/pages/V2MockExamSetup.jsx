@@ -49,10 +49,29 @@ const V2MockExamSetup = () => {
     loadExams();
   }, [loadExams]);
 
+  useEffect(() => {
+    if (selectedCategory != null && !categories.some((cat) => String(cat.id) === String(selectedCategory))) {
+      setSelectedCategory(null);
+      setSelectedExamId(null);
+    }
+  }, [categories, selectedCategory]);
+
+  const allowedExams = useMemo(() => {
+    if (usingFallback || showAll) return exams;
+    const visibleIds = new Set(categories.map((cat) => String(cat.id)));
+    return exams.filter((exam) => visibleIds.has(String(exam.category_id)));
+  }, [exams, categories, usingFallback, showAll]);
+
   const filteredExams = useMemo(() => {
-    if (!selectedCategory) return exams;
-    return exams.filter((exam) => String(exam.category_id) === String(selectedCategory));
-  }, [exams, selectedCategory]);
+    if (!selectedCategory) return allowedExams;
+    return allowedExams.filter((exam) => String(exam.category_id) === String(selectedCategory));
+  }, [allowedExams, selectedCategory]);
+
+  useEffect(() => {
+    if (selectedExamId != null && !filteredExams.some((exam) => exam.id === selectedExamId)) {
+      setSelectedExamId(null);
+    }
+  }, [filteredExams, selectedExamId]);
 
   const selectedExam = useMemo(
     () => filteredExams.find((exam) => exam.id === selectedExamId) || null,
@@ -108,7 +127,13 @@ const V2MockExamSetup = () => {
               <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
             )}
             {showAllToggleVisible && (
-              <button type='button' className='v2-btn-flat v2-label-medium' onClick={toggleShowAll}>
+              <button
+                type='button'
+                className='v2-btn-flat v2-label-medium'
+                onClick={toggleShowAll}
+                aria-expanded={showAll}
+                aria-controls='mock-exam-specialties-list'
+              >
                 {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
               </button>
             )}
@@ -122,7 +147,7 @@ const V2MockExamSetup = () => {
               <button className='v2-btn-tonal' onClick={retryCategories}>Reintentar</button>
             </div>
           )}
-          <div className='v2-flex v2-flex-wrap' style={{ gap: '10px' }}>
+          <div id='mock-exam-specialties-list' className='v2-flex v2-flex-wrap' style={{ gap: '10px' }}>
             {categoriesLoading ? (
               <p className='v2-body-medium v2-opacity-70' role='status'>Cargando especialidades…</p>
             ) : categories.map((cat) => (

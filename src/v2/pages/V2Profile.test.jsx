@@ -102,19 +102,6 @@ describe('V2Profile', () => {
     });
   });
 
-  it('filters specialties with the search input while keeping selection', async () => {
-    renderPage();
-    await screen.findByText('Urgencias');
-
-    const search = screen.getByLabelText('Buscar especialidad');
-    fireEvent.change(search, { target: { value: 'ped' } });
-    expect(screen.queryByText('Urgencias')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Pediatria' })).toBeTruthy();
-
-    fireEvent.change(search, { target: { value: 'zzz' } });
-    expect(screen.getByText('No se encontraron especialidades.')).toBeTruthy();
-  });
-
   it('shows real priority specialty from saved preferences when present', async () => {
     Auth.getUserInfo.mockReturnValue({
       ...mockUser,

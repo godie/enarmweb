@@ -86,10 +86,33 @@ describe('V2PracticaLanding', () => {
     expect(order).toEqual(['Urgencias', 'General']);
     expect(screen.getByText('Urgencias').closest('button').className).not.toContain('v2-selected');
 
-    fireEvent.click(screen.getByRole('button', { name: /Ver todas las especialidades/i }));
+    const disclosure = screen.getByRole('button', { name: /Ver todas las especialidades/i });
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(disclosure.getAttribute('aria-controls'))).toBeTruthy();
+    fireEvent.click(disclosure);
     expect(await screen.findByText('Pediatria')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Ver solo mis especialidades/i }).getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: /Ver solo mis especialidades/i }));
     await waitFor(() => expect(screen.queryByText('Pediatria')).toBeNull());
+  });
+
+  it('clears a selection that disappears when the list collapses before starting', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      id: 5,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    });
+    renderPage();
+
+    await screen.findByText('Urgencias');
+    fireEvent.click(screen.getByRole('button', { name: /Ver todas las especialidades/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pediatria/i }));
+    expect(screen.getByRole('button', { name: /Pediatria/i }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: /Ver solo mis especialidades/i }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Pediatria/i })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Comenzar/i }));
+    const route = await screen.findByTestId('caso-route');
+    expect(route.textContent).toBe('/caso/random');
   });
 
   it('shows error state when categories fail and retries', async () => {

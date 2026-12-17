@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import V2Login from '../pages/V2Login';
 import UserService from '../../services/UserService';
 import { alertError } from '../../services/AlertService';
+import Auth from '../../modules/Auth';
 
 // Mock UserService
 vi.mock('../../services/UserService', () => ({
@@ -183,6 +184,32 @@ describe('V2Login', () => {
     expect(serialized).not.toContain('login failed secret-message-value');
     expect(consoleSpy.mock.calls.flat()).not.toContain(loginError);
     consoleSpy.mockRestore();
+  });
+
+  it('hydrates saved preferences from the Google login response', async () => {
+    const payload = btoa(JSON.stringify({ sub: 'g-1', email: 'google@example.com', name: 'Google User' }));
+    const credential = `header.${payload}.sig`;
+    UserService.googleLogin.mockResolvedValueOnce({
+      data: {
+        token: 'google-token',
+        id: 44,
+        role: 'player',
+        preferences: { specialties: [2, 3], priority_category_id: 3, theme: 'dark' },
+      },
+    });
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+    await act(async () => { callback({ credential }); });
+    await waitFor(() => expect(UserService.googleLogin).toHaveBeenCalled());
+    expect(Auth.authenticateUser).toHaveBeenCalledWith('google-token');
+    expect(Auth.saveUserInfo).toHaveBeenCalledWith(expect.objectContaining({
+      id: 44,
+      role: 'player',
+      preferences: { specialties: [2, 3], priority_category_id: 3, theme: 'dark' },
+    }));
   });
 
   it('shows password toggle button', () => {

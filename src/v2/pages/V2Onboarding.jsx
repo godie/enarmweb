@@ -4,7 +4,7 @@ import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import { normalizePreferences } from '../utils/preferences';
-import { filterSpecialtyOptions } from '../hooks/useMySpecialties';
+import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const V2Onboarding = () => {
@@ -15,8 +15,10 @@ const V2Onboarding = () => {
     const [categoriesError, setCategoriesError] = useState(null);
     const [selectedSpecs, setSelectedSpecs] = useState(() => {
         const prefs = normalizePreferences(Auth.getUserInfo()?.preferences);
-        if (!Array.isArray(prefs.specialties)) return [];
-        return [...new Set(prefs.specialties.map((id) => Number(id)).filter(Number.isFinite))];
+        return getOrderedPreferredIds(prefs)
+            .ids
+            .map((id) => Number(id))
+            .filter(Number.isFinite);
     });
     const [specialtySearch, setSpecialtySearch] = useState('');
     const [selectedYear, setSelectedYear] = useState(null);
@@ -31,7 +33,9 @@ const V2Onboarding = () => {
         setCategoriesError(null);
         try {
             const res = await ExamService.loadCategories();
-            setCategories(Array.isArray(res.data) ? res.data : []);
+            const list = Array.isArray(res.data) ? res.data : [];
+            setCategories(list);
+            setSelectedSpecs((prev) => prev.filter((id) => list.some((cat) => Number(cat.id) === Number(id))));
         } catch (err) {
             console.error('Error loading categories:', err);
             setCategories([]);
@@ -143,7 +147,7 @@ const V2Onboarding = () => {
                     )}
                     <button
                         className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-48'
-                        disabled={selectedSpecs.length === 0}
+                        disabled={selectedSpecs.length === 0 || categoriesLoading || categories.length === 0}
                         onClick={() => setStep(2)}
                     >
                         Continuar

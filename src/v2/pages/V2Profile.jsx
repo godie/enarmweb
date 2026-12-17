@@ -6,7 +6,7 @@ import ExamService from '../../services/ExamService';
 import { alertSuccess } from '../../services/AlertService';
 import Util from '../../commons/Util';
 import { normalizePreferences } from '../utils/preferences';
-import { filterSpecialtyOptions } from '../hooks/useMySpecialties';
+import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const V2Profile = () => {
@@ -28,7 +28,7 @@ const V2Profile = () => {
     const [specialtySearch, setSpecialtySearch] = useState('');
 
     const selectedSpecialties = useMemo(
-        () => (Array.isArray(preferences.specialties) ? preferences.specialties : []),
+        () => getOrderedPreferredIds(preferences).ids.map((id) => (Number.isFinite(Number(id)) ? Number(id) : id)),
         [preferences]
     );
     const filteredCategories = useMemo(

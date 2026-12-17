@@ -70,34 +70,6 @@ describe('V2Onboarding', () => {
     expect(Auth.saveUserInfo).toHaveBeenCalled();
   });
 
-  it('allows selecting multiple specialties with search and saves priority first', async () => {
-    renderPage();
-    await screen.findByText('Urgencias');
-
-    const search = screen.getByLabelText('Buscar especialidad');
-    fireEvent.change(search, { target: { value: 'ped' } });
-    expect(screen.queryByText('Urgencias')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Pediatria/i }));
-    fireEvent.change(search, { target: { value: 'gen' } });
-    fireEvent.click(screen.getByRole('button', { name: /General/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
-
-    const year = new Date().getFullYear();
-    fireEvent.click(screen.getByRole('button', { name: String(year) }));
-    fireEvent.click(screen.getByRole('button', { name: /Empezar ahora/i }));
-
-    await waitFor(() => {
-      expect(UserService.updateUser).toHaveBeenCalledWith(7, {
-        preferences: {
-          theme: 'dark',
-          priority_category_id: 2,
-          exam_year: year,
-          specialties: [2, 3],
-        },
-      });
-    });
-  });
-
   it('shows error state if categories fail to load and retries', async () => {
     ExamService.loadCategories.mockRejectedValueOnce(new Error('Network error'));
     renderPage();

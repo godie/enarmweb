@@ -7,10 +7,18 @@ export const SPECIALTIES_FALLBACK_HINT = 'Configura tus especialidades en tu per
 
 export function getOrderedPreferredIds(preferences) {
     const prefs = normalizePreferences(preferences);
-    const raw = Array.isArray(prefs.specialties) ? prefs.specialties.map((id) => String(id)) : [];
-    const unique = [...new Set(raw)];
-    if (unique.length === 0) return { ids: [], priorityId: null };
+    const hasExplicitList = Array.isArray(prefs.specialties);
+    const explicitIds = hasExplicitList ? prefs.specialties.map((id) => String(id)) : [];
+    const unique = [...new Set(explicitIds)];
     const priorityRaw = prefs.priority_category_id != null ? String(prefs.priority_category_id) : null;
+
+    // Explicit [] means the player cleared the list; don't resurrect a legacy priority.
+    if (unique.length === 0) {
+        if (!hasExplicitList && priorityRaw) {
+            return { ids: [priorityRaw], priorityId: priorityRaw };
+        }
+        return { ids: [], priorityId: null };
+    }
     const priorityId = priorityRaw && unique.includes(priorityRaw) ? priorityRaw : null;
     const ids = priorityId
         ? [priorityId, ...unique.filter((id) => id !== priorityId)]
@@ -58,6 +66,10 @@ export default function useMySpecialties(options = {}) {
         setLoading(true);
         setError(null);
         try {
+            if (typeof ExamService.loadCategories !== 'function') {
+                setCategories([]);
+                return;
+            }
             const res = await ExamService.loadCategories();
             setCategories(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
@@ -86,13 +98,16 @@ export default function useMySpecialties(options = {}) {
     const visibleSpecialties = derived.usingFallback || showAll
         ? categories
         : derived.mySpecialties;
+    const preferredIds = derived.hasPreferences
+        ? ordered.ids.filter((id) => derived.mySpecialties.some((category) => String(category.id) === id))
+        : [];
     const toggleShowAll = useCallback(() => setShowAll((prev) => !prev), []);
 
     return {
         allSpecialties: categories,
         mySpecialties: derived.mySpecialties,
         visibleSpecialties,
-        preferredIds: ordered.ids,
+        preferredIds,
         hasPreferences: derived.hasPreferences,
         usingFallback: derived.usingFallback,
         showAll: derived.usingFallback ? true : showAll,

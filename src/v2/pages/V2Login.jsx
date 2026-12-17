@@ -76,7 +76,8 @@ const V2Login = () => {
         name: googleUser.name,
         email: googleUser.email,
         id: res.data.id,
-        role: res.data.role
+        role: res.data.role,
+        preferences: res.data.preferences
       });
 
       const destination = res.data.role === 'admin' ? '/admin' : '/dashboard';

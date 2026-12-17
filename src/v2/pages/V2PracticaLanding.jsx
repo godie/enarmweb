@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
@@ -17,8 +17,15 @@ const V2PracticaLanding = () => {
         toggleShowAll,
     } = useMySpecialties();
 
+    useEffect(() => {
+        if (selectedCategoryId != null && !categories.some((category) => String(category.id) === String(selectedCategoryId))) {
+            setSelectedCategoryId(null);
+        }
+    }, [categories, selectedCategoryId]);
+
     const handleStart = () => {
-        const query = selectedCategoryId ? `?category_id=${encodeURIComponent(selectedCategoryId)}` : '';
+        const visibleSelection = categories.find((category) => String(category.id) === String(selectedCategoryId));
+        const query = visibleSelection ? `?category_id=${encodeURIComponent(visibleSelection.id)}` : '';
         history.push(`/caso/random${query}`);
     };
 
@@ -41,6 +48,8 @@ const V2PracticaLanding = () => {
                                 type='button'
                                 className='v2-btn-flat v2-label-medium'
                                 onClick={toggleShowAll}
+                                aria-expanded={showAll}
+                                aria-controls='practica-specialties-list'
                             >
                                 {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
                             </button>
@@ -60,7 +69,7 @@ const V2PracticaLanding = () => {
                     ) : categories.length === 0 ? (
                         <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles.</p>
                     ) : (
-                        <div className='v2-grid-auto-fit-sm v2-gap-16'>
+                        <div id='practica-specialties-list' className='v2-grid-auto-fit-sm v2-gap-16'>
                             {categories.map((spec) => {
                                 const active = selectedCategoryId === spec.id;
                                 return (
