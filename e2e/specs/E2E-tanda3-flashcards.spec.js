@@ -24,6 +24,9 @@ test.describe('E2E tanda3: flashcards', () => {
       // El backend devuelve user_flashcards con la flashcard anidada
       const firstCard = due[0]?.flashcard || due[0];
       await expect(page.getByText(firstCard.front).first()).toBeVisible();
+      await expect(page.getByText('(demostración)', { exact: false })).toHaveCount(0);
+      await page.getByRole('button', { name: /Mostrar Respuesta/i }).click();
+      await expect(page.getByText(firstCard.back).first()).toBeVisible();
     }
   });
 
@@ -33,7 +36,11 @@ test.describe('E2E tanda3: flashcards', () => {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([
-          { id: 9001, front: 'E2E Tarjeta de prueba layout', back: 'E2E Respuesta de prueba layout', category: 'General' },
+          {
+            id: 9001,
+            flashcard_id: 501,
+            flashcard: { id: 501, front: 'E2E Tarjeta de prueba layout', back: 'E2E Respuesta de prueba layout', category: 'General' },
+          },
         ]),
       })
     );
