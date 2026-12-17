@@ -7,7 +7,7 @@ import LeaderboardService from '../../services/LeaderboardService';
 // Mock services
 vi.mock('../../services/LeaderboardService', () => ({
   default: {
-    getTopUsers: vi.fn()
+    getNationalLeaderboard: vi.fn()
   }
 }));
 
@@ -40,11 +40,8 @@ vi.mock('react-router-dom', async () => {
 describe('V2SessionSummary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    LeaderboardService.getTopUsers.mockResolvedValue({
-      data: [
-        { id: 1, name: 'Current User' },
-        { id: 2, name: 'Other User' }
-      ]
+    LeaderboardService.getNationalLeaderboard.mockResolvedValue({
+      data: { currentUser: { rank: 7 }, topPlayers: [] }
     });
   });
 
@@ -169,7 +166,7 @@ describe('V2SessionSummary', () => {
   });
 
   it('handles API error gracefully', async () => {
-    LeaderboardService.getTopUsers.mockRejectedValueOnce(new Error('API Error'));
+    LeaderboardService.getNationalLeaderboard.mockRejectedValueOnce(new Error('API Error'));
     
     render(
       <MemoryRouter>

@@ -14,15 +14,21 @@ const V2SessionSummary = () => {
     totalQuestions = 5,
     correctAnswers = 0,
     xpEarned = 0,
-    timeElapsed = 0
+    timeElapsed = 0,
+    score,
+    maxScore,
   } = sessionData;
+  const hasScore = typeof score === 'number';
 
   // Calculate derived stats
-  const accuracy = totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
+  const accuracy = hasScore
+    ? (maxScore > 0 ? Math.round((score / maxScore) * 100) : 0)
+    : (totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0);
   const isGoodPerformance = accuracy >= 70;
-  
+  const hasErrors = !hasScore && totalQuestions - correctAnswers > 0;
+
   // Local state
-  const [rankChange, setRankChange] = useState(null);
+  const [currentRank, setCurrentRank] = useState(null);
   const [loading, setLoading] = useState(true);
   
   // User info
@@ -35,28 +41,20 @@ const V2SessionSummary = () => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Fetch rank change from leaderboard
+  // Fetch current rank from the real national leaderboard
   useEffect(() => {
     const fetchLeaderboard = async () => {
       try {
-        const res = await LeaderboardService.getTopUsers();
-        const users = res.data || [];
-        const currentUserIndex = users.findIndex(u => u.id === user?.id);
-        
-        if (currentUserIndex > 0 && users.length > 0) {
-          // Calculate rank improvement (mock for now)
-          setRankChange(12); // Placeholder: would calculate based on previous position
-        } else if (currentUserIndex === 0) {
-          setRankChange(0); // Already at top
-        }
+        const res = await LeaderboardService.getNationalLeaderboard();
+        setCurrentRank(res?.data?.currentUser?.rank ?? null);
       } catch (err) {
         console.error('Error fetching leaderboard:', err);
-        setRankChange(null); // null means no data
+        setCurrentRank(null);
       } finally {
         setLoading(false);
       }
     };
-    
+
     if (user?.id) {
       fetchLeaderboard();
     } else {
@@ -110,7 +108,6 @@ const V2SessionSummary = () => {
       ) return;
 
       const key = e.key.toLowerCase();
-      const hasErrors = totalQuestions - correctAnswers > 0;
 
       if (key === 'enter') {
         // Only trigger if not already on a button or link to avoid double activation
@@ -126,7 +123,7 @@ const V2SessionSummary = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [totalQuestions, correctAnswers, handleNewSession, handleGoToDashboard, handleReviewMistakes]);
+  }, [hasErrors, handleNewSession, handleGoToDashboard, handleReviewMistakes]);
 
   return (
     <div className='v2-page-medium v2-text-center'>
@@ -156,13 +153,13 @@ const V2SessionSummary = () => {
           <span className='v2-label-large v2-opacity-70'>Precisión</span>
         </div>
 
-        {/* XP Earned */}
+        {/* XP Earned / Exam Score */}
         <div className='v2-card v2-p-20'>
           <i className='material-icons v2-text-primary' style={{ fontSize: '32px' }} aria-hidden='true'>bolt</i>
           <h2 className='v2-headline-medium' style={{ margin: '12px 0 4px' }}>
-            +{xpEarned}
+            {hasScore ? score : `+${xpEarned}`}
           </h2>
-          <span className='v2-label-large v2-opacity-70'>XP Ganado</span>
+          <span className='v2-label-large v2-opacity-70'>{hasScore ? 'Puntaje' : 'XP Ganado'}</span>
         </div>
 
         {/* Time */}
@@ -174,14 +171,14 @@ const V2SessionSummary = () => {
           <span className='v2-label-large v2-opacity-70'>Tiempo Total</span>
         </div>
 
-        {/* Rank Change */}
+        {/* Current National Rank */}
         <div className='v2-card v2-p-20'>
-          <i className='material-icons' style={{ color: rankChange > 0 ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline)', fontSize: '32px' }} aria-hidden='true'>leaderboard</i>
+          <i className='material-icons' style={{ color: currentRank != null ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline)', fontSize: '32px' }} aria-hidden='true'>leaderboard</i>
           <h2 className='v2-headline-medium' style={{ margin: '12px 0 4px' }}>
-            {loading ? '...' : rankChange !== null && rankChange > 0 ? `+${rankChange}` : '-'}
+            {loading ? '...' : currentRank != null ? `#${currentRank}` : 'Próximamente'}
           </h2>
           <span className='v2-label-large v2-opacity-70'>
-            {loading ? 'Cargando' : rankChange !== null && rankChange > 0 ? 'Mejoraste' : 'Sin cambio'}
+            {loading ? 'Cargando' : currentRank != null ? 'Posición actual' : 'Ranking'}
           </span>
         </div>
       </div>
@@ -191,26 +188,40 @@ const V2SessionSummary = () => {
         <h2 className='v2-title-large v2-mb-16'>Resumen de la Sesión</h2>
         
         <div className='v2-flex-col v2-gap-16'>
-          {/* Correct/Incorrect breakdown */}
-          <div className='v2-card-outlined v2-flex-justify-between v2-flex-align-center v2-p-16'>
-            <div className='v2-flex-align-center v2-gap-12'>
-              <i className='material-icons v2-text-primary' aria-hidden='true'>check_circle</i>
-              <span className='v2-label-large'>Respuestas Correctas</span>
+          {hasScore ? (
+            <div className='v2-card-outlined v2-flex-justify-between v2-flex-align-center v2-p-16'>
+              <div className='v2-flex-align-center v2-gap-12'>
+                <i className='material-icons v2-text-primary' aria-hidden='true'>emoji_events</i>
+                <span className='v2-label-large'>Puntaje Obtenido</span>
+              </div>
+              <span className='v2-title-large v2-text-primary'>
+                {score}/{maxScore}
+              </span>
             </div>
-            <span className='v2-title-large v2-text-primary'>
-              {correctAnswers}/{totalQuestions}
-            </span>
-          </div>
+          ) : (
+            <>
+              {/* Correct/Incorrect breakdown */}
+              <div className='v2-card-outlined v2-flex-justify-between v2-flex-align-center v2-p-16'>
+                <div className='v2-flex-align-center v2-gap-12'>
+                  <i className='material-icons v2-text-primary' aria-hidden='true'>check_circle</i>
+                  <span className='v2-label-large'>Respuestas Correctas</span>
+                </div>
+                <span className='v2-title-large v2-text-primary'>
+                  {correctAnswers}/{totalQuestions}
+                </span>
+              </div>
 
-          <div className='v2-card-outlined v2-flex-justify-between v2-flex-align-center v2-p-16'>
-            <div className='v2-flex-align-center v2-gap-12'>
-              <i className='material-icons v2-text-error' aria-hidden='true'>cancel</i>
-              <span className='v2-label-large'>Respuestas Incorrectas</span>
-            </div>
-            <span className='v2-title-large v2-text-error'>
-              {totalQuestions - correctAnswers}/{totalQuestions}
-            </span>
-          </div>
+              <div className='v2-card-outlined v2-flex-justify-between v2-flex-align-center v2-p-16'>
+                <div className='v2-flex-align-center v2-gap-12'>
+                  <i className='material-icons v2-text-error' aria-hidden='true'>cancel</i>
+                  <span className='v2-label-large'>Respuestas Incorrectas</span>
+                </div>
+                <span className='v2-title-large v2-text-error'>
+                  {totalQuestions - correctAnswers}/{totalQuestions}
+                </span>
+              </div>
+            </>
+          )}
 
           {/* Performance bar */}
           <div>
@@ -244,7 +255,7 @@ const V2SessionSummary = () => {
           Inicio <span className='v2-opacity-50 v2-label-small'>[i]</span>
         </button>
         
-        {totalQuestions - correctAnswers > 0 && (
+        {hasErrors && (
           <button 
             className='v2-btn-tonal v2-btn-h-56 v2-gap-4'
             onClick={handleReviewMistakes}

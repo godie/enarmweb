@@ -5,9 +5,10 @@ import Auth from "../modules/Auth";
 axios.defaults.timeout = 10000;
 
 export default class ExamService extends BaseService {
-  static getExams(page) {
+  static getExams(page, categoryId) {
     let headers = this.getHeaders();
     headers.params = { page: page };
+    if (categoryId) headers.params = { ...headers.params, category_id: categoryId };
     let url = "exams";
     return axios.get(BaseService.getURL(url), headers);
   }

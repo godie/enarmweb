@@ -27,6 +27,7 @@ import V2Contribuir from "../v2/pages/V2Contribuir";
 import V2MisContribuciones from "../v2/pages/V2MisContribuciones";
 import V2Onboarding from "../v2/pages/V2Onboarding";
 import V2MockExamSetup from "../v2/pages/V2MockExamSetup";
+import V2MockExamSession from "../v2/pages/V2MockExamSession";
 import V2SessionSummary from "../v2/pages/V2SessionSummary";
 import V2NationalLeaderboard from "../v2/pages/V2NationalLeaderboard";
 import V2ImageBank from "../v2/pages/V2ImageBank";
@@ -318,6 +319,7 @@ export default function AppRoutes() {
       <PlayerRoute path="/mis-contribuciones" component={() => (<V2App><V2MisContribuciones /></V2App>)} />
       <PlayerRoute path="/onboarding" component={() => (<V2App><V2Onboarding /></V2App>)} />
       <PlayerRoute path="/simulacro/setup" component={() => (<V2App><V2MockExamSetup /></V2App>)} />
+      <PlayerRoute path="/simulacro/sesion/:id" component={() => (<V2App><V2MockExamSession /></V2App>)} />
       <PlayerRoute path="/simulacro/resumen" component={() => (<V2App><V2SessionSummary /></V2App>)} />
       <PlayerRoute path="/perfil/publico/:userId" component={() => (<V2App><V2PublicProfile /></V2App>)} />
       <PlayerRoute path="/checkout" component={() => (<V2App><V2Checkout /></V2App>)} />

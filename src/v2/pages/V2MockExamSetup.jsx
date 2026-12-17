@@ -1,123 +1,248 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import UserExamService from '../../services/UserExamService';
 import '../styles/v2-theme.css';
 
 const V2MockExamSetup = () => {
   const [categories, setCategories] = useState([]);
+  const [exams, setExams] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [numQuestions, setNumQuestions] = useState(20);
-  const [timeLimit, setTimeLimit] = useState(30);
+  const [selectedExamId, setSelectedExamId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [examsError, setExamsError] = useState(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState(null);
   const history = useHistory();
 
-  useEffect(() => {
-    ExamService.loadCategories().then(res => setCategories(res.data)).catch(err => console.error(err));
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setExamsError(null);
+    const [categoriesResult, examsResult] = await Promise.allSettled([
+      ExamService.loadCategories(),
+      ExamService.getExams(),
+    ]);
+
+    if (categoriesResult.status === 'fulfilled') {
+      setCategories(Array.isArray(categoriesResult.value.data) ? categoriesResult.value.data : []);
+    } else {
+      console.error('Error loading categories:', categoriesResult.reason);
+      setCategories([]);
+      setError('No se pudieron cargar las especialidades.');
+    }
+
+    if (examsResult.status === 'fulfilled') {
+      const data = examsResult.value.data;
+      setExams(Array.isArray(data) ? data : []);
+    } else {
+      console.error('Error loading exams:', examsResult.reason);
+      setExams([]);
+      setExamsError(
+        examsResult.reason?.response?.status === 403
+          ? 'Próximamente: los simulacros estarán disponibles cuando la API los exponga.'
+          : 'No se pudieron cargar los simulacros disponibles.'
+      );
+    }
+    setLoading(false);
   }, []);
 
-  const handleStart = () => {
-    // In a real implementation, we would send these params to a session creation endpoint
-    history.push('/caso/random');
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const filteredExams = useMemo(() => {
+    if (!selectedCategory) return exams;
+    return exams.filter((exam) => String(exam.category_id) === String(selectedCategory));
+  }, [exams, selectedCategory]);
+
+  const selectedExam = useMemo(
+    () => filteredExams.find((exam) => exam.id === selectedExamId) || null,
+    [filteredExams, selectedExamId]
+  );
+
+  const handleSelectCategory = (categoryId) => {
+    setSelectedCategory((prev) => (prev === categoryId ? null : categoryId));
+    setSelectedExamId(null);
+    setStartError(null);
   };
+
+  const handleSelectExam = (examId) => {
+    setSelectedExamId(examId);
+    setStartError(null);
+  };
+
+  const handleStart = async () => {
+    if (!selectedExam) return;
+    setStarting(true);
+    setStartError(null);
+    try {
+      const res = await UserExamService.startExam(selectedExam.id);
+      const userExamId = res?.data?.id;
+      if (!userExamId) throw new Error('Respuesta inválida al iniciar el simulacro');
+      history.push(`/simulacro/sesion/${userExamId}`);
+    } catch (err) {
+      console.error('Error starting mock exam:', err);
+      setStartError(err.response?.data?.error || 'No se pudo iniciar el simulacro. Intenta de nuevo.');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const selectedCategoryName = categories.find((cat) => String(cat.id) === String(selectedCategory))?.name;
+  const questionCount = selectedExam?.exam_questions?.length ?? 0;
 
   return (
     <div className='v2-page-medium'>
       <header className='v2-mb-32'>
         <h1 className='v2-headline-medium'>Configurar Simulacro</h1>
-        <p className='v2-body-large v2-opacity-70'>Personaliza tu sesión de estudio para el ENARM.</p>
+        <p className='v2-body-large v2-opacity-70'>Elige uno de los simulacros disponibles para el ENARM.</p>
       </header>
 
       <div className='v2-grid-auto-fit v2-gap-24 v2-mock-exam-grid'>
-        <section className="v2-card">
+        <section className='v2-card'>
           <h2 className='v2-title-large v2-mb-20'>
             <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>category</i>
             Especialidad
           </h2>
+          {error && (
+            <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
+              <span className='v2-body-medium v2-flex-1'>{error}</span>
+              <button className='v2-btn-tonal' onClick={loadData}>Reintentar</button>
+            </div>
+          )}
           <div className='v2-flex v2-flex-wrap' style={{ gap: '10px' }}>
-            {categories.map(cat => (
+            {categories.map((cat) => (
               <button
                 key={cat.id}
-                type="button"
+                type='button'
                 aria-pressed={selectedCategory === cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
+                aria-label={cat.name}
+                onClick={() => handleSelectCategory(cat.id)}
                 className={`v2-btn-selectable ${selectedCategory === cat.id ? 'v2-selected' : ''}`}
                 style={{ borderRadius: '12px', padding: '8px 16px' }}
               >
-                {cat.nombre}
+                {cat.name}
               </button>
             ))}
           </div>
         </section>
 
-        <section className="v2-card">
+        <section className='v2-card'>
           <h2 className='v2-title-large v2-mb-20'>
             <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>quiz</i>
-            Número de Preguntas
+            Simulacros Disponibles
           </h2>
-          <div className='v2-grid-3 v2-gap-12'>
-            {[10, 20, 50, 100, 200, 450].map(n => (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={numQuestions === n}
-                aria-label={`${n} preguntas`}
-                onClick={() => setNumQuestions(n)}
-                className={`v2-btn-selectable ${numQuestions === n ? 'v2-selected' : ''}`}
-                style={{ padding: '12px', textAlign: 'center', fontWeight: 'bold' }}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
+          {examsError && (
+            <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
+              <span className='v2-body-medium v2-flex-1'>{examsError}</span>
+              <button className='v2-btn-tonal' onClick={loadData}>Reintentar</button>
+            </div>
+          )}
+          {loading ? (
+            <p className='v2-body-medium v2-opacity-70' role='status'>Cargando simulacros…</p>
+          ) : filteredExams.length === 0 ? (
+            <div className='v2-empty-state v2-opacity-70'>
+              <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>quiz</i>
+              <p className='v2-body-large'>
+                {exams.length === 0
+                  ? 'No hay simulacros disponibles. Próximamente.'
+                  : 'No hay simulacros disponibles para esta especialidad. Próximamente.'}
+              </p>
+            </div>
+          ) : (
+            <div className='v2-flex-col v2-gap-12'>
+              {filteredExams.map((exam) => {
+                const active = selectedExamId === exam.id;
+                const count = exam.exam_questions?.length ?? 0;
+                return (
+                  <button
+                    key={exam.id}
+                    type='button'
+                    aria-pressed={active}
+                    onClick={() => handleSelectExam(exam.id)}
+                    className={`v2-btn-selectable v2-flex-col v2-gap-8 ${active ? 'v2-selected' : ''}`}
+                    style={{ alignItems: 'flex-start', textAlign: 'left' }}
+                  >
+                    <span className='v2-title-medium'>{exam.name}</span>
+                    <span className='v2-label-medium'>{count} preguntas</span>
+                    <span className='v2-label-medium'>
+                      {exam.time_limit ? `${exam.time_limit} min` : 'Tiempo: Próximamente'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
 
-        <section className="v2-card">
-          <h2 id='time-limit-heading' className='v2-title-large v2-mb-20'>
-            <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>timer</i>
-            Límite de Tiempo (min)
+        <section className='v2-card'>
+          <h2 className='v2-title-large v2-mb-20'>
+            <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>tune</i>
+            Configuración del Simulacro
           </h2>
-          <input
-            type="range"
-            min="10"
-            max="240"
-            step="10"
-            value={timeLimit}
-            aria-labelledby='time-limit-heading'
-            aria-valuenow={Number(timeLimit)}
-            aria-valuemin={10}
-            aria-valuemax={240}
-            aria-valuetext={`${timeLimit} minutos`}
-            onChange={(e) => setTimeLimit(Number(e.target.value))}
-            style={{ width: '100%', accentColor: 'var(--md-sys-color-primary)' }}
-          />
-          <div className='v2-flex-justify-between v2-mt-12'>
-            <span className='v2-body-large'>{timeLimit} minutos</span>
-            <span className='v2-body-large v2-opacity-50'>Máx: 4 horas</span>
-          </div>
+          {selectedExam ? (
+            <div className='v2-flex-col v2-gap-8'>
+              <div className='v2-flex-justify-between'>
+                <span>Preguntas</span>
+                <span className='v2-text-bold'>{questionCount}</span>
+              </div>
+              <div className='v2-flex-justify-between'>
+                <span>Tiempo límite</span>
+                <span className='v2-text-bold'>
+                  {selectedExam.time_limit ? `${selectedExam.time_limit} min` : 'Próximamente'}
+                </span>
+              </div>
+              {selectedExam.passing_score != null && (
+                <div className='v2-flex-justify-between'>
+                  <span>Puntaje mínimo</span>
+                  <span className='v2-text-bold'>{selectedExam.passing_score}</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className='v2-body-medium v2-opacity-70'>
+              Selecciona un simulacro para ver su número de preguntas y tiempo. Próximamente: personalizar preguntas y duración.
+            </p>
+          )}
         </section>
 
         <section className='v2-card v2-bg-primary-container'>
           <h2 className='v2-title-large v2-mb-16'>Resumen</h2>
           <div className='v2-flex-col v2-gap-8'>
-             <div className='v2-flex-justify-between'>
-                <span>Preguntas</span>
-                <span className='v2-text-bold'>{numQuestions}</span>
-             </div>
-             <div className='v2-flex-justify-between'>
-                <span>Tiempo</span>
-                <span className='v2-text-bold'>{timeLimit} min</span>
-             </div>
-             <div className='v2-flex-justify-between'>
-                <span>Dificultad</span>
-                <span className='v2-text-bold'>ENARM Real</span>
-             </div>
+            <div className='v2-flex-justify-between'>
+              <span>Simulacro</span>
+              <span className='v2-text-bold'>{selectedExam ? selectedExam.name : 'Sin seleccionar'}</span>
+            </div>
+            <div className='v2-flex-justify-between'>
+              <span>Especialidad</span>
+              <span className='v2-text-bold'>{selectedCategoryName || 'Todas'}</span>
+            </div>
+            <div className='v2-flex-justify-between'>
+              <span>Preguntas</span>
+              <span className='v2-text-bold'>{selectedExam ? questionCount : 'Próximamente'}</span>
+            </div>
+            <div className='v2-flex-justify-between'>
+              <span>Tiempo</span>
+              <span className='v2-text-bold'>
+                {selectedExam?.time_limit ? `${selectedExam.time_limit} min` : 'Próximamente'}
+              </span>
+            </div>
           </div>
+          {startError && (
+            <div className='v2-card-tonal v2-bg-error-container v2-mt-16' role='alert'>
+              <p className='v2-body-medium'>{startError}</p>
+            </div>
+          )}
           <button
-            type="button"
+            type='button'
             className='v2-btn-filled v2-btn-full v2-btn-justify-center v2-mt-24'
             onClick={handleStart}
+            disabled={!selectedExam || starting}
           >
-            Comenzar Simulacro
-            <i className="material-icons" aria-hidden="true">play_arrow</i>
+            {starting ? 'Iniciando...' : 'Comenzar Simulacro'}
+            <i className='material-icons' aria-hidden='true'>play_arrow</i>
           </button>
         </section>
       </div>
