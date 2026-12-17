@@ -1,24 +1,36 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
-import { 
-  DEFAULT_NAV_ORDER, 
-  getNavFrequency, 
-  incrementNavFrequency, 
-  getSortedNavItems, 
-  FIXED_ITEMS 
-} from '../utils/navFrequency';
 import V2NavDrawer from './V2NavDrawer';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
+
+const NAV_ITEMS = [
+  { label: 'Inicio', icon: 'home', path: '/dashboard' },
+  { label: 'Práctica', icon: 'medical_services', path: '/practica' },
+  { label: 'Simulacro', icon: 'quiz', path: '/simulacro/setup' },
+  { label: 'Ranking', icon: 'leaderboard', path: '/leaderboard' },
+  { label: 'Imágenes', icon: 'image', path: '/imagenes' },
+  { label: 'Repaso', icon: 'style', path: '/flashcards/repaso' },
+  { label: 'Biblioteca', icon: 'menu_book', path: '/biblioteca' },
+  { label: 'Errores', icon: 'error_outline', path: '/errores' },
+  { label: 'Contribuir', icon: 'add_circle', path: '/contribuir' },
+  { label: 'Mis Casos', icon: 'history', path: '/mis-contribuciones' },
+  { label: 'Mensajes', icon: 'forum', path: '/mensajes' },
+  { label: 'Suscripción', icon: 'card_membership', path: '/suscripcion' },
+  { label: 'Cupones', icon: 'confirmation_number', path: '/cupones' },
+  { label: 'Admin', icon: 'admin_panel_settings', path: '/admin' },
+  { label: 'Perfil', icon: 'person', path: '/perfil' },
+];
+
+const FIXED_ITEMS = ['/dashboard', '/practica'];
+const TOP_DYNAMIC_ITEMS = 4;
 
 const V2Navi = () => {
   const location = useLocation();
   const [theme, setTheme] = useState(document.documentElement.getAttribute('theme') || 'light');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  
-  // Mobile detection
   const [isMobile, setIsMobile] = useState(false);
-  
+
   useEffect(() => {
     const checkMobile = () => {
       setIsMobile(window.innerWidth < 768);
@@ -28,32 +40,15 @@ const V2Navi = () => {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // Get navigation state based on frequency
-  const navState = useMemo(() => {
-    const frequency = getNavFrequency();
-    // El item Admin solo se muestra a admins (enarmweb#116).
-    const items = Auth.isAdmin()
-      ? DEFAULT_NAV_ORDER
-      : DEFAULT_NAV_ORDER.filter(item => item.path !== '/admin');
-    return getSortedNavItems(items, frequency, 4);
-  }, [location.pathname]); // Recalculate on navigation
-
-  const { visible, drawer } = navState;
-
-  // El drawer movil muestra la lista completa (filtrada por rol).
-  const visibleNavItems = useMemo(
-    () => (Auth.isAdmin()
-      ? DEFAULT_NAV_ORDER
-      : DEFAULT_NAV_ORDER.filter(item => item.path !== '/admin')),
-    []
-  );
-
-  // Track navigation frequency
-  useEffect(() => {
-    if (location.pathname) {
-      incrementNavFrequency(location.pathname);
-    }
-  }, [location.pathname]);
+  // El item Admin solo se muestra a admins (enarmweb#116).
+  const allItems = Auth.isAdmin()
+    ? NAV_ITEMS
+    : NAV_ITEMS.filter((item) => item.path !== '/admin');
+  const fixedItems = allItems.filter((item) => FIXED_ITEMS.includes(item.path));
+  const dynamicItems = allItems.filter((item) => !FIXED_ITEMS.includes(item.path));
+  const visible = [...fixedItems, ...dynamicItems.slice(0, TOP_DYNAMIC_ITEMS)];
+  const drawer = dynamicItems.slice(TOP_DYNAMIC_ITEMS);
+  const hasDrawerItems = drawer.length > 0;
 
   const toggleTheme = () => {
     const newTheme = theme === 'dark' ? 'light' : 'dark';
@@ -61,9 +56,6 @@ const V2Navi = () => {
     localStorage.setItem('theme', newTheme);
     setTheme(newTheme);
   };
-
-  // Check if we have items in the drawer (for "Ver más" button)
-  const hasDrawerItems = drawer.length > 0;
 
   return (
     <>
@@ -95,8 +87,7 @@ const V2Navi = () => {
               </NavLink>
             );
           })}
-          
-          {/* Ver más button - only show if there are drawer items */}
+
           {hasDrawerItems && (
             <button
               className="v2-nav-more-btn"
@@ -123,16 +114,14 @@ const V2Navi = () => {
           </button>
         </div>
       </nav>
-      
-      {/* Drawer/Sheet - single component, variant based on screen size */}
-      <V2NavDrawer 
+
+      <V2NavDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        items={isMobile ? visibleNavItems : drawer}
+        items={isMobile ? allItems : drawer}
         variant={isMobile ? 'mobile' : 'desktop'}
       />
     </>
-
   );
 };
 

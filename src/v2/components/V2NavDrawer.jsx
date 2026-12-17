@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { incrementNavFrequency } from '../utils/navFrequency';
 import '../styles/v2-theme.css';
 
 /**
@@ -46,12 +45,6 @@ const V2NavDrawer = ({ isOpen, onClose, items = [], variant = 'desktop' }) => {
       document.body.style.overflow = '';
     };
   }, [isOpen]);
-
-  // Handle item click
-  const handleItemClick = (path) => {
-    incrementNavFrequency(path);
-    onClose();
-  };
 
   // Handle backdrop click
   const handleBackdropClick = (e) => {
@@ -103,7 +96,7 @@ const V2NavDrawer = ({ isOpen, onClose, items = [], variant = 'desktop' }) => {
                 key={item.path}
                 to={item.path}
                 className={`v2-nav-drawer-item ${isActive ? 'active' : ''}`}
-                onClick={() => handleItemClick(item.path)}
+                onClick={onClose}
                 aria-current={isActive ? 'page' : undefined}
               >
                 <i className='material-icons' aria-hidden='true'>{item.icon}</i>
@@ -111,13 +104,6 @@ const V2NavDrawer = ({ isOpen, onClose, items = [], variant = 'desktop' }) => {
               </Link>
             );
           })}
-        </div>
-        
-        {/* Footer info */}
-        <div className='v2-nav-drawer-footer'>
-          <span className='v2-label-medium v2-opacity-60'>
-            Los items se ordenan según tu uso
-          </span>
         </div>
       </div>
     </>
