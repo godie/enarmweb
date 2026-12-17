@@ -6,7 +6,6 @@ import {
   assertExpectedEnvironment,
   isIsolatedEnv,
   loginAdminSession,
-  getAdminToken,
   assertBackendHealthy,
   getStableCategoryId,
   ResourceRegistry,
@@ -83,7 +82,10 @@ export const test = base.extend({
   ],
   t5Registry: [
     async ({ context }, use) => {
-      const registry = new ResourceRegistry({ allowPublishedFlashcards: isIsolatedEnv() });
+      const registry = new ResourceRegistry({
+        apiOrigin: new URL(getT5ApiUrl()).origin,
+        allowPublishedFlashcards: isIsolatedEnv(),
+      });
       await registry.installGuard(context);
       await use(registry);
       await registry.cleanupAndAssert();

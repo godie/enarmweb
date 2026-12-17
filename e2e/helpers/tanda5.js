@@ -219,6 +219,7 @@ async function readResponseTextWithTimeout(response, timeoutMs = RESPONSE_BODY_T
 export class ResourceRegistry {
   constructor(options = {}) {
     this.guard = new Tanda5WriteGuard({
+      apiOrigin: options.apiOrigin || new URL(getT5ApiUrl()).origin,
       allowPublishedFlashcards: Boolean(options.allowPublishedFlashcards),
       verifyMarker: (type, id, marker) => verifyResourceMarker(type, id, marker),
     });

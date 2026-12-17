@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { test, expect } from '../helpers/tanda5-fixtures.js';
 import {
   getT5ApiUrl,
@@ -13,15 +12,8 @@ import {
 } from '../helpers/tanda5.js';
 
 const API_ORIGIN = new URL(getT5ApiUrl()).origin;
-const CATEGORY_MARKER = /E2 ?E T5/i;
-const SPECIALTY_DIALOG_READY = (() => {
-  try {
-    const source = fs.readFileSync(new URL('../../src/v2/pages/V2AdminEspecialidadForm.jsx', import.meta.url), 'utf8');
-    return source.includes('V2AdminPasswordDialog');
-  } catch {
-    return false;
-  }
-})();
+const CATEGORY_MARKER = /^E2 ?E T5/i;
+const SPECIALTIES_DIALOG_ENABLED = process.env.E2E_SPECIALTIES_DIALOG === '1';
 
 function responseMatcher(method, pathname) {
   return (response) => {
@@ -562,7 +554,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
   });
 
   test.describe('E2E T5 especialidades', () => {
-    test.skip(!SPECIALTY_DIALOG_READY, 'Pendiente #201 en master: diálogo de contraseña de especialidades');
+    test.skip(!SPECIALTIES_DIALOG_ENABLED, 'Requiere E2E_SPECIALTIES_DIALOG=1 (diálogo #201 desplegado)');
     test('E2E T5 especialidades: abrir diálogo de contraseña y cancelar sin mutar', async ({ page, t5Registry: registry, t5Audit }) => {
       const name = uniqueTag('Especialidad NO GUARDAR');
       const description = uniqueTag('Descripción NO GUARDAR');
@@ -582,7 +574,9 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       await expect(page).toHaveURL(/\/admin\/new\/especialidad$/);
 
       const categoriesRes = await publicApi('GET', '/categories');
-      expect((Array.isArray(categoriesRes.data) ? categoriesRes.data : []).some((c) => CATEGORY_MARKER.test(String(c.name || '')))).toBe(false);
+      expect(categoriesRes.status, 'GET /categories debe responder 200').toBe(200);
+      expect(Array.isArray(categoriesRes.data), 'GET /categories debe devolver un array').toBe(true);
+      expect(categoriesRes.data.some((c) => CATEGORY_MARKER.test(String(c.name || '')))).toBe(false);
       registry.assertNoBlockedMutations();
       expectCleanAudit(t5Audit);
     });

@@ -40,9 +40,11 @@ export class Tanda5WriteGuard {
   constructor({
     verifyMarker = async () => ({ found: true }),
     allowPublishedFlashcards = false,
+    apiOrigin = null,
   } = {}) {
     this.verifyMarker = verifyMarker;
     this.allowPublishedFlashcards = allowPublishedFlashcards;
+    this.apiOrigin = apiOrigin;
     this.expectedCreates = [];
     this.expectedMutations = [];
     this.blocked = [];
@@ -122,6 +124,17 @@ export class Tanda5WriteGuard {
 
     if (['PUT', 'PATCH', 'DELETE'].includes(upper)) {
       const target = parseMutationTarget(pathname);
+      if (!this.apiOrigin || origin !== this.apiOrigin) {
+        return {
+          action: 'abort',
+          blocked: {
+            method: upper,
+            type: target?.type || 'unexpected',
+            id: target?.id ?? null,
+            reason: 'origen no previsto',
+          },
+        };
+      }
       if (!target) {
         return { action: 'abort', blocked: { method: upper, type: 'unexpected', id: null, reason: 'ruta de mutación no prevista' } };
       }
