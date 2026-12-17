@@ -1,21 +1,17 @@
 import { test, expect } from '../helpers/tanda5-fixtures.js';
 import {
-  T5_API_URL,
-  T5_PREFIX,
-  T5_CATEGORY_ID,
+  getT5ApiUrl,
+  isIsolatedEnv,
   uniqueTag,
   uniqueEmail,
   uniqueUsername,
   randomPassword,
   getStableCategoryId,
   getResourceById,
-  createPendingCase,
-  createRegisteredPendingCase,
-  createRegisteredQuestion,
   publicApi,
 } from '../helpers/tanda5.js';
 
-const API_ORIGIN = new URL(T5_API_URL).origin;
+const API_ORIGIN = new URL(getT5ApiUrl()).origin;
 
 function responseMatcher(method, pathname) {
   return (response) => {
@@ -25,14 +21,27 @@ function responseMatcher(method, pathname) {
 }
 
 async function createViaUi(page, registry, { type, marker, pathname, action }) {
-  const responsePromise = page.waitForResponse(responseMatcher('POST', pathname), { timeout: 30000 });
-  await action();
-  const response = await responsePromise;
-  return registry.registerCreateResponse(type, response, marker);
+  const capture = registry.expectCreate({ type, marker, origin: API_ORIGIN, pathname });
+  let actionError = null;
+  try {
+    await action();
+  } catch (err) {
+    actionError = err;
+  }
+  let entry;
+  try {
+    entry = await capture;
+  } catch (err) {
+    if (actionError) throw actionError;
+    throw err;
+  }
+  if (actionError) throw actionError;
+  return entry;
 }
 
 async function mutateViaUi(page, registry, { type, id, marker, method, pathname, action }) {
   await registry.verifyBeforeMutation(type, id, marker);
+  registry.authorizeMutation({ method, type, id, marker });
   const responsePromise = page.waitForResponse(responseMatcher(method, pathname), { timeout: 30000 });
   await action();
   const response = await responsePromise;
@@ -64,6 +73,43 @@ function expectCleanAudit(audit) {
   expect(audit.consoleErrorCount, 'console errors').toBe(0);
   expect(audit.pageErrorCount, 'page errors').toBe(0);
   expect(audit.apiClientErrorCount, 'API responses >= 400').toBe(0);
+}
+
+async function createCaseThroughUi(page, registry, { name, description, status, questions }) {
+  const categoryId = await getStableCategoryId();
+  await page.goto('/admin/casos/1', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('h4', { hasText: /^Casos Clínicos \(\d+\)$/ })).toBeVisible({ timeout: 25000 });
+  await page.getByRole('link', { name: /Nuevo caso/i }).click();
+  await expect(page.getByRole('heading', { name: 'Caso Clínico' })).toBeVisible({ timeout: 15000 });
+
+  await page.locator('#name').fill(name);
+  await page.locator('select#category_id').selectOption(String(categoryId));
+  await page.locator('select#status').selectOption(status);
+  await page.locator('#description').fill(description);
+
+  for (let qIndex = 0; qIndex < questions.length; qIndex += 1) {
+    const question = questions[qIndex];
+    if (qIndex > 0) {
+      await page.getByRole('button', { name: /Agregar Pregunta/i }).first().click();
+      await expect(page.locator(`[name="questions[${qIndex}][text]"]`)).toBeVisible({ timeout: 10000 });
+    }
+    await page.locator(`[name="questions[${qIndex}][text]"]`).fill(question.text);
+    for (let i = 0; i < 4; i += 1) {
+      await page.locator(`[name="questions[${qIndex}][answers][${i}][text]"]`).fill(uniqueTag(`Opción q${qIndex + 1}.${i + 1}`));
+    }
+    await page.locator(`#answer-iscorrect-${qIndex}-0`).check();
+    await page.locator(`[name="questions[${qIndex}][answers][0][description]"]`).fill(question.answerDescription || uniqueTag('Justificación'));
+  }
+
+  const created = await createViaUi(page, registry, {
+    type: 'clinical_case',
+    marker: name,
+    pathname: '/clinical_cases',
+    action: () => page.getByRole('button', { name: /GUARDAR CASO CLÍNICO/i }).click(),
+  });
+  await dismissSwal(page, 'Se ha guardado correctamente');
+  await expect(page).toHaveURL(/\/admin\/casos\/1$/, { timeout: 20000 });
+  return created;
 }
 
 test.describe('E2E tanda5: admin escritura en producción', () => {
@@ -143,7 +189,8 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     expectCleanAudit(t5Audit);
   });
 
-  test('E2E T5 flashcard: crear, editar y eliminar', async ({ page, t5Registry: registry, t5Audit }) => {
+  test('E2E T5 flashcard: crear, editar y eliminar (solo entorno aislado)', async ({ page, t5Registry: registry, t5Audit }) => {
+    test.skip(!isIsolatedEnv(), 'Alta de flashcard publicada: solo permitida con E2E_ISOLATED_ENV=1');
     const front = uniqueTag('Flashcard');
     const back = uniqueTag('Reverso');
     const editedBack = `${back} editado`;
@@ -213,33 +260,13 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     const description = uniqueTag('Descripción caso');
     const editedDescription = `${description} editada`;
     const question = uniqueTag('¿Pregunta del caso?');
-    const answerDescription = uniqueTag('Justificación');
-    const categoryId = await getStableCategoryId();
 
-    await page.goto('/admin/casos/1', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('h4', { hasText: /^Casos Clínicos \(\d+\)$/ })).toBeVisible({ timeout: 25000 });
-    await page.getByRole('link', { name: /Nuevo caso/i }).click();
-    await expect(page.getByRole('heading', { name: 'Caso Clínico' })).toBeVisible({ timeout: 15000 });
-
-    await page.locator('#name').fill(name);
-    await page.locator('select#category_id').selectOption(String(categoryId));
-    await page.locator('select#status').selectOption('pending');
-    await page.locator('#description').fill(description);
-    await page.locator('[name="questions[0][text]"]').fill(question);
-    for (let i = 0; i < 4; i += 1) {
-      await page.locator(`[name="questions[0][answers][${i}][text]"]`).fill(uniqueTag(`Opción ${i + 1}`));
-    }
-    await page.locator('#answer-iscorrect-0-0').check();
-    await page.locator('[name="questions[0][answers][0][description]"]').fill(answerDescription);
-
-    const created = await createViaUi(page, registry, {
-      type: 'clinical_case',
-      marker: name,
-      pathname: '/clinical_cases',
-      action: () => page.getByRole('button', { name: /GUARDAR CASO CLÍNICO/i }).click(),
+    const created = await createCaseThroughUi(page, registry, {
+      name,
+      description,
+      status: 'pending',
+      questions: [{ text: question, answerDescription: uniqueTag('Justificación') }],
     });
-    await dismissSwal(page, 'Se ha guardado correctamente');
-    await expect(page).toHaveURL(/\/admin\/casos\/1$/, { timeout: 20000 });
 
     const detail = await getResourceById('clinical_case', created.id);
     expect(detail.status).toBe(200);
@@ -302,27 +329,22 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     const caseDescription = uniqueTag('Descripción caso examen');
     const caseQuestion1 = uniqueTag('Pregunta caso 1');
     const caseQuestion2 = uniqueTag('Pregunta caso 2');
-    const standaloneQuestion = uniqueTag('Pregunta examen');
 
-    const createdCase = await createRegisteredPendingCase(registry, caseName, caseDescription, [
-      {
-        text: caseQuestion1,
-        answers: [
-          { text: uniqueTag('Respuesta correcta 1'), is_correct: true, description: uniqueTag('Justificación 1') },
-          { text: uniqueTag('Respuesta incorrecta 1'), is_correct: false, description: '' },
-        ],
-      },
-      {
-        text: caseQuestion2,
-        answers: [
-          { text: uniqueTag('Respuesta correcta 2'), is_correct: true, description: uniqueTag('Justificación 2') },
-          { text: uniqueTag('Respuesta incorrecta 2'), is_correct: false, description: '' },
-        ],
-      },
-    ]);
-    const caseQuestionIds = (createdCase.questions || []).map((q) => Number(q.id)).sort((a, b) => a - b);
-    expect(caseQuestionIds).toHaveLength(2);
-    const createdQuestion = await createRegisteredQuestion(registry, standaloneQuestion);
+    const createdCase = await createCaseThroughUi(page, registry, {
+      name: caseName,
+      description: caseDescription,
+      status: 'pending',
+      questions: [
+        { text: caseQuestion1, answerDescription: uniqueTag('Justificación 1') },
+        { text: caseQuestion2, answerDescription: uniqueTag('Justificación 2') },
+      ],
+    });
+    const caseDetail = await getResourceById('clinical_case', createdCase.id);
+    expect(caseDetail.status).toBe(200);
+    expect(caseDetail.resource.status).toBe('pending');
+    const caseQuestions = caseDetail.resource.questions || [];
+    expect(caseQuestions).toHaveLength(2);
+    const caseQuestionIds = caseQuestions.map((q) => Number(q.id)).sort((a, b) => a - b);
 
     await page.goto('/admin/examenes', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Gestión de Exámenes' })).toBeVisible({ timeout: 25000 });
@@ -341,19 +363,19 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       return Number(heading.match(/\((\d+)\)/)?.[1] || 0);
     };
 
+    await page.locator('#exam-question-search').fill(caseQuestion1);
+    await page.getByRole('button', { name: 'Buscar preguntas', exact: true }).click();
+    const questionRow = rowWithText(page, caseQuestion1);
+    await expect(questionRow).toBeVisible({ timeout: 25000 });
+    await questionRow.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect.poll(selectedCount, { timeout: 10000 }).toBe(1);
+
     await page.locator('#exam-case-search').fill(caseName);
     await page.getByRole('button', { name: 'Buscar casos', exact: true }).click();
     const caseRow = rowWithText(page, caseName);
     await expect(caseRow).toBeVisible({ timeout: 25000 });
     await caseRow.getByRole('button', { name: 'Agregar sus preguntas', exact: true }).click();
-    await expect.poll(selectedCount, { timeout: 15000 }).toBe(caseQuestionIds.length);
-
-    await page.locator('#exam-question-search').fill(standaloneQuestion);
-    await page.getByRole('button', { name: 'Buscar preguntas', exact: true }).click();
-    const questionRow = rowWithText(page, standaloneQuestion);
-    await expect(questionRow).toBeVisible({ timeout: 25000 });
-    await questionRow.getByRole('button', { name: 'Agregar', exact: true }).click();
-    await expect.poll(selectedCount, { timeout: 10000 }).toBe(caseQuestionIds.length + 1);
+    await expect.poll(selectedCount, { timeout: 15000 }).toBe(2);
     const totalSelected = await selectedCount();
 
     const createdExam = await createViaUi(page, registry, {
@@ -373,8 +395,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     expect(examDetail.resource.time_limit).toBe(30);
     expect(examDetail.resource.active).toBe(false);
     const examQuestionIds = (examDetail.resource.exam_questions || []).map((eq) => Number(eq.question_id)).sort((a, b) => a - b);
-    const expectedQuestionIds = [...caseQuestionIds, Number(createdQuestion.id)].sort((a, b) => a - b);
-    expect(examQuestionIds).toEqual(expectedQuestionIds);
+    expect(examQuestionIds).toEqual(caseQuestionIds);
     expect(examDetail.resource.exam_questions).toHaveLength(totalSelected);
     const caseAfterExam = await getResourceById('clinical_case', createdCase.id);
     expect(caseAfterExam.resource.status).toBe('pending');
@@ -427,7 +448,12 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     const name = uniqueTag('Contrib Rechazar');
     const description = uniqueTag('Descripción contribución rechazar');
     const reason = uniqueTag('Motivo de rechazo');
-    const pending = await createPendingCase(registry, name, description);
+    const pending = await createCaseThroughUi(page, registry, {
+      name,
+      description,
+      status: 'pending',
+      questions: [{ text: uniqueTag('Pregunta contribución'), answerDescription: uniqueTag('Justificación contribución') }],
+    });
 
     await page.goto('/admin/contribuciones', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Contribuciones' })).toBeVisible({ timeout: 25000 });

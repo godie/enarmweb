@@ -1,11 +1,13 @@
 import { test as base, expect } from '@playwright/test';
 import { loadE2EEnv } from './env.js';
 import {
-  T5_API_URL,
-  ResourceRegistry,
-  assertProductionPair,
+  getT5WebUrl,
+  getT5ApiUrl,
+  assertExpectedEnvironment,
+  isIsolatedEnv,
   loginAdminSession,
   getStableCategoryId,
+  ResourceRegistry,
 } from './tanda5.js';
 
 loadE2EEnv();
@@ -50,7 +52,12 @@ export const test = base.extend({
       if (process.env.E2E_ALLOW_PROD_WRITES !== '1') {
         throw new Error('Tanda 5 requiere E2E_ALLOW_PROD_WRITES=1');
       }
-      assertProductionPair(baseURL, T5_API_URL);
+      const expectedWeb = getT5WebUrl();
+      const expectedApi = getT5ApiUrl();
+      assertExpectedEnvironment(baseURL || expectedWeb, expectedApi);
+      if (new URL(baseURL || expectedWeb).origin !== new URL(expectedWeb).origin) {
+        throw new Error('El navegador de Tanda 5 no apunta a la UI prevista');
+      }
       await getStableCategoryId();
       const admin = await loginAdminSession();
       const userInfo = {
@@ -60,20 +67,26 @@ export const test = base.extend({
         role: admin.role,
         preferences: admin.preferences,
       };
-      await page.addInitScript(({ token, info }) => {
+      const expectedOrigin = new URL(expectedWeb).origin;
+      await page.addInitScript(({ token, info, origin }) => {
+        if (window.top !== window.self) return;
+        if (window.location.origin !== origin) return;
         localStorage.setItem('token', token);
         localStorage.setItem('userInfo', JSON.stringify(info));
-      }, { token: admin.token, info: userInfo });
+      }, { token: admin.token, info: userInfo, origin: expectedOrigin });
       await use();
     },
     { auto: true },
   ],
-  t5Registry: async ({ page }, use) => {
-    const registry = new ResourceRegistry();
-    await registry.installGuard(page);
-    await use(registry);
-    await registry.cleanupAndAssert();
-  },
+  t5Registry: [
+    async ({ context }, use) => {
+      const registry = new ResourceRegistry({ allowPublishedFlashcards: isIsolatedEnv() });
+      await registry.installGuard(context);
+      await use(registry);
+      await registry.cleanupAndAssert();
+    },
+    { auto: true },
+  ],
 });
 
 export { expect };
