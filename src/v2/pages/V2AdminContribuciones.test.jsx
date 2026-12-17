@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2AdminContribuciones from './V2AdminContribuciones';
 import ExamService from '../../services/ExamService';
@@ -79,13 +79,14 @@ describe('V2AdminContribuciones', () => {
         category_id: 1,
         created_at: '2026-12-15T12:00:00Z',
         author: { id: 5, name: 'Ana Autora' },
+        image_url: 'https://cdn.example/caso-1.png',
         questions: [
           {
             id: 10,
             text: '¿Diagnóstico?',
             answers: [
-              { id: 1, text: 'Opción A', is_correct: false },
-              { id: 2, text: 'Opción B', is_correct: true },
+              { id: 1, text: 'Opción A', is_correct: false, description: 'No compatible con la clínica.' },
+              { id: 2, text: 'Opción B', is_correct: true, description: 'Hallazgo esperado en este cuadro.' },
             ],
           },
         ],
@@ -98,8 +99,8 @@ describe('V2AdminContribuciones', () => {
 
     expect(await screen.findByRole('heading', { name: 'Contribuciones' })).toBeTruthy();
     expect(screen.getByText('Casos clínicos pendientes de revisión (2)')).toBeTruthy();
-    expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1);
-    expect(ExamService.getClinicalCases).toHaveBeenCalledWith(2);
+    expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { status: 'pending' });
+    expect(ExamService.getClinicalCases).toHaveBeenCalledWith(2, { status: 'pending' });
 
     const card1 = screen.getByText('Caso E2E Pendiente 1').closest('article');
     expect(card1.textContent).toContain('Ana Autora');
@@ -166,7 +167,103 @@ describe('V2AdminContribuciones', () => {
     expect(within(dialog).getByText('Opción A')).toBeTruthy();
     expect(within(dialog).getByText('Opción B')).toBeTruthy();
     expect(within(dialog).getByText('Correcta')).toBeTruthy();
+    expect(within(dialog).getByText('No compatible con la clínica.')).toBeTruthy();
+    expect(within(dialog).getByText('Hallazgo esperado en este cuadro.')).toBeTruthy();
+    const image = within(dialog).getByRole('img', { name: 'Imagen del caso Caso E2E Pendiente 1' });
+    expect(image.getAttribute('src')).toBe('https://cdn.example/caso-1.png');
     expect(ExamService.getCaso).toHaveBeenCalledWith(1);
+  });
+
+  it('ignores late preview responses from a previous case request', async () => {
+    let resolveA;
+    let resolveB;
+    ExamService.getCaso.mockImplementation((id) => {
+      if (id === 1) {
+        return new Promise((resolve) => { resolveA = resolve; });
+      }
+      return new Promise((resolve) => { resolveB = resolve; });
+    });
+    renderPage();
+    await screen.findByText('Caso E2E Pendiente 1');
+
+    fireEvent.click(screen.getByLabelText('Ver caso completo Caso E2E Pendiente 1'));
+    const firstDialog = await screen.findByRole('dialog');
+    expect(within(firstDialog).getByRole('heading', { name: 'Caso E2E Pendiente 1' })).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Ver caso completo Caso E2E Pendiente 2'));
+    await waitFor(() => {
+      expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Caso E2E Pendiente 2' })).toBeTruthy();
+    });
+
+    await act(async () => {
+      resolveB({ data: { id: 3, name: 'Caso E2E Pendiente 2', description: 'Desc B completa', questions: [] } });
+    });
+    expect(await screen.findByText('Desc B completa')).toBeTruthy();
+
+    await act(async () => {
+      resolveA({ data: { id: 1, name: 'Caso E2E Pendiente 1', description: 'Desc A tardía', questions: [] } });
+    });
+    expect(screen.getByText('Desc B completa')).toBeTruthy();
+    expect(screen.queryByText('Desc A tardía')).toBeNull();
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Caso E2E Pendiente 2' })).toBeTruthy();
+  });
+
+  it('shows an error with Reintentar when a secondary page fails and recovers on retry', async () => {
+    let failSecondPage = true;
+    ExamService.getClinicalCases.mockImplementation(async (page) => {
+      if (page === 1) {
+        return {
+          data: {
+            current_page: 1,
+            per_page: 2,
+            total_entries: 4,
+            clinical_cases: [
+              { id: 1, name: 'Caso E2E Pendiente 1', description: 'Desc 1', category_id: 1, status: 'pending' },
+            ],
+          },
+        };
+      }
+      if (failSecondPage) throw new Error('page 2 down');
+      return {
+        data: {
+          current_page: 2,
+          per_page: 2,
+          total_entries: 4,
+          clinical_cases: [
+            { id: 3, name: 'Caso E2E Pendiente 2', description: 'Desc 3', category_id: 2, status: 'pending' },
+          ],
+        },
+      };
+    });
+    renderPage();
+
+    expect(await screen.findByText('No se pudieron cargar las contribuciones pendientes.')).toBeTruthy();
+    expect(screen.queryByText('Caso E2E Pendiente 1')).toBeNull();
+    failSecondPage = false;
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    expect(await screen.findByText('Caso E2E Pendiente 2')).toBeTruthy();
+  });
+
+  it('traps focus, closes with Escape and restores focus to the trigger', async () => {
+    renderPage();
+    await screen.findByText('Caso E2E Pendiente 1');
+    const trigger = screen.getByLabelText('Rechazar contribución Caso E2E Pendiente 1');
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog');
+
+    const reason = within(dialog).getByLabelText('Motivo de rechazo *');
+    expect(document.activeElement).toBe(reason);
+    const submit = within(dialog).getByRole('button', { name: 'Rechazar' });
+    submit.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(reason);
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(submit);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('shows empty pending state', async () => {
