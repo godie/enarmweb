@@ -1,8 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import CategoryAdminService from '../../services/CategoryAdminService';
 import EnarmUtil from '../../modules/EnarmUtil';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
+import V2RowActions from '../components/V2RowActions';
+import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
 import '../styles/v2-theme.css';
 
 // V2 reemplazo de components/admin/Especialidades.jsx (Materialize).
@@ -14,6 +17,10 @@ const V2AdminEspecialidades = () => {
     const [error, setError] = useState(null);
     const [search, setSearch] = useState('');
     const [pageSize, setPageSize] = useState(10);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deletePassword, setDeletePassword] = useState('');
+    const [deleteError, setDeleteError] = useState(null);
+    const [deleting, setDeleting] = useState(false);
 
     useEffect(() => {
         ExamService.loadCategories()
@@ -24,6 +31,46 @@ const V2AdminEspecialidades = () => {
             })
             .finally(() => setLoading(false));
     }, []);
+
+    const openDelete = (especialidad) => {
+        setDeleteTarget(especialidad);
+        setDeletePassword('');
+        setDeleteError(null);
+    };
+
+    const closeDelete = () => {
+        if (deleting) return;
+        setDeleteTarget(null);
+        setDeletePassword('');
+        setDeleteError(null);
+    };
+
+    const handleDeleteConfirm = async () => {
+        if (!deletePassword) {
+            setDeleteError('Ingresa tu contraseña de administrador.');
+            return;
+        }
+        setDeleteError(null);
+        setDeleting(true);
+        try {
+            await CategoryAdminService.deleteCategory(deleteTarget.id, deletePassword);
+            setEspecialidades((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+            setDeleteTarget(null);
+            setDeletePassword('');
+        } catch (err) {
+            console.error("Error deleting especialidad:", err);
+            const status = err.response?.status;
+            if (status === 401 || status === 403) {
+                setDeleteError('Contraseña de administrador incorrecta.');
+            } else {
+                setError(err.response?.data?.error || 'No se pudo eliminar la especialidad.');
+                setDeleteTarget(null);
+                setDeletePassword('');
+            }
+        } finally {
+            setDeleting(false);
+        }
+    };
 
     const filtered = useMemo(() => {
         const term = search.trim().toLowerCase();
@@ -87,9 +134,23 @@ const V2AdminEspecialidades = () => {
                                 <td className="v2-body-medium v2-px-24">{e.name}</td>
                                 <td className="v2-body-medium">{e.description}</td>
                                 <td className="v2-text-right v2-px-24">
-                                    <button className="v2-btn-icon-lg" aria-label={`Editar especialidad ${e.name}`} onClick={() => history.push(`/admin/edit/especialidad/${e.id}`)}>
-                                        <i className="material-icons">edit</i>
-                                    </button>
+                                    <V2RowActions
+                                        actions={[
+                                            {
+                                                key: 'edit',
+                                                label: `Editar especialidad ${e.name}`,
+                                                icon: 'edit',
+                                                to: `/admin/edit/especialidad/${e.id}`,
+                                            },
+                                            {
+                                                key: 'delete',
+                                                label: `Eliminar especialidad ${e.name}`,
+                                                icon: 'delete',
+                                                danger: true,
+                                                onClick: () => openDelete(e),
+                                            },
+                                        ]}
+                                    />
                                 </td>
                             </tr>
                         ))}
@@ -97,6 +158,19 @@ const V2AdminEspecialidades = () => {
                 </table>
             </div>
             <V2TableFooter start={visible.length ? 1 : 0} end={visible.length} total={filtered.length} itemLabel="especialidades" />
+
+            <V2AdminPasswordDialog
+                open={Boolean(deleteTarget)}
+                title="Eliminar especialidad"
+                message={deleteTarget ? `Para eliminar "${deleteTarget.name}" confirma tu contraseña de administrador.` : ''}
+                confirmLabel="Eliminar"
+                password={deletePassword}
+                onPasswordChange={setDeletePassword}
+                onConfirm={handleDeleteConfirm}
+                onCancel={closeDelete}
+                error={deleteError}
+                loading={deleting}
+            />
         </div>
     );
 };

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import CategoryAdminService from '../../services/CategoryAdminService';
+import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
 import '../styles/v2-theme.css';
 
 // V2 reemplazo de components/admin/EspecialidadForm.jsx.
@@ -13,6 +15,9 @@ const V2AdminEspecialidadForm = () => {
     const [loading, setLoading] = useState(isEdit);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [password, setPassword] = useState('');
+    const [dialogError, setDialogError] = useState(null);
 
     useEffect(() => {
         if (!isEdit) return;
@@ -25,15 +30,41 @@ const V2AdminEspecialidadForm = () => {
             .finally(() => setLoading(false));
     }, [identificador, isEdit]);
 
-    const onSubmit = async (event) => {
+    const onSubmit = (event) => {
         event.preventDefault();
+        setDialogError(null);
+        setPassword('');
+        setConfirmOpen(true);
+    };
+
+    const closeConfirm = () => {
+        if (saving) return;
+        setConfirmOpen(false);
+        setPassword('');
+        setDialogError(null);
+    };
+
+    const handleConfirmSave = async () => {
+        if (!password) {
+            setDialogError('Ingresa tu contraseña de administrador.');
+            return;
+        }
         try {
             setSaving(true);
-            await ExamService.saveCategory(form);
+            setDialogError(null);
+            await CategoryAdminService.saveCategory(form, password);
+            setConfirmOpen(false);
             history.push('/admin/especialidades');
         } catch (err) {
             console.error("Error saving especialidad:", err);
-            setError("Ocurrió un error al guardar la especialidad.");
+            const status = err.response?.status;
+            if (status === 401 || status === 403) {
+                setDialogError('Contraseña de administrador incorrecta.');
+            } else {
+                setError(err.response?.data?.error || "Ocurrió un error al guardar la especialidad.");
+                setConfirmOpen(false);
+                setPassword('');
+            }
         } finally {
             setSaving(false);
         }
@@ -65,7 +96,7 @@ const V2AdminEspecialidadForm = () => {
                     </div>
                     <div className="v2-form-group">
                         <label htmlFor="especialidad-description">Descripción</label>
-                        <textarea id="especialidad-description" className="v2-textarea" name="description" value={form.description}
+                        <textarea id="especialidad-description" className="v2-input v2-textarea" name="description" value={form.description}
                             onChange={(e) => setForm({ ...form, description: e.target.value })} />
                     </div>
                     <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
@@ -74,6 +105,19 @@ const V2AdminEspecialidadForm = () => {
                     </div>
                 </form>
             )}
+
+            <V2AdminPasswordDialog
+                open={confirmOpen}
+                title={isEdit ? 'Confirmar edición de especialidad' : 'Confirmar nueva especialidad'}
+                message="Para guardar cambios en especialidades confirma tu contraseña de administrador."
+                confirmLabel="Guardar"
+                password={password}
+                onPasswordChange={setPassword}
+                onConfirm={handleConfirmSave}
+                onCancel={closeConfirm}
+                error={dialogError}
+                loading={saving}
+            />
         </div>
     );
 };
