@@ -12,21 +12,29 @@ vi.mock('../../services/FlashcardService', () => ({
   }
 }));
 
-// Mock data
+// Respuesta real de GET /flashcards/due: user_flashcards con flashcard anidada
 const mockDueFlashcards = [
   {
-    id: 1,
-    front: '¿Cuál es la tríada de Virchow?',
-    back: '1. Estasis venosa\n2. Daño endotelial\n3. Hipercoagulabilidad',
-    category: 'Fisiopatología',
-    srs_data: { ease_factor: 2.5, interval: 1, repetitions: 0 }
+    id: 10,
+    flashcard_id: 1,
+    flashcard: {
+      id: 1,
+      front: '¿Cuál es la tríada de Virchow?',
+      back: '1. Estasis venosa\n2. Daño endotelial\n3. Hipercoagulabilidad',
+      category: 'Fisiopatología',
+      srs_data: { ease_factor: 2.5, interval: 1, repetitions: 0 }
+    }
   },
   {
-    id: 2,
-    front: 'Agente causal de epiglotitis',
-    back: 'Haemophilus influenzae tipo b',
-    category: 'Pediatría',
-    srs_data: { ease_factor: 2.5, interval: 3, repetitions: 1 }
+    id: 20,
+    flashcard_id: 2,
+    flashcard: {
+      id: 2,
+      front: 'Agente causal de epiglotitis',
+      back: 'Haemophilus influenzae tipo b',
+      category: 'Pediatría',
+      srs_data: { ease_factor: 2.5, interval: 3, repetitions: 1 }
+    }
   }
 ];
 
@@ -166,20 +174,23 @@ describe('V2FlashcardStudy', () => {
     expect(container).toBeDefined();
   });
 
-  it('handles API error gracefully with fallback data', async () => {
-    FlashcardService.getDueFlashcards.mockRejectedValue(new Error('Network error'));
-    
+  it('shows error with Reintentar on API error and retries without mocks', async () => {
+    FlashcardService.getDueFlashcards.mockRejectedValueOnce(new Error('Network error'));
+
     render(
       <MemoryRouter>
         <V2FlashcardStudy />
       </MemoryRouter>
     );
-    
-    // Should still render content (using mock fallback)
-    await screen.findByText('Repaso Flashcards');
-    
-    // Should show demo indicator
-    await screen.findByText('(demostración)');
+
+    await screen.findByText('No se pudieron cargar las flashcards');
+    await screen.findByText('No se pudieron cargar las flashcards. Inténtalo de nuevo.');
+    expect(screen.queryByText(/tríada de Virchow/)).toBeNull();
+    expect(screen.queryByText('(demostración)')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    await screen.findByText(/tríada de Virchow/);
+    expect(FlashcardService.getDueFlashcards).toHaveBeenCalledTimes(2);
   });
 
   it('shows session complete state after all cards rated', async () => {
@@ -241,8 +252,8 @@ describe('V2FlashcardStudy', () => {
     const difficultButton = await screen.findByText('Difícil');
     fireEvent.click(difficultButton);
     
-    // Should have called the API
-    expect(FlashcardService.reviewFlashcard).toHaveBeenCalled();
+    // Should have called the API with the nested flashcard id
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledWith(1, 3);
   });
 
   it('displays session stats during study', async () => {

@@ -44,45 +44,6 @@ import '../styles/v2-theme.css';
 //   };
 // };
 
-// Mock data for fallback when API is unavailable
-const MOCK_DUE_FLASHCARDS = [
-  {
-    id: 1,
-    front: '¿Cuál es la tríada de Virchow?',
-    back: '1. Estasis venosa\n2. Daño endotelial\n3. Hipercoagulabilidad',
-    category: 'Fisiopatología',
-    srs_data: { ease_factor: 2.5, interval: 1, repetitions: 0 }
-  },
-  {
-    id: 2,
-    front: 'Agente causal más común de epiglotitis',
-    back: 'Haemophilus influenzae tipo b (Hib)',
-    category: 'Pediatría',
-    srs_data: { ease_factor: 2.5, interval: 3, repetitions: 1 }
-  },
-  {
-    id: 3,
-    front: 'Signo de Murphy positivo indica...',
-    back: 'Colecistitis aguda',
-    category: 'Cirugía',
-    srs_data: { ease_factor: 2.3, interval: 7, repetitions: 2 }
-  },
-  {
-    id: 4,
-    front: 'Tratamiento de primera línea para la anafilaxia',
-    back: '1. Adrenalina IM (0.01 mg/kg, máx 0.5 mg)\n2. Posición trendelenburg\n3. Oxígeno\n4. Acceso venoso\n5. Antihistamínicos + corticoides',
-    category: 'Emergency',
-    srs_data: { ease_factor: 2.5, interval: 1, repetitions: 0 }
-  },
-  {
-    id: 5,
-    front: '¿Qué indica el signo de Kehr?',
-    back: 'Rotura esplénica - dolor referido al hombro izquierdo (irritación diafragmática)',
-    category: 'Cirugía',
-    srs_data: { ease_factor: 2.0, interval: 1, repetitions: 0 }
-  }
-];
-
 // Loading skeleton
 const LoadingSkeleton = () => (
   <div className='v2-flashcard-study-container'>
@@ -327,19 +288,21 @@ const V2FlashcardStudy = () => {
     
     try {
       const res = await FlashcardService.getDueFlashcards();
-      const data = res.data || [];
-      
-      // If API returns empty array, show empty state (no due cards)
-      if (data.length === 0) {
-        setFlashcards([]); // Will trigger empty state
-      } else {
-        setFlashcards(data);
-      }
+      const data = Array.isArray(res.data) ? res.data : [];
+      // GET /flashcards/due devuelve user_flashcards con la flashcard anidada.
+      const cards = data.map((item) => {
+        const card = item?.flashcard || item;
+        return {
+          ...card,
+          id: item?.flashcard ? item.flashcard.id : (item?.flashcard_id ?? item?.id),
+          category: card?.category || 'General',
+        };
+      });
+      setFlashcards(cards);
     } catch (err) {
       console.error('Error fetching flashcards:', err);
-      // Only use mock data as fallback on error, not for empty results
-      setFlashcards(MOCK_DUE_FLASHCARDS);
-      setError('Modo de demostración. Los datos reales no están disponibles.');
+      setFlashcards([]);
+      setError('No se pudieron cargar las flashcards. Inténtalo de nuevo.');
     } finally {
       setLoading(false);
     }
@@ -483,11 +446,6 @@ const V2FlashcardStudy = () => {
             <span className='v2-label-large v2-text-primary'>
               {currentCard?.category || 'General'}
             </span>
-            {error && (
-              <span className='v2-label-small v2-text-secondary'>
-                (demostración)
-              </span>
-            )}
           </div>
         </div>
         <div className='v2-card v2-flex-align-center v2-gap-8' style={{ padding: '8px 16px' }}>
