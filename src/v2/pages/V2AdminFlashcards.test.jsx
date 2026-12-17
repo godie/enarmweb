@@ -4,9 +4,15 @@ import { MemoryRouter } from 'react-router-dom';
 import V2AdminFlashcards from './V2AdminFlashcards';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
+import { confirmDialog } from '../../services/AlertService';
 
 vi.mock('../../services/FlashcardService');
 vi.mock('../../services/ExamService');
+vi.mock('../../services/AlertService', () => ({
+  confirmDialog: vi.fn(),
+  alertSuccess: vi.fn(),
+  alertError: vi.fn(),
+}));
 
 const mockCards = [
   { id: 1, front: '¿Frente E2E 1?', back: 'Reverso E2E 1', category_id: 1, status: 'published' },
@@ -26,9 +32,10 @@ describe('V2AdminFlashcards', () => {
     ExamService.loadCategories.mockResolvedValue({
       data: [{ id: 1, name: 'Urgencias' }, { id: 2, name: 'Pediatría' }],
     });
+    FlashcardService.deleteFlashcard.mockResolvedValue({ status: 204 });
   });
 
-  it('renders real front/back, category, status and disabled edit/delete with Próximamente', async () => {
+  it('renders real front/back and active edit/delete links', async () => {
     const { container } = renderPage();
 
     expect(await screen.findByText('Flashcards del Sistema (2)')).toBeTruthy();
@@ -39,11 +46,41 @@ describe('V2AdminFlashcards', () => {
     expect(rows[0].textContent).toContain('Urgencias');
     expect(rows[0].textContent).toContain('Publicada');
     expect(screen.queryByText('Sin pregunta')).toBeNull();
-    expect(screen.getByLabelText('Editar flashcard ¿Frente E2E 1? (Próximamente)').disabled).toBe(true);
-    expect(screen.getByLabelText('Eliminar flashcard ¿Frente E2E 1? (Próximamente)').disabled).toBe(true);
+    expect(container.querySelector('a[href="/admin/flashcards/1/edit"]')).toBeTruthy();
+    expect(screen.getByLabelText('Eliminar flashcard ¿Frente E2E 1?').disabled).toBe(false);
     expect(screen.getByRole('link', { name: /Nueva flashcard/i }).getAttribute('href')).toBe('/admin/flashcards/new');
     expect(screen.getByRole('link', { name: /Moderar pendientes/i }).getAttribute('href')).toBe('/admin/flashcards/moderacion');
-    expect(screen.getByText(/Editar y eliminar flashcards estarán disponibles próximamente/i)).toBeTruthy();
+  });
+
+  it('deletes a flashcard after confirmation', async () => {
+    confirmDialog.mockResolvedValue(true);
+    renderPage();
+    await screen.findByText('¿Frente E2E 1?');
+
+    fireEvent.click(screen.getByLabelText('Eliminar flashcard ¿Frente E2E 1?'));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    await waitFor(() => expect(FlashcardService.deleteFlashcard).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(screen.queryByText('¿Frente E2E 1?')).toBeNull());
+  });
+
+  it('shows No disponible aún when delete returns 404/405 without breaking', async () => {
+    confirmDialog.mockResolvedValue(true);
+    FlashcardService.deleteFlashcard.mockRejectedValueOnce({ response: { status: 404 } });
+    renderPage();
+    await screen.findByText('¿Frente E2E 1?');
+
+    fireEvent.click(screen.getByLabelText('Eliminar flashcard ¿Frente E2E 1?'));
+    expect(await screen.findByText('No disponible aún.')).toBeTruthy();
+    expect(screen.getByText('¿Frente E2E 1?')).toBeTruthy();
+  });
+
+  it('does not delete when confirmation is cancelled', async () => {
+    confirmDialog.mockResolvedValue(false);
+    renderPage();
+    await screen.findByText('¿Frente E2E 1?');
+    fireEvent.click(screen.getByLabelText('Eliminar flashcard ¿Frente E2E 1?'));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    expect(FlashcardService.deleteFlashcard).not.toHaveBeenCalled();
   });
 
   it('filters by text and category', async () => {

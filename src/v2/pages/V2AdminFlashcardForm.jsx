@@ -1,38 +1,56 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useParams } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
 import '../styles/v2-theme.css';
 
 const V2AdminFlashcardForm = () => {
     const history = useHistory();
+    const { id } = useParams();
+    const isEdit = Boolean(id);
     const [front, setFront] = useState('');
     const [back, setBack] = useState('');
     const [specialtyId, setSpecialtyId] = useState('');
     const [categories, setCategories] = useState([]);
+    const [existingCard, setExistingCard] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [saving, setSaving] = useState(false);
 
-    const loadCategories = useCallback(async () => {
+    const loadData = useCallback(async () => {
         setLoading(true);
         setError(null);
         try {
             const res = await ExamService.loadCategories();
             const list = Array.isArray(res.data) ? res.data : [];
             setCategories(list);
-            if (list.length > 0) setSpecialtyId((prev) => prev || String(list[0].id));
+            if (isEdit) {
+                try {
+                    const cardRes = await FlashcardService.getFlashcard(id);
+                    const card = cardRes.data || {};
+                    setExistingCard(card);
+                    setFront(card.front || '');
+                    setBack(card.back || '');
+                    setSpecialtyId(card.category_id != null ? String(card.category_id) : (list[0] ? String(list[0].id) : ''));
+                } catch (err) {
+                    console.error('Error loading flashcard:', err);
+                    const status = err.response?.status;
+                    setError(status === 404 || status === 405 ? 'No disponible aún.' : 'No se pudo cargar la flashcard.');
+                }
+            } else if (list.length > 0) {
+                setSpecialtyId((prev) => prev || String(list[0].id));
+            }
         } catch (err) {
             console.error('Error loading categories:', err);
             setError('No se pudieron cargar las especialidades.');
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [id, isEdit]);
 
     useEffect(() => {
-        loadCategories();
-    }, [loadCategories]);
+        loadData();
+    }, [loadData]);
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -43,15 +61,32 @@ const V2AdminFlashcardForm = () => {
         setSaving(true);
         setError(null);
         try {
-            await FlashcardService.createFlashcard({
-                front: front.trim(),
-                back: back.trim(),
-                specialty_id: Number(specialtyId),
-            });
+            if (isEdit) {
+                await FlashcardService.updateFlashcard(id, {
+                    front: front.trim(),
+                    back: back.trim(),
+                    category_id: Number(specialtyId),
+                    status: existingCard?.status || 'published',
+                    tags: existingCard?.tags ?? null,
+                });
+            } else {
+                await FlashcardService.createFlashcard({
+                    front: front.trim(),
+                    back: back.trim(),
+                    specialty_id: Number(specialtyId),
+                });
+            }
             history.push('/admin/flashcards');
         } catch (err) {
-            console.error('Error creating flashcard:', err);
-            setError('No se pudo crear la flashcard. Inténtalo de nuevo.');
+            console.error('Error saving flashcard:', err);
+            const status = err.response?.status;
+            if (status === 404 || status === 405) {
+                setError('No disponible aún.');
+            } else {
+                setError(isEdit
+                    ? 'No se pudo actualizar la flashcard. Inténtalo de nuevo.'
+                    : 'No se pudo crear la flashcard. Inténtalo de nuevo.');
+            }
         } finally {
             setSaving(false);
         }
@@ -71,17 +106,15 @@ const V2AdminFlashcardForm = () => {
                 <button className="v2-btn-icon" onClick={() => history.push('/admin/flashcards')} aria-label="Volver a flashcards">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
-                <h1 className="v2-headline-small v2-m-0">Nueva flashcard</h1>
+                <h1 className="v2-headline-small v2-m-0">{isEdit ? 'Editar flashcard' : 'Nueva flashcard'}</h1>
             </header>
 
             {error && (
                 <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
                     <p className="v2-body-medium">{error}</p>
-                    {categories.length === 0 && (
-                        <button className="v2-btn-tonal v2-mt-12" onClick={loadCategories}>
-                            Reintentar
-                        </button>
-                    )}
+                    <button className="v2-btn-tonal v2-mt-12" onClick={loadData}>
+                        Reintentar
+                    </button>
                 </div>
             )}
 
@@ -126,7 +159,7 @@ const V2AdminFlashcardForm = () => {
                         Cancelar
                     </button>
                     <button type="submit" className="v2-btn-filled" disabled={saving || categories.length === 0}>
-                        {saving ? 'Guardando…' : 'Guardar flashcard'}
+                        {saving ? 'Guardando…' : (isEdit ? 'Guardar cambios' : 'Guardar flashcard')}
                     </button>
                 </div>
             </form>

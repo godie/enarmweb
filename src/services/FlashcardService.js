@@ -43,4 +43,15 @@ export default class FlashcardService extends BaseService {
     const headers = this.getHeaders();
     return axios.post(BaseService.getURL("v2/flashcards"), payload, headers);
   }
+
+  // Admin moderation/edit/delete endpoints (V2)
+  static updateFlashcard(id, flashcard) {
+    const headers = this.getHeaders();
+    return axios.patch(BaseService.getURL(`v2/admin/flashcards/${id}`), { flashcard }, headers);
+  }
+
+  static deleteFlashcard(id) {
+    const headers = this.getHeaders();
+    return axios.delete(BaseService.getURL(`v2/admin/flashcards/${id}`), headers);
+  }
 }
