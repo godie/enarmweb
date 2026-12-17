@@ -77,6 +77,7 @@ vi.mock('../v2/pages/V2AdminLogroForm', () => ({ default: () => <div data-testid
 vi.mock('../v2/pages/V2AdminFlashcardModeration', () => ({ default: () => <div data-testid="v2-admin-moderation-mock">V2AdminFlashcardModeration</div> }));
 vi.mock('../v2/pages/V2AdminCasos', () => ({ default: () => <div data-testid="v2-admin-casos-mock">V2AdminCasos</div> }));
 vi.mock('../v2/pages/V2AdminPreguntas', () => ({ default: () => <div data-testid="v2-admin-preguntas-mock">V2AdminPreguntas</div> }));
+vi.mock('../v2/pages/V2AdminExamenes', () => ({ default: () => <div data-testid="v2-admin-examenes-mock">V2AdminExamenes</div> }));
 
 // --- Mock V2 Layout ---
 vi.mock('../v2/layouts/V2App', () => ({ default: ({ children }) => <div data-testid="v2-app-mock">{children}</div> }));
@@ -383,10 +384,10 @@ describe('AppRoutes', () => {
       expect(screen.getByTestId('casocontainer-mock')).toBeInTheDocument();
     });
 
-    it('keeps legacy ExamenTable inside V2AdminApp for /admin/examenes', async () => {
+    it('renders V2AdminExamenes inside V2AdminApp for /admin/examenes', async () => {
       renderWithRouter(['/admin/examenes']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByTestId('examtable-mock')).toBeInTheDocument();
+      expect(screen.getByTestId('v2-admin-examenes-mock')).toBeInTheDocument();
     });
 
     it('keeps legacy ExamenForm inside V2AdminApp for /admin/edit/exam/7', async () => {

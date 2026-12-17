@@ -55,11 +55,11 @@ import V2AdminLogros from "../v2/pages/V2AdminLogros";
 import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
 import V2AdminCasos from "../v2/pages/V2AdminCasos";
 import V2AdminPreguntas from "../v2/pages/V2AdminPreguntas";
+import V2AdminExamenes from "../v2/pages/V2AdminExamenes";
 
 // V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
 import CasoContainer from "../components/admin/CasoContainer";
 import UserForm from "../components/admin/UserForm";
-import ExamenTable from "../components/admin/ExamenTable";
 import ExamenForm from "../components/admin/ExamenForm";
 import QuestionDetail from "../components/admin/QuestionDetail";
 import FlashcardTable from "../components/admin/FlashcardTable";
@@ -204,7 +204,7 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/edit/caso/:identificador" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/new/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/add/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
-      <PrivateRoute path="/admin/examenes" exact component={(props) => (<AdminLegacy><ExamenTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/examenes" exact component={() => (<V2AdminApp><V2AdminExamenes /></V2AdminApp>)} />
       <PrivateRoute path="/admin/new/exam" component={(props) => (<AdminLegacy><ExamenForm {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/edit/exam/:identificador" component={(props) => (<AdminLegacy><ExamenForm {...props} /></AdminLegacy>)} />
       <Route path="/admin/logout" exact component={AdminLogout} />
