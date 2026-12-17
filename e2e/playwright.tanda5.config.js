@@ -15,19 +15,20 @@ const webUrl = getT5WebUrl();
 const apiUrl = getT5ApiUrl();
 assertExpectedEnvironment(webUrl, apiUrl);
 
-const resultsDir = process.env.TANDA5_RESULTS_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tanda5-results-'));
-process.env.TANDA5_RESULTS_DIR = resultsDir;
+const runRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-tanda5-run-'));
+const artifactsDir = path.join(runRoot, 'artifacts');
+fs.mkdirSync(artifactsDir, { recursive: true, mode: 0o700 });
 
 export default defineConfig({
   testDir: './specs',
   testMatch: /E2E-tanda5-admin-escritura\.tanda5\.js$/,
-  outputDir: resultsDir,
+  outputDir: artifactsDir,
   timeout: 90_000,
   expect: { timeout: 12_000 },
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['./helpers/tanda5-log-reporter.js', { outputDir: resultsDir }]],
+  reporter: [['./helpers/tanda5-log-reporter.js', { runRoot }]],
   use: {
     baseURL: webUrl,
     video: 'off',

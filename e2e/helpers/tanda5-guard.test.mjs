@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { Tanda5WriteGuard } from './tanda5-guard.js';
 import Tanda5LogReporter from './tanda5-log-reporter.js';
 import { ResourceRegistry } from './tanda5.js';
@@ -234,58 +237,115 @@ test('cleanup verifies the fetched marker and deletes residue for specialist use
 });
 
 
-test('log reporter persists only allowlisted redacted fields and uses a private 0600 file', () => {
+const HELPER_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+test('log reporter writes only fixed fields and uses a fresh private 0600 file', () => {
   const chunks = [];
   const originalWrite = process.stdout.write;
   process.stdout.write = (chunk) => {
     chunks.push(String(chunk));
     return true;
   };
+  const existingDir = fs.mkdtempSync(path.join(os.tmpdir(), 't5-existing-'));
   let reporter;
   try {
-    reporter = new Tanda5LogReporter();
-    const fakeToken = 'tok_live_bare_ABC123456789';
-    const fakeEmail = 'persona.falsa@example.test';
-    const fakePassword = 'E2E-11111111-2222-3333-4444-555555555555-Aa1!';
-    const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.ZmFrZS5wYXlsb2Fk.fake_signature';
-
-    reporter.onStdOut?.(`raw stdout ${fakeToken} ${fakeEmail} ${fakePassword}`);
-    reporter.onStdErr?.(`raw stderr ${fakeToken} ${fakeEmail} ${fakePassword}`);
+    reporter = new Tanda5LogReporter({ outputDir: existingDir });
+    assert.notEqual(path.dirname(reporter.outputFile), existingDir);
+    reporter.onStdOut?.('raw stdout never persisted');
+    reporter.onStdErr?.('raw stderr never persisted');
     reporter.onBegin(null, { allTests: () => [] });
     reporter.onTestEnd(
-      { title: `flow ${fakeEmail}` },
+      { title: 'fixed fields only' },
       {
         status: 'failed',
         duration: 42.6,
-        errors: [{
-          stack: `TypeError: leaked Bearer ${fakeToken} for ${fakeEmail}\n    at secret (/tmp/file.js:1:1)`,
-          message: `patched ${fakeEmail} Bearer ${fakeJwt} token ${fakeToken} password=${fakePassword} ${fakePassword} ${'x'.repeat(700)}`,
-        }],
+        errors: [
+          { stack: 'TypeError: opaqueValueThatMustNotAppear', message: 'opaqueValueThatMustNotAppear' },
+          { message: 'Timeout 15000ms exceeded' },
+          { message: 'Limpieza Tanda 5 incompleta: detalle privado' },
+          { message: 'Mutaciones bloqueadas: detalle privado' },
+          { message: 'Mutación user#1 falló (HTTP 500)' },
+        ],
       }
     );
     reporter.onEnd({ status: 'failed' });
 
     const content = fs.readFileSync(reporter.outputFile, 'utf8');
     const terminal = chunks.join('');
-    for (const secret of [fakeToken, fakeEmail, fakePassword, fakeJwt]) {
-      assert.equal(content.includes(secret), false);
-      assert.equal(terminal.includes(secret), false);
-    }
-    assert.match(content, /failed flow \[REDACTED_EMAIL\] \(43ms\)/);
-    assert.match(content, /TypeError: /);
-    assert.match(content, /Bearer \[REDACTED\]/);
-    assert.match(content, /\[REDACTED_PASSWORD\]/);
-    assert.equal(content.includes('at secret'), false);
-    assert.equal(content.includes('x'.repeat(501)), false);
+    assert.equal(content.includes('opaqueValueThatMustNotAppear'), false);
+    assert.equal(content.includes('detalle privado'), false);
     assert.equal(terminal, content);
+    assert.match(content, /failed fixed fields only \(43ms\)/);
+    assert.match(content, /error=TypeError code=unknown/);
+    assert.match(content, /error=Error code=timeout/);
+    assert.match(content, /error=Error code=cleanup_incomplete/);
+    assert.match(content, /error=Error code=guard_blocked/);
+    assert.match(content, /error=Error code=http_500/);
     assert.equal(fs.statSync(reporter.outputFile).mode & 0o777, 0o600);
     assert.equal(fs.statSync(path.dirname(reporter.outputFile)).mode & 0o777, 0o700);
-    assert.throws(() => new Tanda5LogReporter({ outputDir: path.dirname(reporter.outputFile) }), /EEXIST/);
+    assert.throws(() => new Tanda5LogReporter({ runRoot: path.dirname(reporter.outputFile) }), /EEXIST/);
   } finally {
     process.stdout.write = originalWrite;
     if (reporter) {
       reporter.close();
       fs.rmSync(path.dirname(reporter.outputFile), { recursive: true, force: true });
     }
+    fs.rmSync(existingDir, { recursive: true, force: true });
+  }
+});
+
+test('real Playwright run never emits an opaque error value and log survives artifact cleanup', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 't5-reporter-real-'));
+  const runRoot = fs.mkdtempSync(path.join(tempRoot, 'run-'));
+  const artifactsDir = path.join(runRoot, 'artifacts');
+  fs.mkdirSync(artifactsDir, { recursive: true, mode: 0o700 });
+  const opaque = 'opaque-Zx9Qp2Lm7Vt4Rs8W';
+  try {
+    const nodeModules = fs.realpathSync(path.resolve(HELPER_DIR, '../../node_modules'));
+    fs.symlinkSync(nodeModules, path.join(tempRoot, 'node_modules'), 'dir');
+    const reporterPath = path.join(HELPER_DIR, 'tanda5-log-reporter.js');
+    const configPath = path.join(tempRoot, 'playwright.config.mjs');
+    const specPath = path.join(tempRoot, 'opaque.spec.js');
+    fs.writeFileSync(configPath, [
+      "import { defineConfig } from '@playwright/test';",
+      'export default defineConfig({',
+      `  testDir: ${JSON.stringify(tempRoot)},`,
+      '  testMatch: /opaque\\.spec\\.js$/,',
+      `  outputDir: ${JSON.stringify(artifactsDir)},`,
+      '  workers: 1,',
+      `  reporter: [[${JSON.stringify(reporterPath)}, { runRoot: ${JSON.stringify(runRoot)} }]],`,
+      '});',
+      '',
+    ].join('\n'));
+    fs.writeFileSync(specPath, [
+      "import { test } from '@playwright/test';",
+      "test('fixed fields only', async () => {",
+      `  console.log(${JSON.stringify(`stdout ${opaque}`)});`,
+      `  console.error(${JSON.stringify(`stderr ${opaque}`)});`,
+      `  throw new Error(${JSON.stringify(`opaque ${opaque}`)});`,
+      '});',
+      '',
+    ].join('\n'));
+
+    const result = spawnSync(
+      process.execPath,
+      [path.join(nodeModules, 'playwright', 'cli.js'), 'test', '-c', configPath],
+      { cwd: tempRoot, env: { ...process.env, FORCE_COLOR: '0' }, encoding: 'utf8', timeout: 60000 }
+    );
+    assert.notEqual(result.status, 0, 'La prueba sintética real debe fallar');
+    const logFile = path.join(runRoot, 'tanda5.log');
+    assert.equal(fs.existsSync(logFile), true, 'El log debe sobrevivir a la limpieza de artifacts');
+    const log = fs.readFileSync(logFile, 'utf8');
+    const terminal = `${result.stdout || ''}\n${result.stderr || ''}`;
+    assert.equal(log.includes(opaque), false);
+    assert.equal(terminal.includes(opaque), false);
+    assert.match(log, /failed fixed fields only \(\d+ms\)/);
+    assert.match(log, /error=Error code=unknown/);
+    assert.match(log, /Finished: failed/);
+    assert.match(terminal, /failed fixed fields only \(\d+ms\)/);
+    assert.equal(fs.statSync(logFile).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(runRoot).mode & 0o777, 0o700);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 });
