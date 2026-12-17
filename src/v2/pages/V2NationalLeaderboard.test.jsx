@@ -1,34 +1,74 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import V2NationalLeaderboard from './V2NationalLeaderboard';
+import LeaderboardService from '../../services/LeaderboardService';
+
+vi.mock('../../services/LeaderboardService', () => ({
+  default: {
+    getNationalLeaderboard: vi.fn(),
+  },
+}));
+
+const mockLeaderboard = {
+  currentUser: { rank: 7, points: 0, nickname: 'e2e_player', avatar: 'https://via.placeholder.com/150' },
+  topPlayers: [
+    { rank: 1, points: 120, nickname: 'doctora_real', avatar: 'https://via.placeholder.com/150' },
+    { rank: 2, points: 80, nickname: 'otorrino_real', avatar: null },
+  ],
+};
 
 describe('V2NationalLeaderboard', () => {
-  it('renders correctly with initial data', () => {
-    render(<V2NationalLeaderboard />);
-
-    expect(screen.getByText('Ranking Nacional')).toBeTruthy();
-    expect(screen.getByText('Tú (Dr. García)')).toBeTruthy();
-    expect(screen.getByText('Dr. House')).toBeTruthy();
-    expect(screen.getByText('Dra. Grey')).toBeTruthy();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    LeaderboardService.getNationalLeaderboard.mockResolvedValue({ data: mockLeaderboard });
   });
 
-  it('changes period when buttons are clicked', () => {
+  it('shows loading state while fetching', () => {
+    LeaderboardService.getNationalLeaderboard.mockReturnValue(new Promise(() => {}));
     render(<V2NationalLeaderboard />);
-
-    const monthlyButton = screen.getByText('Mensual');
-    fireEvent.click(monthlyButton);
-
-    // Check if the button has the filled class (active state)
-    expect(monthlyButton.className).toContain('v2-btn-filled');
-
-    const weeklyButton = screen.getByText('Semanal');
-    expect(weeklyButton.className).toContain('v2-btn-tonal');
+    expect(screen.getByText('Cargando ranking…')).toBeTruthy();
   });
 
-  it('displays user rank and points correctly', () => {
+  it('renders current user and top players from the real API', async () => {
     render(<V2NationalLeaderboard />);
 
-    expect(screen.getByText('#42')).toBeTruthy();
-    expect(screen.getByText('1250 XP')).toBeTruthy();
+    expect(await screen.findByText('e2e_player')).toBeTruthy();
+    expect(screen.getByText('doctora_real')).toBeTruthy();
+    expect(screen.getByText('otorrino_real')).toBeTruthy();
+    expect(screen.getByText('120 XP')).toBeTruthy();
+    expect(screen.getByText('80 XP')).toBeTruthy();
+    expect(screen.queryByText('Dr. House')).toBeNull();
+    expect(screen.queryByText('Tú (Dr. García)')).toBeNull();
+    expect(LeaderboardService.getNationalLeaderboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an empty state when there are no players', async () => {
+    LeaderboardService.getNationalLeaderboard.mockResolvedValueOnce({ data: { currentUser: null, topPlayers: [] } });
+    render(<V2NationalLeaderboard />);
+
+    expect(await screen.findByText('Aún no hay participantes en el ranking')).toBeTruthy();
+    expect(screen.getByText('Próximamente habrá posiciones disponibles.')).toBeTruthy();
+  });
+
+  it('shows error state on API failure and retries without mock data', async () => {
+    LeaderboardService.getNationalLeaderboard.mockRejectedValueOnce(new Error('Network error'));
+    render(<V2NationalLeaderboard />);
+
+    expect(await screen.findByText('No se pudo cargar el ranking')).toBeTruthy();
+    expect(screen.queryByText('Dr. House')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    expect(await screen.findByText('e2e_player')).toBeTruthy();
+    await waitFor(() => expect(LeaderboardService.getNationalLeaderboard).toHaveBeenCalledTimes(2));
+  });
+
+  it('changes selected period without refetching invented data', async () => {
+    render(<V2NationalLeaderboard />);
+    await screen.findByText('e2e_player');
+
+    const monthly = screen.getByRole('button', { name: 'Mensual' });
+    fireEvent.click(monthly);
+    expect(monthly.className).toContain('v2-btn-filled');
+    expect(LeaderboardService.getNationalLeaderboard).toHaveBeenCalledTimes(1);
   });
 });
