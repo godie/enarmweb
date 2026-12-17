@@ -84,7 +84,7 @@ test.describe('E2E tanda3: suscripción, cupones y checkout', () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test('E2E tanda3 checkout: muestra plan sin precios inventados y flujo hasta 503/redirect sin completar pago', async ({ page }) => {
+  test('E2E tanda3 checkout: muestra plan/precio real o Próximamente y flujo hasta 503/redirect sin completar pago', async ({ page }) => {
     // Si hubiera Stripe configurado, intercepta la página de Stripe para no completar ningún pago.
     await page.route('https://checkout.stripe.com/**', (route) =>
       route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>E2E Stripe detenido</body></html>' })
@@ -92,14 +92,29 @@ test.describe('E2E tanda3: suscripción, cupones y checkout', () => {
 
     await page.goto('/checkout', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Pago Seguro' })).toBeVisible();
-    await expect(page.getByText('Suscripción Premium Mensual').first()).toBeVisible();
-    await expect(page.getByText('Precio: Próximamente')).toBeVisible();
-    await expect(page.getByText('El precio se confirma en el pago.')).toBeVisible();
+
+    const plansApi = await apiGet(page, '/v2/payments/plans');
+    let plan = null;
+    if (plansApi.status === 200) {
+      const plans = Array.isArray(plansApi.data?.plans) ? plansApi.data.plans : [];
+      plan = plans.find((p) => p.id === 'premium_monthly') || plans[0] || null;
+    }
+
+    if (plan) {
+      await expect(page.getByText(plan.name).first()).toBeVisible();
+      const amount = (Number(plan.amount_cents) / 100).toFixed(2).replace('.', '\\.');
+      const currency = String(plan.currency || 'mxn').toUpperCase();
+      await expect(page.getByText(new RegExp(`Precio:.*${amount}.*${currency}`))).toBeVisible();
+    } else {
+      await expect(page.getByText('Precio: Próximamente')).toBeVisible();
+      await expect(page.getByText('El precio se confirma en el pago.')).toBeVisible();
+      await expect(page.getByText('Suscripción Premium Mensual').first()).toBeVisible();
+    }
     await expect(page.getByRole('button', { name: /Continuar con Stripe/i })).toBeVisible();
-    await expect(page.getByText('99.00')).toHaveCount(0);
     await expect(page.getByText('7.84')).toHaveCount(0);
     await expect(page.getByText('46.84')).toHaveCount(0);
     await expect(page.getByText('106.84')).toHaveCount(0);
+    await expect(page.getByText(/IVA/)).toHaveCount(0);
     await expect(page.getByPlaceholder('Código promo')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
 
@@ -108,6 +123,7 @@ test.describe('E2E tanda3: suscripción, cupones y checkout', () => {
     );
     await page.getByRole('button', { name: /Continuar con Stripe/i }).click();
     const response = await responsePromise;
+    expect(response.request().postDataJSON()?.planId).toBe(plan?.id || 'premium_monthly');
 
     if (response.status() === 503) {
       await expect(page.getByText('Pagos en construcción')).toBeVisible();
@@ -119,5 +135,44 @@ test.describe('E2E tanda3: suscripción, cupones y checkout', () => {
     } else {
       await expect(page.getByText(/No se pudo iniciar el proceso de pago/i)).toBeVisible();
     }
+  });
+
+  test('E2E tanda3 checkout: formatea precio MXN del plan y envía planId=id sin pago real', async ({ page }) => {
+    const plan = {
+      id: 'plan_e2e_premium',
+      name: 'Plan E2E Premium',
+      amount_cents: 12345,
+      currency: 'mxn',
+      interval: 'month',
+      tax_included: false,
+    };
+    let checkoutPayload = null;
+    await page.route('**/v2/payments/plans', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ plans: [plan] }) })
+    );
+    await page.route('**/v2/payments/create-checkout-session', (route) => {
+      checkoutPayload = route.request().postDataJSON();
+      return route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Pagos no disponibles', available: false }),
+      });
+    });
+
+    await page.goto('/checkout', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Pago Seguro' })).toBeVisible();
+    await expect(page.getByText('Plan E2E Premium').first()).toBeVisible();
+    await expect(page.getByText(/Precio:.*123\.45.*MXN/)).toBeVisible();
+    await expect(page.getByText('7.84')).toHaveCount(0);
+    await expect(page.getByText('46.84')).toHaveCount(0);
+    await expect(page.getByText('106.84')).toHaveCount(0);
+    await expect(page.getByText(/IVA/)).toHaveCount(0);
+    await expect(page.getByPlaceholder('Código promo')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Continuar con Stripe/i })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole('button', { name: /Continuar con Stripe/i }).click();
+    await expect(page.getByText('Pagos en construcción')).toBeVisible();
+    expect(checkoutPayload?.planId).toBe(plan.id);
   });
 });

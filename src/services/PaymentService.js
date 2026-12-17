@@ -7,6 +7,11 @@ class PaymentService extends BaseService {
     return axios.post(BaseService.getURL("v2/payments/create-checkout-session"), params, headers);
   }
 
+  static getPlans() {
+    const headers = this.getHeaders();
+    return axios.get(BaseService.getURL("v2/payments/plans"), headers);
+  }
+
   static getSubscription() {
     const headers = this.getHeaders();
     return axios.get(BaseService.getURL("v2/payments/subscription"), headers);

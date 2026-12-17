@@ -23,4 +23,19 @@ describe('PaymentService', () => {
     );
     expect(response.data.url).toBe('https://stripe.com');
   });
+
+  it('calls getPlans on v2/payments/plans with auth header', async () => {
+    Auth.getToken.mockReturnValue('test-token');
+    axios.get.mockResolvedValue({ data: { plans: [{ id: 'premium_monthly' }] } });
+
+    const response = await PaymentService.getPlans();
+
+    expect(axios.get).toHaveBeenCalledWith(
+      expect.stringContaining('v2/payments/plans'),
+      expect.objectContaining({
+        headers: { Authorization: 'bearer test-token' }
+      })
+    );
+    expect(response.data.plans[0].id).toBe('premium_monthly');
+  });
 });
