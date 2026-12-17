@@ -6,7 +6,6 @@ import Auth from "../modules/Auth";
 // V2 Layouts
 import V2App from "../v2/layouts/V2App";
 import V2AdminApp from "../v2/layouts/V2AdminApp";
-import V2UnderConstruction from "../v2/components/V2UnderConstruction";
 
 // Auth & Route Guards
 import PrivateRoute from "./PrivateRoute";
@@ -56,6 +55,7 @@ import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
 import V2AdminCasos from "../v2/pages/V2AdminCasos";
 import V2AdminPreguntas from "../v2/pages/V2AdminPreguntas";
 import V2AdminExamenes from "../v2/pages/V2AdminExamenes";
+import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
 
 // V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
 import CasoContainer from "../components/admin/CasoContainer";
@@ -73,18 +73,6 @@ function redirectWithParams(to) {
 }
 
 /* ── Admin shell helpers ─────────────────────────────────────────── */
-
-function AdminPlaceholder({ icon, title, description, children }) {
-  return (
-    <V2AdminApp>
-      <div className="v2-page-container">
-        <V2UnderConstruction icon={icon} title={title} description={description}>
-          {children}
-        </V2UnderConstruction>
-      </div>
-    </V2AdminApp>
-  );
-}
 
 function AdminLegacy({ children }) {
   return (
@@ -186,13 +174,7 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/logros/new" component={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/logros/edit/:id" component={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/logros" exact component={() => (<V2AdminApp><V2AdminLogros /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/contribuciones" component={() => (
-        <AdminPlaceholder
-          icon='volunteer_activism'
-          title='Contribuciones'
-          description='La revisión de contribuciones de casos clínicos estará disponible en una próxima fase.'
-        />
-      )} />
+      <PrivateRoute path="/admin/contribuciones" component={() => (<V2AdminApp><V2AdminContribuciones /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions" exact component={() => (<V2AdminApp><V2AdminPreguntas /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions/new" exact component={(props) => (<AdminLegacy><QuestionDetail mode="create" {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/questions/:id/edit" exact component={(props) => (<AdminLegacy><QuestionDetail mode="edit" {...props} /></AdminLegacy>)} />
