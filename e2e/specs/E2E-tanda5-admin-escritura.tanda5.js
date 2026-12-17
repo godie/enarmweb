@@ -71,6 +71,30 @@ function rowWithText(page, text) {
   return page.locator('table tbody tr', { hasText: text });
 }
 
+async function searchUsers(page, term) {
+  await page.getByLabel('Buscar usuario').fill(term);
+  const request = await page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    const query = url.searchParams.get('q');
+    return request.method() === 'GET'
+      && url.origin === API_ORIGIN
+      && url.pathname === '/users'
+      && (query === term || query === null);
+  }, { timeout: 15000 });
+  const response = await request.response();
+  expect(response, 'GET /users sin respuesta').not.toBeNull();
+  expect(response.ok(), `GET /users respondió HTTP ${response.status()}`).toBe(true);
+  const responseUrl = new URL(response.url());
+  if (responseUrl.searchParams.get('q') === null) {
+    const body = await response.json().catch(() => null);
+    expect(Array.isArray(body), 'GET /users legacy debe devolver un arreglo').toBe(true);
+  } else {
+    expect(responseUrl.searchParams.get('q')).toBe(term);
+  }
+  await expect(page.getByText('Cargando usuarios…')).toHaveCount(0, { timeout: 15000 });
+  await expect(rowWithText(page, term)).toBeVisible({ timeout: 20000 });
+}
+
 function expectCleanAudit(audit) {
   expect(audit.consoleErrorCount, 'console errors').toBe(0);
   expect(audit.pageErrorCount, 'page errors').toBe(0);
@@ -142,8 +166,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     });
     await expect(page.getByRole('heading', { name: 'Crear usuario' })).toHaveCount(0, { timeout: 15000 });
 
-    await page.getByLabel('Buscar usuario').fill(email);
-    await expect(rowWithText(page, email)).toBeVisible({ timeout: 20000 });
+    await searchUsers(page, email);
     const createdDetail = await getResourceById('user', created.id);
     expect(createdDetail.status).toBe(200);
     expect(createdDetail.resource.username).toBe(username);
@@ -165,8 +188,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     });
     await expect(page.getByRole('heading', { name: 'Editar usuario' })).toHaveCount(0, { timeout: 15000 });
 
-    await page.getByLabel('Buscar usuario').fill(editedEmail);
-    await expect(rowWithText(page, editedEmail)).toBeVisible({ timeout: 20000 });
+    await searchUsers(page, editedEmail);
     await expect(rowWithText(page, editedEmail)).toContainText('Especialista');
     const updated = await getResourceById('user', created.id);
     expect(updated.status).toBe(200);
