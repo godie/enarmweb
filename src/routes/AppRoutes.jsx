@@ -168,6 +168,7 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/flashcards/moderacion" exact component={() => (<V2AdminApp><V2AdminFlashcardModeration /></V2AdminApp>)} />
       <PrivateRoute path="/admin/flashcards" exact component={() => (<V2AdminApp><V2AdminFlashcards /></V2AdminApp>)} />
       <PrivateRoute path="/admin/flashcards/new" exact component={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/flashcards/:id/edit" exact component={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/especialidades" exact component={() => (<V2AdminApp><V2AdminEspecialidades /></V2AdminApp>)} />
       <PrivateRoute path="/admin/new/especialidad" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/edit/especialidad/:identificador" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />

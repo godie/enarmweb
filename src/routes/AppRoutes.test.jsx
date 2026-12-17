@@ -416,6 +416,12 @@ describe('AppRoutes', () => {
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
       expect(screen.getByTestId('v2-admin-flashcard-form-mock')).toBeInTheDocument();
     });
+
+    it('renders V2AdminFlashcardForm inside V2AdminApp for /admin/flashcards/5/edit', async () => {
+      renderWithRouter(['/admin/flashcards/5/edit']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('v2-admin-flashcard-form-mock')).toBeInTheDocument();
+    });
   });
 
   // ── Redirects from old paths ──

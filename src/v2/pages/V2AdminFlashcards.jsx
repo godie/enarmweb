@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
+import { confirmDialog } from '../../services/AlertService';
 import ExamService from '../../services/ExamService';
 import '../styles/v2-theme.css';
 
@@ -18,6 +19,7 @@ const V2AdminFlashcards = () => {
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [deletingId, setDeletingId] = useState(null);
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -41,6 +43,26 @@ const V2AdminFlashcards = () => {
     useEffect(() => {
         loadData();
     }, [loadData]);
+
+    const handleDelete = async (card) => {
+        const confirmed = await confirmDialog(
+            '¿Eliminar flashcard?',
+            `¿Seguro que deseas eliminar la flashcard "${card.front}"? Esta acción no se puede deshacer.`
+        );
+        if (!confirmed) return;
+        setError(null);
+        setDeletingId(card.id);
+        try {
+            await FlashcardService.deleteFlashcard(card.id);
+            setFlashcards((prev) => prev.filter((item) => item.id !== card.id));
+        } catch (err) {
+            console.error('Error deleting flashcard:', err);
+            const status = err.response?.status;
+            setError(status === 404 || status === 405 ? 'No disponible aún.' : 'No se pudo eliminar la flashcard.');
+        } finally {
+            setDeletingId(null);
+        }
+    };
 
     const categoryMap = useMemo(
         () => new Map(categories.map((category) => [String(category.id), category.name])),
@@ -152,21 +174,21 @@ const V2AdminFlashcards = () => {
                                             <span className="v2-badge">{STATUS_LABELS[card.status] || card.status || '—'}</span>
                                         </td>
                                         <td className="v2-text-right v2-px-24 v2-py-16">
-                                            <button
-                                                type="button"
+                                            <Link
+                                                to={`/admin/flashcards/${card.id}/edit`}
                                                 className="v2-btn-icon-lg"
-                                                disabled
-                                                title="Próximamente"
-                                                aria-label={`Editar flashcard ${card.front} (Próximamente)`}
+                                                title="Editar flashcard"
+                                                aria-label={`Editar flashcard ${card.front}`}
                                             >
                                                 <i className="material-icons" aria-hidden="true">edit</i>
-                                            </button>
+                                            </Link>
                                             <button
                                                 type="button"
                                                 className="v2-btn-icon-lg"
-                                                disabled
-                                                title="Próximamente"
-                                                aria-label={`Eliminar flashcard ${card.front} (Próximamente)`}
+                                                title="Eliminar flashcard"
+                                                aria-label={`Eliminar flashcard ${card.front}`}
+                                                onClick={() => handleDelete(card)}
+                                                disabled={deletingId === card.id}
                                             >
                                                 <i className="material-icons" aria-hidden="true">delete</i>
                                             </button>
@@ -178,9 +200,6 @@ const V2AdminFlashcards = () => {
                     </table>
                 </div>
             </div>
-            <p className="v2-label-small v2-opacity-70 v2-mt-12">
-                Editar y eliminar flashcards estarán disponibles próximamente.
-            </p>
         </div>
     );
 };
