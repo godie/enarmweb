@@ -3,6 +3,7 @@ import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
 const V2AdminExamenes = () => {
@@ -10,6 +11,7 @@ const V2AdminExamenes = () => {
     const [exams, setExams] = useState([]);
     const [categories, setCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
+    const [pageSize, setPageSize] = useState(10);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
@@ -72,6 +74,7 @@ const V2AdminExamenes = () => {
             return matchesText && matchesCategory;
         });
     }, [exams, filters]);
+    const visibleExams = filteredExams.slice(0, pageSize);
 
     if (loading) {
         return (
@@ -103,33 +106,25 @@ const V2AdminExamenes = () => {
                 </div>
             )}
 
-            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24">
-                <div className="v2-form-group v2-flex-1 v2-m-0" style={{ minWidth: '220px' }}>
-                    <label htmlFor="exam-search">Buscar examen</label>
-                    <input
-                        id="exam-search"
-                        className="v2-input"
-                        type="search"
-                        placeholder="Nombre o descripción"
-                        value={filters.text}
-                        onChange={(event) => setFilters((prev) => ({ ...prev, text: event.target.value }))}
-                    />
-                </div>
-                <div className="v2-form-group v2-m-0" style={{ minWidth: '190px' }}>
-                    <label htmlFor="exam-filter-category">Especialidad</label>
-                    <select
-                        id="exam-filter-category"
-                        className="v2-input v2-select"
-                        value={filters.categoryId}
-                        onChange={(event) => setFilters((prev) => ({ ...prev, categoryId: event.target.value }))}
-                    >
-                        <option value="">Todas</option>
-                        {categories.map((category) => (
-                            <option key={category.id} value={String(category.id)}>{category.name}</option>
-                        ))}
-                    </select>
-                </div>
-            </div>
+            <V2AdminToolbar
+                searchLabel="Buscar examen"
+                searchPlaceholder="Nombre o descripción"
+                searchValue={filters.text}
+                onSearchChange={(text) => setFilters((prev) => ({ ...prev, text }))}
+                filters={[{
+                    id: 'exam-filter-category',
+                    label: 'Especialidad',
+                    value: filters.categoryId,
+                    onChange: (event) => setFilters((prev) => ({ ...prev, categoryId: event.target.value })),
+                    options: [
+                        { value: '', label: 'Todas' },
+                        ...categories.map((category) => ({ value: String(category.id), label: category.name })),
+                    ],
+                }]}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+                idPrefix="exam"
+            />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
                 <div className="v2-table-wrap">
@@ -143,7 +138,7 @@ const V2AdminExamenes = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredExams.length === 0 ? (
+                            {visibleExams.length === 0 ? (
                                 <tr>
                                     <td colSpan="4" className="v2-text-center v2-p-40">
                                         <p className="v2-body-medium v2-opacity-70 v2-m-0">
@@ -152,7 +147,7 @@ const V2AdminExamenes = () => {
                                     </td>
                                 </tr>
                             ) : (
-                                filteredExams.map((exam) => (
+                                visibleExams.map((exam) => (
                                     <tr key={exam.id}>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{exam.name}</td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{exam.description || 'Sin descripción'}</td>
@@ -186,6 +181,7 @@ const V2AdminExamenes = () => {
                     </table>
                 </div>
             </div>
+            <V2TableFooter start={visibleExams.length ? 1 : 0} end={visibleExams.length} total={filteredExams.length} itemLabel="exámenes" />
         </div>
     );
 };

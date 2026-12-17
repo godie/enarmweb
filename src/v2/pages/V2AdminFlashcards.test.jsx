@@ -92,10 +92,11 @@ describe('V2AdminFlashcards', () => {
     await screen.findByText('Flashcards del Sistema (2)');
 
     fireEvent.change(screen.getByLabelText('Buscar en frente/reverso'), { target: { value: 'E2E 2' } });
-    expect(container.querySelectorAll('table tbody tr').length).toBe(1);
+    await waitFor(() => expect(container.querySelectorAll('table tbody tr').length).toBe(1), { timeout: 1200 });
     expect(container.querySelector('table tbody tr').textContent).toContain('¿Frente E2E 2?');
 
     fireEvent.change(screen.getByLabelText('Buscar en frente/reverso'), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByText('Mostrando 1–2 de 2 flashcards')).toBeTruthy(), { timeout: 1200 });
     fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '1' } });
     expect(container.querySelectorAll('table tbody tr').length).toBe(1);
     expect(container.querySelector('table tbody tr').textContent).toContain('¿Frente E2E 1?');

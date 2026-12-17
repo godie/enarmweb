@@ -3,6 +3,7 @@ import { useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
 const EMPTY_FORM = {
@@ -36,8 +37,9 @@ const V2AdminUsers = () => {
     const [legacy, setLegacy] = useState(false);
     const [pagination, setPagination] = useState(null);
     const [page, setPage] = useState(1);
-    const [searchInput, setSearchInput] = useState('');
     const [query, setQuery] = useState('');
+    const [pageSize, setPageSize] = useState(20);
+    const [legacyTotal, setLegacyTotal] = useState(0);
     const [showCreate, setShowCreate] = useState(false);
     const [form, setForm] = useState(EMPTY_FORM);
     const [formError, setFormError] = useState(null);
@@ -52,13 +54,15 @@ const V2AdminUsers = () => {
             if (modeRef.current === 'legacy') {
                 const response = await UserService.getUsers();
                 const list = Array.isArray(response.data) ? response.data : (response.data?.users || []);
-                setUsers(filterLocalUsers(list, query));
+                const filtered = filterLocalUsers(list, query);
+                setUsers(filtered.slice(0, pageSize));
+                setLegacyTotal(filtered.length);
                 setPagination(null);
                 setLegacy(true);
                 return;
             }
 
-            const params = { page, per_page: 20 };
+            const params = { page, per_page: pageSize };
             if (query.trim()) params.q = query.trim();
             const response = await UserService.getUsers(params);
             const data = response.data;
@@ -67,7 +71,9 @@ const V2AdminUsers = () => {
                 modeRef.current = 'legacy';
                 setLegacy(true);
                 setPagination(null);
-                setUsers(filterLocalUsers(data, query));
+                const filtered = filterLocalUsers(data, query);
+                setUsers(filtered.slice(0, pageSize));
+                setLegacyTotal(filtered.length);
                 return;
             }
 
@@ -77,7 +83,7 @@ const V2AdminUsers = () => {
             setUsers(list);
             setPagination({
                 current: Number(data?.current_page) || page,
-                perPage: Number(data?.per_page) || 20,
+                perPage: Number(data?.per_page) || pageSize,
                 total: Number(data?.total_entries) || list.length,
             });
         } catch (err) {
@@ -88,7 +94,7 @@ const V2AdminUsers = () => {
         } finally {
             if (showLoader) setLoading(false);
         }
-    }, [page, query]);
+    }, [page, query, pageSize]);
 
     useEffect(() => {
         loadUsers();
@@ -179,23 +185,16 @@ const V2AdminUsers = () => {
         }
     };
 
-    const handleSearch = (event) => {
-        event.preventDefault();
-        const term = searchInput.trim();
-        if (term === query && page === 1) {
-            loadUsers();
-            return;
-        }
+    const handleSearchChange = (value) => {
+        const term = value.trim();
+        if (term === query) return;
         setPage(1);
         setQuery(term);
     };
 
-    const clearSearch = () => {
-        setSearchInput('');
-        if (query) {
-            setPage(1);
-            setQuery('');
-        }
+    const handlePageSizeChange = (value) => {
+        setPage(1);
+        setPageSize(value);
     };
 
     const totalPages = pagination && pagination.perPage > 0
@@ -205,6 +204,12 @@ const V2AdminUsers = () => {
         if (!pagination || target < 1 || target > totalPages || target === page) return;
         setPage(target);
     };
+
+    const currentPageSize = pagination?.perPage || pageSize;
+    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
+    const footerTotal = pagination ? pagination.total : legacyTotal;
+    const footerStart = footerTotal === 0 ? 0 : (pagination ? (pagination.current - 1) * currentPageSize + 1 : 1);
+    const footerEnd = pagination ? Math.min(pagination.current * currentPageSize, footerTotal) : users.length;
 
     if (loading) {
         return (
@@ -232,24 +237,18 @@ const V2AdminUsers = () => {
                 </div>
             )}
 
-            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24">
-                <form className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-8 v2-flex-1" onSubmit={handleSearch} style={{ minWidth: '220px' }}>
-                    <div className="v2-form-group v2-flex-1 v2-m-0">
-                        <label htmlFor="users-search">Buscar usuario</label>
-                        <input
-                            id="users-search"
-                            className="v2-input"
-                            type="search"
-                            placeholder="Nombre, email o usuario"
-                            value={searchInput}
-                            onChange={(event) => setSearchInput(event.target.value)}
-                        />
-                    </div>
-                    <button type="submit" className="v2-btn-tonal v2-btn-sm" aria-label="Buscar usuarios">Buscar</button>
-                    {query && (
-                        <button type="button" className="v2-btn-tonal" onClick={clearSearch} aria-label="Limpiar búsqueda">Limpiar</button>
-                    )}
-                </form>
+            <V2AdminToolbar
+                searchLabel="Buscar usuario"
+                searchPlaceholder="Nombre, email o usuario"
+                searchValue={query}
+                onSearchChange={handleSearchChange}
+                pageSize={currentPageSize}
+                onPageSizeChange={handlePageSizeChange}
+                pageSizeOptions={currentPageSizeOptions}
+                idPrefix="users"
+            />
+
+            <div className="v2-flex v2-flex-wrap v2-gap-12 v2-mb-24">
                 <button type="button" className="v2-btn-filled v2-btn-sm" onClick={openCreate}>
                     <i className="material-icons" aria-hidden="true">person_add</i>
                     Nuevo usuario
@@ -396,6 +395,8 @@ const V2AdminUsers = () => {
                     </table>
                 </div>
             </div>
+
+            <V2TableFooter start={footerStart} end={footerEnd} total={footerTotal} itemLabel="usuarios" />
 
             <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
                 <span className="v2-label-medium v2-opacity-70">
