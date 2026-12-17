@@ -21,7 +21,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['list']],
+  reporter: [['./helpers/tanda5-log-reporter.js', { outputFile: '/tmp/e2e-tanda5-results/tanda5.log' }]],
   use: {
     baseURL: webUrl,
     video: 'off',

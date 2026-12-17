@@ -367,7 +367,7 @@ export class ResourceRegistry {
     const before = await getResourceById(entry.type, entry.id);
     if (before.status === 404) return;
     if (before.status !== 200) throw new Error(`verificación previa HTTP ${before.status}`);
-    assertMarker(entry.type, entry.resource, entry.marker);
+    assertMarker(entry.type, before.resource, entry.marker);
     const token = await getAdminToken();
     const res = await api(token, 'DELETE', TYPE_CONFIG[entry.type].deletePath(entry.id));
     if (![200, 204, 404].includes(res.status)) throw new Error(`DELETE HTTP ${res.status}`);

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { Tanda5WriteGuard } from './tanda5-guard.js';
+import { ResourceRegistry } from './tanda5.js';
 
 const API = 'https://api.example.test';
 const WEB = 'https://web.example.test';
@@ -130,4 +132,100 @@ test('blocks a mutation on a foreign origin before verifying its marker or consu
   assert.equal(allowed.action, 'continue');
   assert.equal(verifyCalls, 1);
   assert.equal(auth.authorized, true);
+});
+
+
+test('cleanup verifies the fetched marker and deletes residue for specialist users and rejected cases', async () => {
+  const deleted = new Set();
+  const resources = {
+    'user:43': {
+      id: 43,
+      name: 'E2E T5 Usuario Editado mxrxvfw11rio',
+      email: 'e2e.t5.mxrxvfw1j5tn.edit@e2e.test',
+      username: 'e2e_t5_mxrxvfw1nez1',
+      role: 'specialist',
+    },
+    'clinical_case:118': {
+      id: 118,
+      name: 'E2E T5 Contrib Rechazar mxrxvfw1abc',
+      description: 'Caso rechazado de la corrida',
+      status: 'rejected',
+    },
+    'user:44': {
+      id: 44,
+      name: 'E2E T5 Otro Usuario',
+      email: 'e2e.t5.otro@e2e.test',
+      username: 'e2e_t5_otro',
+      role: 'player',
+    },
+  };
+  const server = http.createServer((req, res) => {
+    const json = (status, body) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(body === undefined ? '' : JSON.stringify(body));
+    };
+    if (req.method === 'POST' && req.url === '/users/login') {
+      json(200, { token: 'test-token' });
+      return;
+    }
+    const userMatch = req.url.match(/^\/users\/(\d+)$/);
+    if (userMatch) {
+      const key = `user:${userMatch[1]}`;
+      if (req.method === 'GET') {
+        if (deleted.has(key)) json(404, { error: 'no encontrado' });
+        else json(200, resources[key]);
+        return;
+      }
+      if (req.method === 'DELETE') {
+        deleted.add(key);
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+    }
+    const caseMatch = req.url.match(/^\/clinical_cases\/(\d+)$/);
+    if (caseMatch) {
+      const key = `clinical_case:${caseMatch[1]}`;
+      if (req.method === 'GET') {
+        if (deleted.has(key)) json(404, { error: 'no encontrado' });
+        else json(200, resources[key]);
+        return;
+      }
+      if (req.method === 'DELETE') {
+        deleted.add(key);
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+    }
+    json(404, { error: 'ruta no simulada' });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const envKeys = ['E2E_ISOLATED_ENV', 'E2E_T5_API_URL', 'E2E_ADMIN_EMAIL', 'E2E_ADMIN_PASSWORD'];
+  const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  process.env.E2E_ISOLATED_ENV = '1';
+  process.env.E2E_T5_API_URL = `http://127.0.0.1:${port}`;
+  process.env.E2E_ADMIN_EMAIL = 'admin@local.test';
+  process.env.E2E_ADMIN_PASSWORD = 'local-test-password';
+
+  try {
+    const registry = new ResourceRegistry({ apiOrigin: `http://127.0.0.1:${port}` });
+    registry.register('user', 43, 'e2e_t5_mxrxvfw1nez1');
+    registry.register('clinical_case', 118, 'E2E T5 Contrib Rechazar mxrxvfw1abc');
+    await registry.cleanupAndAssert();
+    assert.deepEqual([...deleted].sort(), ['clinical_case:118', 'user:43']);
+
+    const guarded = new ResourceRegistry({ apiOrigin: `http://127.0.0.1:${port}` });
+    guarded.register('user', 44, 'e2e_t5_marker_equivocado');
+    await assert.rejects(() => guarded.cleanupAndAssert(), /Marcador no coincide para user#44/);
+    assert.equal(deleted.has('user:44'), false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    for (const key of envKeys) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
+    }
+  }
 });
