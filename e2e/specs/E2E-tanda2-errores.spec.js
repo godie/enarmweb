@@ -16,10 +16,15 @@ test.describe('E2E tanda2: mis errores', () => {
 
     await expect(page.getByText(/Usando datos de demostración/i)).toHaveCount(0);
     await expect(page.getByText('Angina Inestable')).toHaveCount(0);
-    await expect(page.getByText('Preguntas Falladas')).toHaveCount(0);
 
     if (failedCount === 0) {
       await expect(page.getByRole('heading', { name: '¡Excelente trabajo!' })).toBeVisible();
+      await expect(page.getByText(/Preguntas Falladas/)).toHaveCount(0);
+    } else {
+      await expect(page.getByText(`Preguntas Falladas (${failedCount})`)).toBeVisible();
+      const firstFailed = summary.data.recentFailedQuestions[0];
+      await expect(page.getByText(firstFailed.question)).toBeVisible();
+      await expect(page.getByText(firstFailed.userAnswer).first()).toBeVisible();
     }
   });
 });

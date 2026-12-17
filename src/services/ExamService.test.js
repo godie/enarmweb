@@ -195,4 +195,18 @@ describe("ExamService", () => {
       getHeadersSpy.mockRestore();
     });
   });
+
+  describe("getErrorSummary", () => {
+    it("calls GET v2/errors/summary with auth headers", async () => {
+      const expectedUrl = `${baseApiUrl}/v2/errors/summary`;
+      const getHeadersSpy = vi.spyOn(ExamService, 'getHeaders').mockReturnValue(expectedHeaders);
+
+      await ExamService.getErrorSummary();
+
+      expect(BaseService.getURL).toHaveBeenCalledWith("v2/errors/summary");
+      expect(getHeadersSpy).toHaveBeenCalled();
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, expectedHeaders);
+      getHeadersSpy.mockRestore();
+    });
+  });
 });

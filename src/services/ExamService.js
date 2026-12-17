@@ -170,6 +170,11 @@ export default class ExamService extends BaseService {
     return axios.get(BaseService.getURL("user_answers"), headers);
   }
 
+  static getErrorSummary() {
+    const headers = this.getHeaders();
+    return axios.get(BaseService.getURL("v2/errors/summary"), headers);
+  }
+
   // Load a random clinical case
   static async loadRandomCaso() {
     const headers = this.getHeaders();
