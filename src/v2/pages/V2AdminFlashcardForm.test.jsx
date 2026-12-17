@@ -42,6 +42,7 @@ describe('V2AdminFlashcardForm', () => {
   it('creates a flashcard with real categories and navigates back to list', async () => {
     renderPage();
     expect(await screen.findByRole('heading', { name: 'Nueva flashcard' })).toBeTruthy();
+    expect(screen.getByLabelText('Frente *').className).toContain('v2-textarea');
     await waitFor(() => expect(screen.getByLabelText('Especialidad *').value).toBe('1'));
 
     fireEvent.change(screen.getByLabelText('Frente *'), { target: { value: ' E2E Frente ' } });

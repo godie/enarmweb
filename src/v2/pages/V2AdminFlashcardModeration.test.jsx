@@ -4,6 +4,15 @@ import { MemoryRouter } from 'react-router-dom';
 import V2AdminFlashcardModeration from './V2AdminFlashcardModeration';
 import FlashcardService from '../../services/FlashcardService';
 
+const mockPush = vi.fn();
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom');
+  return {
+    ...actual,
+    useHistory: () => ({ push: mockPush }),
+  };
+});
+
 vi.mock('../../services/FlashcardService');
 
 const renderPage = () => render(
@@ -51,6 +60,18 @@ describe('V2AdminFlashcardModeration', () => {
     expect(await screen.findByText('No se pudieron cargar las flashcards pendientes.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     await waitFor(() => expect(FlashcardService.getPendingFlashcards).toHaveBeenCalledTimes(2));
+  });
+
+  it('back button returns to flashcards list and actions are flat', async () => {
+    FlashcardService.getPendingFlashcards.mockResolvedValue({
+      data: [{ id: 3, front: '¿Q3?', back: 'A3', status: 'waiting_approval' }],
+    });
+    renderPage();
+    await screen.findByText('¿Q3?');
+    expect(screen.getByLabelText('Aprobar flashcard ¿Q3?').className).toContain('v2-btn-flat');
+    expect(screen.getByLabelText('Rechazar flashcard ¿Q3?').className).toContain('v2-btn-flat');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a flashcards' }));
+    expect(mockPush).toHaveBeenCalledWith('/admin/flashcards');
   });
 
   it('shows empty state when nothing is pending', async () => {

@@ -176,7 +176,7 @@ const V2AdminFlashcards = () => {
                                         <td className="v2-text-right v2-px-24 v2-py-16">
                                             <Link
                                                 to={`/admin/flashcards/${card.id}/edit`}
-                                                className="v2-btn-icon-lg"
+                                                className="v2-btn-flat"
                                                 title="Editar flashcard"
                                                 aria-label={`Editar flashcard ${card.front}`}
                                             >
@@ -184,7 +184,7 @@ const V2AdminFlashcards = () => {
                                             </Link>
                                             <button
                                                 type="button"
-                                                className="v2-btn-icon-lg"
+                                                className="v2-btn-flat v2-btn-flat-danger"
                                                 title="Eliminar flashcard"
                                                 aria-label={`Eliminar flashcard ${card.front}`}
                                                 onClick={() => handleDelete(card)}

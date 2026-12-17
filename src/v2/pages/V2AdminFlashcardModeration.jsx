@@ -46,7 +46,7 @@ const V2AdminFlashcardModeration = () => {
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
             <header className='v2-page-header-back'>
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label='Volver al panel'>
+                <button className="v2-btn-icon" onClick={() => history.push('/admin/flashcards')} aria-label='Volver a flashcards'>
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">Moderación de Flashcards</h1>
@@ -83,20 +83,24 @@ const V2AdminFlashcardModeration = () => {
                                     <td className="v2-body-medium v2-px-24 v2-py-16">{card.back}</td>
                                     <td className="v2-text-right v2-px-24 v2-py-16">
                                         <button
-                                            className="v2-btn-tonal"
+                                            type="button"
+                                            className="v2-btn-flat v2-text-primary"
                                             onClick={() => moderate(card.id, 'approve')}
+                                            title="Aprobar"
                                             aria-label={`Aprobar flashcard ${card.front}`}
                                             disabled={moderatingId === card.id}
                                         >
-                                            Aprobar
-                                        </button>{' '}
+                                            <i className="material-icons" aria-hidden="true">check</i>
+                                        </button>
                                         <button
-                                            className="v2-btn-tonal"
+                                            type="button"
+                                            className="v2-btn-flat v2-btn-flat-danger"
                                             onClick={() => moderate(card.id, 'reject')}
+                                            title="Rechazar"
                                             aria-label={`Rechazar flashcard ${card.front}`}
                                             disabled={moderatingId === card.id}
                                         >
-                                            Rechazar
+                                            <i className="material-icons" aria-hidden="true">close</i>
                                         </button>
                                     </td>
                                 </tr>

@@ -2607,3 +2607,38 @@ button:focus-visible,
 .v2-table-wrap > .v2-table {
   min-width: 680px;
 }
+
+/* Flat row action buttons (standardized in #195) */
+.v2-btn-flat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.v2-btn-flat:hover:not(:disabled) {
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+}
+
+.v2-btn-flat:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.v2-btn-flat.v2-btn-flat-danger {
+  color: var(--md-sys-color-error);
+}
+
+.v2-textarea {
+  border-radius: var(--md-sys-shape-corner-large);
+}

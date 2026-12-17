@@ -46,8 +46,12 @@ describe('V2AdminFlashcards', () => {
     expect(rows[0].textContent).toContain('Urgencias');
     expect(rows[0].textContent).toContain('Publicada');
     expect(screen.queryByText('Sin pregunta')).toBeNull();
-    expect(container.querySelector('a[href="/admin/flashcards/1/edit"]')).toBeTruthy();
-    expect(screen.getByLabelText('Eliminar flashcard ¿Frente E2E 1?').disabled).toBe(false);
+    const editLink = container.querySelector('a[href="/admin/flashcards/1/edit"]');
+    expect(editLink).toBeTruthy();
+    expect(editLink.className).toContain('v2-btn-flat');
+    const deleteButton = screen.getByLabelText('Eliminar flashcard ¿Frente E2E 1?');
+    expect(deleteButton.disabled).toBe(false);
+    expect(deleteButton.className).toContain('v2-btn-flat');
     expect(screen.getByRole('link', { name: /Nueva flashcard/i }).getAttribute('href')).toBe('/admin/flashcards/new');
     expect(screen.getByRole('link', { name: /Moderar pendientes/i }).getAttribute('href')).toBe('/admin/flashcards/moderacion');
   });
