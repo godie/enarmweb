@@ -38,6 +38,52 @@ test.describe('E2E tanda3: suscripción, cupones y checkout', () => {
     }
   });
 
+  test('E2E tanda3 cupones: renderiza cupones reales {active, used} con campos reales sin overflow', async ({ page }) => {
+    await page.route('**/v2/coupons/me', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          active: [
+            {
+              id: 1,
+              code: 'E2EDESC10',
+              description: '10% de descuento E2E',
+              expiration_date: '2027-01-15T12:00:00.000Z',
+              coupon_type: 'percentage',
+              used: false,
+              expired: false,
+            },
+          ],
+          used: [
+            {
+              id: 2,
+              code: 'E2EFREE',
+              description: 'Envío gratis E2E',
+              expiration_date: '2026-12-01T12:00:00.000Z',
+              coupon_type: 'fixed',
+              used: true,
+              expired: false,
+            },
+          ],
+        }),
+      })
+    );
+
+    await page.goto('/cupones', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Centro de Cupones' })).toBeVisible();
+    await expect(page.getByText('E2EDESC10', { exact: true })).toBeVisible();
+    await expect(page.getByText('E2EFREE', { exact: true })).toBeVisible();
+    await expect(page.getByText('10% de descuento E2E')).toBeVisible();
+    await expect(page.getByText('Envío gratis E2E')).toBeVisible();
+    await expect(page.getByText('Disponible', { exact: true })).toBeVisible();
+    await expect(page.getByText('Usado', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Vence:/).first()).toBeVisible();
+    await expect(page.getByText('Cupones disponibles')).toBeVisible();
+    await expect(page.getByText('Cupones usados')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+
   test('E2E tanda3 checkout: muestra plan sin precios inventados y flujo hasta 503/redirect sin completar pago', async ({ page }) => {
     // Si hubiera Stripe configurado, intercepta la página de Stripe para no completar ningún pago.
     await page.route('https://checkout.stripe.com/**', (route) =>
