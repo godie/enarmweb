@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { Tanda5WriteGuard } from './tanda5-guard.js';
+import Tanda5LogReporter from './tanda5-log-reporter.js';
 import { ResourceRegistry } from './tanda5.js';
 
 const API = 'https://api.example.test';
@@ -226,6 +229,63 @@ test('cleanup verifies the fetched marker and deletes residue for specialist use
     for (const key of envKeys) {
       if (previousEnv[key] === undefined) delete process.env[key];
       else process.env[key] = previousEnv[key];
+    }
+  }
+});
+
+
+test('log reporter persists only allowlisted redacted fields and uses a private 0600 file', () => {
+  const chunks = [];
+  const originalWrite = process.stdout.write;
+  process.stdout.write = (chunk) => {
+    chunks.push(String(chunk));
+    return true;
+  };
+  let reporter;
+  try {
+    reporter = new Tanda5LogReporter();
+    const fakeToken = 'tok_live_bare_ABC123456789';
+    const fakeEmail = 'persona.falsa@example.test';
+    const fakePassword = 'E2E-11111111-2222-3333-4444-555555555555-Aa1!';
+    const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.ZmFrZS5wYXlsb2Fk.fake_signature';
+
+    reporter.onStdOut?.(`raw stdout ${fakeToken} ${fakeEmail} ${fakePassword}`);
+    reporter.onStdErr?.(`raw stderr ${fakeToken} ${fakeEmail} ${fakePassword}`);
+    reporter.onBegin(null, { allTests: () => [] });
+    reporter.onTestEnd(
+      { title: `flow ${fakeEmail}` },
+      {
+        status: 'failed',
+        duration: 42.6,
+        errors: [{
+          stack: `TypeError: leaked Bearer ${fakeToken} for ${fakeEmail}\n    at secret (/tmp/file.js:1:1)`,
+          message: `patched ${fakeEmail} Bearer ${fakeJwt} token ${fakeToken} password=${fakePassword} ${fakePassword} ${'x'.repeat(700)}`,
+        }],
+      }
+    );
+    reporter.onEnd({ status: 'failed' });
+
+    const content = fs.readFileSync(reporter.outputFile, 'utf8');
+    const terminal = chunks.join('');
+    for (const secret of [fakeToken, fakeEmail, fakePassword, fakeJwt]) {
+      assert.equal(content.includes(secret), false);
+      assert.equal(terminal.includes(secret), false);
+    }
+    assert.match(content, /failed flow \[REDACTED_EMAIL\] \(43ms\)/);
+    assert.match(content, /TypeError: /);
+    assert.match(content, /Bearer \[REDACTED\]/);
+    assert.match(content, /\[REDACTED_PASSWORD\]/);
+    assert.equal(content.includes('at secret'), false);
+    assert.equal(content.includes('x'.repeat(501)), false);
+    assert.equal(terminal, content);
+    assert.equal(fs.statSync(reporter.outputFile).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(path.dirname(reporter.outputFile)).mode & 0o777, 0o700);
+    assert.throws(() => new Tanda5LogReporter({ outputDir: path.dirname(reporter.outputFile) }), /EEXIST/);
+  } finally {
+    process.stdout.write = originalWrite;
+    if (reporter) {
+      reporter.close();
+      fs.rmSync(path.dirname(reporter.outputFile), { recursive: true, force: true });
     }
   }
 });

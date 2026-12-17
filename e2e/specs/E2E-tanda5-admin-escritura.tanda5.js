@@ -72,15 +72,19 @@ function rowWithText(page, text) {
 }
 
 async function searchUsers(page, term) {
-  const responsePromise = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return response.request().method() === 'GET'
+  const requestPromise = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    const query = url.searchParams.get('q');
+    return request.method() === 'GET'
       && url.origin === API_ORIGIN
       && url.pathname === '/users'
-      && url.searchParams.get('q') === term;
+      && (query === null || query === term);
   }, { timeout: 15000 });
   await page.getByLabel('Buscar usuario').fill(term);
-  await responsePromise;
+  const request = await requestPromise;
+  const response = await request.response();
+  expect(response, 'GET /users sin respuesta').not.toBeNull();
+  expect(response.ok(), `GET /users respondió HTTP ${response.status()}`).toBe(true);
   await expect(page.getByText('Cargando usuarios…')).toHaveCount(0, { timeout: 15000 });
   await expect(rowWithText(page, term)).toBeVisible({ timeout: 20000 });
 }
