@@ -53,9 +53,9 @@ import V2AdminEspecialidades from "../v2/pages/V2AdminEspecialidades";
 import V2AdminEspecialidadForm from "../v2/pages/V2AdminEspecialidadForm";
 import V2AdminLogros from "../v2/pages/V2AdminLogros";
 import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
+import V2AdminCasos from "../v2/pages/V2AdminCasos";
 
 // V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
-import CasoTable from "../components/admin/CasoTable";
 import CasoContainer from "../components/admin/CasoContainer";
 import UserForm from "../components/admin/UserForm";
 import ExamenTable from "../components/admin/ExamenTable";
@@ -200,7 +200,7 @@ export default function AppRoutes() {
 
       {/* Casos y exámenes: listas y editores actuales dentro del shell V2 mientras llega su pantalla V2 */}
       <PrivateRoute path="/admin/casos" exact component={() => <Redirect to="/admin/casos/1" />} />
-      <PrivateRoute path="/admin/casos/:page" exact component={(props) => (<AdminLegacy><CasoTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/casos/:page" exact component={() => (<V2AdminApp><V2AdminCasos /></V2AdminApp>)} />
       <PrivateRoute path="/admin/edit/caso/:identificador" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/new/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/add/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />

@@ -75,6 +75,7 @@ vi.mock('../v2/pages/V2AdminEspecialidadForm', () => ({ default: () => <div data
 vi.mock('../v2/pages/V2AdminLogros', () => ({ default: () => <div data-testid="v2-admin-logros-mock">V2AdminLogros</div> }));
 vi.mock('../v2/pages/V2AdminLogroForm', () => ({ default: () => <div data-testid="v2-admin-logro-form-mock">V2AdminLogroForm</div> }));
 vi.mock('../v2/pages/V2AdminFlashcardModeration', () => ({ default: () => <div data-testid="v2-admin-moderation-mock">V2AdminFlashcardModeration</div> }));
+vi.mock('../v2/pages/V2AdminCasos', () => ({ default: () => <div data-testid="v2-admin-casos-mock">V2AdminCasos</div> }));
 
 // --- Mock V2 Layout ---
 vi.mock('../v2/layouts/V2App', () => ({ default: ({ children }) => <div data-testid="v2-app-mock">{children}</div> }));
@@ -285,10 +286,11 @@ describe('AppRoutes', () => {
 
   // ── V1 Admin Routes (temporary) ──
   describe('V1 Admin Protected Routes (PrivateRoute)', () => {
-    it('renders Dashboard with CasoTable for /dashboard/casos/:page when authenticated', async () => {
+    it('renders V2AdminCasos inside V2AdminApp for /dashboard/casos/:page when authenticated', async () => {
       mockIsAuthenticated = true;
       renderWithRouter(['/dashboard/casos/2']);
-      await waitFor(() => expect(screen.getByTestId('casotable-mock')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('v2-admin-casos-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument();
     });
 
     it('renders Dashboard with CasoContainer for /dashboard/edit/caso/:identificador when authenticated', async () => {
@@ -368,10 +370,10 @@ describe('AppRoutes', () => {
       expect(screen.getByRole('heading', { name: 'Contribuciones' })).toBeInTheDocument();
     });
 
-    it('keeps legacy CasoTable inside V2AdminApp for /admin/casos/1', async () => {
+    it('renders V2AdminCasos inside V2AdminApp for /admin/casos/1', async () => {
       renderWithRouter(['/admin/casos/1']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByTestId('casotable-mock')).toBeInTheDocument();
+      expect(screen.getByTestId('v2-admin-casos-mock')).toBeInTheDocument();
     });
 
     it('keeps legacy CasoContainer inside V2AdminApp for /admin/edit/caso/55', async () => {
