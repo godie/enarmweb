@@ -38,10 +38,29 @@ test('guard validates expected creates: marker, pending case, inactive exam and 
   const pendingCase = await guard.evaluateRequest('POST', `${API}/clinical_cases`, postData({ clinical_case: { name: 'E2E T5 Caso 1', status: 'pending' } }));
   assert.equal(pendingCase.action, 'continue');
 
-  guard.expectCreate({ type: 'exam', origin: API, pathname: '/exams', marker: 'E2E T5 Examen 1' });
-  const activeExam = await guard.evaluateRequest('POST', `${API}/exams`, postData({ exam: { name: 'E2E T5 Examen 1', active: true } }));
+  guard.expectCreate({
+    type: 'exam',
+    origin: API,
+    pathname: '/exams',
+    marker: 'E2E T5 Examen 1',
+    expectedQuestionIds: [101],
+  });
+  const activeExam = await guard.evaluateRequest('POST', `${API}/exams`, postData({
+    exam: {
+      name: 'E2E T5 Examen 1',
+      active: true,
+      exam_questions_attributes: [{ question_id: 101 }],
+    },
+  }));
   assert.equal(activeExam.action, 'abort');
-  const inactiveExam = await guard.evaluateRequest('POST', `${API}/exams`, postData({ exam: { name: 'E2E T5 Examen 1', active: false } }));
+  assert.match(activeExam.blocked.reason, /active:false/);
+  const inactiveExam = await guard.evaluateRequest('POST', `${API}/exams`, postData({
+    exam: {
+      name: 'E2E T5 Examen 1',
+      active: false,
+      exam_questions_attributes: [{ question_id: 101 }],
+    },
+  }));
   assert.equal(inactiveExam.action, 'continue');
 
   guard.expectCreate({ type: 'flashcard', origin: API, pathname: '/v2/flashcards', marker: 'E2E T5 Flash 1' });
@@ -54,36 +73,60 @@ test('guard validates expected creates: marker, pending case, inactive exam and 
   assert.equal((await isolatedGuard.evaluateRequest('POST', `${API}/v2/flashcards`, postData({ front: 'E2E T5 Flash 1' }))).action, 'continue');
 });
 
-test('guard blocks exam creates whose question ids are outside the run list', async () => {
-  const guard = new Tanda5WriteGuard();
-  guard.expectCreate({
-    type: 'exam',
-    origin: API,
-    pathname: '/exams',
-    marker: 'E2E T5 Examen corrida',
-    expectedQuestionIds: [101, 102],
+test('guard fails closed on exam expected ids and requires the exact run question set', async () => {
+  const freshGuard = (expectedQuestionIds) => {
+    const guard = new Tanda5WriteGuard();
+    guard.expectCreate({
+      type: 'exam',
+      origin: API,
+      pathname: '/exams',
+      marker: 'E2E T5 Examen corrida',
+      expectedQuestionIds,
+    });
+    return guard;
+  };
+  const payload = (attrs, active = false) => postData({
+    exam: { name: 'E2E T5 Examen corrida', active, exam_questions_attributes: attrs },
   });
-  const foreign = await guard.evaluateRequest('POST', `${API}/exams`, postData({
-    exam: {
-      name: 'E2E T5 Examen corrida',
-      active: false,
-      exam_questions_attributes: [{ question_id: 101 }, { question_id: 999 }],
-    },
-  }));
-  assert.equal(foreign.action, 'abort');
-  assert.match(foreign.blocked.reason, /fuera de la corrida/);
-  const wrongShape = await guard.evaluateRequest('POST', `${API}/exams`, postData({
-    exam: { name: 'E2E T5 Examen corrida', active: false },
-  }));
-  assert.equal(wrongShape.action, 'abort');
-  assert.match(wrongShape.blocked.reason, /preguntas de la corrida/);
-  const good = await guard.evaluateRequest('POST', `${API}/exams`, postData({
-    exam: {
-      name: 'E2E T5 Examen corrida',
-      active: false,
-      exam_questions_attributes: [{ question_id: 101 }, { question_id: 102 }],
-    },
-  }));
+  const post = (guard, attrs, active = false) => guard.evaluateRequest('POST', `${API}/exams`, payload(attrs, active));
+
+  assert.throws(
+    () => new Tanda5WriteGuard().expectCreate({ type: 'exam', origin: API, pathname: '/exams', marker: 'E2E T5 Examen corrida' }),
+    /expectedQuestionIds/
+  );
+  assert.throws(() => freshGuard([]), /expectedQuestionIds/);
+  assert.throws(() => freshGuard('101'), /expectedQuestionIds/);
+  assert.throws(() => freshGuard(['101']), /inválidos/);
+  assert.throws(() => freshGuard([101, 101]), /duplicados/);
+
+  const guard = freshGuard([101, 102]);
+  const duplicate = await post(guard, [{ question_id: 101 }, { question_id: 101 }]);
+  assert.equal(duplicate.action, 'abort');
+  assert.match(duplicate.blocked.reason, /duplicadas/);
+
+  const missingAttrs = await post(guard, undefined);
+  assert.equal(missingAttrs.action, 'abort');
+  assert.match(missingAttrs.blocked.reason, /preguntas de la corrida/);
+
+  for (const badId of ['12', 1.5, null, -5]) {
+    const badType = await post(guard, [{ question_id: 101 }, { question_id: badId }]);
+    assert.equal(badType.action, 'abort');
+    assert.match(badType.blocked.reason, /inválidos/);
+  }
+
+  const subset = await post(guard, [{ question_id: 101 }]);
+  assert.equal(subset.action, 'abort');
+  assert.match(subset.blocked.reason, /no coincide con las preguntas de la corrida/);
+
+  const extra = await post(guard, [{ question_id: 101 }, { question_id: 102 }, { question_id: 999 }]);
+  assert.equal(extra.action, 'abort');
+  assert.match(extra.blocked.reason, /no coincide con las preguntas de la corrida/);
+
+  const active = await post(guard, [{ question_id: 101 }, { question_id: 102 }], true);
+  assert.equal(active.action, 'abort');
+  assert.match(active.blocked.reason, /active:false/);
+
+  const good = await post(guard, [{ question_id: 101 }, { question_id: 102 }]);
   assert.equal(good.action, 'continue');
 });
 
