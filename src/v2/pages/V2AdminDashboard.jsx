@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
+import { ADMIN_SECTIONS } from '../layouts/V2AdminApp';
 import '../styles/v2-theme.css';
 
 const formatRevenue = (value) => {
@@ -113,38 +114,17 @@ const V2AdminDashboard = () => {
                 <section className="v2-card">
                     <h2 className="v2-title-large v2-mb-24">Acciones Rápidas</h2>
                     <div className="v2-flex-col v2-gap-12">
-                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/usuarios')}>
-                            <i className="material-icons" style={{ marginRight: '12px' }}>people</i>
-                            Gestionar Usuarios
-                        </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/casos/1')}>
-                            <i className="material-icons" style={{ marginRight: '12px' }}>assignment</i>
-                            Casos Clínicos
-                        </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/questions')}>
-                            <i className="material-icons" style={{ marginRight: '12px' }}>help</i>
-                            Preguntas
-                        </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/examenes')}>
-                            <i className="material-icons" style={{ marginRight: '12px' }}>library_books</i>
-                            Exámenes
-                        </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/especialidades')}>
-                            <i className="material-icons" style={{ marginRight: '12px' }}>local_hospital</i>
-                            Especialidades
-                        </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/flashcards')}>
-                            <i className="material-icons" style={{ marginRight: '12px' }}>style</i>
-                            Flashcards
-                        </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/flashcards/moderacion')}>
-                            <i className="material-icons" style={{ marginRight: '12px' }}>fact_check</i>
-                            Moderar Flashcards (IA)
-                        </button>
-                        <button className="v2-btn-tonal v2-btn-justify-start" onClick={() => history.push('/admin/logros')}>
-                            <i className="material-icons" style={{ marginRight: '12px' }}>emoji_events</i>
-                            Logros
-                        </button>
+                        {ADMIN_SECTIONS.filter((section) => section.to !== '/admin').map((section) => (
+                            <button
+                                key={section.to}
+                                type="button"
+                                className="v2-btn-tonal v2-btn-justify-start"
+                                onClick={() => history.push(section.to)}
+                            >
+                                <i className="material-icons" style={{ marginRight: '12px' }} aria-hidden="true">{section.icon}</i>
+                                <span>{section.label}</span>
+                            </button>
+                        ))}
                     </div>
                 </section>
 

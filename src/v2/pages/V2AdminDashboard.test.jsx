@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2AdminDashboard from './V2AdminDashboard';
+import { ADMIN_SECTIONS } from '../layouts/V2AdminApp';
 import UserService from '../../services/UserService';
 
 vi.mock('../../services/UserService');
@@ -77,6 +78,26 @@ describe('V2AdminDashboard', () => {
 
     expect(await screen.findByText(/\$99\.00/)).toBeTruthy();
     expect(screen.getAllByText('Online')).toHaveLength(3);
+  });
+
+  it('renders quick actions from ADMIN_SECTIONS in sidebar order', async () => {
+    UserService.getAdminStats.mockResolvedValue({
+      data: { totalUsers: 1, activeUsersToday: 1, newSubscriptions: 0, revenueToday: 0, services: { ai: true, stripe: true } }
+    });
+    render(
+      <MemoryRouter>
+        <V2AdminDashboard />
+      </MemoryRouter>
+    );
+    await screen.findByText('Panel de Administración');
+
+    const expected = ADMIN_SECTIONS.filter((section) => section.to !== '/admin');
+    const buttons = [...document.querySelectorAll('section')]
+      .find((section) => section.querySelector('h2')?.textContent === 'Acciones Rápidas')
+      .querySelectorAll('button');
+    expect([...buttons].map((button) => button.querySelector('span')?.textContent)).toEqual(expected.map((section) => section.label));
+    expect([...buttons].map((button) => button.querySelector('i')?.textContent)).toEqual(expected.map((section) => section.icon));
+    expect(screen.queryByText('Moderar Flashcards (IA)')).toBeNull();
   });
 
   it('renders error state when API fails', async () => {
