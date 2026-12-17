@@ -22,42 +22,15 @@ describe('PasswordService', () => {
     expect(response.data.valid).toBe(true);
   });
 
-  it('falls back to GET validate only on 404 during coordinated rollout with enarmapi', async () => {
-    axios.post.mockRejectedValue({ response: { status: 404 } });
-    axios.get.mockResolvedValue({ data: { valid: true } });
+  it('does not fall back to GET on 404, 405, or 500 errors', async () => {
+    for (const status of [404, 405, 500]) {
+      vi.clearAllMocks();
+      const apiError = { response: { status } };
+      axios.post.mockRejectedValue(apiError);
 
-    const response = await PasswordService.validateToken('rollout-token-404');
-
-    expect(axios.post).toHaveBeenCalledWith(
-      expect.stringContaining('users/password/reset/validate'),
-      { token: 'rollout-token-404' }
-    );
-    expect(axios.get).toHaveBeenCalledWith(
-      expect.stringContaining('users/password/reset/validate'),
-      { params: { token: 'rollout-token-404' } }
-    );
-    expect(response.data.valid).toBe(true);
-  });
-
-  it('falls back to GET validate only on 405 during coordinated rollout with enarmapi', async () => {
-    axios.post.mockRejectedValue({ response: { status: 405 } });
-    axios.get.mockResolvedValue({ data: { valid: false } });
-
-    const response = await PasswordService.validateToken('rollout-token-405');
-
-    expect(axios.get).toHaveBeenCalledWith(
-      expect.stringContaining('users/password/reset/validate'),
-      { params: { token: 'rollout-token-405' } }
-    );
-    expect(response.data.valid).toBe(false);
-  });
-
-  it('does not fall back to GET on non-404/405 errors', async () => {
-    const serverError = { response: { status: 500 } };
-    axios.post.mockRejectedValue(serverError);
-
-    await expect(PasswordService.validateToken('secret-token-500')).rejects.toBe(serverError);
-    expect(axios.get).not.toHaveBeenCalled();
+      await expect(PasswordService.validateToken(`secret-token-${status}`)).rejects.toBe(apiError);
+      expect(axios.get).not.toHaveBeenCalled();
+    }
   });
 
   it('requests a password reset via POST', async () => {

@@ -8,19 +8,9 @@ class PasswordService extends BaseService {
     return axios.post(BaseService.getURL("users/password/forgot"), { email });
   }
 
-  // Comprueba si el token del link sigue siendo valido.
-  // Usa POST por defecto y hace fallback a GET solo ante 404/405 durante el despliegue coordinado con enarmapi.
-  static async validateToken(token) {
-    const url = BaseService.getURL("users/password/reset/validate");
-    try {
-      return await axios.post(url, { token });
-    } catch (err) {
-      const status = err?.response?.status;
-      if (status === 404 || status === 405) {
-        return axios.get(url, { params: { token } });
-      }
-      throw err;
-    }
+  // Comprueba si el token del link sigue siendo valido mediante POST JSON (sin token en URL).
+  static validateToken(token) {
+    return axios.post(BaseService.getURL("users/password/reset/validate"), { token });
   }
 
   // Aplica la nueva contrasena.

@@ -13,7 +13,7 @@ describe('V2ResetPassword', () => {
 
   const renderAt = (token = 'abc123') =>
     render(
-      <MemoryRouter initialEntries={[`/reset-password?token=${token}`]}>
+      <MemoryRouter initialEntries={[`/reset-password#token=${token}`]}>
         <V2ResetPassword />
       </MemoryRouter>
     );
@@ -107,18 +107,21 @@ describe('V2ResetPassword', () => {
     replaceStateSpy.mockRestore();
   });
 
-  it('prefers the URL fragment token over the query string fallback', async () => {
-    PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
+  it('ignores legacy query-string tokens and still strips the URL from browser history', async () => {
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
 
     render(
-      <MemoryRouter initialEntries={['/reset-password?token=legacy-query#token=preferred-hash']}>
+      <MemoryRouter initialEntries={['/reset-password?token=legacy-query-token']}>
         <V2ResetPassword />
       </MemoryRouter>
     );
 
     await waitFor(() => {
-      expect(PasswordService.validateToken).toHaveBeenCalledWith('preferred-hash');
+      expect(screen.getByText(/Enlace inválido o expirado/i)).toBeTruthy();
     });
+    expect(PasswordService.validateToken).not.toHaveBeenCalled();
+    expect(replaceStateSpy).toHaveBeenCalledWith({}, document.title, '/reset-password');
+    replaceStateSpy.mockRestore();
   });
 
   it('logs status-only diagnostics when token validation fails', async () => {

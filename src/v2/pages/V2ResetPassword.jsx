@@ -4,13 +4,8 @@ import PasswordService from '../../services/PasswordService';
 import CustomPreloader from '../../components/custom/CustomPreloader';
 import '../styles/v2-theme.css';
 
-const extractResetToken = (location) => {
-  const hashToken = new URLSearchParams((location.hash || '').replace(/^#/, '')).get('token');
-  if (hashToken) {
-    return hashToken;
-  }
-  return new URLSearchParams(location.search || '').get('token') || '';
-};
+const extractResetToken = (location) =>
+  new URLSearchParams((location.hash || '').replace(/^#/, '')).get('token') || '';
 
 const V2ResetPassword = () => {
   const [password, setPassword] = useState('');

@@ -18,10 +18,7 @@ describe('V2ResetPassword token leak prevention & integration', () => {
     document.body.querySelectorAll('noscript').forEach((el) => el.remove());
   });
 
-  it('validates a query-string token, renders and submits the form, and prevents analytics/URL/GET leaks', async () => {
-    axios.post
-      .mockResolvedValueOnce({ data: { valid: true } })
-      .mockResolvedValueOnce({ data: { message: 'ok' } });
+  it('rejects legacy query-string tokens without calling validate, strips the URL, and emits no analytics', async () => {
     window.history.pushState({}, '', '/reset-password?token=marker-reset-token-123');
 
     render(
@@ -33,14 +30,8 @@ describe('V2ResetPassword token leak prevention & integration', () => {
     );
 
     await waitFor(() => {
-      expect(axios.post).toHaveBeenCalledWith(
-        expect.stringContaining('users/password/reset/validate'),
-        { token: 'marker-reset-token-123' }
-      );
+      expect(screen.getByText(/Enlace inválido o expirado/i)).toBeTruthy();
     });
-
-    const passwordInput = await screen.findByLabelText(/Nueva contraseña/i);
-    const confirmInput = screen.getByLabelText(/Confirma tu contraseña/i);
 
     expect(window.location.search).not.toContain('marker-reset-token-123');
     expect(window.location.hash).not.toContain('marker-reset-token-123');
@@ -48,28 +39,11 @@ describe('V2ResetPassword token leak prevention & integration', () => {
     expect(document.head.querySelectorAll('script').length).toBe(0);
     expect(document.body.querySelectorAll('noscript').length).toBe(0);
     expect(window.dataLayer).toHaveLength(0);
-    expect(axios.get).not.toHaveBeenCalled();
-
-    fireEvent.change(passwordInput, { target: { value: 'nuevaSegura123' } });
-    fireEvent.change(confirmInput, { target: { value: 'nuevaSegura123' } });
-    fireEvent.click(screen.getByRole('button', { name: /Guardar contraseña/i }));
-
-    await waitFor(() => {
-      expect(axios.post).toHaveBeenCalledWith(
-        expect.stringContaining('users/password/reset'),
-        {
-          token: 'marker-reset-token-123',
-          password: 'nuevaSegura123',
-          password_confirmation: 'nuevaSegura123'
-        }
-      );
-    });
-
-    expect(await screen.findByText(/Contraseña actualizada/i)).toBeTruthy();
+    expect(axios.post).not.toHaveBeenCalled();
     expect(axios.get).not.toHaveBeenCalled();
   });
 
-  it('validates a URL-fragment token, renders and submits the form, and prevents analytics/URL/GET leaks', async () => {
+  it('validates a URL-fragment token via POST, renders and submits the form, and prevents analytics/URL/GET leaks', async () => {
     axios.post
       .mockResolvedValueOnce({ data: { valid: true } })
       .mockResolvedValueOnce({ data: { message: 'ok' } });
@@ -118,48 +92,5 @@ describe('V2ResetPassword token leak prevention & integration', () => {
 
     expect(await screen.findByText(/Contraseña actualizada/i)).toBeTruthy();
     expect(axios.get).not.toHaveBeenCalled();
-  });
-
-  it('supports backward-compatible GET fallback when paired API returns 404 on POST validate', async () => {
-    axios.post
-      .mockRejectedValueOnce({ response: { status: 404 } })
-      .mockResolvedValueOnce({ data: { message: 'ok' } });
-    axios.get.mockResolvedValueOnce({ data: { valid: true } });
-    window.history.pushState({}, '', '/reset-password#token=rollout-token-789');
-
-    render(
-      <BrowserRouter>
-        <GoogleTagManager gtmId="G-TEST-123" />
-        <GTMRouteTracker />
-        <V2ResetPassword />
-      </BrowserRouter>
-    );
-
-    const passwordInput = await screen.findByLabelText(/Nueva contraseña/i);
-    const confirmInput = screen.getByLabelText(/Confirma tu contraseña/i);
-
-    expect(axios.get).toHaveBeenCalledWith(
-      expect.stringContaining('users/password/reset/validate'),
-      { params: { token: 'rollout-token-789' } }
-    );
-    expect(window.location.hash).not.toContain('rollout-token-789');
-    expect(window.dataLayer).toHaveLength(0);
-
-    fireEvent.change(passwordInput, { target: { value: 'rolloutPass789' } });
-    fireEvent.change(confirmInput, { target: { value: 'rolloutPass789' } });
-    fireEvent.click(screen.getByRole('button', { name: /Guardar contraseña/i }));
-
-    await waitFor(() => {
-      expect(axios.post).toHaveBeenCalledWith(
-        expect.stringContaining('users/password/reset'),
-        {
-          token: 'rollout-token-789',
-          password: 'rolloutPass789',
-          password_confirmation: 'rolloutPass789'
-        }
-      );
-    });
-
-    expect(await screen.findByText(/Contraseña actualizada/i)).toBeTruthy();
   });
 });
