@@ -49,6 +49,8 @@ import V2AIFlashcardGenerator from "../v2/pages/V2AIFlashcardGenerator";
 import V2AdminDashboard from "../v2/pages/V2AdminDashboard";
 import V2AdminUsers from "../v2/pages/V2AdminUsers";
 import V2AdminFlashcardModeration from "../v2/pages/V2AdminFlashcardModeration";
+import V2AdminFlashcards from "../v2/pages/V2AdminFlashcards";
+import V2AdminFlashcardForm from "../v2/pages/V2AdminFlashcardForm";
 import V2AdminEspecialidades from "../v2/pages/V2AdminEspecialidades";
 import V2AdminEspecialidadForm from "../v2/pages/V2AdminEspecialidadForm";
 import V2AdminLogros from "../v2/pages/V2AdminLogros";
@@ -62,8 +64,6 @@ import CasoContainer from "../components/admin/CasoContainer";
 import UserForm from "../components/admin/UserForm";
 import ExamenForm from "../components/admin/ExamenForm";
 import QuestionDetail from "../components/admin/QuestionDetail";
-import FlashcardTable from "../components/admin/FlashcardTable";
-import FlashcardCreate from "../pages/Player/FlashcardCreate";
 
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
 function redirectWithParams(to) {
@@ -178,8 +178,8 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/players" exact component={() => <Redirect to="/admin/usuarios" />} />
       <PrivateRoute path="/admin/players/new" component={(props) => (<AdminLegacy><UserForm {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/flashcards/moderacion" exact component={() => (<V2AdminApp><V2AdminFlashcardModeration /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/flashcards" exact component={(props) => (<AdminLegacy><FlashcardTable {...props} /></AdminLegacy>)} />
-      <PrivateRoute path="/admin/flashcards/new" exact component={(props) => (<AdminLegacy><FlashcardCreate {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/flashcards" exact component={() => (<V2AdminApp><V2AdminFlashcards /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/flashcards/new" exact component={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/especialidades" exact component={() => (<V2AdminApp><V2AdminEspecialidades /></V2AdminApp>)} />
       <PrivateRoute path="/admin/new/especialidad" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/edit/especialidad/:identificador" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />

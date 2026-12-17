@@ -29,6 +29,30 @@ describe('V2AdminFlashcardModeration', () => {
     });
   });
 
+  it('rejects a pending card and removes the row', async () => {
+    FlashcardService.getPendingFlashcards.mockResolvedValue({
+      data: [{ id: 2, front: '¿Q2?', back: 'A2', status: 'waiting_approval' }],
+    });
+    FlashcardService.rejectFlashcard.mockResolvedValue({ data: { id: 2, status: 'not_approved' } });
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText('¿Q2?')).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText('Rechazar flashcard ¿Q2?'));
+    await waitFor(() => {
+      expect(FlashcardService.rejectFlashcard).toHaveBeenCalledWith(2);
+      expect(screen.queryByText('¿Q2?')).toBeNull();
+    });
+  });
+
+  it('shows error with Reintentar when pending load fails', async () => {
+    FlashcardService.getPendingFlashcards.mockRejectedValueOnce(new Error('Network error'));
+    renderPage();
+    expect(await screen.findByText('No se pudieron cargar las flashcards pendientes.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    await waitFor(() => expect(FlashcardService.getPendingFlashcards).toHaveBeenCalledTimes(2));
+  });
+
   it('shows empty state when nothing is pending', async () => {
     FlashcardService.getPendingFlashcards.mockResolvedValue({ data: [] });
     renderPage();
