@@ -5,9 +5,10 @@ import { expectNoHorizontalOverflow, apiGet } from '../helpers/tanda2.js';
 test.describe('E2E tanda3: contribuciones', () => {
   test.use({ storageState: authStatePath('player') });
 
-  test('E2E tanda3 contribuir: el formulario debe enviar el caso a la API', async ({ page }) => {
+  test('E2E tanda3 contribuir: envía el caso a la API y muestra éxito', async ({ page }) => {
     await page.goto('/contribuir', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Contribuir Caso Clínico' })).toBeVisible();
+    await expect(page.locator('#categoria-select')).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
     const suffix = Date.now();
@@ -19,13 +20,21 @@ test.describe('E2E tanda3: contribuciones', () => {
     await page.locator('#opcion-input-3').fill('E2E Opción D');
     await page.locator('#perla-input').fill('E2E Justificación académica de prueba.');
 
-    const requestPromise = page.waitForRequest(
-      (req) => req.method() === 'POST' && /clinical_cases$/.test(new URL(req.url()).pathname),
-      { timeout: 4_000 }
+    const responsePromise = page.waitForResponse(
+      (res) => res.request().method() === 'POST' && /clinical_cases$/.test(new URL(res.url()).pathname)
     );
     await page.getByRole('button', { name: /Enviar para Revisión/i }).click();
-    const request = await requestPromise;
-    expect(request.method()).toBe('POST');
+    const response = await responsePromise;
+    expect(response.status()).toBeLessThan(400);
+
+    const body = response.request().postDataJSON();
+    expect(body.clinical_case.description).toContain('E2E Caso clínico de prueba');
+    expect(body.clinical_case.questions_attributes[0].answers_attributes).toHaveLength(4);
+    expect(body.clinical_case.questions_attributes[0].answers_attributes.filter((a) => a.is_correct)).toHaveLength(1);
+
+    await expect(page.locator('.swal2-popup')).toContainText('¡Aporte enviado!');
+    await expect(page.locator('#caso-input')).toHaveValue('');
+    await expectNoHorizontalOverflow(page);
   });
 
   test('E2E tanda3 mis contribuciones: carga real de /users/me/contributions sin overflow', async ({ page }) => {
