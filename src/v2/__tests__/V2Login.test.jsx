@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Login from '../pages/V2Login';
 import UserService from '../../services/UserService';
@@ -111,62 +111,78 @@ describe('V2Login', () => {
   });
 
 
-  it('calls login with a username when no email is used', async () => {
+  it('sends username with space and @ intact without inferring the identifier type', async () => {
     UserService.login.mockResolvedValue({
-      data: {
-        token: 'test-token',
-        name: 'Test User',
-        email: 'test@example.com',
-        id: '123',
-        role: 'player'
-      }
+      data: { token: 'test-token', name: 'Test User', email: 'test@example.com', id: '123', role: 'player' }
     });
-
-    render(
-      <MemoryRouter>
-        <V2Login />
-      </MemoryRouter>
-    );
-
-    fireEvent.change(screen.getByLabelText('Correo o usuario'), {
-      target: { value: '  drgarcia  ' }
-    });
-    fireEvent.change(screen.getByPlaceholderText('••••••••'), {
-      target: { value: 'password123' }
-    });
-
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Correo o usuario'), { target: { value: 'dr garcia@home' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'password123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-
-    await waitFor(() => {
-      expect(UserService.login).toHaveBeenCalledWith({
-        email: 'drgarcia',
-        password: 'password123'
-      });
-    });
+    await waitFor(() => expect(UserService.login).toHaveBeenCalledWith({ email: 'dr garcia@home', password: 'password123' }));
   });
 
-  it('validates identifier before calling login', async () => {
-    render(
-      <MemoryRouter>
-        <V2Login />
-      </MemoryRouter>
-    );
+  it('sends mixed-case email intact to the API', async () => {
+    UserService.login.mockResolvedValue({
+      data: { token: 'test-token', name: 'Test User', email: 'doctor@example.com', id: '123', role: 'player' }
+    });
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Correo o usuario'), { target: { value: 'Doctor@Example.COM' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'password123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await waitFor(() => expect(UserService.login).toHaveBeenCalledWith({ email: 'Doctor@Example.COM', password: 'password123' }));
+  });
 
+  it('only rejects an empty identifier after trim and delegates the rest to the API', async () => {
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
     const identifierInput = screen.getByLabelText('Correo o usuario');
     fireEvent.change(identifierInput, { target: { value: '   ' } });
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'password123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     expect(alertError).toHaveBeenCalledWith('Error!', 'Ingresa tu correo o usuario.');
     expect(UserService.login).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Contraseña').getAttribute('autocomplete')).toBe('current-password');
+  });
 
-    fireEvent.change(identifierInput, { target: { value: 'con espacio' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-    expect(alertError).toHaveBeenCalledWith('Error!', 'El correo o usuario no debe contener espacios.');
+  it('does not log sensitive axios config on login or Google login errors', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fakeToken = 'header.eyJzdWIiOiJmYWtlLWdvb2dsZS1pZCIsImVtYWlsIjoiZmFrZUBleGFtcGxlLmNvbSIsIm5hbWUiOiJGYWtlIn0=.sig';
+    const googleError = {
+      message: 'Request failed with status code 401',
+      config: { data: JSON.stringify({ google_id: 'fake-google-id', id_token: fakeToken, email: 'fake@example.com' }), headers: { Authorization: 'bearer google-secret-token' } },
+      response: { status: 401, data: { error: 'Unauthorized' } }
+    };
+    UserService.googleLogin.mockRejectedValueOnce(googleError);
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+    await act(async () => { callback({ credential: fakeToken }); });
+    await waitFor(() => expect(UserService.googleLogin).toHaveBeenCalled());
+    let serialized = JSON.stringify(consoleSpy.mock.calls);
+    expect(serialized).not.toContain(fakeToken);
+    expect(serialized).not.toContain('fake-google-id');
+    expect(serialized).not.toContain('fake@example.com');
+    expect(serialized).not.toContain('google-secret-token');
+    expect(consoleSpy.mock.calls.flat()).not.toContain(googleError);
 
-    fireEvent.change(identifierInput, { target: { value: 'ana@' } });
+    const loginError = {
+      message: 'login failed secret-message-value',
+      config: { data: JSON.stringify({ email: 'fake@example.com', password: 'fake-secret-password' }), headers: { Authorization: 'bearer login-secret-token' } },
+      response: { status: 401, data: { error: 'Credenciales inválidas' } }
+    };
+    UserService.login.mockRejectedValueOnce(loginError);
+    fireEvent.change(screen.getByLabelText('Correo o usuario'), { target: { value: 'fake@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'fake-secret-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-    expect(alertError).toHaveBeenCalledWith('Error!', 'Ingresa un correo electrónico válido.');
-    expect(UserService.login).not.toHaveBeenCalled();
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Error!', 'Credenciales inválidas'));
+    serialized = JSON.stringify(consoleSpy.mock.calls);
+    expect(serialized).not.toContain('fake-secret-password');
+    expect(serialized).not.toContain('login-secret-token');
+    expect(serialized).not.toContain('login failed secret-message-value');
+    expect(consoleSpy.mock.calls.flat()).not.toContain(loginError);
+    consoleSpy.mockRestore();
   });
 
   it('shows password toggle button', () => {

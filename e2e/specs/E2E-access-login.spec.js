@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/fixtures.js';
 import { requireE2EEnv } from '../helpers/env.js';
 
 test.describe('E2E acceso: login', () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({ storageState: { cookies: [], origins: [] }, trace: 'off', video: 'off', screenshot: 'off' });
 
   test('E2E login jugador redirige a /dashboard y persiste al recargar', async ({ page }) => {
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
@@ -32,14 +32,23 @@ test.describe('E2E acceso: login', () => {
   test('E2E login jugador con nombre de usuario redirige a /dashboard', async ({ page }) => {
     const email = requireE2EEnv('E2E_PLAYER_EMAIL');
     const password = requireE2EEnv('E2E_PLAYER_PASSWORD');
-    const loginRes = await fetch('https://enarmapi.godieboy.com/users/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    expect(loginRes.ok).toBeTruthy();
-    const { username } = await loginRes.json();
-    expect(username).toBeTruthy();
+    let username = process.env.E2E_PLAYER_USERNAME;
+    if (!username) {
+      await page.goto('/login', { waitUntil: 'domcontentloaded' });
+      await page.getByLabel('Correo o usuario').fill(email);
+      await page.locator('#password').fill(password);
+      await page.locator('button[type=submit]').click();
+      await expect(page).toHaveURL(/\/dashboard$/);
+      username = await page.evaluate(() => {
+        try {
+          return JSON.parse(localStorage.getItem('userInfo') || '{}').username || null;
+        } catch {
+          return null;
+        }
+      });
+      expect(username).toBeTruthy();
+      await page.evaluate(() => localStorage.clear());
+    }
 
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'ENARM V2' })).toBeVisible();

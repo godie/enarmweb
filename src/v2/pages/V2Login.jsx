@@ -82,7 +82,7 @@ const V2Login = () => {
       const destination = res.data.role === 'admin' ? '/admin' : '/dashboard';
       history.replace(destination);
     } catch (err) {
-      console.error('Google Login error:', err);
+      console.error('Google Login error', err?.response?.status ?? 'sin estado');
       alertError('Error', 'No se pudo iniciar sesión con Google');
     } finally {
       setLoading(false);
@@ -92,22 +92,13 @@ const V2Login = () => {
   // Email or username Login Handler
   const handleLogin = async (e) => {
     e.preventDefault();
-    const trimmed = identifier.trim();
-    let validationError = null;
-    if (!trimmed) {
-      validationError = 'Ingresa tu correo o usuario.';
-    } else if (/\s/.test(trimmed)) {
-      validationError = 'El correo o usuario no debe contener espacios.';
-    } else if (trimmed.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      validationError = 'Ingresa un correo electrónico válido.';
-    }
-    if (validationError) {
-      alertError('Error!', validationError);
+    if (!identifier.trim()) {
+      alertError('Error!', 'Ingresa tu correo o usuario.');
       return;
     }
     setLoading(true);
     try {
-      const response = await UserService.login({ email: trimmed, password });
+      const response = await UserService.login({ email: identifier, password });
       Auth.authenticateUser(response.data.token);
       Auth.saveUserInfo({
         name: response.data.name,
@@ -120,7 +111,7 @@ const V2Login = () => {
       const destination = response.data.role === 'admin' ? '/admin' : '/dashboard';
       history.push(destination);
     } catch (err) {
-      console.error(err?.response?.status ?? err?.message);
+      console.error('Error de inicio de sesión', err?.response?.status ?? 'sin estado');
       const errorMsg = err.response?.data?.error || 'Credenciales inválidas';
       alertError('Error!', errorMsg);
     } finally {
@@ -205,6 +196,7 @@ const V2Login = () => {
             <input
               id='password'
               type={showPassword ? 'text' : 'password'}
+              autoComplete='current-password'
               placeholder='••••••••'
               value={password}
               onChange={(e) => setPassword(e.target.value)}
