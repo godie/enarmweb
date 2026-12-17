@@ -5,24 +5,6 @@ import Auth from '../../modules/Auth';
 import Util from '../../commons/Util';
 import '../styles/v2-theme.css';
 
-// Mock case for fallback
-const MOCK_CASE = {
-  identificador: 'Caso Clínico #124',
-  texto: 'Paciente masculino de 45 años acudir a urgencias por dolor torácico opresivo de 30 minutos de evolución, irradiado a mandíbula y brazo izquierdo. Antecedentes de hipertensión y diabetes tipo 2. Sin antecedentes de cardiopatía previa. Fumador ocasional.',
-  preguntas: [
-    {
-      texto: '¿Cuál es el primer paso diagnóstico más apropiado?',
-      respuestas: [
-        { texto: 'Electrocardiograma de 12 derivaciones', is_correct: true },
-        { texto: 'Enzimas cardiacas (Troponinas)', is_correct: false },
-        { texto: 'Radiografía de tórax', is_correct: false },
-        { texto: 'Ecocardiograma transtorácico', is_correct: false }
-      ]
-    }
-  ],
-  pearl: 'Ante la sospecha de un Síndrome Coronario Agudo, el electrocardiograma es la herramienta diagnóstica inicial más importante para determinar la conducta terapéutica inmediata. Debe realizarse e interpretarse en menos de 10 minutos.'
-};
-
 const V2Examen = () => {
   const { identificador } = useParams();
   const history = useHistory();
@@ -86,10 +68,8 @@ const V2Examen = () => {
         setIsTimerRunning(true);
       } catch (err) {
         console.error('Error loading case:', err);
-        // Use mock data as fallback
-        setCaso(MOCK_CASE);
-        setIsTimerRunning(true);
-        setError('Modo de demostración');
+        setCaso(null);
+        setError('No se pudo cargar el caso. Intenta de nuevo.');
       } finally {
         setLoading(false);
       }
@@ -119,24 +99,20 @@ const V2Examen = () => {
     const selectedAnswer = selectedAnswers[currentQuestionIndex];
     if (selectedAnswer === undefined || !caso) return;
 
-    const currentQuestion = caso.preguntas[currentQuestionIndex];
-    const isCorrect = currentQuestion.respuestas[selectedAnswer].is_correct;
-    
+    const currentQuestion = caso.questions[currentQuestionIndex];
+    const selected = currentQuestion.answers[selectedAnswer];
+    const isCorrect = Boolean(selected?.is_correct);
+
     // Calculate XP
     const xpGain = isCorrect ? 50 : 10;
     setXpEarned(prev => prev + xpGain);
     setTotalXp(prev => prev + xpGain);
 
-    // Send answer to backend
+    // Send answer to backend (POST /user_answers espera { user_answers: [{ question_id, answer_id }] })
     try {
-      const answerData = {
-        clinical_case_id: caso.id,
-        question_id: currentQuestion.id,
-        selected_answer_index: selectedAnswer,
-        is_correct: isCorrect,
-        time_spent: timeElapsed
-      };
-      await ExamService.sendAnswers(answerData);
+      await ExamService.sendAnswers({
+        user_answers: [{ question_id: currentQuestion.id, answer_id: selected.id }],
+      });
     } catch (err) {
       console.error('Error sending answer:', err);
     }
@@ -147,7 +123,7 @@ const V2Examen = () => {
 
   // Handle next question / finish
   const handleNext = useCallback(() => {
-    if (currentQuestionIndex < caso.preguntas.length - 1) {
+    if (currentQuestionIndex < caso.questions.length - 1) {
       setCurrentQuestionIndex(prev => prev + 1);
       setShowFeedback(false);
       setIsTimerRunning(true);
@@ -157,10 +133,10 @@ const V2Examen = () => {
         pathname: '/simulacro/resumen',
         state: {
           casoId: caso.id,
-          totalQuestions: caso.preguntas.length,
-          correctAnswers: Object.values(selectedAnswers).filter((ansIdx, qIdx) => {
-            const question = caso.preguntas[qIdx];
-            return question?.respuestas[ansIdx]?.is_correct;
+          totalQuestions: caso.questions.length,
+          correctAnswers: Object.entries(selectedAnswers).filter(([qIdx, ansIdx]) => {
+            const question = caso.questions[qIdx];
+            return question?.answers[ansIdx]?.is_correct;
           }).length,
           xpEarned: totalXp,
           timeElapsed,
@@ -184,7 +160,7 @@ const V2Examen = () => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (loading || !caso) return;
 
-      const currentQuestion = caso?.preguntas?.[currentQuestionIndex];
+      const currentQuestion = caso?.questions?.[currentQuestionIndex];
       if (!currentQuestion) return;
 
       const key = e.key.toLowerCase();
@@ -201,7 +177,7 @@ const V2Examen = () => {
           index = alphaKeys.indexOf(key);
         }
 
-        if (index !== -1 && index < currentQuestion.respuestas.length) {
+        if (index !== -1 && index < currentQuestion.answers.length) {
           handleSelectAnswer(currentQuestionIndex, index);
         }
       }
@@ -246,6 +222,7 @@ const V2Examen = () => {
       <div className='v2-center-state v2-min-h-60vh v2-gap-16' role='alert' aria-live='assertive'>
         <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }}>error_outline</i>
         <h2 className='v2-title-large'>No se pudo cargar el caso</h2>
+        {error && <p className='v2-body-large v2-opacity-70'>{error}</p>}
         <button className='v2-btn-filled' onClick={() => history.push('/dashboard')}>
           Volver al Inicio
         </button>
@@ -253,7 +230,7 @@ const V2Examen = () => {
     );
   }
 
-  const currentQuestion = caso?.preguntas?.[currentQuestionIndex];
+  const currentQuestion = caso?.questions?.[currentQuestionIndex];
 
   // Guard: if no question at current index, show error
   if (!currentQuestion) {
@@ -269,7 +246,9 @@ const V2Examen = () => {
   }
   
   const selectedAnswer = selectedAnswers[currentQuestionIndex];
-  const isCurrentCorrect = currentQuestion?.respuestas[selectedAnswer]?.is_correct;
+  const isCurrentCorrect = currentQuestion?.answers[selectedAnswer]?.is_correct;
+  const correctAnswer = currentQuestion.answers.find((answer) => answer.is_correct);
+  const pearlText = correctAnswer?.description || '';
 
   return (
     <div className='v2-page-container'>
@@ -300,9 +279,9 @@ const V2Examen = () => {
             </span>
           </div>
           
-          <div className='v2-flex-align-center v2-gap-4' aria-label={`Pregunta ${currentQuestionIndex + 1} de ${caso.preguntas.length}`}>
+          <div className='v2-flex-align-center v2-gap-4' aria-label={`Pregunta ${currentQuestionIndex + 1} de ${caso.questions.length}`}>
             <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>help_outline</i>
-            <span className='v2-label-large'>{currentQuestionIndex + 1}/{caso.preguntas.length}</span>
+            <span className='v2-label-large'>{currentQuestionIndex + 1}/{caso.questions.length}</span>
           </div>
         </div>
       </div>
@@ -311,7 +290,7 @@ const V2Examen = () => {
       <section className='v2-card v2-card-elevated v2-mb-32'>
         <div className='v2-flex-justify-between' style={{ alignItems: 'flex-start', marginBottom: '16px' }}>
           <h2 className='v2-title-large v2-text-primary'>
-            {caso.identificador || 'Caso Clínico'}
+            {caso.name || 'Caso Clínico'}
           </h2>
           <button 
             className='v2-btn-tonal' 
@@ -325,7 +304,7 @@ const V2Examen = () => {
           </button>
         </div>
         <p className='v2-body-large' style={{ lineHeight: '1.8' }}>
-          {caso.texto}
+          {caso.description}
         </p>
       </section>
 
@@ -333,7 +312,7 @@ const V2Examen = () => {
       <section className='v2-card v2-p-32'>
         <div className='v2-flex-justify-between v2-flex-align-center v2-mb-24'>
           <p className='v2-title-large v2-text-semibold v2-m-0'>
-            {currentQuestion.texto}
+            {currentQuestion.text}
           </p>
           {showFeedback && (
             <div 
@@ -364,7 +343,7 @@ const V2Examen = () => {
 
         {/* Answer Options */}
         <div className='v2-flex-col v2-gap-12'>
-          {currentQuestion.respuestas.map((resp, rIdx) => {
+          {currentQuestion.answers.map((resp, rIdx) => {
             const isSelected = selectedAnswer === rIdx;
             const isCorrectAnswer = resp.is_correct;
             
@@ -405,7 +384,7 @@ const V2Examen = () => {
                 onClick={() => !showFeedback && handleSelectAnswer(currentQuestionIndex, rIdx)}
                 disabled={showFeedback}
                 className='v2-card-outlined'
-                aria-label={`Opción ${String.fromCharCode(65 + rIdx)} (atajo: ${shortcut}): ${resp.texto}${showFeedback ? (isCorrectAnswer ? ' - Correcta' : (isSelected ? ' - Incorrecta' : '')) : ''}`}
+                aria-label={`Opción ${String.fromCharCode(65 + rIdx)} (atajo: ${shortcut}): ${resp.text}${showFeedback ? (isCorrectAnswer ? ' - Correcta' : (isSelected ? ' - Incorrecta' : '')) : ''}`}
                 title={`Atajo: ${shortcut} o ${String.fromCharCode(65 + rIdx)}`}
                 style={{
                   display: 'flex',
@@ -441,7 +420,7 @@ const V2Examen = () => {
                     </span>
                   )}
                 </div>
-                <span className='v2-body-large'>{resp.texto}</span>
+                <span className='v2-body-large'>{resp.text}</span>
               </button>
             );
           })}
@@ -471,17 +450,17 @@ const V2Examen = () => {
           ) : (
             <div>
               {/* Medical Pearl */}
-              {caso.pearl && (
-                <div className='v2-card-outlined v2-bg-tertiary-container v2-mb-24' style={{ padding: '24px', border: 'none' }}>
-                  <div className='v2-flex-justify-between v2-flex-align-center v2-mb-12'>
-                    <h4 className='v2-title-large v2-flex-align-center v2-gap-8 v2-m-0'>
-                      <i className='material-icons' aria-hidden='true'>lightbulb</i>
-                      <span>Perla Médica</span>
-                    </h4>
+              <div className='v2-card-outlined v2-bg-tertiary-container v2-mb-24' style={{ padding: '24px', border: 'none' }}>
+                <div className='v2-flex-justify-between v2-flex-align-center v2-mb-12'>
+                  <h4 className='v2-title-large v2-flex-align-center v2-gap-8 v2-m-0'>
+                    <i className='material-icons' aria-hidden='true'>lightbulb</i>
+                    <span>Perla Médica</span>
+                  </h4>
+                  {pearlText && (
                     <button
                       className='v2-btn-icon'
                       onClick={() => {
-                        navigator.clipboard.writeText(caso.pearl)
+                        navigator.clipboard.writeText(pearlText)
                           .then(() => Util.showToast('Perla copiada al portapapeles'))
                           .catch(() => Util.showToast('Error al copiar al portapapeles'));
                       }}
@@ -490,15 +469,15 @@ const V2Examen = () => {
                     >
                       <i className='material-icons' style={{ fontSize: '20px' }}>content_copy</i>
                     </button>
-                  </div>
-                  <p className='v2-body-large v2-line-height-relaxed'>
-                    {caso.pearl}
-                  </p>
+                  )}
                 </div>
-              )}
+                <p className='v2-body-large v2-line-height-relaxed'>
+                  {pearlText || 'Próximamente'}
+                </p>
+              </div>
 
               <div className='v2-flex v2-gap-12' style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                {currentQuestionIndex < caso.preguntas.length - 1 && (
+                {currentQuestionIndex < caso.questions.length - 1 && (
                   <button
                     className='v2-btn-filled v2-btn-h-56'
                     style={{ padding: '0 40px' }}
@@ -510,7 +489,7 @@ const V2Examen = () => {
                     <i className='material-icons' aria-hidden='true'>arrow_forward</i>
                   </button>
                 )}
-                {currentQuestionIndex === caso.preguntas.length - 1 && (
+                {currentQuestionIndex === caso.questions.length - 1 && (
                   <button
                     className='v2-btn-filled v2-btn-h-56'
                     style={{ padding: '0 40px' }}
@@ -530,7 +509,7 @@ const V2Examen = () => {
 
       {/* Progress Indicator */}
       <div className='v2-flex v2-flex-justify-center v2-gap-8 v2-mt-24'>
-        {caso.preguntas.map((_, qIdx) => (
+        {caso.questions.map((_, qIdx) => (
           <div
             key={qIdx}
             style={{
