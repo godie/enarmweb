@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import AchievementService from '../../services/AchievementService';
 import { retryOnce } from '../utils/retryOnce';
@@ -10,18 +10,23 @@ const V2AdminLogroForm = () => {
     const history = useHistory();
     const { id } = useParams();
     const isEdit = Boolean(id);
-    const [form, setForm] = useState({ name: '', description: '', icon_url: '', points: 0, criteria: { type: 'manual' } });
+    const [form, setForm] = useState({ name: '', description: '', icon_url: '', points: 0 });
     const [loading, setLoading] = useState(isEdit);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
 
-    useEffect(() => {
+    const loadExisting = useCallback(() => {
         if (!isEdit) return;
+        setLoading(true);
+        setError(null);
+        setLoadFailed(false);
         retryOnce(() => AchievementService.getAchievements())
             .then((res) => {
                 const data = Array.isArray(res.data) ? res.data : [];
                 const current = data.find((a) => String(a.id) === String(id));
                 if (!current) {
+                    setLoadFailed(true);
                     setError("No se encontró el logro solicitado.");
                     return;
                 }
@@ -30,22 +35,31 @@ const V2AdminLogroForm = () => {
                     description: current.description || '',
                     icon_url: current.icon_url || '',
                     points: current.points || 0,
-                    criteria: current.criteria || { type: 'manual' },
                 });
             })
             .catch((err) => {
                 console.error('Error fetching logro', err?.response?.status ?? 'sin estado');
+                setLoadFailed(true);
                 setError("No se pudo cargar el logro.");
             })
             .finally(() => setLoading(false));
     }, [id, isEdit]);
 
+    useEffect(() => {
+        loadExisting();
+    }, [loadExisting]);
+
     const onSubmit = async (event) => {
         event.preventDefault();
+        if (isEdit && loadFailed) return;
         try {
             setSaving(true);
-            if (isEdit) await AchievementService.updateAchievement(id, form);
-            else await AchievementService.createAchievement(form);
+            if (isEdit) {
+                // PUT omite criteria para no pisar el criterio existente ni cambios concurrentes.
+                await AchievementService.updateAchievement(id, form);
+            } else {
+                await AchievementService.createAchievement({ ...form, criteria: { type: 'manual' } });
+            }
             history.push('/admin/logros');
         } catch (err) {
             console.error('Error saving logro', err?.response?.status ?? 'sin estado');
@@ -73,12 +87,17 @@ const V2AdminLogroForm = () => {
             {error && (
                 <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
                     <p className="v2-body-medium">{error}</p>
+                    {isEdit && loadFailed && (
+                        <button type="button" className="v2-btn-tonal v2-btn-sm v2-mt-12" onClick={loadExisting}>
+                            Reintentar
+                        </button>
+                    )}
                 </div>
             )}
 
             {loading ? (
                 <p className="v2-body-medium v2-opacity-70" role="status">Cargando…</p>
-            ) : (
+            ) : isEdit && loadFailed ? null : (
                 <form className="v2-card" onSubmit={onSubmit}>
                     <div className="v2-form-group">
                         <label htmlFor="logro-name">Nombre</label>

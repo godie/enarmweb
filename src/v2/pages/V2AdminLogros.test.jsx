@@ -128,7 +128,7 @@ describe('V2AdminLogros', () => {
     consoleSpy.mockRestore();
   });
 
-  it('preserves existing criteria when editing a logro', async () => {
+  it('omits criteria on PUT when editing a logro', async () => {
     AchievementService.getAchievements.mockResolvedValue({
       data: [{ id: 7, name: 'Logro real', description: 'Desc', icon_url: '', points: 10, criteria: { type: 'streak', days: 7 } }],
     });
@@ -143,8 +143,32 @@ describe('V2AdminLogros', () => {
     fireEvent.click(screen.getByText('Guardar logro'));
     await waitFor(() => expect(AchievementService.updateAchievement).toHaveBeenCalledWith(
       '7',
-      expect.objectContaining({ criteria: { type: 'streak', days: 7 } })
+      { name: 'Logro real', description: 'Desc editada', icon_url: '', points: 10 }
     ));
+    expect(AchievementService.updateAchievement.mock.calls[0][1]).not.toHaveProperty('criteria');
+  });
+
+  it('blocks edit form when GET fails and allows retry without mutating', async () => {
+    AchievementService.getAchievements.mockRejectedValue(new Error('down'));
+    AchievementService.updateAchievement.mockResolvedValue({ data: { id: 7 } });
+    render(
+      <MemoryRouter initialEntries={['/admin/logros/edit/7']}>
+        <Route path="/admin/logros/edit/:id"><V2AdminLogroForm /></Route>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No se pudo cargar el logro.', {}, { timeout: 2500 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Guardar logro' })).toBeNull();
+    expect(screen.queryByLabelText(/Nombre/i)).toBeNull();
+    expect(AchievementService.updateAchievement).not.toHaveBeenCalled();
+
+    AchievementService.getAchievements.mockResolvedValue({
+      data: [{ id: 7, name: 'Logro real', description: 'Desc', icon_url: '', points: 10 }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(screen.getByLabelText(/Nombre/i).value).toBe('Logro real'));
+    expect(screen.getByRole('button', { name: 'Guardar logro' })).toBeTruthy();
+    expect(AchievementService.updateAchievement).not.toHaveBeenCalled();
   });
 
 });
