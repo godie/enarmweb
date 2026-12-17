@@ -13,11 +13,10 @@ export default class ExamService extends BaseService {
     return axios.get(BaseService.getURL(url), headers);
   }
 
-  static getClinicalCases(page) {
-    let headers = this.getHeaders();
-    headers.params = { page: page };
-    let url = "clinical_cases";
-    return axios.get(BaseService.getURL(url), headers);
+  static getClinicalCases(page, params = {}) {
+    const headers = this.getHeaders();
+    headers.params = { page, ...params };
+    return axios.get(BaseService.getURL("clinical_cases"), headers);
   }
 
   static getExam(id) {

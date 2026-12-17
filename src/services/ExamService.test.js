@@ -56,6 +56,27 @@ describe("ExamService", () => {
     });
   });
 
+  describe("getClinicalCases", () => {
+    it("sends page and extra params like q without nesting object into page", async () => {
+      const expectedUrl = `${baseApiUrl}/clinical_cases`;
+      await ExamService.getClinicalCases(1, { q: "trauma" });
+      expect(BaseService.getURL).toHaveBeenCalledWith("clinical_cases");
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
+        ...expectedHeaders,
+        params: { page: 1, q: "trauma" },
+      });
+    });
+
+    it("sends just page when no extra params", async () => {
+      const expectedUrl = `${baseApiUrl}/clinical_cases`;
+      await ExamService.getClinicalCases(2);
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
+        ...expectedHeaders,
+        params: { page: 2 },
+      });
+    });
+  });
+
   describe("loadRandomCaso", () => {
     it("reads clinical_cases from the response and fetches that case", async () => {
       vi.mocked(axios.get).mockResolvedValueOnce({ data: { clinical_cases: [{ id: 9 }] } });
