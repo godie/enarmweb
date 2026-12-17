@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import AchievementService from '../../services/AchievementService';
+import { confirmDialog } from '../../services/AlertService';
+import { retryOnce } from '../utils/retryOnce';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
+import V2RowActions from '../components/V2RowActions';
 import '../styles/v2-theme.css';
 
 // V2 reemplazo de components/admin/AchievementTable.jsx.
@@ -13,10 +16,14 @@ const V2AdminLogros = () => {
     const [error, setError] = useState(null);
     const [search, setSearch] = useState('');
     const [pageSize, setPageSize] = useState(10);
+    const [iconFilter, setIconFilter] = useState('');
+    const [deletingId, setDeletingId] = useState(null);
 
     const load = useCallback(async () => {
+        setLoading(true);
+        setError(null);
         try {
-            const res = await AchievementService.getAchievements();
+            const res = await retryOnce(() => AchievementService.getAchievements());
             setLogros(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
             console.error("Error fetching logros:", err);
@@ -30,22 +37,35 @@ const V2AdminLogros = () => {
 
     const filtered = useMemo(() => {
         const term = search.trim().toLowerCase();
-        if (!term) return logros;
-        return logros.filter((item) =>
-            String(item.name || '').toLowerCase().includes(term) ||
-            String(item.description || '').toLowerCase().includes(term)
-        );
-    }, [logros, search]);
+        return logros.filter((item) => {
+            const matchesText = !term
+                || String(item.name || '').toLowerCase().includes(term)
+                || String(item.description || '').toLowerCase().includes(term);
+            const hasIcon = Boolean(item.icon_url);
+            const matchesIcon = !iconFilter
+                || (iconFilter === 'with' && hasIcon)
+                || (iconFilter === 'without' && !hasIcon);
+            return matchesText && matchesIcon;
+        });
+    }, [logros, search, iconFilter]);
     const visible = filtered.slice(0, pageSize);
 
     const onDelete = async (logro) => {
-        if (!window.confirm(`¿Deseas eliminar el logro "${logro.name}"?`)) return;
+        const confirmed = await confirmDialog(
+            'Eliminar logro',
+            `¿Deseas eliminar el logro "${logro.name}"? Esta acción no se puede deshacer.`
+        );
+        if (!confirmed) return;
+        setError(null);
+        setDeletingId(logro.id);
         try {
             await AchievementService.deleteAchievement(logro.id);
             setLogros((prev) => prev.filter((l) => l.id !== logro.id));
         } catch (err) {
             console.error("Error deleting logro:", err);
             setError("No se pudo eliminar el logro.");
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -67,6 +87,9 @@ const V2AdminLogros = () => {
             {error && (
                 <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
                     <p className="v2-body-medium">{error}</p>
+                    <button type="button" className="v2-btn-tonal v2-btn-sm v2-mt-12" onClick={load}>
+                        Reintentar
+                    </button>
                 </div>
             )}
 
@@ -75,8 +98,20 @@ const V2AdminLogros = () => {
                 searchPlaceholder="Nombre o descripción"
                 searchValue={search}
                 onSearchChange={setSearch}
+                filters={[{
+                    id: 'logro-filter-icon',
+                    label: 'Icono',
+                    value: iconFilter,
+                    onChange: (event) => setIconFilter(event.target.value),
+                    options: [
+                        { value: '', label: 'Todos' },
+                        { value: 'with', label: 'Con icono' },
+                        { value: 'without', label: 'Sin icono' },
+                    ],
+                }]}
                 pageSize={pageSize}
                 onPageSizeChange={setPageSize}
+                idPrefix="logro"
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
@@ -100,12 +135,24 @@ const V2AdminLogros = () => {
                                 <td className="v2-body-medium">{logro.description}</td>
                                 <td className="v2-body-medium">{logro.points}</td>
                                 <td className="v2-text-right v2-px-24">
-                                    <button className="v2-btn-icon-lg" aria-label={`Editar logro ${logro.name}`} onClick={() => history.push(`/admin/logros/edit/${logro.id}`)}>
-                                        <i className="material-icons">edit</i>
-                                    </button>
-                                    <button className="v2-btn-icon-lg" aria-label={`Eliminar logro ${logro.name}`} onClick={() => onDelete(logro)}>
-                                        <i className="material-icons">delete</i>
-                                    </button>
+                                    <V2RowActions
+                                        actions={[
+                                            {
+                                                key: 'edit',
+                                                label: `Editar logro ${logro.name}`,
+                                                icon: 'edit',
+                                                to: `/admin/logros/edit/${logro.id}`,
+                                            },
+                                            {
+                                                key: 'delete',
+                                                label: `Eliminar logro ${logro.name}`,
+                                                icon: 'delete',
+                                                danger: true,
+                                                onClick: () => onDelete(logro),
+                                                disabled: deletingId === logro.id,
+                                            },
+                                        ]}
+                                    />
                                 </td>
                             </tr>
                         ))}

@@ -4,34 +4,91 @@ import { MemoryRouter } from 'react-router-dom';
 import V2AdminLogros from './V2AdminLogros';
 import V2AdminLogroForm from './V2AdminLogroForm';
 import AchievementService from '../../services/AchievementService';
+import { confirmDialog } from '../../services/AlertService';
 
 vi.mock('../../services/AchievementService');
+vi.mock('../../services/AlertService', () => ({
+  confirmDialog: vi.fn(),
+  alertSuccess: vi.fn(),
+  alertError: vi.fn(),
+}));
+
+const logros = [
+  { id: 7, name: 'Primera sangre', description: 'Primer examen', points: 30, icon_url: '' },
+  { id: 8, name: 'Maestro', description: 'Completó todo', points: 100, icon_url: 'https://cdn/icon.png' },
+];
+
+const renderList = () => render(<MemoryRouter><V2AdminLogros /></MemoryRouter>);
 
 describe('V2AdminLogros', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    window.confirm = vi.fn(() => true);
+    AchievementService.getAchievements.mockResolvedValue({ data: logros });
+    confirmDialog.mockResolvedValue(true);
   });
 
-  it('lists logros and deletes a row', async () => {
-    AchievementService.getAchievements.mockResolvedValue({
-      data: [{ id: 7, name: 'Primera sangre', description: 'Primer examen', points: 30 }],
-    });
-    AchievementService.deleteAchievement.mockResolvedValue({ data: {} });
+  it('lists logros with flat actions, search and icon filter', async () => {
+    const { container } = renderList();
+    await waitFor(() => expect(screen.getByText('Primera sangre')).toBeTruthy());
+    expect(container.querySelector('a[href="/admin/logros/edit/7"]').className).toContain('v2-btn-flat');
+    expect(screen.getByLabelText('Eliminar logro Primera sangre').className).toContain('v2-btn-flat');
+    expect(screen.getByLabelText('Editar logro Primera sangre').title).toBe('Editar logro Primera sangre');
 
-    render(<MemoryRouter><V2AdminLogros /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Icono'), { target: { value: 'with' } });
+    expect(await screen.findByText('Maestro')).toBeTruthy();
+    expect(screen.queryByText('Primera sangre')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Icono'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Buscar logro'), { target: { value: 'sangre' } });
+    await waitFor(() => expect(screen.queryByText('Maestro')).toBeNull(), { timeout: 1200 });
+    expect(screen.getByText('Primera sangre')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–1 de 1 logros')).toBeTruthy();
+  });
+
+  it('deletes a row after confirmation', async () => {
+    AchievementService.deleteAchievement.mockResolvedValue({ data: {} });
+    renderList();
     await waitFor(() => expect(screen.getByText('Primera sangre')).toBeTruthy());
 
     fireEvent.click(screen.getByLabelText('Eliminar logro Primera sangre'));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
     await waitFor(() => {
       expect(AchievementService.deleteAchievement).toHaveBeenCalledWith(7);
       expect(screen.queryByText('Primera sangre')).toBeNull();
     });
   });
 
-  it('create form saves a new logro', async () => {
+  it('does not delete when cancelled', async () => {
+    confirmDialog.mockResolvedValue(false);
+    renderList();
+    await waitFor(() => expect(screen.getByText('Primera sangre')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Eliminar logro Primera sangre'));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    expect(AchievementService.deleteAchievement).not.toHaveBeenCalled();
+  });
+
+  it('auto-retries once on load failure and renders data on retry success', async () => {
+    AchievementService.getAchievements
+      .mockRejectedValueOnce(new Error('cold start'))
+      .mockResolvedValueOnce({ data: logros });
+    renderList();
+    await waitFor(() => expect(AchievementService.getAchievements).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    expect(await screen.findByText('Primera sangre')).toBeTruthy();
+    expect(screen.queryByText('No se pudieron cargar los logros.')).toBeNull();
+  });
+
+  it('shows error after the single retry also fails', async () => {
+    AchievementService.getAchievements.mockRejectedValue(new Error('down'));
+    renderList();
+    expect(await screen.findByText('No se pudieron cargar los logros.', {}, { timeout: 2500 })).toBeTruthy();
+    expect(AchievementService.getAchievements).toHaveBeenCalledTimes(2);
+  });
+
+  it('create form saves a new logro with rounded textarea', async () => {
     AchievementService.createAchievement.mockResolvedValue({ data: { id: 9 } });
     render(<MemoryRouter><V2AdminLogroForm /></MemoryRouter>);
+    expect(screen.getByLabelText(/Descripción/i).className).toContain('v2-textarea');
+    expect(screen.getByLabelText(/Descripción/i).className).toContain('v2-input');
 
     fireEvent.change(screen.getByLabelText(/Nombre/i), { target: { value: 'Nuevo logro' } });
     fireEvent.change(screen.getByLabelText(/Descripción/i), { target: { value: 'Desc' } });
