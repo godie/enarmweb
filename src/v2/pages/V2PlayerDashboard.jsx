@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useHistory, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
-import AchievementService from '../../services/AchievementService';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
 
@@ -10,11 +9,9 @@ const V2PlayerDashboard = () => {
   const history = useHistory();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
-    completedCases: 0,
     accuracy: 0,
-    streak: 0,
-    xp: 0,
-    rank: null
+    questionsAnswered: 0,
+    totalPoints: 0
   });
   const [categories, setCategories] = useState([]);
   const [achievements, setAchievements] = useState([]);
@@ -30,63 +27,45 @@ const V2PlayerDashboard = () => {
   }, []);
 
   // Fetch dashboard data
+  const fetchDashboardData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const [statsRes, categoriesRes, achievementsRes] = await Promise.all([
+        UserService.getUserStats(),
+        ExamService.loadCategories(),
+        user?.id ? UserService.getAchievements(user.id) : Promise.resolve({ data: [] })
+      ]);
+
+      // Process stats from /users/me/stats
+      const statsData = statsRes.data || {};
+      setStats({
+        accuracy: Number(statsData.accuracy_percentage ?? 0),
+        questionsAnswered: Number(statsData.questions_answered ?? 0),
+        totalPoints: Number(statsData.total_points ?? 0)
+      });
+
+      // Process categories
+      const categoriesData = Array.isArray(categoriesRes.data) ? categoriesRes.data : [];
+      setCategories(categoriesData.slice(0, 8));
+
+      // Process user's unlocked achievements
+      const achievementsData = Array.isArray(achievementsRes.data) ? achievementsRes.data : [];
+      setAchievements(achievementsData);
+    } catch (err) {
+      console.error('Error loading dashboard:', err);
+      setStats({ accuracy: 0, questionsAnswered: 0, totalPoints: 0 });
+      setCategories([]);
+      setAchievements([]);
+      setError('No se pudieron cargar los datos del panel. Intenta de nuevo.');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        setLoading(true);
-        const [statsRes, categoriesRes, achievementsRes] = await Promise.all([
-          UserService.getUserStats(),
-          ExamService.loadCategories(),
-          AchievementService.getAchievements()
-        ]);
-
-        // Process stats
-        const statsData = statsRes.data || {};
-        setStats({
-          completedCases: statsData.completed_cases || statsData.completedCases || 0,
-          accuracy: statsData.accuracy || 0,
-          streak: statsData.streak || 0,
-          xp: statsData.xp || 0,
-          rank: statsData.rank || null
-        });
-
-        // Process categories
-        const categoriesData = categoriesRes.data || [];
-        setCategories(categoriesData.slice(0, 8)); // Limit to 8 categories for display
-
-        // Process achievements (recent 3)
-        const achievementsData = achievementsRes.data || [];
-        setAchievements(achievementsData.slice(0, 3));
-
-        setError(null);
-      } catch (err) {
-        console.error('Error loading dashboard:', err);
-        // Use mock data as fallback
-        setStats({
-          completedCases: 12,
-          accuracy: 75,
-          streak: 3,
-          xp: 1250,
-          rank: null
-        });
-        setCategories([
-          { id: 1, name: 'Medicina Interna', progress: 74, color: '#0fa397' },
-          { id: 2, name: 'Pediatría', progress: 62, color: '#4a6360' },
-          { id: 3, name: 'Cirugía General', progress: 48, color: '#456179' },
-          { id: 4, name: 'Ginecología', progress: 81, color: '#ba1a1a' }
-        ]);
-        setAchievements([
-          { id: 1, name: 'Racha de 7 Días', icon: 'emoji_events', color: '#ffd700' },
-          { id: 2, name: 'Experto en EKG', icon: 'military_tech', color: '#00bfff' }
-        ]);
-        setError('Usando datos de demostración');
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchDashboardData();
-  }, []);
+  }, [fetchDashboardData]);
 
   // Calculate accuracy color
   const getAccuracyColor = useCallback((accuracy) => {
@@ -124,31 +103,20 @@ const V2PlayerDashboard = () => {
         
         {/* Quick Stats */}
         <div className='v2-flex v2-gap-12 v2-flex-wrap'>
-          {stats.streak > 0 && (
-            <div className='v2-card-tonal v2-flex-align-center v2-gap-8 v2-p-16'>
-              <i className='material-icons v2-text-primary' aria-hidden='true'>local_fire_department</i>
-              <span className='v2-text-bold'>{stats.streak} días</span>
-            </div>
-          )}
-          {stats.xp > 0 && (
+          {stats.totalPoints > 0 && (
             <div className='v2-card-tonal v2-flex-align-center v2-gap-8 v2-p-16'>
               <i className='material-icons v2-text-primary' aria-hidden='true'>bolt</i>
-              <span className='v2-text-bold'>{stats.xp.toLocaleString()} XP</span>
-            </div>
-          )}
-          {stats.rank && (
-            <div className='v2-card-tonal v2-flex-align-center v2-gap-8 v2-p-16'>
-              <i className='material-icons v2-text-primary' aria-hidden='true'>leaderboard</i>
-              <span className='v2-text-bold'>#{stats.rank}</span>
+              <span className='v2-text-bold'>{stats.totalPoints.toLocaleString()} XP</span>
             </div>
           )}
         </div>
       </header>
 
       {error && (
-        <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-24 v2-p-16'>
-          <i className='material-icons' aria-hidden='true'>info</i>
-          <span className='v2-label-large'>{error}</span>
+        <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-24 v2-p-16' role='alert'>
+          <i className='material-icons' aria-hidden='true'>error_outline</i>
+          <span className='v2-label-large v2-flex-1'>{error}</span>
+          <button className='v2-btn-tonal' onClick={fetchDashboardData}>Reintentar</button>
         </div>
       )}
 
@@ -209,8 +177,8 @@ const V2PlayerDashboard = () => {
           <div className='v2-grid-2 v2-gap-12'>
             <div className='v2-card-outlined v2-p-16 v2-text-center'>
               <i className='material-icons v2-text-primary' aria-hidden='true'>assignment_turned_in</i>
-              <h3 className='v2-title-large' style={{ margin: '8px 0 4px' }}>{stats.completedCases}</h3>
-              <span className='v2-label-large v2-opacity-70'>Casos</span>
+              <h3 className='v2-title-large' style={{ margin: '8px 0 4px' }}>{stats.questionsAnswered}</h3>
+              <span className='v2-label-large v2-opacity-70'>Preguntas</span>
             </div>
             <div className='v2-card-outlined v2-p-16 v2-text-center'>
               <i className='material-icons v2-text-primary' aria-hidden='true'>military_tech</i>
@@ -245,41 +213,24 @@ const V2PlayerDashboard = () => {
           {categories.length > 0 ? (
             <div className='v2-grid-auto-fit-sm v2-gap-20'>
               {categories.map(cat => (
-                <div 
-                  key={cat.id} 
-                  role='button'
-                  tabIndex={0}
-                  className='v2-cursor-pointer'
+                <button
+                  key={cat.id}
+                  type='button'
+                  className='v2-card-tonal v2-text-left v2-cursor-pointer'
+                  style={{ border: 'none' }}
                   onClick={() => history.push(`/especialidad/${cat.id}`)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      history.push(`/especialidad/${cat.id}`);
-                    }
-                  }}
                 >
-                  <div className='v2-flex-justify-between v2-mb-8'>
-                    <span className='v2-label-large'>{cat.name}</span>
-                    <span className='v2-label-large v2-text-primary'>
-                      {cat.progress !== undefined ? `${cat.progress}%` : ''}
-                    </span>
-                  </div>
-                  <div className='v2-linear-progress'>
-                    <div 
-                      className='v2-linear-progress-bar' 
-                      style={{ 
-                        width: cat.progress ? `${cat.progress}%` : '0%',
-                        backgroundColor: cat.color || 'var(--md-sys-color-primary)'
-                      }}
-                    ></div>
-                  </div>
-                </div>
+                  <span className='v2-label-large'>{cat.name}</span>
+                  <span className='v2-label-medium v2-opacity-60 v2-mt-8' style={{ display: 'block' }}>
+                    Progreso: Próximamente
+                  </span>
+                </button>
               ))}
             </div>
           ) : (
             <div className='v2-text-center v2-p-32 v2-opacity-60'>
               <i className='material-icons' style={{ fontSize: '48px' }} aria-hidden='true'>medical_services</i>
-              <p className='v2-body-large v2-mt-16'>Completa el onboarding para ver tus especialidades.</p>
+              <p className='v2-body-large v2-mt-16'>Próximamente: progreso por especialidad.</p>
             </div>
           )}
         </section>
@@ -299,17 +250,17 @@ const V2PlayerDashboard = () => {
           
           {achievements.length > 0 ? (
             <div className='v2-flex-col v2-gap-12'>
-              {achievements.map(ach => (
-                <div 
-                  key={ach.id} 
+              {achievements.slice(0, 3).map(ach => (
+                <div
+                  key={ach.id}
                   className='v2-card-tonal v2-flex-align-center v2-gap-12'
                 >
-                  <i 
-                    className='material-icons' 
-                    style={{ color: ach.color || '#ffd700' }}
+                  <i
+                    className='material-icons'
+                    style={{ color: '#ffd700' }}
                     aria-hidden='true'
                   >
-                    {ach.icon || 'emoji_events'}
+                    emoji_events
                   </i>
                   <span className='v2-label-large'>{ach.name}</span>
                 </div>

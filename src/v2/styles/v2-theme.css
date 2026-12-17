@@ -2210,6 +2210,9 @@ button:focus-visible,
   .v2-landing-hero > * {
     min-width: 0;
   }
+  .v2-grid-auto-fit > .v2-grid-span-2 {
+    grid-column: auto;
+  }
 }
 
 .v2-case-study-grid {
