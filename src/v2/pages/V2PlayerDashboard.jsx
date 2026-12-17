@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useHistory, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
-import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
 
@@ -13,7 +12,7 @@ const V2PlayerDashboard = () => {
     questionsAnswered: 0,
     totalPoints: 0
   });
-  const [categories, setCategories] = useState([]);
+  const [specialtyProgress, setSpecialtyProgress] = useState([]);
   const [achievements, setAchievements] = useState([]);
   const [error, setError] = useState(null);
 
@@ -31,9 +30,8 @@ const V2PlayerDashboard = () => {
     try {
       setLoading(true);
       setError(null);
-      const [statsRes, categoriesRes, achievementsRes] = await Promise.all([
+      const [statsRes, achievementsRes] = await Promise.all([
         UserService.getUserStats(),
-        ExamService.loadCategories(),
         user?.id ? UserService.getAchievements(user.id) : Promise.resolve({ data: [] })
       ]);
 
@@ -45,9 +43,9 @@ const V2PlayerDashboard = () => {
         totalPoints: Number(statsData.total_points ?? 0)
       });
 
-      // Process categories
-      const categoriesData = Array.isArray(categoriesRes.data) ? categoriesRes.data : [];
-      setCategories(categoriesData.slice(0, 8));
+      // Process real per-specialty progress
+      const progressData = Array.isArray(statsData.progress_by_specialty) ? statsData.progress_by_specialty : [];
+      setSpecialtyProgress(progressData);
 
       // Process user's unlocked achievements
       const achievementsData = Array.isArray(achievementsRes.data) ? achievementsRes.data : [];
@@ -55,7 +53,7 @@ const V2PlayerDashboard = () => {
     } catch (err) {
       console.error('Error loading dashboard:', err);
       setStats({ accuracy: 0, questionsAnswered: 0, totalPoints: 0 });
-      setCategories([]);
+      setSpecialtyProgress([]);
       setAchievements([]);
       setError('No se pudieron cargar los datos del panel. Intenta de nuevo.');
     } finally {
@@ -210,27 +208,51 @@ const V2PlayerDashboard = () => {
             </Link>
           </div>
           
-          {categories.length > 0 ? (
+          {specialtyProgress.length > 0 ? (
             <div className='v2-grid-auto-fit-sm v2-gap-20'>
-              {categories.map(cat => (
+              {specialtyProgress.map(item => (
                 <button
-                  key={cat.id}
+                  key={item.category_id}
                   type='button'
                   className='v2-card-tonal v2-text-left v2-cursor-pointer'
                   style={{ border: 'none' }}
-                  onClick={() => history.push(`/especialidad/${cat.id}`)}
+                  onClick={() => history.push(`/especialidad/${item.category_id}`)}
                 >
-                  <span className='v2-label-large'>{cat.name}</span>
-                  <span className='v2-label-medium v2-opacity-60 v2-mt-8' style={{ display: 'block' }}>
-                    Progreso: Próximamente
-                  </span>
+                  <div className='v2-flex-justify-between v2-mb-8'>
+                    <span className='v2-label-large'>{item.name}</span>
+                    <span className='v2-label-large v2-text-primary'>{item.progress}%</span>
+                  </div>
+                  <div
+                    className='v2-linear-progress'
+                    role='progressbar'
+                    aria-label={`Progreso en ${item.name}`}
+                    aria-valuenow={item.progress}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className='v2-linear-progress-bar'
+                      style={{ width: `${Math.min(Number(item.progress) || 0, 100)}%` }}
+                    />
+                  </div>
+                  <div className='v2-flex-justify-between v2-mt-8'>
+                    <span className='v2-label-medium v2-opacity-70'>
+                      {item.answered}/{item.total_questions} preguntas
+                    </span>
+                    <span className='v2-label-medium v2-opacity-70'>
+                      {item.accuracy}% precisión
+                    </span>
+                  </div>
                 </button>
               ))}
             </div>
           ) : (
-            <div className='v2-text-center v2-p-32 v2-opacity-60'>
-              <i className='material-icons' style={{ fontSize: '48px' }} aria-hidden='true'>medical_services</i>
-              <p className='v2-body-large v2-mt-16'>Próximamente: progreso por especialidad.</p>
+            <div className='v2-empty-state v2-opacity-70'>
+              <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>medical_services</i>
+              <p className='v2-body-large'>Aún no hay respuestas. Practica para ver tu progreso por especialidad.</p>
+              <Link to='/practica' className='v2-btn-tonal v2-text-decoration-none'>
+                Practicar ahora
+              </Link>
             </div>
           )}
         </section>
