@@ -50,11 +50,22 @@ export class Tanda5WriteGuard {
     this.blocked = [];
   }
 
-  expectCreate({ type, origin, pathname, marker }) {
+  expectCreate({ type, origin, pathname, marker, expectedQuestionIds = null }) {
     const config = CREATE_FIELDS[type];
     if (!config) throw new Error(`Tipo de alta no soportado: ${type}`);
     if (!config.markerPrefix.test(String(marker || ''))) throw new Error(`Marcador inválido para alta ${type}`);
-    const item = { type, origin, pathname, marker, authorized: false, responseHandled: false };
+    let allowedQuestionIds = null;
+    if (expectedQuestionIds !== null && expectedQuestionIds !== undefined) {
+      if (type !== 'exam') throw new Error('IDs de preguntas esperados solo aplican a alta exam');
+      if (!Array.isArray(expectedQuestionIds) || expectedQuestionIds.length === 0) {
+        throw new Error('IDs de preguntas esperados inválidos');
+      }
+      allowedQuestionIds = expectedQuestionIds.map((id) => Number(id));
+      if (allowedQuestionIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+        throw new Error('IDs de preguntas esperados inválidos');
+      }
+    }
+    const item = { type, origin, pathname, marker, allowedQuestionIds, authorized: false, responseHandled: false };
     this.expectedCreates.push(item);
     return item;
   }
@@ -84,6 +95,19 @@ export class Tanda5WriteGuard {
     }
     if (item.type === 'exam' && body.active !== false) {
       throw new Error('el alta de examen debe ser active:false');
+    }
+    if (item.type === 'exam' && item.allowedQuestionIds) {
+      const attrs = body.exam_questions_attributes;
+      if (!Array.isArray(attrs) || attrs.length === 0) {
+        throw new Error('el alta de examen debe incluir preguntas de la corrida');
+      }
+      const ids = attrs.map((entry) => Number(entry?.question_id));
+      if (ids.some((id) => !Number.isInteger(id) || !item.allowedQuestionIds.includes(id))) {
+        throw new Error('el alta de examen incluye preguntas fuera de la corrida');
+      }
+      if (new Set(ids).size !== ids.length) {
+        throw new Error('el alta de examen incluye preguntas duplicadas');
+      }
     }
     if (item.type === 'flashcard' && !this.allowPublishedFlashcards) {
       throw new Error('alta de flashcard publicada solo permitida en entorno aislado');

@@ -22,8 +22,8 @@ function responseMatcher(method, pathname) {
   };
 }
 
-async function createViaUi(page, registry, { type, marker, pathname, action }) {
-  const capture = registry.expectCreate({ type, marker, origin: API_ORIGIN, pathname });
+async function createViaUi(page, registry, { type, marker, pathname, expectedQuestionIds, action }) {
+  const capture = registry.expectCreate({ type, marker, origin: API_ORIGIN, pathname, expectedQuestionIds });
   let actionError = null;
   try {
     await action();
@@ -404,7 +404,9 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     const questionsHttp = await questionsResponse;
     expect(questionsHttp.ok(), `GET /questions respondió HTTP ${questionsHttp.status()}`).toBe(true);
     await expect(page.getByText('Cargando preguntas…')).toHaveCount(0, { timeout: 15000 });
-    const questionRow = sectionByHeading(page, 'Agregar preguntas').locator('table tbody tr', { hasText: caseQuestion1 });
+    const questionRow = sectionByHeading(page, 'Agregar preguntas')
+      .locator('tbody tr')
+      .filter({ has: page.getByRole('cell', { name: caseQuestion1, exact: true }) });
     await expect(questionRow).toBeVisible({ timeout: 25000 });
     await questionRow.getByRole('button', { name: 'Agregar', exact: true }).click();
     await expect.poll(selectedCount, { timeout: 10000 }).toBe(1);
@@ -421,16 +423,25 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     const casesHttp = await casesResponse;
     expect(casesHttp.ok(), `GET /clinical_cases respondió HTTP ${casesHttp.status()}`).toBe(true);
     await expect(page.getByText('Cargando casos…')).toHaveCount(0, { timeout: 15000 });
-    const caseRow = sectionByHeading(page, 'Agregar por caso clínico').locator('table tbody tr', { hasText: caseName });
+    const caseRow = sectionByHeading(page, 'Agregar por caso clínico')
+      .locator('tbody tr')
+      .filter({ has: page.getByRole('cell', { name: caseName, exact: true }) });
     await expect(caseRow).toBeVisible({ timeout: 25000 });
     await caseRow.getByRole('button', { name: 'Agregar sus preguntas', exact: true }).click();
     await expect.poll(selectedCount, { timeout: 15000 }).toBe(2);
+    const selectedSection = page.locator('section', {
+      has: page.getByRole('heading', { name: /^Preguntas seleccionadas \(/ }),
+    });
+    await expect(selectedSection.locator('tbody tr')).toHaveCount(2);
+    const selectedQuestionTexts = await selectedSection.locator('tbody tr td:nth-child(2)').allInnerTexts();
+    expect(selectedQuestionTexts).toEqual([caseQuestion1, caseQuestion2]);
     const totalSelected = await selectedCount();
 
     const createdExam = await createViaUi(page, registry, {
       type: 'exam',
       marker: name,
       pathname: '/exams',
+      expectedQuestionIds: caseQuestionIds,
       action: () => page.getByRole('button', { name: 'Crear Examen', exact: true }).click(),
     });
     await expect(page).toHaveURL(/\/admin\/examenes$/, { timeout: 25000 });

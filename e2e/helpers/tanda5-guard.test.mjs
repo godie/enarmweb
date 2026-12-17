@@ -54,6 +54,39 @@ test('guard validates expected creates: marker, pending case, inactive exam and 
   assert.equal((await isolatedGuard.evaluateRequest('POST', `${API}/v2/flashcards`, postData({ front: 'E2E T5 Flash 1' }))).action, 'continue');
 });
 
+test('guard blocks exam creates whose question ids are outside the run list', async () => {
+  const guard = new Tanda5WriteGuard();
+  guard.expectCreate({
+    type: 'exam',
+    origin: API,
+    pathname: '/exams',
+    marker: 'E2E T5 Examen corrida',
+    expectedQuestionIds: [101, 102],
+  });
+  const foreign = await guard.evaluateRequest('POST', `${API}/exams`, postData({
+    exam: {
+      name: 'E2E T5 Examen corrida',
+      active: false,
+      exam_questions_attributes: [{ question_id: 101 }, { question_id: 999 }],
+    },
+  }));
+  assert.equal(foreign.action, 'abort');
+  assert.match(foreign.blocked.reason, /fuera de la corrida/);
+  const wrongShape = await guard.evaluateRequest('POST', `${API}/exams`, postData({
+    exam: { name: 'E2E T5 Examen corrida', active: false },
+  }));
+  assert.equal(wrongShape.action, 'abort');
+  assert.match(wrongShape.blocked.reason, /preguntas de la corrida/);
+  const good = await guard.evaluateRequest('POST', `${API}/exams`, postData({
+    exam: {
+      name: 'E2E T5 Examen corrida',
+      active: false,
+      exam_questions_attributes: [{ question_id: 101 }, { question_id: 102 }],
+    },
+  }));
+  assert.equal(good.action, 'continue');
+});
+
 test('guard authorizes existing-record mutations only by expected method, type and id after boundary marker check', async () => {
   let markerFound = false;
   const checked = [];
