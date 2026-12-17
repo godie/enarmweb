@@ -36,13 +36,15 @@ describe('V2AdminUsers', () => {
     });
   });
 
-  it('renders paginated users, enabled search, role selector and role on create', async () => {
-    renderPage();
+  it('renders paginated users, toolbar, footer and role on create', async () => {
+    const { container } = renderPage();
 
     expect(await screen.findByText('Admin User')).toBeTruthy();
     expect(screen.getByText('premium@test.com')).toBeTruthy();
-    expect(screen.getByLabelText('Cambiar rol de admin@test.com').value).toBe('admin');
+    expect(screen.getByText('Admin')).toBeTruthy();
+    expect(container.querySelector('.v2-page-full')).toBeTruthy();
     expect(screen.getByLabelText('Buscar usuario').disabled).toBe(false);
+    expect(screen.getByText('Mostrando 1–2 de 2 usuarios')).toBeTruthy();
     expect(screen.getByLabelText('Página anterior').disabled).toBe(true);
     expect(screen.getByLabelText('Página siguiente').disabled).toBe(true);
     expect(screen.getByText('Página 1 de 1')).toBeTruthy();
@@ -175,14 +177,58 @@ describe('V2AdminUsers', () => {
     expect(await screen.findByText('Ese correo ya está registrado.')).toBeTruthy();
   });
 
-  it('changes user role with PATCH and updates the selector', async () => {
+  it('changes user role from the row menu with PATCH', async () => {
     UserService.updateUser.mockResolvedValue({ data: { id: 2, role: 'specialist' } });
+    const { container } = renderPage();
+    await screen.findByText('Admin User');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones para premium@test.com' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Cambiar rol de premium@test.com' }));
+    expect(screen.getByRole('heading', { name: 'Cambiar rol' })).toBeTruthy();
+    expect(screen.queryByLabelText('Nombre')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'specialist' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(2, { role: 'specialist' }));
+    await waitFor(() => expect(container.querySelector('table tbody tr:nth-child(2)').textContent).toContain('Especialista'));
+  });
+
+  it('edits user name, email and role from the row menu', async () => {
+    UserService.updateUser.mockResolvedValue({ data: { id: 2, name: 'Premium Editado', email: 'editado@test.com', role: 'specialist' } });
     renderPage();
     await screen.findByText('Admin User');
 
-    fireEvent.change(screen.getByLabelText('Cambiar rol de premium@test.com'), { target: { value: 'specialist' } });
-    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(2, { role: 'specialist' }));
-    await waitFor(() => expect(screen.getByLabelText('Cambiar rol de premium@test.com').value).toBe('specialist'));
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones para premium@test.com' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario premium@test.com' }));
+    expect(screen.getByRole('heading', { name: 'Editar usuario' })).toBeTruthy();
+    expect(screen.getByLabelText('Email').value).toBe('premium@test.com');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Premium Editado' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'editado@test.com' } });
+    fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'specialist' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(2, {
+      name: 'Premium Editado',
+      email: 'editado@test.com',
+      role: 'specialist',
+    }));
+    expect(await screen.findByText('Premium Editado')).toBeTruthy();
+    expect(screen.getByText('editado@test.com')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Editar usuario' })).toBeNull();
+  });
+
+  it('shows update error without closing the edit form', async () => {
+    UserService.updateUser.mockRejectedValueOnce(new Error('boom'));
+    renderPage();
+    await screen.findByText('Admin User');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones para premium@test.com' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario premium@test.com' }));
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Premium Editado' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('No se pudo actualizar el usuario.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Editar usuario' })).toBeTruthy();
   });
 
   it('does not delete when confirmation is cancelled', async () => {

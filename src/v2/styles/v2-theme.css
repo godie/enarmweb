@@ -2817,3 +2817,9 @@ button:focus-visible,
 .v2-admin-table-footer {
   margin-top: 16px;
 }
+
+/* Admin V2 full-width page (#197) */
+.v2-page-full {
+  max-width: none;
+  width: 100%;
+}

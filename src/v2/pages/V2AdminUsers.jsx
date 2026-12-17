@@ -44,8 +44,12 @@ const V2AdminUsers = () => {
     const [form, setForm] = useState(EMPTY_FORM);
     const [formError, setFormError] = useState(null);
     const [creating, setCreating] = useState(false);
-    const [updatingId, setUpdatingId] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
+    const [editingUser, setEditingUser] = useState(null);
+    const [editMode, setEditMode] = useState('edit');
+    const [editForm, setEditForm] = useState({ name: '', email: '', role: 'player' });
+    const [editError, setEditError] = useState(null);
+    const [savingEdit, setSavingEdit] = useState(false);
 
     const loadUsers = useCallback(async (showLoader = true) => {
         if (showLoader) setLoading(true);
@@ -148,18 +152,46 @@ const V2AdminUsers = () => {
         }
     };
 
-    const handleRoleChange = async (user, role) => {
-        if (role === user.role) return;
-        setError(null);
-        setUpdatingId(user.id);
+    const openEdit = (user, mode = 'edit') => {
+        setEditingUser(user);
+        setEditMode(mode);
+        setEditForm({
+            name: user.name || '',
+            email: user.email || '',
+            role: user.role || 'player',
+        });
+        setEditError(null);
+    };
+
+    const handleEditChange = (event) => {
+        const { name, value } = event.target;
+        setEditForm((prev) => ({ ...prev, [name]: value }));
+    };
+
+    const handleEditSave = async (event) => {
+        event.preventDefault();
+        setEditError(null);
+        if (editMode === 'edit' && (!editForm.name.trim() || !editForm.email.trim())) {
+            setEditError('Nombre y email son obligatorios.');
+            return;
+        }
+        const payload = editMode === 'role'
+            ? { role: editForm.role }
+            : { name: editForm.name.trim(), email: editForm.email.trim(), role: editForm.role };
+        setSavingEdit(true);
         try {
-            await UserService.updateUser(user.id, { role });
-            setUsers((prev) => prev.map((item) => (item.id === user.id ? { ...item, role } : item)));
+            await UserService.updateUser(editingUser.id, payload);
+            setUsers((prev) => prev.map((item) => (
+                item.id === editingUser.id
+                    ? { ...item, name: payload.name ?? item.name, email: payload.email ?? item.email, role: payload.role ?? item.role }
+                    : item
+            )));
+            setEditingUser(null);
         } catch (err) {
-            console.error('Error updating user role:', err);
-            setError('No se pudo actualizar el rol del usuario.');
+            console.error('Error updating user:', err);
+            setEditError('No se pudo actualizar el usuario.');
         } finally {
-            setUpdatingId(null);
+            setSavingEdit(false);
         }
     };
 
@@ -220,7 +252,7 @@ const V2AdminUsers = () => {
     }
 
     return (
-        <div className="v2-page-container" aria-live="polite">
+        <div className="v2-page-container v2-page-full" aria-live="polite">
             <header className="v2-page-header-back">
                 <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
@@ -254,6 +286,47 @@ const V2AdminUsers = () => {
                     Nuevo usuario
                 </button>
             </div>
+
+            {editingUser && (
+                <form className="v2-card v2-mb-24" onSubmit={handleEditSave}>
+                    <h2 className="v2-title-large v2-mb-20">
+                        {editMode === 'role' ? 'Cambiar rol' : 'Editar usuario'}
+                    </h2>
+                    {editError && (
+                        <div className="v2-card v2-bg-error-container v2-mb-16" role="alert">
+                            <p className="v2-body-medium v2-m-0">{editError}</p>
+                        </div>
+                    )}
+                    {editMode === 'edit' && (
+                        <div className="v2-grid-2 v2-gap-16">
+                            <div className="v2-form-group">
+                                <label htmlFor="edit-user-name">Nombre</label>
+                                <input id="edit-user-name" className="v2-input" name="name" value={editForm.name} onChange={handleEditChange} />
+                            </div>
+                            <div className="v2-form-group">
+                                <label htmlFor="edit-user-email">Email</label>
+                                <input id="edit-user-email" className="v2-input" type="email" name="email" value={editForm.email} onChange={handleEditChange} />
+                            </div>
+                        </div>
+                    )}
+                    <div className="v2-form-group">
+                        <label htmlFor="edit-user-role">Rol</label>
+                        <select id="edit-user-role" className="v2-input v2-select" name="role" value={editForm.role} onChange={handleEditChange}>
+                            {ROLE_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
+                        <button type="button" className="v2-btn-tonal v2-btn-sm" onClick={() => setEditingUser(null)} disabled={savingEdit}>
+                            Cancelar
+                        </button>
+                        <button type="submit" className="v2-btn-filled v2-btn-sm" disabled={savingEdit}>
+                            {savingEdit ? 'Guardando…' : 'Guardar cambios'}
+                        </button>
+                    </div>
+                </form>
+            )}
 
             {showCreate && (
                 <form className="v2-card v2-mb-24" onSubmit={handleCreate}>
@@ -359,17 +432,7 @@ const V2AdminUsers = () => {
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{user.email}</td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{user.username || '—'}</td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">
-                                            <select
-                                                className="v2-input v2-select"
-                                                aria-label={`Cambiar rol de ${user.email}`}
-                                                value={user.role || 'player'}
-                                                onChange={(event) => handleRoleChange(user, event.target.value)}
-                                                disabled={updatingId === user.id}
-                                            >
-                                                {ROLE_OPTIONS.map((option) => (
-                                                    <option key={option.value} value={option.value}>{option.label}</option>
-                                                ))}
-                                            </select>
+                                            {ROLE_OPTIONS.find((option) => option.value === (user.role || 'player'))?.label || user.role}
                                         </td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">
                                             <span className="v2-opacity-60">—</span>
@@ -378,14 +441,28 @@ const V2AdminUsers = () => {
                                             <V2RowActions
                                                 variant="menu"
                                                 menuLabel={`Más acciones para ${user.email}`}
-                                                actions={[{
-                                                    key: 'delete',
-                                                    label: `Eliminar usuario ${user.email}`,
-                                                    icon: 'delete',
-                                                    danger: true,
-                                                    onClick: () => handleDelete(user),
-                                                    disabled: deletingId === user.id,
-                                                }]}
+                                                actions={[
+                                                    {
+                                                        key: 'edit',
+                                                        label: `Editar usuario ${user.email}`,
+                                                        icon: 'edit',
+                                                        onClick: () => openEdit(user, 'edit'),
+                                                    },
+                                                    {
+                                                        key: 'role',
+                                                        label: `Cambiar rol de ${user.email}`,
+                                                        icon: 'admin_panel_settings',
+                                                        onClick: () => openEdit(user, 'role'),
+                                                    },
+                                                    {
+                                                        key: 'delete',
+                                                        label: `Eliminar usuario ${user.email}`,
+                                                        icon: 'delete',
+                                                        danger: true,
+                                                        onClick: () => handleDelete(user),
+                                                        disabled: deletingId === user.id,
+                                                    },
+                                                ]}
                                             />
                                         </td>
                                     </tr>
@@ -409,7 +486,7 @@ const V2AdminUsers = () => {
                         </span>
                         <button
                             type="button"
-                            className="v2-btn-tonal"
+                            className="v2-btn-tonal v2-btn-sm"
                             onClick={() => goToPage(page - 1)}
                             disabled={page <= 1}
                             aria-label="Página anterior"
@@ -418,7 +495,7 @@ const V2AdminUsers = () => {
                         </button>
                         <button
                             type="button"
-                            className="v2-btn-tonal"
+                            className="v2-btn-tonal v2-btn-sm"
                             onClick={() => goToPage(page + 1)}
                             disabled={page >= totalPages}
                             aria-label="Página siguiente"
