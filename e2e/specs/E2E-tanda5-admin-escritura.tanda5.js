@@ -13,6 +13,7 @@ import {
 } from '../helpers/tanda5.js';
 
 const API_ORIGIN = new URL(getT5ApiUrl()).origin;
+const CATEGORY_MARKER = /E2 ?E T5/i;
 const SPECIALTY_DIALOG_READY = (() => {
   try {
     const source = fs.readFileSync(new URL('../../src/v2/pages/V2AdminEspecialidadForm.jsx', import.meta.url), 'utf8');
@@ -581,7 +582,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       await expect(page).toHaveURL(/\/admin\/new\/especialidad$/);
 
       const categoriesRes = await publicApi('GET', '/categories');
-      expect((Array.isArray(categoriesRes.data) ? categoriesRes.data : []).some((c) => c.name === name)).toBe(false);
+      expect((Array.isArray(categoriesRes.data) ? categoriesRes.data : []).some((c) => CATEGORY_MARKER.test(String(c.name || '')))).toBe(false);
       registry.assertNoBlockedMutations();
       expectCleanAudit(t5Audit);
     });
