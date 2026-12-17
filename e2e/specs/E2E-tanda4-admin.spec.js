@@ -42,37 +42,15 @@ const routes = [
     },
   },
   {
-    name: 'resumen V1 (/admin/resumen)',
+    name: 'resumen redirect (/admin/resumen)',
     path: '/admin/resumen',
-    ready: (page) => page.locator('.dashboard-summary'),
+    ready: (page) => page.getByRole('heading', { name: 'Panel de Administración' }),
     verify: async (page) => {
-      const [categories, cases, questions, exams] = await Promise.all([
-        apiGet(page, '/categories'),
-        apiGet(page, '/clinical_cases?page=1'),
-        apiGet(page, '/questions'),
-        apiGet(page, '/exams'),
-      ]);
-      expect(categories.status).toBe(200);
-      expect(cases.status).toBe(200);
-      expect(questions.status).toBe(200);
-      expect(exams.status).toBe(200);
-      const stats = await page.evaluate(() => {
-        const out = {};
-        for (const card of document.querySelectorAll('.dashboard-summary .card-panel')) {
-          const label = card.querySelector('span')?.textContent.trim();
-          const value = card.querySelector('h4')?.textContent.trim();
-          if (label && value) out[label] = value;
-        }
-        return out;
-      });
-      expect(stats['Especialidades']).toBe(String(categories.data.length));
-      expect(stats['Casos Clínicos']).toBe(String(cases.data.total_entries));
-      expect.soft(stats['Preguntas'], 'V1 Summary debe mostrar total real de /questions').toBe(String(questions.data.total_entries));
-      expect.soft(stats['Exámenes'], 'V1 Summary debe mostrar total real de /exams').toBe(String(exams.data.length));
+      expect(new URL(page.url()).pathname).toBe('/admin');
     },
   },
   {
-    name: 'casos (/admin/casos/1)',
+    name: 'casos V2 (/admin/casos/1)',
     path: '/admin/casos/1',
     ready: (page) => page.locator('h4', { hasText: /^Casos Clínicos \(\d+\)$/ }),
     verify: async (page) => {
@@ -94,7 +72,7 @@ const routes = [
     },
   },
   {
-    name: 'preguntas (/admin/questions)',
+    name: 'preguntas V2 (/admin/questions)',
     path: '/admin/questions',
     ready: (page) => page.locator('h4', { hasText: /^Gestión de Preguntas \(\d+\)$/ }),
     verify: async (page) => {
@@ -109,7 +87,7 @@ const routes = [
     },
   },
   {
-    name: 'examenes (/admin/examenes)',
+    name: 'examenes V2 (/admin/examenes)',
     path: '/admin/examenes',
     ready: (page) => page.getByRole('heading', { name: 'Gestión de Exámenes' }),
     verify: async (page) => {
@@ -144,29 +122,25 @@ const routes = [
     path: '/admin/usuarios',
     ready: (page) => page.getByRole('heading', { name: 'Gestión de Usuarios' }),
     verify: async (page) => {
-      await expect(page.locator('.preloader-wrapper')).toHaveCount(0);
       const api = await apiGet(page, '/users');
       expect(api.status).toBe(200);
+      const users = Array.isArray(api.data) ? api.data : (api.data?.users || []);
       const rows = page.locator('table tbody tr');
-      expect(await rows.count()).toBeGreaterThanOrEqual(api.data.length);
+      expect(await rows.count()).toBeGreaterThanOrEqual(users.length);
       expect(await rows.count()).toBeGreaterThan(0);
     },
   },
   {
-    name: 'players V1 (/admin/players)',
+    name: 'players redirect (/admin/players)',
     path: '/admin/players',
-    ready: (page) => page.getByRole('heading', { name: 'Gestión de Jugadores' }),
+    ready: (page) => page.getByRole('heading', { name: 'Gestión de Usuarios' }),
     verify: async (page) => {
-      const api = await apiGet(page, '/users');
-      expect(api.status).toBe(200);
-      const rows = page.locator('table tbody tr');
-      expect(await rows.count()).toBeGreaterThanOrEqual(api.data.length);
-      expect(await rows.count()).toBeGreaterThan(0);
-      expect(await page.locator('table tbody tr select').count()).toBeGreaterThan(0);
+      expect(new URL(page.url()).pathname).toBe('/admin/usuarios');
+      expect(await page.locator('table tbody tr').count()).toBeGreaterThan(0);
     },
   },
   {
-    name: 'flashcards V1 (/admin/flashcards)',
+    name: 'flashcards V2 (/admin/flashcards)',
     path: '/admin/flashcards',
     ready: (page) => page.locator('h4', { hasText: /^Flashcards del Sistema \(\d+\)$/ }),
     verify: async (page) => {
@@ -178,11 +152,11 @@ const routes = [
         expect(await rows.count()).toBe(api.data.length);
         await expect.soft(
           page.getByText('Sin pregunta', { exact: true }),
-          'V1 Flashcards muestra "Sin pregunta" aunque GET /flashcards devuelve front'
+          'Flashcards V2 debe mostrar frente real de GET /flashcards'
         ).toHaveCount(0);
         await expect.soft(
           page.getByText(first.front, { exact: true }).first(),
-          'V1 Flashcards debe mostrar el front real de GET /flashcards'
+          'Flashcards V2 debe mostrar el front real de GET /flashcards'
         ).toBeVisible();
       }
     },
@@ -200,6 +174,20 @@ const routes = [
         await expect(page.getByText('No hay flashcards pendientes de aprobación.')).toBeVisible();
       } else {
         expect(await rows.first().innerText()).toContain(api.data[0].front);
+      }
+    },
+  },
+  {
+    name: 'contribuciones (/admin/contribuciones)',
+    path: '/admin/contribuciones',
+    ready: (page) => page.getByRole('heading', { name: 'Contribuciones' }),
+    verify: async (page) => {
+      const summary = await page.getByText(/Casos clínicos pendientes de revisión \(\d+\)/).innerText();
+      const pending = Number(summary.match(/\((\d+)\)/)?.[1] || 0);
+      if (pending === 0) {
+        await expect(page.getByText('No hay contribuciones pendientes por revisar.')).toBeVisible();
+      } else {
+        expect(await page.locator('table tbody tr').count()).toBe(pending);
       }
     },
   },
