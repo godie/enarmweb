@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import { normalizePreferences } from '../utils/preferences';
+import { filterSpecialtyOptions } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const V2Onboarding = () => {
@@ -12,7 +13,12 @@ const V2Onboarding = () => {
     const [categories, setCategories] = useState([]);
     const [categoriesLoading, setCategoriesLoading] = useState(true);
     const [categoriesError, setCategoriesError] = useState(null);
-    const [selectedSpec, setSelectedSpec] = useState(null);
+    const [selectedSpecs, setSelectedSpecs] = useState(() => {
+        const prefs = normalizePreferences(Auth.getUserInfo()?.preferences);
+        if (!Array.isArray(prefs.specialties)) return [];
+        return [...new Set(prefs.specialties.map((id) => Number(id)).filter(Number.isFinite))];
+    });
+    const [specialtySearch, setSpecialtySearch] = useState('');
     const [selectedYear, setSelectedYear] = useState(null);
     const [saving, setSaving] = useState(false);
     const [submitError, setSubmitError] = useState(null);
@@ -39,6 +45,11 @@ const V2Onboarding = () => {
         loadCategories();
     }, [loadCategories]);
 
+    const filteredCategories = useMemo(
+        () => filterSpecialtyOptions(categories, specialtySearch),
+        [categories, specialtySearch]
+    );
+
     const handleFinish = async () => {
         const user = Auth.getUserInfo();
         if (!user?.id) {
@@ -49,14 +60,11 @@ const V2Onboarding = () => {
         setSubmitError(null);
         try {
             const existing = normalizePreferences(user.preferences);
-            const existingSpecialties = Array.isArray(existing.specialties) ? existing.specialties : [];
             const updatedPreferences = {
                 ...existing,
-                priority_category_id: selectedSpec,
+                priority_category_id: selectedSpecs[0] ?? null,
                 exam_year: selectedYear,
-                specialties: existingSpecialties.includes(selectedSpec)
-                    ? existingSpecialties
-                    : [...existingSpecialties, selectedSpec],
+                specialties: selectedSpecs,
             };
             await UserService.updateUser(user.id, { preferences: updatedPreferences });
             Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
@@ -81,7 +89,9 @@ const V2Onboarding = () => {
             {step === 1 && (
                 <section className='v2-card v2-card-elevated v2-p-40'>
                     <h2 className='v2-headline-medium v2-mb-16'>Define tu Meta</h2>
-                    <p className='v2-body-large v2-opacity-70 v2-mb-32'>¿Qué especialidad es tu prioridad para el ENARM?</p>
+                    <p className='v2-body-large v2-opacity-70 v2-mb-24'>
+                        Elige una o varias especialidades para enfocar tu práctica. La primera será tu prioridad.
+                    </p>
                     {categoriesError && (
                         <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
                             <span className='v2-body-medium v2-flex-1'>{categoriesError}</span>
@@ -93,25 +103,47 @@ const V2Onboarding = () => {
                     ) : categories.length === 0 ? (
                         <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles.</p>
                     ) : (
-                        <div className='v2-grid-auto-fit-sm v2-gap-12' style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
-                            {categories.map((cat) => (
-                                <button
-                                    key={cat.id}
-                                    type='button'
-                                    onClick={() => setSelectedSpec(cat.id)}
-                                    aria-pressed={selectedSpec === cat.id}
-                                    className={`v2-btn-selectable v2-flex-col v2-flex-align-center v2-gap-12 ${selectedSpec === cat.id ? 'v2-selected' : ''}`}
-                                    style={{ padding: '20px' }}
-                                >
-                                    <i className='material-icons'>medical_services</i>
-                                    <span className='v2-label-large'>{cat.name}</span>
-                                </button>
-                            ))}
-                        </div>
+                        <>
+                            <div className='v2-form-group v2-text-left v2-mb-16'>
+                                <label htmlFor='onboarding-specialty-search' className='v2-label-large'>Buscar especialidad</label>
+                                <input
+                                    id='onboarding-specialty-search'
+                                    className='v2-input'
+                                    type='search'
+                                    placeholder='Buscar especialidad...'
+                                    value={specialtySearch}
+                                    onChange={(event) => setSpecialtySearch(event.target.value)}
+                                />
+                            </div>
+                            {filteredCategories.length === 0 ? (
+                                <p className='v2-body-medium v2-opacity-70'>No se encontraron especialidades.</p>
+                            ) : (
+                                <div className='v2-grid-auto-fit-sm v2-gap-12' style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+                                    {filteredCategories.map((cat) => {
+                                        const active = selectedSpecs.includes(cat.id);
+                                        return (
+                                            <button
+                                                key={cat.id}
+                                                type='button'
+                                                onClick={() => setSelectedSpecs((prev) => (
+                                                    prev.includes(cat.id) ? prev.filter((id) => id !== cat.id) : [...prev, cat.id]
+                                                ))}
+                                                aria-pressed={active}
+                                                className={`v2-btn-selectable v2-flex-col v2-flex-align-center v2-gap-12 ${active ? 'v2-selected' : ''}`}
+                                                style={{ padding: '20px' }}
+                                            >
+                                                <i className='material-icons'>medical_services</i>
+                                                <span className='v2-label-large'>{cat.name}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </>
                     )}
                     <button
                         className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-48'
-                        disabled={!selectedSpec}
+                        disabled={selectedSpecs.length === 0}
                         onClick={() => setStep(2)}
                     >
                         Continuar

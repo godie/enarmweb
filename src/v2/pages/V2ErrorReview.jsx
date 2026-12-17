@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const getSpecialtyColor = (specialty) => {
@@ -208,12 +209,27 @@ const V2ErrorReview = () => {
   const [failedAnswers, setFailedAnswers] = useState([]);
   const [weaknesses, setWeaknesses] = useState([]);
   const [expandedId, setExpandedId] = useState(null);
+  const [showAllWeaknesses, setShowAllWeaknesses] = useState(false);
+  const { preferredIds } = useMySpecialties({ loadCategories: false });
+  const hasPreferences = preferredIds.length > 0;
+
+  const myWeaknesses = useMemo(() => {
+    if (!hasPreferences) return weaknesses;
+    const byId = new Map();
+    weaknesses.forEach((item) => {
+      const rawId = String(item.id || '').replace(/^esp/, '');
+      if (preferredIds.includes(rawId)) byId.set(rawId, item);
+    });
+    return preferredIds.map((id) => byId.get(id)).filter(Boolean);
+  }, [weaknesses, preferredIds, hasPreferences]);
+
+  const displayedWeaknesses = !hasPreferences || showAllWeaknesses ? weaknesses : myWeaknesses;
 
   const stats = useMemo(() => {
     const totalErrors = weaknesses.reduce((sum, item) => sum + (item.count || 0), 0) || failedAnswers.length;
-    const mostFailedSpecialty = weaknesses.length > 0 ? weaknesses[0] : null;
+    const mostFailedSpecialty = displayedWeaknesses.length > 0 ? displayedWeaknesses[0] : null;
     return { totalErrors, mostFailedSpecialty };
-  }, [failedAnswers, weaknesses]);
+  }, [failedAnswers, weaknesses, displayedWeaknesses]);
 
   const fetchFailedAnswers = useCallback(async () => {
     setLoading(true);
@@ -286,19 +302,38 @@ const V2ErrorReview = () => {
 
       <div className='v2-grid-auto-fit v2-gap-24 v2-mb-40'>
         <section className='v2-card v2-grid-span-2'>
-          <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-mb-24'>
+          <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-mb-16'>
             <i className='material-icons' aria-hidden='true'>analytics</i>
             Debilidades por Especialidad
           </h3>
-          <div className='v2-flex-col v2-gap-16'>
-            {weaknesses.slice(0, 5).map((specialty) => (
-              <SpecialtyProgress
-                key={specialty.id || specialty.name}
-                specialty={specialty}
-                maxCount={weaknesses[0]?.count || 1}
-              />
-            ))}
+          <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24'>
+            {!hasPreferences && (
+              <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
+            )}
+            {hasPreferences && (
+              <button
+                type='button'
+                className='v2-btn-flat v2-label-medium'
+                onClick={() => setShowAllWeaknesses((prev) => !prev)}
+              >
+                {showAllWeaknesses ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
+              </button>
+            )}
+            <Link to='/perfil' className='v2-label-medium v2-text-primary'>Editar mis especialidades</Link>
           </div>
+          {displayedWeaknesses.length === 0 ? (
+            <p className='v2-body-medium v2-opacity-70'>Sin errores registrados en tus especialidades.</p>
+          ) : (
+            <div className='v2-flex-col v2-gap-16'>
+              {displayedWeaknesses.slice(0, 5).map((specialty) => (
+                <SpecialtyProgress
+                  key={specialty.id || specialty.name}
+                  specialty={specialty}
+                  maxCount={displayedWeaknesses[0]?.count || 1}
+                />
+              ))}
+            </div>
+          )}
         </section>
 
         <section

@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
-import ExamService from '../../services/ExamService';
 import AIService from '../../services/AIService';
+import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 // Mock data for demo/fallback
@@ -86,10 +86,22 @@ const V2FlashcardCreator = () => {
   const [specialtyId, setSpecialtyId] = useState('');
   
   // UI state
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const [specialties, setSpecialties] = useState([]);
+  const {
+    allSpecialties,
+    visibleSpecialties,
+    loading,
+    error: categoriesError,
+    usingFallback,
+    showAll,
+    showAllToggleVisible,
+    toggleShowAll,
+  } = useMySpecialties();
+  const specialties = (categoriesError || (!loading && allSpecialties.length === 0))
+    ? MOCK_SPECIALTIES
+    : visibleSpecialties;
+  const shownError = error || (categoriesError ? 'Modo de demostración. Los datos reales no están disponibles.' : null);
   
   // Preview mode
   const [showPreview, setShowPreview] = useState(false);
@@ -102,28 +114,6 @@ const V2FlashcardCreator = () => {
   
   // Success state
   const [showSuccess, setShowSuccess] = useState(false);
-
-  // Fetch specialties on mount
-  const fetchSpecialties = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await ExamService.loadCategories();
-      const data = response.data || [];
-      setSpecialties(data.length > 0 ? data : MOCK_SPECIALTIES);
-    } catch (err) {
-      console.error('Error fetching specialties:', err);
-      // Use mock data as fallback
-      setSpecialties(MOCK_SPECIALTIES);
-      setError('Modo de demostración. Los datos reales no están disponibles.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchSpecialties();
-  }, [fetchSpecialties]);
 
   // Validate form
   const isFormValid = front.trim().length > 0 && back.trim().length > 0 && specialtyId;
@@ -350,6 +340,19 @@ const V2FlashcardCreator = () => {
                 ))}
               </select>
             )}
+            <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mt-8'>
+              {usingFallback && (
+                <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
+              )}
+              {showAllToggleVisible && (
+                <button type='button' className='v2-btn-flat v2-label-medium' onClick={toggleShowAll}>
+                  {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
+                </button>
+              )}
+              <Link to='/perfil' className='v2-label-medium v2-text-primary'>
+                Editar mis especialidades
+              </Link>
+            </div>
           </div>
 
           {/* Front (Question) */}
@@ -413,10 +416,10 @@ const V2FlashcardCreator = () => {
           )}
 
           {/* Error Display */}
-          {error && (
+          {shownError && (
             <div className='v2-form-error'>
               <i className='material-icons'>error_outline</i>
-              <span>{error}</span>
+              <span>{shownError}</span>
             </div>
           )}
 

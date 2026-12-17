@@ -1,33 +1,21 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useHistory } from 'react-router-dom';
-import ExamService from '../../services/ExamService';
+import { useState } from 'react';
+import { Link, useHistory } from 'react-router-dom';
+import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const V2PracticaLanding = () => {
     const history = useHistory();
-    const [categories, setCategories] = useState([]);
     const [selectedCategoryId, setSelectedCategoryId] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-
-    const loadCategories = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const res = await ExamService.loadCategories();
-            setCategories(Array.isArray(res.data) ? res.data : []);
-        } catch (err) {
-            console.error('Error loading categories:', err);
-            setCategories([]);
-            setError('No se pudieron cargar las especialidades.');
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        loadCategories();
-    }, [loadCategories]);
+    const {
+        visibleSpecialties: categories,
+        loading,
+        error,
+        retry,
+        usingFallback,
+        showAll,
+        showAllToggleVisible,
+        toggleShowAll,
+    } = useMySpecialties();
 
     const handleStart = () => {
         const query = selectedCategoryId ? `?category_id=${encodeURIComponent(selectedCategoryId)}` : '';
@@ -44,10 +32,27 @@ const V2PracticaLanding = () => {
             <div className='v2-grid-auto-fit v2-gap-24'>
                 <section className='v2-card v2-specialties-grid'>
                     <h2 className='v2-title-large v2-mb-24'>Selecciona Especialidad</h2>
+                    <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-16'>
+                        {usingFallback && (
+                            <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
+                        )}
+                        {showAllToggleVisible && (
+                            <button
+                                type='button'
+                                className='v2-btn-flat v2-label-medium'
+                                onClick={toggleShowAll}
+                            >
+                                {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
+                            </button>
+                        )}
+                        <Link to='/perfil' className='v2-label-medium v2-text-primary'>
+                            Editar mis especialidades
+                        </Link>
+                    </div>
                     {error && (
                         <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
                             <span className='v2-body-medium v2-flex-1'>{error}</span>
-                            <button className='v2-btn-tonal' onClick={loadCategories}>Reintentar</button>
+                            <button className='v2-btn-tonal' onClick={retry}>Reintentar</button>
                         </div>
                     )}
                     {loading ? (
