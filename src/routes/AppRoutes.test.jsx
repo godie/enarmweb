@@ -80,6 +80,7 @@ vi.mock('../v2/pages/V2AdminFlashcardForm', () => ({ default: () => <div data-te
 vi.mock('../v2/pages/V2AdminCasos', () => ({ default: () => <div data-testid="v2-admin-casos-mock">V2AdminCasos</div> }));
 vi.mock('../v2/pages/V2AdminPreguntas', () => ({ default: () => <div data-testid="v2-admin-preguntas-mock">V2AdminPreguntas</div> }));
 vi.mock('../v2/pages/V2AdminExamenes', () => ({ default: () => <div data-testid="v2-admin-examenes-mock">V2AdminExamenes</div> }));
+vi.mock('../v2/pages/V2AdminContribuciones', () => ({ default: () => <div data-testid="v2-admin-contribuciones-mock">V2AdminContribuciones</div> }));
 
 // --- Mock V2 Layout ---
 vi.mock('../v2/layouts/V2App', () => ({ default: ({ children }) => <div data-testid="v2-app-mock">{children}</div> }));
@@ -368,10 +369,10 @@ describe('AppRoutes', () => {
       await waitFor(() => expect(screen.getByTestId('questiondetail-mock').textContent).toContain('edit'));
     });
 
-    it('renders Contribuciones placeholder inside V2AdminApp for /admin/contribuciones', async () => {
+    it('renders V2AdminContribuciones inside V2AdminApp for /admin/contribuciones', async () => {
       renderWithRouter(['/admin/contribuciones']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByRole('heading', { name: 'Contribuciones' })).toBeInTheDocument();
+      expect(screen.getByTestId('v2-admin-contribuciones-mock')).toBeInTheDocument();
     });
 
     it('renders V2AdminCasos inside V2AdminApp for /admin/casos/1', async () => {

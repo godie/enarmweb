@@ -160,6 +160,11 @@ export default class ExamService extends BaseService {
     return axios.delete(BaseService.getURL(`questions/${id}`), headers);
   }
 
+  static updateCaseStatus(id, status) {
+    const headers = this.getHeaders();
+    return axios.patch(BaseService.getURL(`clinical_cases/${id}`), { clinical_case: { status } }, headers);
+  }
+
   static getCategoryClinicalCases(categoryId, page) {
     const headers = this.getHeaders();
     headers.params = page ? { page } : {};
