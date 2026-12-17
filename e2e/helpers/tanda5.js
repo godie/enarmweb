@@ -275,8 +275,8 @@ export class ResourceRegistry {
     });
   }
 
-  expectCreate({ type, marker, origin, pathname }) {
-    const item = this.guard.expectCreate({ type, marker, origin, pathname });
+  expectCreate({ type, marker, origin, pathname, expectedQuestionIds }) {
+    const item = this.guard.expectCreate({ type, marker, origin, pathname, expectedQuestionIds });
     let resolvePromise;
     let rejectPromise;
     const promise = new Promise((resolve, reject) => {

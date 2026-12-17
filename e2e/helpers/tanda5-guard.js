@@ -50,11 +50,26 @@ export class Tanda5WriteGuard {
     this.blocked = [];
   }
 
-  expectCreate({ type, origin, pathname, marker }) {
+  expectCreate({ type, origin, pathname, marker, expectedQuestionIds = null }) {
     const config = CREATE_FIELDS[type];
     if (!config) throw new Error(`Tipo de alta no soportado: ${type}`);
     if (!config.markerPrefix.test(String(marker || ''))) throw new Error(`Marcador inválido para alta ${type}`);
-    const item = { type, origin, pathname, marker, authorized: false, responseHandled: false };
+    let allowedQuestionIds = null;
+    if (type === 'exam') {
+      if (!Array.isArray(expectedQuestionIds) || expectedQuestionIds.length === 0) {
+        throw new Error('alta exam requiere expectedQuestionIds no vacío');
+      }
+      if (expectedQuestionIds.some((id) => typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)) {
+        throw new Error('IDs de preguntas esperados inválidos');
+      }
+      if (new Set(expectedQuestionIds).size !== expectedQuestionIds.length) {
+        throw new Error('IDs de preguntas esperados duplicados');
+      }
+      allowedQuestionIds = [...expectedQuestionIds];
+    } else if (expectedQuestionIds !== null && expectedQuestionIds !== undefined) {
+      throw new Error('IDs de preguntas esperados solo aplican a alta exam');
+    }
+    const item = { type, origin, pathname, marker, allowedQuestionIds, authorized: false, responseHandled: false };
     this.expectedCreates.push(item);
     return item;
   }
@@ -84,6 +99,26 @@ export class Tanda5WriteGuard {
     }
     if (item.type === 'exam' && body.active !== false) {
       throw new Error('el alta de examen debe ser active:false');
+    }
+    if (item.type === 'exam') {
+      if (!Array.isArray(item.allowedQuestionIds) || item.allowedQuestionIds.length === 0) {
+        throw new Error('el alta de examen requiere IDs de preguntas autorizados');
+      }
+      const attrs = body.exam_questions_attributes;
+      if (!Array.isArray(attrs) || attrs.length === 0) {
+        throw new Error('el alta de examen debe incluir preguntas de la corrida');
+      }
+      const ids = attrs.map((entry) => entry?.question_id);
+      if (ids.some((id) => typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)) {
+        throw new Error('el alta de examen incluye IDs de pregunta inválidos');
+      }
+      if (new Set(ids).size !== ids.length) {
+        throw new Error('el alta de examen incluye preguntas duplicadas');
+      }
+      const allowed = new Set(item.allowedQuestionIds);
+      if (ids.length !== allowed.size || ids.some((id) => !allowed.has(id))) {
+        throw new Error('el alta de examen no coincide con las preguntas de la corrida');
+      }
     }
     if (item.type === 'flashcard' && !this.allowPublishedFlashcards) {
       throw new Error('alta de flashcard publicada solo permitida en entorno aislado');

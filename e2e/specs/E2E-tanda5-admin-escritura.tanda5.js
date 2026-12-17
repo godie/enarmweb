@@ -22,8 +22,8 @@ function responseMatcher(method, pathname) {
   };
 }
 
-async function createViaUi(page, registry, { type, marker, pathname, action }) {
-  const capture = registry.expectCreate({ type, marker, origin: API_ORIGIN, pathname });
+async function createViaUi(page, registry, { type, marker, pathname, expectedQuestionIds, action }) {
+  const capture = registry.expectCreate({ type, marker, origin: API_ORIGIN, pathname, expectedQuestionIds });
   let actionError = null;
   try {
     await action();
@@ -69,6 +69,10 @@ async function dismissSwal(page, text) {
 
 function rowWithText(page, text) {
   return page.locator('table tbody tr', { hasText: text });
+}
+
+function sectionByHeading(page, name) {
+  return page.locator('section', { has: page.getByRole('heading', { name, exact: true }) });
 }
 
 async function searchUsers(page, term) {
@@ -388,25 +392,56 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       return Number(heading.match(/\((\d+)\)/)?.[1] || 0);
     };
 
+    const questionsResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET'
+        && url.origin === API_ORIGIN
+        && url.pathname === '/questions'
+        && url.searchParams.get('q') === caseQuestion1;
+    }, { timeout: 20000 });
     await page.locator('#exam-question-search').fill(caseQuestion1);
     await page.getByRole('button', { name: 'Buscar preguntas', exact: true }).click();
-    const questionRow = rowWithText(page, caseQuestion1);
+    const questionsHttp = await questionsResponse;
+    expect(questionsHttp.ok(), `GET /questions respondió HTTP ${questionsHttp.status()}`).toBe(true);
+    await expect(page.getByText('Cargando preguntas…')).toHaveCount(0, { timeout: 15000 });
+    const questionRow = sectionByHeading(page, 'Agregar preguntas')
+      .locator('tbody tr')
+      .filter({ has: page.getByRole('cell', { name: caseQuestion1, exact: true }) });
     await expect(questionRow).toBeVisible({ timeout: 25000 });
     await questionRow.getByRole('button', { name: 'Agregar', exact: true }).click();
     await expect.poll(selectedCount, { timeout: 10000 }).toBe(1);
 
+    const casesResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET'
+        && url.origin === API_ORIGIN
+        && url.pathname === '/clinical_cases'
+        && url.searchParams.get('q') === caseName;
+    }, { timeout: 20000 });
     await page.locator('#exam-case-search').fill(caseName);
     await page.getByRole('button', { name: 'Buscar casos', exact: true }).click();
-    const caseRow = rowWithText(page, caseName);
+    const casesHttp = await casesResponse;
+    expect(casesHttp.ok(), `GET /clinical_cases respondió HTTP ${casesHttp.status()}`).toBe(true);
+    await expect(page.getByText('Cargando casos…')).toHaveCount(0, { timeout: 15000 });
+    const caseRow = sectionByHeading(page, 'Agregar por caso clínico')
+      .locator('tbody tr')
+      .filter({ has: page.getByRole('cell', { name: caseName, exact: true }) });
     await expect(caseRow).toBeVisible({ timeout: 25000 });
     await caseRow.getByRole('button', { name: 'Agregar sus preguntas', exact: true }).click();
     await expect.poll(selectedCount, { timeout: 15000 }).toBe(2);
+    const selectedSection = page.locator('section', {
+      has: page.getByRole('heading', { name: /^Preguntas seleccionadas \(/ }),
+    });
+    await expect(selectedSection.locator('tbody tr')).toHaveCount(2);
+    const selectedQuestionTexts = await selectedSection.locator('tbody tr td:nth-child(2)').allInnerTexts();
+    expect(selectedQuestionTexts).toEqual([caseQuestion1, caseQuestion2]);
     const totalSelected = await selectedCount();
 
     const createdExam = await createViaUi(page, registry, {
       type: 'exam',
       marker: name,
       pathname: '/exams',
+      expectedQuestionIds: caseQuestionIds,
       action: () => page.getByRole('button', { name: 'Crear Examen', exact: true }).click(),
     });
     await expect(page).toHaveURL(/\/admin\/examenes$/, { timeout: 25000 });
