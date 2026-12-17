@@ -57,12 +57,12 @@ import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
 import V2AdminCasos from "../v2/pages/V2AdminCasos";
 import V2AdminPreguntas from "../v2/pages/V2AdminPreguntas";
 import V2AdminExamenes from "../v2/pages/V2AdminExamenes";
+import V2AdminExamenForm from "../v2/pages/V2AdminExamenForm";
 import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
 
 // V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
 import CasoContainer from "../components/admin/CasoContainer";
 import UserForm from "../components/admin/UserForm";
-import ExamenForm from "../components/admin/ExamenForm";
 import QuestionDetail from "../components/admin/QuestionDetail";
 
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
@@ -188,8 +188,8 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/new/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/add/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/examenes" exact component={() => (<V2AdminApp><V2AdminExamenes /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/new/exam" component={(props) => (<AdminLegacy><ExamenForm {...props} /></AdminLegacy>)} />
-      <PrivateRoute path="/admin/edit/exam/:identificador" component={(props) => (<AdminLegacy><ExamenForm {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/new/exam" exact component={() => (<V2AdminApp><V2AdminExamenForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/edit/exam/:identificador" exact component={() => (<V2AdminApp><V2AdminExamenForm /></V2AdminApp>)} />
       <Route path="/admin/logout" exact component={AdminLogout} />
       <Route path="/dashboard/logout" exact component={AdminLogout} />
 

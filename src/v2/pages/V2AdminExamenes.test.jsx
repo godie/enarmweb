@@ -13,8 +13,8 @@ vi.mock('../../services/AlertService', () => ({
 }));
 
 const mockExams = [
-  { id: 1, name: 'Examen E2E', description: 'Descripción E2E', exam_questions: [{ id: 1 }] },
-  { id: 2, name: 'Examen sin descripción', description: '', exam_questions: [] },
+  { id: 1, name: 'Examen E2E', description: 'Descripción E2E', category_id: 1, exam_questions: [{ id: 1 }] },
+  { id: 2, name: 'Examen sin descripción', description: '', category_id: 2, exam_questions: [] },
 ];
 
 const renderPage = () => render(
@@ -27,9 +27,12 @@ describe('V2AdminExamenes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     ExamService.getExams.mockResolvedValue({ data: mockExams });
+    ExamService.loadCategories.mockResolvedValue({
+      data: [{ id: 1, name: 'Urgencias' }, { id: 2, name: 'Pediatría' }],
+    });
   });
 
-  it('renders real exams with links to edit/new and case counts', async () => {
+  it('renders real exams with flat actions and links to edit/new', async () => {
     const { container } = renderPage();
 
     expect(await screen.findByRole('heading', { name: 'Gestión de Exámenes' })).toBeTruthy();
@@ -38,8 +41,26 @@ describe('V2AdminExamenes', () => {
     expect(rows[0].textContent).toContain('Examen E2E');
     expect(rows[0].children[2].textContent).toBe('1');
     expect(rows[1].textContent).toContain('Sin descripción');
-    expect(container.querySelector('a[href="/admin/edit/exam/1"]')).toBeTruthy();
+    const editLink = container.querySelector('a[href="/admin/edit/exam/1"]');
+    expect(editLink).toBeTruthy();
+    expect(editLink.className).toContain('v2-btn-flat');
+    expect(screen.getByLabelText('Eliminar examen Examen E2E').className).toContain('v2-btn-flat');
     expect(screen.getByRole('link', { name: /Nuevo examen/i }).getAttribute('href')).toBe('/admin/new/exam');
+  });
+
+  it('filters exams locally by text and category', async () => {
+    const { container } = renderPage();
+    await screen.findByText('Examen E2E');
+
+    fireEvent.change(screen.getByLabelText('Buscar examen'), { target: { value: 'E2E' } });
+    expect(container.querySelectorAll('table tbody tr').length).toBe(1);
+    expect(container.querySelector('table tbody tr').textContent).toContain('Examen E2E');
+
+    fireEvent.change(screen.getByLabelText('Buscar examen'), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByLabelText('Especialidad').options.length).toBe(3));
+    fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '2' } });
+    expect(container.querySelectorAll('table tbody tr').length).toBe(1);
+    expect(container.querySelector('table tbody tr').textContent).toContain('Examen sin descripción');
   });
 
   it('shows empty state', async () => {
@@ -51,9 +72,6 @@ describe('V2AdminExamenes', () => {
   it('deletes an exam after confirmation', async () => {
     confirmDialog.mockResolvedValue(true);
     ExamService.deleteExam.mockResolvedValue({});
-    ExamService.getExams
-      .mockResolvedValueOnce({ data: mockExams })
-      .mockResolvedValueOnce({ data: [mockExams[1]] });
     renderPage();
     await screen.findByText('Examen E2E');
 
@@ -67,7 +85,6 @@ describe('V2AdminExamenes', () => {
     confirmDialog.mockResolvedValue(false);
     renderPage();
     await screen.findByText('Examen E2E');
-
     fireEvent.click(screen.getByLabelText('Eliminar examen Examen E2E'));
     await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
     expect(ExamService.deleteExam).not.toHaveBeenCalled();

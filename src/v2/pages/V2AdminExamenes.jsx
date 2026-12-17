@@ -1,12 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
+import V2RowActions from '../components/V2RowActions';
 import '../styles/v2-theme.css';
 
 const V2AdminExamenes = () => {
     const history = useHistory();
     const [exams, setExams] = useState([]);
+    const [categories, setCategories] = useState([]);
+    const [filters, setFilters] = useState({ text: '', categoryId: '' });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
@@ -30,6 +33,16 @@ const V2AdminExamenes = () => {
         loadExams();
     }, [loadExams]);
 
+    useEffect(() => {
+        let active = true;
+        ExamService.loadCategories()
+            .then((res) => {
+                if (active) setCategories(Array.isArray(res.data) ? res.data : []);
+            })
+            .catch(() => {});
+        return () => { active = false; };
+    }, []);
+
     const handleDelete = async (exam) => {
         const confirmed = await confirmDialog(
             '¿Eliminar Examen?',
@@ -40,7 +53,7 @@ const V2AdminExamenes = () => {
         setDeletingId(exam.id);
         try {
             await ExamService.deleteExam(exam.id);
-            await loadExams(false);
+            setExams((prev) => prev.filter((item) => item.id !== exam.id));
         } catch (err) {
             console.error('Error deleting exam:', err);
             setError('No se pudo eliminar el examen.');
@@ -48,6 +61,17 @@ const V2AdminExamenes = () => {
             setDeletingId(null);
         }
     };
+
+    const filteredExams = useMemo(() => {
+        const term = filters.text.trim().toLowerCase();
+        return exams.filter((exam) => {
+            const matchesText = !term
+                || String(exam.name || '').toLowerCase().includes(term)
+                || String(exam.description || '').toLowerCase().includes(term);
+            const matchesCategory = !filters.categoryId || String(exam.category_id) === String(filters.categoryId);
+            return matchesText && matchesCategory;
+        });
+    }, [exams, filters]);
 
     if (loading) {
         return (
@@ -64,7 +88,7 @@ const V2AdminExamenes = () => {
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small v2-m-0">Gestión de Exámenes</h1>
-                <Link to="/admin/new/exam" className="v2-btn-filled" style={{ marginLeft: 'auto' }}>
+                <Link to="/admin/new/exam" className="v2-btn-filled v2-btn-sm" style={{ marginLeft: 'auto' }}>
                     <i className="material-icons" aria-hidden="true">add</i>
                     Nuevo examen
                 </Link>
@@ -79,6 +103,34 @@ const V2AdminExamenes = () => {
                 </div>
             )}
 
+            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24">
+                <div className="v2-form-group v2-flex-1 v2-m-0" style={{ minWidth: '220px' }}>
+                    <label htmlFor="exam-search">Buscar examen</label>
+                    <input
+                        id="exam-search"
+                        className="v2-input"
+                        type="search"
+                        placeholder="Nombre o descripción"
+                        value={filters.text}
+                        onChange={(event) => setFilters((prev) => ({ ...prev, text: event.target.value }))}
+                    />
+                </div>
+                <div className="v2-form-group v2-m-0" style={{ minWidth: '190px' }}>
+                    <label htmlFor="exam-filter-category">Especialidad</label>
+                    <select
+                        id="exam-filter-category"
+                        className="v2-input v2-select"
+                        value={filters.categoryId}
+                        onChange={(event) => setFilters((prev) => ({ ...prev, categoryId: event.target.value }))}
+                    >
+                        <option value="">Todas</option>
+                        {categories.map((category) => (
+                            <option key={category.id} value={String(category.id)}>{category.name}</option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+
             <div className="v2-card v2-p-0 v2-overflow-hidden">
                 <div className="v2-table-wrap">
                     <table className="v2-table">
@@ -91,14 +143,16 @@ const V2AdminExamenes = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {exams.length === 0 ? (
+                            {filteredExams.length === 0 ? (
                                 <tr>
                                     <td colSpan="4" className="v2-text-center v2-p-40">
-                                        <p className="v2-body-medium v2-opacity-70 v2-m-0">No hay exámenes configurados</p>
+                                        <p className="v2-body-medium v2-opacity-70 v2-m-0">
+                                            {exams.length === 0 ? 'No hay exámenes configurados' : 'No se encontraron exámenes con los filtros actuales.'}
+                                        </p>
                                     </td>
                                 </tr>
                             ) : (
-                                exams.map((exam) => (
+                                filteredExams.map((exam) => (
                                     <tr key={exam.id}>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{exam.name}</td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{exam.description || 'Sin descripción'}</td>
@@ -106,24 +160,24 @@ const V2AdminExamenes = () => {
                                             {Array.isArray(exam.exam_questions) ? exam.exam_questions.length : 0}
                                         </td>
                                         <td className="v2-text-right v2-px-24 v2-py-16">
-                                            <Link
-                                                to={`/admin/edit/exam/${exam.id}`}
-                                                className="v2-btn-icon-lg"
-                                                aria-label={`Editar examen ${exam.name}`}
-                                                title="Editar Examen"
-                                            >
-                                                <i className="material-icons" aria-hidden="true">edit</i>
-                                            </Link>
-                                            <button
-                                                type="button"
-                                                className="v2-btn-icon-lg"
-                                                aria-label={`Eliminar examen ${exam.name}`}
-                                                title="Eliminar Examen"
-                                                onClick={() => handleDelete(exam)}
-                                                disabled={deletingId === exam.id}
-                                            >
-                                                <i className="material-icons" aria-hidden="true">delete</i>
-                                            </button>
+                                            <V2RowActions
+                                                actions={[
+                                                    {
+                                                        key: 'edit',
+                                                        label: `Editar examen ${exam.name}`,
+                                                        icon: 'edit',
+                                                        to: `/admin/edit/exam/${exam.id}`,
+                                                    },
+                                                    {
+                                                        key: 'delete',
+                                                        label: `Eliminar examen ${exam.name}`,
+                                                        icon: 'delete',
+                                                        danger: true,
+                                                        onClick: () => handleDelete(exam),
+                                                        disabled: deletingId === exam.id,
+                                                    },
+                                                ]}
+                                            />
                                         </td>
                                     </tr>
                                 ))
