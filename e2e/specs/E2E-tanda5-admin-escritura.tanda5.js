@@ -71,6 +71,10 @@ function rowWithText(page, text) {
   return page.locator('table tbody tr', { hasText: text });
 }
 
+function sectionByHeading(page, name) {
+  return page.locator('section', { has: page.getByRole('heading', { name, exact: true }) });
+}
+
 async function searchUsers(page, term) {
   await page.getByLabel('Buscar usuario').fill(term);
   const request = await page.waitForRequest((request) => {
@@ -388,16 +392,36 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       return Number(heading.match(/\((\d+)\)/)?.[1] || 0);
     };
 
+    const questionsResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET'
+        && url.origin === API_ORIGIN
+        && url.pathname === '/questions'
+        && url.searchParams.get('q') === caseQuestion1;
+    }, { timeout: 20000 });
     await page.locator('#exam-question-search').fill(caseQuestion1);
     await page.getByRole('button', { name: 'Buscar preguntas', exact: true }).click();
-    const questionRow = rowWithText(page, caseQuestion1);
+    const questionsHttp = await questionsResponse;
+    expect(questionsHttp.ok(), `GET /questions respondió HTTP ${questionsHttp.status()}`).toBe(true);
+    await expect(page.getByText('Cargando preguntas…')).toHaveCount(0, { timeout: 15000 });
+    const questionRow = sectionByHeading(page, 'Agregar preguntas').locator('table tbody tr', { hasText: caseQuestion1 });
     await expect(questionRow).toBeVisible({ timeout: 25000 });
     await questionRow.getByRole('button', { name: 'Agregar', exact: true }).click();
     await expect.poll(selectedCount, { timeout: 10000 }).toBe(1);
 
+    const casesResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'GET'
+        && url.origin === API_ORIGIN
+        && url.pathname === '/clinical_cases'
+        && url.searchParams.get('q') === caseName;
+    }, { timeout: 20000 });
     await page.locator('#exam-case-search').fill(caseName);
     await page.getByRole('button', { name: 'Buscar casos', exact: true }).click();
-    const caseRow = rowWithText(page, caseName);
+    const casesHttp = await casesResponse;
+    expect(casesHttp.ok(), `GET /clinical_cases respondió HTTP ${casesHttp.status()}`).toBe(true);
+    await expect(page.getByText('Cargando casos…')).toHaveCount(0, { timeout: 15000 });
+    const caseRow = sectionByHeading(page, 'Agregar por caso clínico').locator('table tbody tr', { hasText: caseName });
     await expect(caseRow).toBeVisible({ timeout: 25000 });
     await caseRow.getByRole('button', { name: 'Agregar sus preguntas', exact: true }).click();
     await expect.poll(selectedCount, { timeout: 15000 }).toBe(2);
