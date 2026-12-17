@@ -21,9 +21,17 @@ test.describe('E2E tanda2: práctica', () => {
     const api = await apiGet(page, '/categories');
     expect(api.status).toBe(200);
     const apiNames = (Array.isArray(api.data) ? api.data : []).map((c) => c.name).sort();
-    const uiNames = (await page.locator('.v2-specialties-grid .v2-body-large').allTextContents())
-      .map((t) => t.trim())
-      .sort();
-    expect(uiNames).toEqual(apiNames);
+
+    // La pantalla carga /categories de forma asíncrona: esperar a que la UI tenga los nombres.
+    await expect
+      .poll(
+        async () =>
+          (await page.locator('.v2-specialties-grid .v2-body-large').allTextContents())
+            .map((t) => t.trim())
+            .sort()
+            .join('|'),
+        { timeout: 12_000 }
+      )
+      .toBe(apiNames.join('|'));
   });
 });
