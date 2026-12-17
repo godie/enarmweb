@@ -20,31 +20,56 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../services/PaymentService');
 
+const premiumPlan = {
+  id: 'premium_monthly',
+  name: 'ENARM Premium Mensual',
+  amount_cents: 9900,
+  currency: 'mxn',
+  interval: 'month',
+  tax_included: false,
+};
+
 describe('V2Checkout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    PaymentService.getPlans.mockResolvedValue({ data: { plans: [premiumPlan] } });
   });
 
-  it('renders plan name and price note without invented breakdown or promo', () => {
+  it('renders real plan name and MXN price without invented IVA or promo', async () => {
     render(
       <MemoryRouter>
         <V2Checkout />
       </MemoryRouter>
     );
 
-    expect(screen.getAllByText('Suscripción Premium Mensual').length).toBeGreaterThan(0);
-    expect(screen.getByText('Precio: Próximamente')).toBeTruthy();
-    expect(screen.getByText('El precio se confirma en el pago.')).toBeTruthy();
+    expect(await screen.findByText(/Precio:.*\$?99\.00 MXN/)).toBeTruthy();
+    expect(screen.getAllByText('ENARM Premium Mensual').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Continuar con Stripe/i })).toBeTruthy();
-    expect(screen.queryByText('99.00')).toBeNull();
-    expect(screen.queryByText('7.84')).toBeNull();
-    expect(screen.queryByText('46.84')).toBeNull();
-    expect(screen.queryByText('106.84')).toBeNull();
+    expect(screen.queryByText(/7\.84/)).toBeNull();
+    expect(screen.queryByText(/46\.84/)).toBeNull();
+    expect(screen.queryByText(/106\.84/)).toBeNull();
+    expect(screen.queryByText(/IVA/)).toBeNull();
     expect(screen.queryByPlaceholderText('Código promo')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Aplicar' })).toBeNull();
   });
 
-  it('handles payment redirection to Stripe', async () => {
+  it('shows Precio: Próximamente when plans API fails (404)', async () => {
+    PaymentService.getPlans.mockRejectedValueOnce({ response: { status: 404 } });
+
+    render(
+      <MemoryRouter>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Precio: Próximamente')).toBeTruthy();
+    expect(screen.getByText('El precio se confirma en el pago.')).toBeTruthy();
+    expect(screen.getAllByText('Suscripción Premium Mensual').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/99\.00/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Continuar con Stripe/i })).toBeTruthy();
+  });
+
+  it('handles payment redirection to Stripe with planId from plans API', async () => {
     const originalLocation = window.location;
     delete window.location;
     window.location = { ...originalLocation, href: '' };
@@ -59,11 +84,12 @@ describe('V2Checkout', () => {
       </MemoryRouter>
     );
 
+    await screen.findByText(/Precio:.*99\.00 MXN/);
     fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
 
     await waitFor(() => {
       expect(PaymentService.createCheckoutSession).toHaveBeenCalledWith({
-        planId: 'premium_monthly',
+        planId: premiumPlan.id,
         successUrl: window.location.origin + '/dashboard?payment=success',
         cancelUrl: window.location.origin + '/checkout?payment=cancelled'
       });
@@ -71,6 +97,26 @@ describe('V2Checkout', () => {
     });
 
     window.location = originalLocation;
+  });
+
+  it('uses fallback planId when plans API failed', async () => {
+    PaymentService.getPlans.mockRejectedValueOnce({ response: { status: 404 } });
+    PaymentService.createCheckoutSession.mockRejectedValue({ response: { status: 503 } });
+
+    render(
+      <MemoryRouter>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Precio: Próximamente');
+    fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
+
+    await waitFor(() => {
+      expect(PaymentService.createCheckoutSession).toHaveBeenCalledWith(
+        expect.objectContaining({ planId: 'premium_monthly' })
+      );
+    });
   });
 
   it('shows error message on payment failure (400/502)', async () => {
@@ -82,6 +128,7 @@ describe('V2Checkout', () => {
       </MemoryRouter>
     );
 
+    await screen.findByText(/Precio:.*99\.00 MXN/);
     fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
 
     await waitFor(() => {
@@ -98,6 +145,7 @@ describe('V2Checkout', () => {
       </MemoryRouter>
     );
 
+    await screen.findByText(/Precio:.*99\.00 MXN/);
     fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
 
     await waitFor(() => {
@@ -106,13 +154,14 @@ describe('V2Checkout', () => {
     expect(screen.queryByRole('button', { name: /Continuar con Stripe/i })).toBeNull();
   });
 
-  it('navigates back when back button is clicked', () => {
+  it('navigates back when back button is clicked', async () => {
     render(
       <MemoryRouter>
         <V2Checkout />
       </MemoryRouter>
     );
 
+    await screen.findByText(/Precio:.*99\.00 MXN/);
     fireEvent.click(screen.getByRole('button', { name: 'Volver', exact: true }));
     expect(mockGoBack).toHaveBeenCalled();
   });
@@ -125,6 +174,7 @@ describe('V2Checkout', () => {
       </MemoryRouter>
     );
 
+    await screen.findByText(/Precio:.*99\.00 MXN/);
     fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
     const homeButton = await screen.findByRole('button', { name: /Volver al inicio/i });
     fireEvent.click(homeButton);

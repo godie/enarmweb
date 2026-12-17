@@ -1,15 +1,56 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import CustomPreloader from '../../components/custom/CustomPreloader';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
 
+const FALLBACK_PLAN_NAME = 'Suscripción Premium Mensual';
+
+const formatPlanPrice = (plan) => {
+    if (!plan || plan.amount_cents == null) return null;
+    const amount = Number(plan.amount_cents);
+    if (!Number.isFinite(amount)) return null;
+    const currency = String(plan.currency || 'mxn').toUpperCase();
+    try {
+        const formatted = new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(amount / 100);
+        return `${formatted} ${currency}`;
+    } catch {
+        return `${(amount / 100).toFixed(2)} ${currency}`;
+    }
+};
+
 const V2Checkout = () => {
     const history = useHistory();
+    const [plan, setPlan] = useState(null);
+    const [plansLoading, setPlansLoading] = useState(true);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [notAvailable, setNotAvailable] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        const loadPlans = async () => {
+            try {
+                const response = await PaymentService.getPlans();
+                const plans = Array.isArray(response.data?.plans) ? response.data.plans : [];
+                if (active) {
+                    setPlan(plans.find((p) => p.id === 'premium_monthly') || plans[0] || null);
+                }
+            } catch (err) {
+                if (active) setPlan(null);
+            } finally {
+                if (active) setPlansLoading(false);
+            }
+        };
+        loadPlans();
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    const planName = plan?.name || FALLBACK_PLAN_NAME;
+    const planPrice = formatPlanPrice(plan);
 
     const handlePayment = async () => {
         try {
@@ -17,7 +58,7 @@ const V2Checkout = () => {
             setError(null);
 
             const response = await PaymentService.createCheckoutSession({
-                planId: 'premium_monthly',
+                planId: plan?.id || 'premium_monthly',
                 successUrl: window.location.origin + '/dashboard?payment=success',
                 cancelUrl: window.location.origin + '/checkout?payment=cancelled'
             });
@@ -79,7 +120,7 @@ const V2Checkout = () => {
                     {/* Plan Summary */}
                     <section className='v2-card v2-card-elevated v2-bg-primary-container'>
                         <div className='v2-label-large v2-opacity-80 v2-mb-8'>ENARM V2</div>
-                        <h2 className='v2-headline-small v2-m-0 v2-mb-8'>Suscripción Premium Mensual</h2>
+                        <h2 className='v2-headline-small v2-m-0 v2-mb-8'>{planName}</h2>
                         <p className='v2-body-large v2-opacity-80 v2-m-0'>
                             Acceso total a simuladores, bancos de preguntas y análisis detallado.
                         </p>
@@ -118,10 +159,18 @@ const V2Checkout = () => {
 
                         <div className='v2-flex-col v2-gap-12'>
                             <div className='v2-flex-justify-between v2-gap-16'>
-                                <span className="v2-body-large">Suscripción Premium Mensual</span>
+                                <span className="v2-body-large">{planName}</span>
                             </div>
-                            <p className='v2-body-medium v2-opacity-70'>Precio: Próximamente</p>
-                            <p className='v2-label-small v2-opacity-70'>El precio se confirma en el pago.</p>
+                            {plansLoading ? (
+                                <p className='v2-body-medium v2-opacity-70'>Cargando precio...</p>
+                            ) : planPrice ? (
+                                <p className='v2-body-medium v2-opacity-70'>Precio: {planPrice}</p>
+                            ) : (
+                                <>
+                                    <p className='v2-body-medium v2-opacity-70'>Precio: Próximamente</p>
+                                    <p className='v2-label-small v2-opacity-70'>El precio se confirma en el pago.</p>
+                                </>
+                            )}
                         </div>
                     </section>
                 </div>
