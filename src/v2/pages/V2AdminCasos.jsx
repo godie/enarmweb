@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import { confirmDialog } from '../../services/AlertService';
+import V2RowActions from '../components/V2RowActions';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
@@ -26,6 +28,9 @@ const V2AdminCasos = () => {
     const [error, setError] = useState(null);
     const [search, setSearch] = useState('');
     const [pageSize, setPageSize] = useState(10);
+    const [categoryFilter, setCategoryFilter] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [deletingId, setDeletingId] = useState(null);
 
     useEffect(() => {
         let active = true;
@@ -45,6 +50,8 @@ const V2AdminCasos = () => {
             const response = await ExamService.getClinicalCases(currentPage, {
                 per_page: pageSize,
                 ...(term ? { q: term } : {}),
+                ...(categoryFilter ? { category_id: categoryFilter } : {}),
+                ...(statusFilter ? { status: statusFilter } : {}),
             });
             const data = response.data || {};
             const list = Array.isArray(data.clinical_cases) ? data.clinical_cases : [];
@@ -82,7 +89,7 @@ const V2AdminCasos = () => {
         } finally {
             setLoading(false);
         }
-    }, [currentPage, search, pageSize]);
+    }, [currentPage, search, pageSize, categoryFilter, statusFilter]);
 
     useEffect(() => {
         loadCasos();
@@ -109,6 +116,35 @@ const V2AdminCasos = () => {
     const handlePageSizeChange = (value) => {
         if (pagination.current !== 1) history.push('/admin/casos/1');
         setPageSize(value);
+    };
+
+    const applyFilter = (setter, value) => {
+        if (pagination.current !== 1) history.push('/admin/casos/1');
+        setter(value);
+    };
+
+    const handleDelete = async (caso) => {
+        const confirmed = await confirmDialog(
+            'Eliminar caso clínico',
+            `¿Seguro que deseas eliminar ${caso.name}? Esta acción no se puede deshacer.`
+        );
+        if (!confirmed) return;
+        setError(null);
+        setDeletingId(caso.id);
+        try {
+            await ExamService.deleteClinicalCase(caso.id);
+            if (casos.length === 1 && pagination.current > 1) {
+                history.push(`/admin/casos/${pagination.current - 1}`);
+            } else {
+                setCasos((prev) => prev.filter((item) => item.id !== caso.id));
+                setPagination((prev) => ({ ...prev, total: Math.max(0, prev.total - 1) }));
+            }
+        } catch (err) {
+            console.error('Error deleting clinical case:', err);
+            setError('No se pudo eliminar el caso clínico.');
+        } finally {
+            setDeletingId(null);
+        }
     };
 
     if (loading) {
@@ -146,9 +182,34 @@ const V2AdminCasos = () => {
                 searchPlaceholder="Nombre del caso"
                 searchValue={search}
                 onSearchChange={handleSearchChange}
+                filters={[
+                    {
+                        id: 'caso-filter-category',
+                        label: 'Especialidad',
+                        value: categoryFilter,
+                        onChange: (event) => applyFilter(setCategoryFilter, event.target.value),
+                        options: [
+                            { value: '', label: 'Todas' },
+                            ...categories.map((category) => ({ value: String(category.id), label: category.name })),
+                        ],
+                    },
+                    {
+                        id: 'caso-filter-status',
+                        label: 'Estado',
+                        value: statusFilter,
+                        onChange: (event) => applyFilter(setStatusFilter, event.target.value),
+                        options: [
+                            { value: '', label: 'Todos' },
+                            { value: 'pending', label: 'Pendiente' },
+                            { value: 'published', label: 'Publicado' },
+                            { value: 'rejected', label: 'Rechazado' },
+                        ],
+                    },
+                ]}
                 pageSize={currentPageSize}
                 onPageSizeChange={handlePageSizeChange}
                 pageSizeOptions={currentPageSizeOptions}
+                idPrefix="caso"
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
@@ -186,14 +247,30 @@ const V2AdminCasos = () => {
                                                 {typeof count === 'number' ? count : '—'}
                                             </td>
                                             <td className="v2-text-right v2-px-24 v2-py-16">
-                                                <Link
-                                                    to={`/admin/edit/caso/${caso.id}`}
-                                                    className="v2-btn-icon-lg"
-                                                    aria-label={`Editar caso ${caso.name}`}
-                                                    title="Editar Caso clínico"
-                                                >
-                                                    <i className="material-icons" aria-hidden="true">edit</i>
-                                                </Link>
+                                                <V2RowActions
+                                                    actions={[
+                                                        {
+                                                            key: 'view',
+                                                            label: `Ver caso ${caso.name}`,
+                                                            icon: 'visibility',
+                                                            to: `/caso-estudio/${caso.id}`,
+                                                        },
+                                                        {
+                                                            key: 'edit',
+                                                            label: `Editar caso ${caso.name}`,
+                                                            icon: 'edit',
+                                                            to: `/admin/edit/caso/${caso.id}`,
+                                                        },
+                                                        {
+                                                            key: 'delete',
+                                                            label: `Eliminar caso ${caso.name}`,
+                                                            icon: 'delete',
+                                                            danger: true,
+                                                            onClick: () => handleDelete(caso),
+                                                            disabled: deletingId === caso.id,
+                                                        },
+                                                    ]}
+                                                />
                                             </td>
                                         </tr>
                                     );

@@ -3,8 +3,14 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route } from 'react-router-dom';
 import V2AdminCasos from './V2AdminCasos';
 import ExamService from '../../services/ExamService';
+import { confirmDialog } from '../../services/AlertService';
 
 vi.mock('../../services/ExamService');
+vi.mock('../../services/AlertService', () => ({
+  confirmDialog: vi.fn(),
+  alertSuccess: vi.fn(),
+  alertError: vi.fn(),
+}));
 
 const page1 = {
   current_page: 1,
@@ -64,7 +70,12 @@ describe('V2AdminCasos', () => {
     expect(rows[0].children[3].textContent).toBe('3');
     expect(rows[1].children[3].textContent).toBe('0');
     expect(screen.getByText('Página 1 de 3 · 5 casos')).toBeTruthy();
+    expect(container.querySelector('a[href="/caso-estudio/10"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/caso-estudio/10"]').className).toContain('v2-btn-flat');
     expect(container.querySelector('a[href="/admin/edit/caso/10"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/admin/edit/caso/10"]').className).toContain('v2-btn-flat');
+    expect(screen.getByLabelText('Eliminar caso Caso A').className).toContain('v2-btn-flat');
+    expect(screen.getByLabelText('Ver caso Caso A').title).toBe('Ver caso Caso A');
     expect(screen.getByRole('link', { name: /Nuevo caso/i }).getAttribute('href')).toBe('/admin/new/caso');
   });
 
@@ -76,6 +87,44 @@ describe('V2AdminCasos', () => {
     expect(await screen.findByText('Página 2 de 3 · 5 casos')).toBeTruthy();
     await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(2, { per_page: 10 }));
     expect(container.querySelector('table tbody tr').textContent).toContain('Caso C');
+  });
+
+
+  it('filters by search, specialty and status through API params', async () => {
+    renderPage();
+    await screen.findByText('Casos Clínicos (5)');
+
+    fireEvent.change(screen.getByLabelText('Buscar caso'), { target: { value: 'E2E' } });
+    await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { per_page: 10, q: 'E2E' }), { timeout: 1200 });
+
+    fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '1' } });
+    await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { per_page: 10, q: 'E2E', category_id: '1' }));
+
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'pending' } });
+    await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { per_page: 10, q: 'E2E', category_id: '1', status: 'pending' }));
+  });
+
+  it('deletes a case after confirmation and updates the total', async () => {
+    confirmDialog.mockResolvedValue(true);
+    ExamService.deleteClinicalCase.mockResolvedValue({});
+    const { container } = renderPage();
+    await screen.findByText('Casos Clínicos (5)');
+
+    fireEvent.click(screen.getByLabelText('Eliminar caso Caso A'));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    await waitFor(() => expect(ExamService.deleteClinicalCase).toHaveBeenCalledWith(10));
+    await waitFor(() => expect(container.querySelectorAll('table tbody tr').length).toBe(1));
+    expect(screen.getByText('Casos Clínicos (4)')).toBeTruthy();
+    expect(screen.queryByText('Caso A')).toBeNull();
+  });
+
+  it('does not delete a case when cancelled', async () => {
+    confirmDialog.mockResolvedValue(false);
+    renderPage();
+    await screen.findByText('Casos Clínicos (5)');
+    fireEvent.click(screen.getByLabelText('Eliminar caso Caso A'));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    expect(ExamService.deleteClinicalCase).not.toHaveBeenCalled();
   });
 
   it('shows — when detail question count is unavailable', async () => {
