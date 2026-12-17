@@ -38,17 +38,40 @@ test.describe('E2E tanda3: suscripción, cupones y checkout', () => {
     }
   });
 
-  test('E2E tanda3 checkout: muestra plan sin completar pago y total coherente sin overflow', async ({ page }) => {
+  test('E2E tanda3 checkout: muestra plan sin precios inventados y flujo hasta 503/redirect sin completar pago', async ({ page }) => {
+    // Si hubiera Stripe configurado, intercepta la página de Stripe para no completar ningún pago.
+    await page.route('https://checkout.stripe.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>E2E Stripe detenido</body></html>' })
+    );
+
     await page.goto('/checkout', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Pago Seguro' })).toBeVisible();
+    await expect(page.getByText('Suscripción Premium Mensual').first()).toBeVisible();
+    await expect(page.getByText('Precio: Próximamente')).toBeVisible();
+    await expect(page.getByText('El precio se confirma en el pago.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Continuar con Stripe/i })).toBeVisible();
+    await expect(page.getByText('99.00')).toHaveCount(0);
+    await expect(page.getByText('7.84')).toHaveCount(0);
+    await expect(page.getByText('46.84')).toHaveCount(0);
+    await expect(page.getByText('106.84')).toHaveCount(0);
+    await expect(page.getByPlaceholder('Código promo')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
 
-    // No se debe hacer click en "Continuar con Stripe": no completar pagos.
-    await expect(page.getByRole('button', { name: /Continuar con Stripe/i })).toBeVisible();
-    await expect(page.getByText('Suscripción Premium Mensual')).toBeVisible();
-    await expect(page.getByText('99.00')).toBeVisible();
-    await expect(page.getByText('7.84')).toBeVisible();
-    // 99.00 + IVA 7.84 = 106.84; la UI debe ser coherente (hoy muestra 46.84 inventado).
-    await expect(page.getByText('106.84', { exact: true })).toBeVisible();
+    const responsePromise = page.waitForResponse(
+      (res) => res.request().method() === 'POST' && /\/v2\/payments\/create-checkout-session$/.test(new URL(res.url()).pathname)
+    );
+    await page.getByRole('button', { name: /Continuar con Stripe/i }).click();
+    const response = await responsePromise;
+
+    if (response.status() === 503) {
+      await expect(page.getByText('Pagos en construcción')).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    } else if (response.ok()) {
+      const body = await response.json();
+      expect(body.url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+      await page.waitForURL(/checkout\.stripe\.com/);
+    } else {
+      await expect(page.getByText(/No se pudo iniciar el proceso de pago/i)).toBeVisible();
+    }
   });
 });
