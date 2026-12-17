@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import AchievementService from '../../services/AchievementService';
+import { retryOnce } from '../utils/retryOnce';
 import '../styles/v2-theme.css';
 
 // V2 reemplazo de components/admin/AchievementForm.jsx.
@@ -16,7 +17,7 @@ const V2AdminLogroForm = () => {
 
     useEffect(() => {
         if (!isEdit) return;
-        AchievementService.getAchievements()
+        retryOnce(() => AchievementService.getAchievements())
             .then((res) => {
                 const data = Array.isArray(res.data) ? res.data : [];
                 const current = data.find((a) => String(a.id) === String(id));
@@ -79,7 +80,7 @@ const V2AdminLogroForm = () => {
                     </div>
                     <div className="v2-form-group">
                         <label htmlFor="logro-description">Descripción</label>
-                        <textarea id="logro-description" className="v2-textarea" required {...field('description')} />
+                        <textarea id="logro-description" className="v2-input v2-textarea" required {...field('description')} />
                     </div>
                     <div className="v2-form-group">
                         <label htmlFor="logro-icon-url">Icon URL</label>
