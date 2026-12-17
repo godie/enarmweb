@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
+import V2RowActions from '../components/V2RowActions';
 import '../styles/v2-theme.css';
 
 const V2AdminPreguntas = () => {
@@ -21,6 +22,9 @@ const V2AdminPreguntas = () => {
     const [deletingId, setDeletingId] = useState(null);
     const [search, setSearch] = useState('');
     const [pageSize, setPageSize] = useState(10);
+    const [categoryFilter, setCategoryFilter] = useState('');
+    const [caseFilter, setCaseFilter] = useState('');
+    const allQuestionsRef = useRef(null);
 
     useEffect(() => {
         let active = true;
@@ -32,46 +36,67 @@ const V2AdminPreguntas = () => {
         return () => { active = false; };
     }, []);
 
+    const loadAllQuestions = useCallback(async () => {
+        if (allQuestionsRef.current) return allQuestionsRef.current;
+        const firstResponse = await ExamService.getAllQuestions({ page: 1, per_page: 100 });
+        const firstData = firstResponse.data || {};
+        let all = Array.isArray(firstData.questions) ? firstData.questions : [];
+        const perPage = Number(firstData.per_page) > 0 ? Number(firstData.per_page) : 100;
+        const total = Number(firstData.total_entries) || all.length;
+        const totalPages = Math.max(1, Math.ceil(total / perPage));
+        if (totalPages > 1) {
+            const rest = await Promise.all(
+                Array.from({ length: totalPages - 1 }, (_, index) =>
+                    ExamService.getAllQuestions({ page: index + 2, per_page: perPage })
+                        .then((res) => (Array.isArray(res.data?.questions) ? res.data.questions : []))
+                )
+            );
+            rest.forEach((pageItems) => { all = all.concat(pageItems); });
+        }
+        allQuestionsRef.current = all;
+        return all;
+    }, []);
+
     const loadPreguntas = useCallback(async (showLoader = true) => {
         if (showLoader) setLoading(true);
         setError(null);
         try {
-            const term = search.trim();
+            const term = search.trim().toLowerCase();
+            const hasFilters = Boolean(term || categoryFilter || caseFilter);
+
+            if (hasFilters) {
+                const all = await loadAllQuestions();
+                const effectiveCategoryId = (question) => String(
+                    question.clinical_case
+                        ? (question.clinical_case.category_id ?? question.clinical_case.category?.id ?? '')
+                        : (question.category_id ?? question.category?.id ?? '')
+                );
+                const filtered = all.filter((question) => {
+                    const matchesText = !term || String(question.text || '').toLowerCase().includes(term);
+                    const matchesCategory = !categoryFilter || effectiveCategoryId(question) === String(categoryFilter);
+                    const hasCase = Boolean(question.clinical_case_id);
+                    const matchesCase = !caseFilter
+                        || (caseFilter === 'with' && hasCase)
+                        || (caseFilter === 'without' && !hasCase);
+                    return matchesText && matchesCategory && matchesCase;
+                });
+                const localTotalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+                const localPage = Math.min(Math.max(1, queryPage), localTotalPages);
+                const startIndex = (localPage - 1) * pageSize;
+                setPreguntas(filtered.slice(startIndex, startIndex + pageSize));
+                setPagination({ current: localPage, perPage: pageSize, total: filtered.length });
+                return;
+            }
+
             const params = { page: queryPage, per_page: pageSize };
-            if (term) params.q = term;
             const response = await ExamService.getAllQuestions(params);
             const data = response.data || {};
             const list = Array.isArray(data) ? data : (Array.isArray(data.questions) ? data.questions : []);
             const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : pageSize;
             const total = Number(data.total_entries) || list.length;
             const current = Number(data.current_page) || queryPage;
-            const matches = (question) => String(question.text || '').toLowerCase().includes(term.toLowerCase());
-            // Mientras la API desplegada no aplique ?q, se pagina localmente sobre todas las preguntas.
-            if (term && list.length > 0 && !list.every(matches)) {
-                const allResponse = await ExamService.getAllQuestions({ page: 1, per_page: 100 });
-                const allData = allResponse.data || {};
-                let all = Array.isArray(allData.questions) ? allData.questions : [];
-                const allPerPage = Number(allData.per_page) > 0 ? Number(allData.per_page) : 100;
-                const allPages = Math.max(1, Math.ceil((Number(allData.total_entries) || all.length) / allPerPage));
-                if (allPages > 1) {
-                    const rest = await Promise.all(
-                        Array.from({ length: allPages - 1 }, (_, index) =>
-                            ExamService.getAllQuestions({ page: index + 2, per_page: allPerPage })
-                                .then((res) => (Array.isArray(res.data?.questions) ? res.data.questions : []))
-                        )
-                    );
-                    rest.forEach((pageItems) => { all = all.concat(pageItems); });
-                }
-                const filtered = all.filter(matches);
-                const localTotalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-                const localPage = Math.min(Math.max(1, queryPage), localTotalPages);
-                const start = (localPage - 1) * pageSize;
-                setPreguntas(filtered.slice(start, start + pageSize));
-                setPagination({ current: localPage, perPage: pageSize, total: filtered.length });
-            } else {
-                setPreguntas(list);
-                setPagination({ current, perPage, total });
-            }
+            setPreguntas(list);
+            setPagination({ current, perPage, total });
         } catch (err) {
             console.error('Error loading questions:', err);
             setPreguntas([]);
@@ -79,7 +104,7 @@ const V2AdminPreguntas = () => {
         } finally {
             if (showLoader) setLoading(false);
         }
-    }, [queryPage, search, pageSize]);
+    }, [queryPage, search, pageSize, categoryFilter, caseFilter, loadAllQuestions]);
 
     useEffect(() => {
         loadPreguntas();
@@ -107,6 +132,24 @@ const V2AdminPreguntas = () => {
         setPageSize(value);
     };
 
+    const applyFilter = (setter, value) => {
+        if (queryPage !== 1) history.push('/admin/questions?page=1');
+        setter(value);
+    };
+
+    const effectiveCategory = (question) => {
+        if (question.clinical_case) {
+            return {
+                id: question.clinical_case.category_id ?? question.clinical_case.category?.id,
+                name: question.clinical_case.category?.name || categoryMap.get(String(question.clinical_case.category_id ?? question.clinical_case.category?.id ?? '')),
+            };
+        }
+        return {
+            id: question.category_id ?? question.category?.id,
+            name: question.category?.name || categoryMap.get(String(question.category_id ?? question.category?.id ?? '')),
+        };
+    };
+
     const handleDelete = async (question) => {
         const confirmed = await confirmDialog(
             'Eliminar pregunta',
@@ -117,6 +160,7 @@ const V2AdminPreguntas = () => {
         setDeletingId(question.id);
         try {
             await ExamService.deleteQuestion(question.id);
+            allQuestionsRef.current = null;
             await loadPreguntas(false);
         } catch (err) {
             console.error('Error deleting question:', err);
@@ -161,9 +205,33 @@ const V2AdminPreguntas = () => {
                 searchPlaceholder="Texto de la pregunta"
                 searchValue={search}
                 onSearchChange={handleSearchChange}
+                filters={[
+                    {
+                        id: 'question-filter-category',
+                        label: 'Especialidad',
+                        value: categoryFilter,
+                        onChange: (event) => applyFilter(setCategoryFilter, event.target.value),
+                        options: [
+                            { value: '', label: 'Todas' },
+                            ...categories.map((category) => ({ value: String(category.id), label: category.name })),
+                        ],
+                    },
+                    {
+                        id: 'question-filter-case',
+                        label: 'Caso clínico',
+                        value: caseFilter,
+                        onChange: (event) => applyFilter(setCaseFilter, event.target.value),
+                        options: [
+                            { value: '', label: 'Todas' },
+                            { value: 'with', label: 'Con caso' },
+                            { value: 'without', label: 'Sin caso' },
+                        ],
+                    },
+                ]}
                 pageSize={currentPageSize}
                 onPageSizeChange={handlePageSizeChange}
                 pageSizeOptions={currentPageSizeOptions}
+                idPrefix="question"
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
@@ -191,7 +259,12 @@ const V2AdminPreguntas = () => {
                                     <tr key={question.id}>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{question.text}</td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">
-                                            {question.category?.name || categoryMap.get(String(question.category_id)) || 'Sin especialidad'}
+                                            <div>{effectiveCategory(question).name || 'Sin especialidad'}</div>
+                                            {question.clinical_case_id && (
+                                                <span className="v2-label-small v2-opacity-70">
+                                                    Heredada del caso {question.clinical_case?.name || `#${question.clinical_case_id}`}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">
                                             {question.clinical_case?.name || (question.clinical_case_id ? `Caso #${question.clinical_case_id}` : 'Sin caso')}
@@ -203,32 +276,30 @@ const V2AdminPreguntas = () => {
                                             {Array.isArray(question.answers) ? question.answers.length : 0}
                                         </td>
                                         <td className="v2-text-right v2-px-24 v2-py-16">
-                                            <Link
-                                                to={`/admin/questions/${question.id}`}
-                                                className="v2-btn-icon-lg"
-                                                aria-label={`Ver pregunta ${question.id}`}
-                                                title="Ver pregunta"
-                                            >
-                                                <i className="material-icons" aria-hidden="true">visibility</i>
-                                            </Link>
-                                            <Link
-                                                to={`/admin/questions/${question.id}/edit`}
-                                                className="v2-btn-icon-lg"
-                                                aria-label={`Editar pregunta ${question.id}`}
-                                                title="Editar pregunta"
-                                            >
-                                                <i className="material-icons" aria-hidden="true">edit</i>
-                                            </Link>
-                                            <button
-                                                type="button"
-                                                className="v2-btn-icon-lg"
-                                                aria-label={`Eliminar pregunta ${question.id}`}
-                                                title="Eliminar pregunta"
-                                                onClick={() => handleDelete(question)}
-                                                disabled={deletingId === question.id}
-                                            >
-                                                <i className="material-icons" aria-hidden="true">delete</i>
-                                            </button>
+                                            <V2RowActions
+                                                actions={[
+                                                    {
+                                                        key: 'view',
+                                                        label: `Ver pregunta ${question.id}`,
+                                                        icon: 'visibility',
+                                                        to: `/admin/questions/${question.id}`,
+                                                    },
+                                                    {
+                                                        key: 'edit',
+                                                        label: `Editar pregunta ${question.id}`,
+                                                        icon: 'edit',
+                                                        to: `/admin/questions/${question.id}/edit`,
+                                                    },
+                                                    {
+                                                        key: 'delete',
+                                                        label: `Eliminar pregunta ${question.id}`,
+                                                        icon: 'delete',
+                                                        danger: true,
+                                                        onClick: () => handleDelete(question),
+                                                        disabled: deletingId === question.id,
+                                                    },
+                                                ]}
+                                            />
                                         </td>
                                     </tr>
                                 ))
