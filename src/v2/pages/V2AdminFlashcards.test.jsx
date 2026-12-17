@@ -1,0 +1,74 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import V2AdminFlashcards from './V2AdminFlashcards';
+import FlashcardService from '../../services/FlashcardService';
+import ExamService from '../../services/ExamService';
+
+vi.mock('../../services/FlashcardService');
+vi.mock('../../services/ExamService');
+
+const mockCards = [
+  { id: 1, front: '¿Frente E2E 1?', back: 'Reverso E2E 1', category_id: 1, status: 'published' },
+  { id: 2, front: '¿Frente E2E 2?', back: 'Reverso E2E 2', category_id: 2, status: 'waiting_approval' },
+];
+
+const renderPage = () => render(
+  <MemoryRouter>
+    <V2AdminFlashcards />
+  </MemoryRouter>
+);
+
+describe('V2AdminFlashcards', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    FlashcardService.getFlashcards.mockResolvedValue({ data: mockCards });
+    ExamService.loadCategories.mockResolvedValue({
+      data: [{ id: 1, name: 'Urgencias' }, { id: 2, name: 'Pediatría' }],
+    });
+  });
+
+  it('renders real front/back, category, status and disabled edit/delete with Próximamente', async () => {
+    const { container } = renderPage();
+
+    expect(await screen.findByText('Flashcards del Sistema (2)')).toBeTruthy();
+    const rows = container.querySelectorAll('table tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('¿Frente E2E 1?');
+    expect(rows[0].textContent).toContain('Reverso E2E 1');
+    expect(rows[0].textContent).toContain('Urgencias');
+    expect(rows[0].textContent).toContain('Publicada');
+    expect(screen.queryByText('Sin pregunta')).toBeNull();
+    expect(screen.getByLabelText('Editar flashcard ¿Frente E2E 1? (Próximamente)').disabled).toBe(true);
+    expect(screen.getByLabelText('Eliminar flashcard ¿Frente E2E 1? (Próximamente)').disabled).toBe(true);
+    expect(screen.getByRole('link', { name: /Nueva flashcard/i }).getAttribute('href')).toBe('/admin/flashcards/new');
+    expect(screen.getByRole('link', { name: /Moderar pendientes/i }).getAttribute('href')).toBe('/admin/flashcards/moderacion');
+    expect(screen.getByText(/Editar y eliminar flashcards estarán disponibles próximamente/i)).toBeTruthy();
+  });
+
+  it('filters by text and category', async () => {
+    const { container } = renderPage();
+    await screen.findByText('Flashcards del Sistema (2)');
+
+    fireEvent.change(screen.getByLabelText('Buscar en frente/reverso'), { target: { value: 'E2E 2' } });
+    expect(container.querySelectorAll('table tbody tr').length).toBe(1);
+    expect(container.querySelector('table tbody tr').textContent).toContain('¿Frente E2E 2?');
+
+    fireEvent.change(screen.getByLabelText('Buscar en frente/reverso'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '1' } });
+    expect(container.querySelectorAll('table tbody tr').length).toBe(1);
+    expect(container.querySelector('table tbody tr').textContent).toContain('¿Frente E2E 1?');
+  });
+
+  it('shows empty state and error with Reintentar', async () => {
+    FlashcardService.getFlashcards.mockResolvedValueOnce({ data: [] });
+    renderPage();
+    expect(await screen.findByText(/No se encontraron flashcards/i)).toBeTruthy();
+
+    FlashcardService.getFlashcards.mockRejectedValueOnce(new Error('Network error'));
+    renderPage();
+    expect(await screen.findByText('No se pudieron cargar las flashcards.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    await waitFor(() => expect(FlashcardService.getFlashcards).toHaveBeenCalledTimes(3));
+  });
+});

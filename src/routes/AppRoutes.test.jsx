@@ -75,6 +75,8 @@ vi.mock('../v2/pages/V2AdminEspecialidadForm', () => ({ default: () => <div data
 vi.mock('../v2/pages/V2AdminLogros', () => ({ default: () => <div data-testid="v2-admin-logros-mock">V2AdminLogros</div> }));
 vi.mock('../v2/pages/V2AdminLogroForm', () => ({ default: () => <div data-testid="v2-admin-logro-form-mock">V2AdminLogroForm</div> }));
 vi.mock('../v2/pages/V2AdminFlashcardModeration', () => ({ default: () => <div data-testid="v2-admin-moderation-mock">V2AdminFlashcardModeration</div> }));
+vi.mock('../v2/pages/V2AdminFlashcards', () => ({ default: () => <div data-testid="v2-admin-flashcards-mock">V2AdminFlashcards</div> }));
+vi.mock('../v2/pages/V2AdminFlashcardForm', () => ({ default: () => <div data-testid="v2-admin-flashcard-form-mock">V2AdminFlashcardForm</div> }));
 vi.mock('../v2/pages/V2AdminCasos', () => ({ default: () => <div data-testid="v2-admin-casos-mock">V2AdminCasos</div> }));
 vi.mock('../v2/pages/V2AdminPreguntas', () => ({ default: () => <div data-testid="v2-admin-preguntas-mock">V2AdminPreguntas</div> }));
 
@@ -401,16 +403,16 @@ describe('AppRoutes', () => {
       expect(screen.getByTestId('v2-admin-moderation-mock')).toBeInTheDocument();
     });
 
-    it('keeps legacy FlashcardTable inside V2AdminApp for /admin/flashcards', async () => {
+    it('renders V2AdminFlashcards inside V2AdminApp for /admin/flashcards', async () => {
       renderWithRouter(['/admin/flashcards']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByTestId('flashcardtable-mock')).toBeInTheDocument();
+      expect(screen.getByTestId('v2-admin-flashcards-mock')).toBeInTheDocument();
     });
 
-    it('keeps legacy FlashcardCreate inside V2AdminApp for /admin/flashcards/new', async () => {
+    it('renders V2AdminFlashcardForm inside V2AdminApp for /admin/flashcards/new', async () => {
       renderWithRouter(['/admin/flashcards/new']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByTestId('flashcardcreate-mock')).toBeInTheDocument();
+      expect(screen.getByTestId('v2-admin-flashcard-form-mock')).toBeInTheDocument();
     });
   });
 
