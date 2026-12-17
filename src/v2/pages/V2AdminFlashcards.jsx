@@ -116,7 +116,7 @@ const V2AdminFlashcards = () => {
                 </div>
             )}
 
-            <div className="v2-flex v2-flex-wrap v2-align-center v2-gap-12 v2-mb-24">
+            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24">
                 <div className="v2-form-group v2-flex-1 v2-m-0" style={{ minWidth: '220px' }}>
                     <label htmlFor="flashcard-search">Buscar en frente/reverso</label>
                     <input

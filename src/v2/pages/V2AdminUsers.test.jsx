@@ -23,6 +23,11 @@ const renderPage = () => render(
   </MemoryRouter>
 );
 
+const openUserMenu = async (email) => {
+  fireEvent.click(screen.getByRole('button', { name: `Más acciones para ${email}` }));
+  return screen.findByRole('menuitem', { name: `Eliminar usuario ${email}` });
+};
+
 describe('V2AdminUsers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -41,6 +46,9 @@ describe('V2AdminUsers', () => {
     expect(screen.getByLabelText('Página anterior').disabled).toBe(true);
     expect(screen.getByLabelText('Página siguiente').disabled).toBe(true);
     expect(screen.getByText('Página 1 de 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Más acciones para admin@test.com' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Buscar usuarios' }).className).toContain('v2-btn-sm');
+    expect(screen.getByRole('button', { name: /Nuevo usuario/i }).className).toContain('v2-btn-sm');
 
     fireEvent.click(screen.getByRole('button', { name: /Nuevo usuario/i }));
     expect(screen.getByLabelText('Rol').disabled).toBe(false);
@@ -185,7 +193,8 @@ describe('V2AdminUsers', () => {
     renderPage();
     await screen.findByText('Admin User');
 
-    fireEvent.click(screen.getByLabelText('Eliminar usuario premium@test.com'));
+    await openUserMenu('premium@test.com');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar usuario premium@test.com' }));
     await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
     expect(UserService.deleteUser).not.toHaveBeenCalled();
     expect(screen.getByText('premium@test.com')).toBeTruthy();
@@ -197,7 +206,8 @@ describe('V2AdminUsers', () => {
     renderPage();
     await screen.findByText('Admin User');
 
-    fireEvent.click(screen.getByLabelText('Eliminar usuario premium@test.com'));
+    await openUserMenu('premium@test.com');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar usuario premium@test.com' }));
     await waitFor(() => expect(UserService.deleteUser).toHaveBeenCalledWith(2));
     await waitFor(() => expect(screen.queryByText('premium@test.com')).toBeNull());
   });
