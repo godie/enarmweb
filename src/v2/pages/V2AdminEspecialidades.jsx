@@ -26,7 +26,7 @@ const V2AdminEspecialidades = () => {
         ExamService.loadCategories()
             .then((res) => setEspecialidades(Array.isArray(res.data) ? res.data : []))
             .catch((err) => {
-                console.error("Error fetching especialidades:", err);
+                console.error("Error fetching especialidades:", err?.response?.status ?? err?.message);
                 setError("No se pudieron cargar las especialidades.");
             })
             .finally(() => setLoading(false));
@@ -58,7 +58,7 @@ const V2AdminEspecialidades = () => {
             setDeleteTarget(null);
             setDeletePassword('');
         } catch (err) {
-            console.error("Error deleting especialidad:", err);
+            console.error("Error deleting especialidad:", err?.response?.status ?? err?.message);
             const status = err.response?.status;
             if (status === 401 || status === 403) {
                 setDeleteError('Contraseña de administrador incorrecta.');

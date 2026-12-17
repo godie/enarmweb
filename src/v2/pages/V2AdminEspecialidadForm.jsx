@@ -15,16 +15,19 @@ const V2AdminEspecialidadForm = () => {
     const [loading, setLoading] = useState(isEdit);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [password, setPassword] = useState('');
     const [dialogError, setDialogError] = useState(null);
 
     useEffect(() => {
         if (!isEdit) return;
+        setLoadFailed(false);
         ExamService.getCategory(identificador)
             .then((res) => setForm({ id: res.data.id, name: res.data.name || '', description: res.data.description || '' }))
             .catch((err) => {
-                console.error("Error fetching especialidad:", err);
+                console.error("Error fetching especialidad:", err?.response?.status ?? err?.message);
+                setLoadFailed(true);
                 setError("Ocurrió un error al cargar la especialidad.");
             })
             .finally(() => setLoading(false));
@@ -32,6 +35,7 @@ const V2AdminEspecialidadForm = () => {
 
     const onSubmit = (event) => {
         event.preventDefault();
+        if (isEdit && (loadFailed || !form.id)) return;
         setDialogError(null);
         setPassword('');
         setConfirmOpen(true);
@@ -52,11 +56,15 @@ const V2AdminEspecialidadForm = () => {
         try {
             setSaving(true);
             setDialogError(null);
-            await CategoryAdminService.saveCategory(form, password);
+            if (isEdit) {
+                await CategoryAdminService.updateCategory(identificador, form, password);
+            } else {
+                await CategoryAdminService.createCategory(form, password);
+            }
             setConfirmOpen(false);
             history.push('/admin/especialidades');
         } catch (err) {
-            console.error("Error saving especialidad:", err);
+            console.error("Error saving especialidad:", err?.response?.status ?? err?.message);
             const status = err.response?.status;
             if (status === 401 || status === 403) {
                 setDialogError('Contraseña de administrador incorrecta.');
@@ -87,6 +95,13 @@ const V2AdminEspecialidadForm = () => {
 
             {loading ? (
                 <p className="v2-body-medium v2-opacity-70" role="status">Cargando…</p>
+            ) : isEdit && loadFailed ? (
+                <div className="v2-card">
+                    <p className="v2-body-medium v2-mb-16">No se puede editar porque no se cargó la especialidad.</p>
+                    <button type="button" className="v2-btn-tonal v2-btn-sm" onClick={() => history.push('/admin/especialidades')}>
+                        Volver a especialidades
+                    </button>
+                </div>
             ) : (
                 <form className="v2-card" onSubmit={onSubmit}>
                     <div className="v2-form-group">

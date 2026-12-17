@@ -57,6 +57,31 @@ describe('V2AdminEspecialidades', () => {
     expect(container.querySelectorAll('table tbody tr').length).toBe(1);
   });
 
+  it('does not log sensitive axios config when delete fails', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sensitiveError = {
+      message: 'Request failed with status code 409',
+      response: { status: 409, data: { error: 'La especialidad tiene contenido asociado; no se puede eliminar' } },
+      config: {
+        data: JSON.stringify({ current_password: 'super-secret-password' }),
+        headers: { Authorization: 'bearer secret-token-value' },
+      },
+    };
+    CategoryAdminService.deleteCategory.mockRejectedValueOnce(sensitiveError);
+    renderPage();
+    await waitFor(() => expect(screen.getByText('Cardiología')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Eliminar especialidad Cardiología'));
+    fireEvent.change(screen.getByLabelText('Contraseña de administrador'), { target: { value: 'super-secret-password' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+
+    expect(await screen.findByText('La especialidad tiene contenido asociado; no se puede eliminar')).toBeTruthy();
+    const serialized = JSON.stringify(consoleSpy.mock.calls);
+    expect(serialized).not.toContain('super-secret-password');
+    expect(serialized).not.toContain('secret-token-value');
+    expect(consoleSpy.mock.calls.flat()).not.toContain(sensitiveError);
+    consoleSpy.mockRestore();
+  });
+
   it('keeps dialog open with error on 403 and page error on 409', async () => {
     CategoryAdminService.deleteCategory.mockRejectedValueOnce({ response: { status: 403 } });
     renderPage();
