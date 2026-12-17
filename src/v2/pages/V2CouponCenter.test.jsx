@@ -17,6 +17,36 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../services/CouponService');
 
+const activeCoupon = {
+  id: 1,
+  code: 'DESC10',
+  description: '10% de descuento',
+  expiration_date: '2027-01-15T12:00:00.000Z',
+  coupon_type: 'percentage',
+  used: false,
+  expired: false,
+};
+
+const usedCoupon = {
+  id: 2,
+  code: 'FREE',
+  description: 'Envío gratis',
+  expiration_date: '2026-12-01T12:00:00.000Z',
+  coupon_type: 'fixed',
+  used: true,
+  expired: false,
+};
+
+const expiredCoupon = {
+  id: 3,
+  code: 'OLD20',
+  description: 'Cupón vencido',
+  expiration_date: '2025-01-01T12:00:00.000Z',
+  coupon_type: 'percentage',
+  used: false,
+  expired: true,
+};
+
 describe('V2CouponCenter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -35,11 +65,9 @@ describe('V2CouponCenter', () => {
     expect(screen.getByRole('progressbar')).toBeTruthy();
   });
 
-  it('renders coupons after loading', async () => {
+  it('renders real {active, used} coupons with real fields and no invented discount', async () => {
     CouponService.getCoupons.mockResolvedValue({
-      data: [
-        { id: 'c1', code: 'PROMO2025', discount: '20%', description: 'Test Coupon', expires: '2025-12-31', status: 'active' }
-      ]
+      data: { active: [activeCoupon, expiredCoupon], used: [usedCoupon] }
     });
 
     render(
@@ -48,10 +76,39 @@ describe('V2CouponCenter', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('PROMO2025')).toBeTruthy();
-      expect(screen.getByText('20% OFF')).toBeTruthy();
-    });
+    await screen.findByText('DESC10');
+    expect(screen.getByText('Cupones disponibles')).toBeTruthy();
+    expect(screen.getByText('Cupones usados')).toBeTruthy();
+    expect(screen.getByText('10% de descuento')).toBeTruthy();
+    expect(screen.getByText('Envío gratis')).toBeTruthy();
+    expect(screen.getByText('Cupón vencido')).toBeTruthy();
+    expect(screen.getAllByText('Porcentaje')).toHaveLength(2);
+    expect(screen.getByText('Monto fijo')).toBeTruthy();
+    expect(screen.getByText('Disponible')).toBeTruthy();
+    expect(screen.getByText('Expirado')).toBeTruthy();
+    expect(screen.getByText('Usado')).toBeTruthy();
+    expect(screen.getAllByText(
+      `Vence: ${new Date(activeCoupon.expiration_date).toLocaleDateString('es-MX')}`
+    ).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/OFF/)).toBeNull();
+
+    const copyButtons = screen.getAllByRole('button', { name: /Copiar Código/i });
+    expect(copyButtons).toHaveLength(3);
+    expect(copyButtons[0].disabled).toBe(false);
+    expect(copyButtons[1].disabled).toBe(true);
+    expect(copyButtons[2].disabled).toBe(true);
+  });
+
+  it('shows empty state when active and used are empty', async () => {
+    CouponService.getCoupons.mockResolvedValue({ data: { active: [], used: [] } });
+
+    render(
+      <MemoryRouter>
+        <V2CouponCenter />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('No tienes cupones disponibles en este momento.');
   });
 
   it('handles copy to clipboard and shows toast', async () => {
@@ -61,7 +118,7 @@ describe('V2CouponCenter', () => {
     Object.assign(navigator, { clipboard: mockClipboard });
 
     CouponService.getCoupons.mockResolvedValue({
-      data: [{ id: 'c1', code: 'PROMO2025', discount: '20%', description: 'Test Coupon', expires: '2025-12-31', status: 'active' }]
+      data: { active: [activeCoupon], used: [] }
     });
 
     render(
@@ -70,24 +127,38 @@ describe('V2CouponCenter', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => screen.getByText('PROMO2025'));
+    await screen.findByText('DESC10');
+    fireEvent.click(screen.getByRole('button', { name: /Copiar Código/i }));
 
-    const copyButton = screen.getByText('Copiar Código');
-    fireEvent.click(copyButton);
-
-    expect(mockClipboard.writeText).toHaveBeenCalledWith('PROMO2025');
+    expect(mockClipboard.writeText).toHaveBeenCalledWith('DESC10');
     expect(globalThis.M.toast).toHaveBeenCalledWith({ html: 'Código copiado al portapapeles' });
   });
 
-  it('handles go back button', async () => {
-    CouponService.getCoupons.mockResolvedValue({ data: [] });
+  it('shows error with Reintentar and retries', async () => {
+    CouponService.getCoupons.mockRejectedValueOnce(new Error('Network error'));
+
     render(
       <MemoryRouter>
         <V2CouponCenter />
       </MemoryRouter>
     );
-    const backButton = screen.getByLabelText('Volver');
-    fireEvent.click(backButton);
+
+    await screen.findByText(/No se pudo conectar con el servidor/i);
+    CouponService.getCoupons.mockResolvedValue({ data: { active: [activeCoupon], used: [] } });
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+
+    await screen.findByText('DESC10');
+    expect(CouponService.getCoupons).toHaveBeenCalledTimes(2);
+  });
+
+  it('handles go back button', async () => {
+    CouponService.getCoupons.mockResolvedValue({ data: { active: [], used: [] } });
+    render(
+      <MemoryRouter>
+        <V2CouponCenter />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByLabelText('Volver'));
     expect(mockGoBack).toHaveBeenCalled();
     await waitFor(() => {});
   });
