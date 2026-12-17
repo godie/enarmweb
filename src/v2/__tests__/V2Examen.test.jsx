@@ -21,19 +21,18 @@ vi.mock('../../modules/Auth', () => ({
 
 const mockCaso = {
   id: 1,
-  identificador: 'Caso Clínico #100',
-  texto: 'Paciente masculino de 50 años con dolor torácico.',
-  preguntas: [
+  name: 'Caso Clínico #100',
+  description: 'Paciente masculino de 50 años con dolor torácico.',
+  questions: [
     {
-      id: 1,
-      texto: '¿Cuál es el primer paso?',
-      respuestas: [
-        { texto: 'ECG', is_correct: true },
-        { texto: 'Radiografía', is_correct: false }
+      id: 11,
+      text: '¿Cuál es el primer paso?',
+      answers: [
+        { id: 101, text: 'ECG', is_correct: true, description: 'El ECG es fundamental en el dolor torácico.' },
+        { id: 102, text: 'Radiografía', is_correct: false, description: '' }
       ]
     }
-  ],
-  pearl: 'El ECG es fundamental en el dolor torácico.'
+  ]
 };
 
 describe('V2Examen', () => {
@@ -220,19 +219,68 @@ describe('V2Examen', () => {
     expect(exitBtn).toBeDefined();
   });
 
-  it('shows error message on API failure with fallback', async () => {
-    // Mock returns fallback data after error
+  it('shows error state on API failure without demo case fallback', async () => {
     ExamService.getCaso.mockRejectedValueOnce(new Error('API Error'));
-    
+
     render(
       <MemoryRouter initialEntries={['/caso/1']}>
         <V2Examen />
       </MemoryRouter>
     );
-    
-    // Should render with fallback mock data
-    const fallbackCase = await screen.findByText('Caso Clínico #124');
-    expect(fallbackCase).toBeDefined();
+
+    expect(await screen.findByText('No se pudo cargar el caso')).toBeDefined();
+    expect(screen.queryByText('Caso Clínico #124')).toBeNull();
+    expect(screen.queryByText('Modo de demostración')).toBeNull();
+  });
+
+  it('sends user_answers with question_id and answer_id', async () => {
+    render(
+      <MemoryRouter initialEntries={['/caso/1']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('ECG');
+    fireEvent.click(await screen.findByRole('button', { name: /Opción A/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Confirmar respuesta/i }));
+
+    await waitFor(() => {
+      expect(ExamService.sendAnswers).toHaveBeenCalledWith({
+        user_answers: [{ question_id: 11, answer_id: 101 }],
+      });
+    });
+  });
+
+  it('shows Próximamente when the answer has no pearl description', async () => {
+    ExamService.getCaso.mockResolvedValueOnce({
+      data: {
+        ...mockCaso,
+        questions: [
+          {
+            ...mockCaso.questions[0],
+            answers: [
+              { id: 101, text: 'ECG', is_correct: true, description: '' },
+              { id: 102, text: 'Radiografía', is_correct: false, description: '' },
+            ],
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/caso/1']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('ECG');
+    fireEvent.click(await screen.findByRole('button', { name: /Opción A/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Confirmar respuesta/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Perla Médica')).toBeDefined();
+      expect(screen.getByText('Próximamente')).toBeDefined();
+    });
   });
 
   it('shows session active indicator', async () => {
@@ -281,6 +329,6 @@ describe('V2Examen', () => {
     const copyBtn = await screen.findByRole('button', { name: /Copiar perla médica/i });
     fireEvent.click(copyBtn);
 
-    expect(mockClipboard.writeText).toHaveBeenCalledWith(mockCaso.pearl);
+    expect(mockClipboard.writeText).toHaveBeenCalledWith(mockCaso.questions[0].answers[0].description);
   });
 });
