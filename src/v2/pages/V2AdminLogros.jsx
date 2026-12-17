@@ -26,7 +26,7 @@ const V2AdminLogros = () => {
             const res = await retryOnce(() => AchievementService.getAchievements());
             setLogros(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
-            console.error("Error fetching logros:", err);
+            console.error('Error fetching logros', err?.response?.status ?? 'sin estado');
             setError("No se pudieron cargar los logros.");
         } finally {
             setLoading(false);
@@ -62,7 +62,7 @@ const V2AdminLogros = () => {
             await AchievementService.deleteAchievement(logro.id);
             setLogros((prev) => prev.filter((l) => l.id !== logro.id));
         } catch (err) {
-            console.error("Error deleting logro:", err);
+            console.error('Error deleting logro', err?.response?.status ?? 'sin estado');
             setError("No se pudo eliminar el logro.");
         } finally {
             setDeletingId(null);

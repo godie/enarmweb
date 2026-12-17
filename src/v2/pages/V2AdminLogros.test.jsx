@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route } from 'react-router-dom';
 import V2AdminLogros from './V2AdminLogros';
 import V2AdminLogroForm from './V2AdminLogroForm';
 import AchievementService from '../../services/AchievementService';
@@ -97,8 +97,78 @@ describe('V2AdminLogros', () => {
 
     await waitFor(() => {
       expect(AchievementService.createAchievement).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'Nuevo logro', points: 50 })
+        expect.objectContaining({ name: 'Nuevo logro', points: 50, criteria: { type: 'manual' } })
       );
     });
   });
+
+  it('sends criteria {type: manual} by default and shows error without logging sensitive axios config', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sensitiveError = {
+      message: 'Request failed with status code 422',
+      response: { status: 422, data: { errors: ['Criteria can\'t be blank'] } },
+      config: {
+        data: JSON.stringify({ achievement: { name: 'E2E T5 Logro', criteria: { type: 'manual' } }, token: 'secret-logro-token' }),
+        headers: { Authorization: 'bearer secret-logro-auth' },
+      },
+    };
+    AchievementService.createAchievement.mockRejectedValueOnce(sensitiveError);
+    render(<MemoryRouter><V2AdminLogroForm /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(/Nombre/i), { target: { value: 'E2E T5 Logro' } });
+    fireEvent.change(screen.getByLabelText(/Descripción/i), { target: { value: 'E2E T5 Descripción' } });
+    fireEvent.change(screen.getByLabelText(/Puntos/i), { target: { value: '25' } });
+    fireEvent.click(screen.getByText('Guardar logro'));
+
+    expect(await screen.findByText('No se pudo guardar el logro.')).toBeTruthy();
+    expect(AchievementService.createAchievement).toHaveBeenCalledWith(expect.objectContaining({ criteria: { type: 'manual' } }));
+    const serialized = JSON.stringify(consoleSpy.mock.calls);
+    expect(serialized).not.toContain('secret-logro-token');
+    expect(serialized).not.toContain('secret-logro-auth');
+    expect(consoleSpy.mock.calls.flat()).not.toContain(sensitiveError);
+    consoleSpy.mockRestore();
+  });
+
+  it('omits criteria on PUT when editing a logro', async () => {
+    AchievementService.getAchievements.mockResolvedValue({
+      data: [{ id: 7, name: 'Logro real', description: 'Desc', icon_url: '', points: 10, criteria: { type: 'streak', days: 7 } }],
+    });
+    AchievementService.updateAchievement.mockResolvedValue({ data: { id: 7 } });
+    render(
+      <MemoryRouter initialEntries={['/admin/logros/edit/7']}>
+        <Route path="/admin/logros/edit/:id"><V2AdminLogroForm /></Route>
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByLabelText(/Nombre/i).value).toBe('Logro real'));
+    fireEvent.change(screen.getByLabelText(/Descripción/i), { target: { value: 'Desc editada' } });
+    fireEvent.click(screen.getByText('Guardar logro'));
+    await waitFor(() => expect(AchievementService.updateAchievement).toHaveBeenCalledWith(
+      '7',
+      { name: 'Logro real', description: 'Desc editada', icon_url: '', points: 10 }
+    ));
+    expect(AchievementService.updateAchievement.mock.calls[0][1]).not.toHaveProperty('criteria');
+  });
+
+  it('blocks edit form when GET fails and allows retry without mutating', async () => {
+    AchievementService.getAchievements.mockRejectedValue(new Error('down'));
+    AchievementService.updateAchievement.mockResolvedValue({ data: { id: 7 } });
+    render(
+      <MemoryRouter initialEntries={['/admin/logros/edit/7']}>
+        <Route path="/admin/logros/edit/:id"><V2AdminLogroForm /></Route>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No se pudo cargar el logro.', {}, { timeout: 2500 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Guardar logro' })).toBeNull();
+    expect(screen.queryByLabelText(/Nombre/i)).toBeNull();
+    expect(AchievementService.updateAchievement).not.toHaveBeenCalled();
+
+    AchievementService.getAchievements.mockResolvedValue({
+      data: [{ id: 7, name: 'Logro real', description: 'Desc', icon_url: '', points: 10 }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(screen.getByLabelText(/Nombre/i).value).toBe('Logro real'));
+    expect(screen.getByRole('button', { name: 'Guardar logro' })).toBeTruthy();
+    expect(AchievementService.updateAchievement).not.toHaveBeenCalled();
+  });
+
 });
