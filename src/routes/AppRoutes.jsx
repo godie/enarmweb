@@ -54,13 +54,13 @@ import V2AdminEspecialidadForm from "../v2/pages/V2AdminEspecialidadForm";
 import V2AdminLogros from "../v2/pages/V2AdminLogros";
 import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
 import V2AdminCasos from "../v2/pages/V2AdminCasos";
+import V2AdminPreguntas from "../v2/pages/V2AdminPreguntas";
 
 // V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
 import CasoContainer from "../components/admin/CasoContainer";
 import UserForm from "../components/admin/UserForm";
 import ExamenTable from "../components/admin/ExamenTable";
 import ExamenForm from "../components/admin/ExamenForm";
-import QuestionTable from "../components/admin/QuestionTable";
 import QuestionDetail from "../components/admin/QuestionDetail";
 import FlashcardTable from "../components/admin/FlashcardTable";
 import FlashcardCreate from "../pages/Player/FlashcardCreate";
@@ -193,7 +193,7 @@ export default function AppRoutes() {
           description='La revisión de contribuciones de casos clínicos estará disponible en una próxima fase.'
         />
       )} />
-      <PrivateRoute path="/admin/questions" exact component={(props) => (<AdminLegacy><QuestionTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/questions" exact component={() => (<V2AdminApp><V2AdminPreguntas /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions/new" exact component={(props) => (<AdminLegacy><QuestionDetail mode="create" {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/questions/:id/edit" exact component={(props) => (<AdminLegacy><QuestionDetail mode="edit" {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/questions/:id" exact component={(props) => (<AdminLegacy><QuestionDetail mode="view" {...props} /></AdminLegacy>)} />
