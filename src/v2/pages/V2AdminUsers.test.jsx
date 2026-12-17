@@ -12,7 +12,7 @@ vi.mock('../../services/AlertService', () => ({
   alertError: vi.fn(),
 }));
 
-const mockUsers = [
+const baseUsers = [
   { id: 1, name: 'Admin User', email: 'admin@test.com', username: 'admin', role: 'admin' },
   { id: 2, name: 'Premium User', email: 'premium@test.com', username: 'premium', role: 'player' },
 ];
@@ -26,24 +26,74 @@ const renderPage = () => render(
 describe('V2AdminUsers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    UserService.getUsers.mockResolvedValue({ data: mockUsers });
+    UserService.getUsers.mockResolvedValue({
+      data: { current_page: 1, per_page: 20, total_entries: 2, users: baseUsers },
+    });
   });
 
-  it('renders user list with role selector and Próximamente controls', async () => {
+  it('renders paginated users, enabled search, role selector and role on create', async () => {
     renderPage();
 
     expect(await screen.findByText('Admin User')).toBeTruthy();
     expect(screen.getByText('premium@test.com')).toBeTruthy();
     expect(screen.getByLabelText('Cambiar rol de admin@test.com').value).toBe('admin');
-    expect(screen.getByLabelText('Cambiar rol de premium@test.com').value).toBe('player');
-    expect(screen.getByLabelText('Buscar usuario (Próximamente)').disabled).toBe(true);
-    expect(screen.getByLabelText('Página anterior (Próximamente)').disabled).toBe(true);
-    expect(screen.getByLabelText('Página siguiente (Próximamente)').disabled).toBe(true);
-    expect(screen.getByText(/Paginación: Próximamente/i)).toBeTruthy();
+    expect(screen.getByLabelText('Buscar usuario').disabled).toBe(false);
+    expect(screen.getByLabelText('Página anterior').disabled).toBe(true);
+    expect(screen.getByLabelText('Página siguiente').disabled).toBe(true);
+    expect(screen.getByText('Página 1 de 1')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Nuevo usuario/i }));
+    expect(screen.getByLabelText('Rol').disabled).toBe(false);
+    expect(screen.queryByText(/Asignar rol al crear estará disponible próximamente/i)).toBeNull();
+  });
+
+  it('degrades safely with legacy flat array: hides pagination and disables role on create', async () => {
+    UserService.getUsers.mockResolvedValue({ data: baseUsers });
+    renderPage();
+
+    expect(await screen.findByText('Admin User')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+    expect(screen.queryByText(/Página 1 de/)).toBeNull();
+    expect(screen.getByLabelText('Buscar usuario').disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Nuevo usuario/i }));
+    expect(screen.getByLabelText('Rol (Próximamente)').disabled).toBe(true);
+    expect(screen.getByText(/Asignar rol al crear estará disponible próximamente/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Buscar usuario'), { target: { value: 'premium' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar usuarios' }));
+    await waitFor(() => expect(screen.queryByText('Admin User')).toBeNull());
+    expect(screen.getByText('premium@test.com')).toBeTruthy();
+  });
+
+  it('searches server-side and paginates with page/per_page', async () => {
+    UserService.getUsers.mockImplementation(async (params = {}) => {
+      if (params.q === 'ana') {
+        return { data: { current_page: 1, per_page: 20, total_entries: 1, users: [{ id: 9, name: 'Ana', email: 'ana@test.com', username: 'ana', role: 'player' }] } };
+      }
+      if (params.page === 2) {
+        return { data: { current_page: 2, per_page: 20, total_entries: 45, users: [{ id: 21, name: 'Page Two', email: 'p2@test.com', username: 'p2', role: 'player' }] } };
+      }
+      return { data: { current_page: 1, per_page: 20, total_entries: 45, users: baseUsers } };
+    });
+    renderPage();
+    await screen.findByText('Admin User');
+    expect(screen.getByText('Página 1 de 3')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    await waitFor(() => expect(UserService.getUsers).toHaveBeenCalledWith({ page: 2, per_page: 20 }));
+    expect(await screen.findByText('Page Two')).toBeTruthy();
+    expect(screen.getByText('Página 2 de 3')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Buscar usuario'), { target: { value: 'ana' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar usuarios' }));
+    await waitFor(() => expect(UserService.getUsers).toHaveBeenCalledWith({ page: 1, per_page: 20, q: 'ana' }));
+    expect(await screen.findByText('Ana')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 1')).toBeTruthy();
   });
 
   it('handles empty user list', async () => {
-    UserService.getUsers.mockResolvedValue({ data: [] });
+    UserService.getUsers.mockResolvedValue({ data: { current_page: 1, per_page: 20, total_entries: 0, users: [] } });
     renderPage();
 
     expect(await screen.findByText(/No hay usuarios registrados/i)).toBeTruthy();
@@ -59,24 +109,25 @@ describe('V2AdminUsers', () => {
     expect(UserService.getUsers).toHaveBeenCalledTimes(2);
   });
 
-  it('creates a user without sending role (disabled Próximamente) and refreshes list', async () => {
-    UserService.createUser.mockResolvedValue({ data: { id: 3 } });
+  it('creates a user with role and refreshes list', async () => {
+    const createdUsers = [...baseUsers];
+    UserService.getUsers.mockImplementation(async () => ({
+      data: { current_page: 1, per_page: 20, total_entries: createdUsers.length, users: createdUsers },
+    }));
+    UserService.createUser.mockImplementation(async (payload) => {
+      createdUsers.push({ id: 3, ...payload });
+      return { data: { id: 3 } };
+    });
     renderPage();
     await screen.findByText('Admin User');
 
     fireEvent.click(screen.getByRole('button', { name: /Nuevo usuario/i }));
-    expect(screen.getByRole('heading', { name: 'Crear usuario' })).toBeTruthy();
-    expect(screen.getByLabelText('Rol (Próximamente)').disabled).toBe(true);
-    expect(screen.getByText(/Asignar otro rol al crear estará disponible próximamente/i)).toBeTruthy();
-
-    UserService.getUsers.mockResolvedValue({
-      data: [...mockUsers, { id: 3, name: 'Nuevo E2E', email: 'e2e@test.com', username: 'nuevo', role: 'player' }],
-    });
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nuevo E2E' } });
     fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'nuevo' } });
     fireEvent.change(screen.getByLabelText('Email *'), { target: { value: 'e2e@test.com' } });
     fireEvent.change(screen.getByLabelText('Contraseña *'), { target: { value: 'secret123' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña *'), { target: { value: 'secret123' } });
+    fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'admin' } });
     fireEvent.click(screen.getByRole('button', { name: /Crear usuario/i }));
 
     await waitFor(() => {
@@ -86,6 +137,7 @@ describe('V2AdminUsers', () => {
         email: 'e2e@test.com',
         password: 'secret123',
         password_confirmation: 'secret123',
+        role: 'admin',
       });
     });
     expect(await screen.findByText('Nuevo E2E')).toBeTruthy();

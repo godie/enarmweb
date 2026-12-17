@@ -43,6 +43,7 @@ describe("UserService", () => {
 
   describe("createPlayer", () => {
     it("should call axios.post with correct URL and player params", async () => {
+      localStorage.removeItem('token');
       const params = { name: "Test Player", score: 100 };
       const expectedUrl = "http://api.example.com/users";
       vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
@@ -52,6 +53,35 @@ describe("UserService", () => {
 
       expect(BaseService.getURL).toHaveBeenCalledWith("users");
       expect(axios.post).toHaveBeenCalledWith(expectedUrl, { user: params });
+    });
+
+    it("sends admin Authorization header and role when token exists", async () => {
+      localStorage.setItem('token', 'admin-token');
+      const params = { name: "Admin Created", email: "admin-created@test.com", role: "admin" };
+      const expectedUrl = "http://api.example.com/users";
+      vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
+      vi.mocked(axios.post).mockResolvedValue({ data: { id: 2, ...params } });
+
+      await UserService.createUser(params);
+
+      expect(axios.post).toHaveBeenCalledWith(expectedUrl, { user: params }, {
+        headers: { Authorization: "bearer admin-token" }
+      });
+      localStorage.removeItem('token');
+    });
+
+    it("passes pagination/search params to getUsers", async () => {
+      const expectedUrl = "http://api.example.com/users";
+      vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
+      vi.mocked(UserService.getHeaders).mockReturnValue({ headers: { Authorization: "bearer t" }, params: {} });
+      vi.mocked(axios.get).mockResolvedValue({ data: { users: [], current_page: 2, per_page: 20, total_entries: 0 } });
+
+      await UserService.getUsers({ page: 2, per_page: 20, q: "ana" });
+
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
+        headers: { Authorization: "bearer t" },
+        params: { page: 2, per_page: 20, q: "ana" }
+      });
     });
 
     it("should return the response from axios.post", async () => {
