@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
 const V2AdminPreguntas = () => {
@@ -18,6 +19,8 @@ const V2AdminPreguntas = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
+    const [search, setSearch] = useState('');
+    const [pageSize, setPageSize] = useState(10);
 
     useEffect(() => {
         let active = true;
@@ -33,14 +36,42 @@ const V2AdminPreguntas = () => {
         if (showLoader) setLoading(true);
         setError(null);
         try {
-            const response = await ExamService.getAllQuestions({ page: queryPage });
+            const term = search.trim();
+            const params = { page: queryPage, per_page: pageSize };
+            if (term) params.q = term;
+            const response = await ExamService.getAllQuestions(params);
             const data = response.data || {};
             const list = Array.isArray(data) ? data : (Array.isArray(data.questions) ? data.questions : []);
-            const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : (list.length || 1);
+            const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : pageSize;
             const total = Number(data.total_entries) || list.length;
             const current = Number(data.current_page) || queryPage;
-            setPreguntas(list);
-            setPagination({ current, perPage, total });
+            const matches = (question) => String(question.text || '').toLowerCase().includes(term.toLowerCase());
+            // Mientras la API desplegada no aplique ?q, se pagina localmente sobre todas las preguntas.
+            if (term && list.length > 0 && !list.every(matches)) {
+                const allResponse = await ExamService.getAllQuestions({ page: 1, per_page: 100 });
+                const allData = allResponse.data || {};
+                let all = Array.isArray(allData.questions) ? allData.questions : [];
+                const allPerPage = Number(allData.per_page) > 0 ? Number(allData.per_page) : 100;
+                const allPages = Math.max(1, Math.ceil((Number(allData.total_entries) || all.length) / allPerPage));
+                if (allPages > 1) {
+                    const rest = await Promise.all(
+                        Array.from({ length: allPages - 1 }, (_, index) =>
+                            ExamService.getAllQuestions({ page: index + 2, per_page: allPerPage })
+                                .then((res) => (Array.isArray(res.data?.questions) ? res.data.questions : []))
+                        )
+                    );
+                    rest.forEach((pageItems) => { all = all.concat(pageItems); });
+                }
+                const filtered = all.filter(matches);
+                const localTotalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+                const localPage = Math.min(Math.max(1, queryPage), localTotalPages);
+                const start = (localPage - 1) * pageSize;
+                setPreguntas(filtered.slice(start, start + pageSize));
+                setPagination({ current: localPage, perPage: pageSize, total: filtered.length });
+            } else {
+                setPreguntas(list);
+                setPagination({ current, perPage, total });
+            }
         } catch (err) {
             console.error('Error loading questions:', err);
             setPreguntas([]);
@@ -48,7 +79,7 @@ const V2AdminPreguntas = () => {
         } finally {
             if (showLoader) setLoading(false);
         }
-    }, [queryPage]);
+    }, [queryPage, search, pageSize]);
 
     useEffect(() => {
         loadPreguntas();
@@ -58,10 +89,22 @@ const V2AdminPreguntas = () => {
     const totalPages = pagination.perPage > 0
         ? Math.max(1, Math.ceil(pagination.total / pagination.perPage))
         : 1;
+    const currentPageSize = pagination.perPage || pageSize;
+    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
 
     const goToPage = (target) => {
         if (target < 1 || target > totalPages || target === pagination.current) return;
         history.push(`/admin/questions?page=${target}`);
+    };
+
+    const handleSearchChange = (value) => {
+        if (queryPage !== 1) history.push('/admin/questions?page=1');
+        setSearch(value);
+    };
+
+    const handlePageSizeChange = (value) => {
+        if (queryPage !== 1) history.push('/admin/questions?page=1');
+        setPageSize(value);
     };
 
     const handleDelete = async (question) => {
@@ -112,6 +155,16 @@ const V2AdminPreguntas = () => {
                     </button>
                 </div>
             )}
+
+            <V2AdminToolbar
+                searchLabel="Buscar pregunta"
+                searchPlaceholder="Texto de la pregunta"
+                searchValue={search}
+                onSearchChange={handleSearchChange}
+                pageSize={currentPageSize}
+                onPageSizeChange={handlePageSizeChange}
+                pageSizeOptions={currentPageSizeOptions}
+            />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
                 <div className="v2-table-wrap">
@@ -184,6 +237,13 @@ const V2AdminPreguntas = () => {
                     </table>
                 </div>
             </div>
+
+            <V2TableFooter
+                start={pagination.total === 0 ? 0 : (pagination.current - 1) * currentPageSize + 1}
+                end={Math.min(pagination.current * currentPageSize, pagination.total)}
+                total={pagination.total}
+                itemLabel="preguntas"
+            />
 
             <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
                 <span className="v2-label-medium v2-opacity-70">

@@ -52,7 +52,7 @@ describe('V2AdminCasos', () => {
     const { container } = renderPage();
 
     expect(await screen.findByText('Casos Clínicos (5)')).toBeTruthy();
-    expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1);
+    expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { per_page: 10 });
     expect(ExamService.getCaso).toHaveBeenCalledWith(10);
     expect(ExamService.getCaso).toHaveBeenCalledWith(11);
 
@@ -74,7 +74,7 @@ describe('V2AdminCasos', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
     expect(await screen.findByText('Página 2 de 3 · 5 casos')).toBeTruthy();
-    await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(2));
+    await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(2, { per_page: 10 }));
     expect(container.querySelector('table tbody tr').textContent).toContain('Caso C');
   });
 

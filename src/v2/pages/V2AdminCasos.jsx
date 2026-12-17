@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
 const STATUS_LABELS = {
@@ -23,6 +24,8 @@ const V2AdminCasos = () => {
     const [pagination, setPagination] = useState({ current: currentPage, perPage: 0, total: 0 });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [search, setSearch] = useState('');
+    const [pageSize, setPageSize] = useState(10);
 
     useEffect(() => {
         let active = true;
@@ -38,7 +41,11 @@ const V2AdminCasos = () => {
         setLoading(true);
         setError(null);
         try {
-            const response = await ExamService.getClinicalCases(currentPage);
+            const term = search.trim();
+            const response = await ExamService.getClinicalCases(currentPage, {
+                per_page: pageSize,
+                ...(term ? { q: term } : {}),
+            });
             const data = response.data || {};
             const list = Array.isArray(data.clinical_cases) ? data.clinical_cases : [];
             const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : (list.length || 1);
@@ -75,7 +82,7 @@ const V2AdminCasos = () => {
         } finally {
             setLoading(false);
         }
-    }, [currentPage]);
+    }, [currentPage, search, pageSize]);
 
     useEffect(() => {
         loadCasos();
@@ -85,10 +92,23 @@ const V2AdminCasos = () => {
     const totalPages = pagination.perPage > 0
         ? Math.max(1, Math.ceil(pagination.total / pagination.perPage))
         : 1;
+    const currentPageSize = pagination.perPage || pageSize;
+    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
 
     const goToPage = (target) => {
         if (target < 1 || target > totalPages || target === pagination.current) return;
         history.push(`/admin/casos/${target}`);
+    };
+
+    const handleSearchChange = (value) => {
+        const targetPage = value.trim() ? 1 : pagination.current;
+        if (targetPage !== pagination.current) history.push(`/admin/casos/${targetPage}`);
+        setSearch(value);
+    };
+
+    const handlePageSizeChange = (value) => {
+        if (pagination.current !== 1) history.push('/admin/casos/1');
+        setPageSize(value);
     };
 
     if (loading) {
@@ -120,6 +140,16 @@ const V2AdminCasos = () => {
                     </button>
                 </div>
             )}
+
+            <V2AdminToolbar
+                searchLabel="Buscar caso"
+                searchPlaceholder="Nombre del caso"
+                searchValue={search}
+                onSearchChange={handleSearchChange}
+                pageSize={currentPageSize}
+                onPageSizeChange={handlePageSizeChange}
+                pageSizeOptions={currentPageSizeOptions}
+            />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
                 <div className="v2-table-wrap">
@@ -173,6 +203,13 @@ const V2AdminCasos = () => {
                     </table>
                 </div>
             </div>
+
+            <V2TableFooter
+                start={pagination.total === 0 ? 0 : (pagination.current - 1) * currentPageSize + 1}
+                end={Math.min(pagination.current * currentPageSize, pagination.total)}
+                total={pagination.total}
+                itemLabel="casos"
+            />
 
             <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
                 <span className="v2-label-medium v2-opacity-70">

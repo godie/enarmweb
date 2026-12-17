@@ -2786,3 +2786,34 @@ button:focus-visible,
 .v2-row-actions-menu-item i {
   font-size: 20px;
 }
+
+/* Admin toolbar and table footer (#196) */
+.v2-admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.v2-admin-toolbar .v2-form-group {
+  margin-bottom: 0;
+}
+
+.v2-admin-toolbar-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.v2-admin-toolbar-filter {
+  flex: 0 1 200px;
+  min-width: 160px;
+}
+
+.v2-admin-toolbar-pagesize {
+  flex: 0 0 100px;
+}
+
+.v2-admin-table-footer {
+  margin-top: 16px;
+}

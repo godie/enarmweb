@@ -3,6 +3,7 @@ import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import { confirmDialog } from '../../services/AlertService';
 import ExamService from '../../services/ExamService';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
 const STATUS_LABELS = {
@@ -17,6 +18,7 @@ const V2AdminFlashcards = () => {
     const [flashcards, setFlashcards] = useState([]);
     const [categories, setCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
+    const [pageSize, setPageSize] = useState(10);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
@@ -79,6 +81,8 @@ const V2AdminFlashcards = () => {
         });
     }, [flashcards, filters]);
 
+    const visibleFlashcards = filteredFlashcards.slice(0, pageSize);
+
     if (loading) {
         return (
             <div className="v2-center-state v2-p-40" role="status" aria-label="Cargando flashcards">
@@ -116,32 +120,24 @@ const V2AdminFlashcards = () => {
                 </div>
             )}
 
-            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24">
-                <div className="v2-form-group v2-flex-1 v2-m-0" style={{ minWidth: '220px' }}>
-                    <label htmlFor="flashcard-search">Buscar en frente/reverso</label>
-                    <input
-                        id="flashcard-search"
-                        className="v2-input"
-                        type="search"
-                        value={filters.text}
-                        onChange={(event) => setFilters((prev) => ({ ...prev, text: event.target.value }))}
-                    />
-                </div>
-                <div className="v2-form-group v2-m-0" style={{ minWidth: '200px' }}>
-                    <label htmlFor="flashcard-filter-category">Especialidad</label>
-                    <select
-                        id="flashcard-filter-category"
-                        className="v2-input v2-select"
-                        value={filters.categoryId}
-                        onChange={(event) => setFilters((prev) => ({ ...prev, categoryId: event.target.value }))}
-                    >
-                        <option value="">Todas</option>
-                        {categories.map((category) => (
-                            <option key={category.id} value={String(category.id)}>{category.name}</option>
-                        ))}
-                    </select>
-                </div>
-            </div>
+            <V2AdminToolbar
+                searchLabel="Buscar en frente/reverso"
+                searchPlaceholder="Frente o reverso"
+                searchValue={filters.text}
+                onSearchChange={(text) => setFilters((prev) => ({ ...prev, text }))}
+                filters={[{
+                    id: 'flashcard-filter-category',
+                    label: 'Especialidad',
+                    value: filters.categoryId,
+                    onChange: (event) => setFilters((prev) => ({ ...prev, categoryId: event.target.value })),
+                    options: [
+                        { value: '', label: 'Todas' },
+                        ...categories.map((category) => ({ value: String(category.id), label: category.name })),
+                    ],
+                }]}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+            />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
                 <div className="v2-table-wrap">
@@ -156,14 +152,14 @@ const V2AdminFlashcards = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredFlashcards.length === 0 ? (
+                            {visibleFlashcards.length === 0 ? (
                                 <tr>
                                     <td colSpan="5" className="v2-text-center v2-p-40">
                                         <p className="v2-body-medium v2-opacity-70 v2-m-0">No se encontraron flashcards con los filtros actuales.</p>
                                     </td>
                                 </tr>
                             ) : (
-                                filteredFlashcards.map((card) => (
+                                visibleFlashcards.map((card) => (
                                     <tr key={card.id}>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{card.front}</td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">{card.back}</td>
@@ -200,6 +196,7 @@ const V2AdminFlashcards = () => {
                     </table>
                 </div>
             </div>
+            <V2TableFooter start={visibleFlashcards.length ? 1 : 0} end={visibleFlashcards.length} total={filteredFlashcards.length} itemLabel="flashcards" />
         </div>
     );
 };

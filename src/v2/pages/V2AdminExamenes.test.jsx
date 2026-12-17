@@ -53,10 +53,11 @@ describe('V2AdminExamenes', () => {
     await screen.findByText('Examen E2E');
 
     fireEvent.change(screen.getByLabelText('Buscar examen'), { target: { value: 'E2E' } });
-    expect(container.querySelectorAll('table tbody tr').length).toBe(1);
+    await waitFor(() => expect(container.querySelectorAll('table tbody tr').length).toBe(1), { timeout: 1200 });
     expect(container.querySelector('table tbody tr').textContent).toContain('Examen E2E');
 
     fireEvent.change(screen.getByLabelText('Buscar examen'), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByText('Mostrando 1–2 de 2 exámenes')).toBeTruthy(), { timeout: 1200 });
     await waitFor(() => expect(screen.getByLabelText('Especialidad').options.length).toBe(3));
     fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '2' } });
     expect(container.querySelectorAll('table tbody tr').length).toBe(1);

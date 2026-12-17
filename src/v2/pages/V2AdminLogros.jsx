@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import AchievementService from '../../services/AchievementService';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
 // V2 reemplazo de components/admin/AchievementTable.jsx.
@@ -10,6 +11,8 @@ const V2AdminLogros = () => {
     const [logros, setLogros] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [search, setSearch] = useState('');
+    const [pageSize, setPageSize] = useState(10);
 
     const load = useCallback(async () => {
         try {
@@ -24,6 +27,16 @@ const V2AdminLogros = () => {
     }, []);
 
     useEffect(() => { load(); }, [load]);
+
+    const filtered = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        if (!term) return logros;
+        return logros.filter((item) =>
+            String(item.name || '').toLowerCase().includes(term) ||
+            String(item.description || '').toLowerCase().includes(term)
+        );
+    }, [logros, search]);
+    const visible = filtered.slice(0, pageSize);
 
     const onDelete = async (logro) => {
         if (!window.confirm(`¿Deseas eliminar el logro "${logro.name}"?`)) return;
@@ -57,6 +70,15 @@ const V2AdminLogros = () => {
                 </div>
             )}
 
+            <V2AdminToolbar
+                searchLabel="Buscar logro"
+                searchPlaceholder="Nombre o descripción"
+                searchValue={search}
+                onSearchChange={setSearch}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+            />
+
             <div className="v2-card v2-p-0 v2-overflow-hidden">
                 <table className="highlight responsive-table v2-table">
                     <thead className="v2-bg-surface-variant">
@@ -70,9 +92,9 @@ const V2AdminLogros = () => {
                     <tbody>
                         {loading ? (
                             <tr><td colSpan="4" className="v2-text-center v2-p-40" role="status" aria-label="Cargando logros">Cargando…</td></tr>
-                        ) : logros.length === 0 ? (
-                            <tr><td colSpan="4" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">No hay logros configurados.</p></td></tr>
-                        ) : logros.map((logro) => (
+                        ) : visible.length === 0 ? (
+                            <tr><td colSpan="4" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">{logros.length === 0 ? 'No hay logros configurados.' : 'No se encontraron logros.'}</p></td></tr>
+                        ) : visible.map((logro) => (
                             <tr key={logro.id}>
                                 <td className="v2-body-medium v2-px-24">{logro.name}</td>
                                 <td className="v2-body-medium">{logro.description}</td>
@@ -90,6 +112,7 @@ const V2AdminLogros = () => {
                     </tbody>
                 </table>
             </div>
+            <V2TableFooter start={visible.length ? 1 : 0} end={visible.length} total={filtered.length} itemLabel="logros" />
         </div>
     );
 };

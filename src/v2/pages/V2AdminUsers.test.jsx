@@ -47,7 +47,6 @@ describe('V2AdminUsers', () => {
     expect(screen.getByLabelText('Página siguiente').disabled).toBe(true);
     expect(screen.getByText('Página 1 de 1')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Más acciones para admin@test.com' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Buscar usuarios' }).className).toContain('v2-btn-sm');
     expect(screen.getByRole('button', { name: /Nuevo usuario/i }).className).toContain('v2-btn-sm');
 
     fireEvent.click(screen.getByRole('button', { name: /Nuevo usuario/i }));
@@ -69,8 +68,7 @@ describe('V2AdminUsers', () => {
     expect(screen.getByText(/Asignar rol al crear estará disponible próximamente/i)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Buscar usuario'), { target: { value: 'premium' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar usuarios' }));
-    await waitFor(() => expect(screen.queryByText('Admin User')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Admin User')).toBeNull(), { timeout: 1200 });
     expect(screen.getByText('premium@test.com')).toBeTruthy();
   });
 
@@ -94,8 +92,7 @@ describe('V2AdminUsers', () => {
     expect(screen.getByText('Página 2 de 3')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Buscar usuario'), { target: { value: 'ana' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar usuarios' }));
-    await waitFor(() => expect(UserService.getUsers).toHaveBeenCalledWith({ page: 1, per_page: 20, q: 'ana' }));
+    await waitFor(() => expect(UserService.getUsers).toHaveBeenCalledWith({ page: 1, per_page: 20, q: 'ana' }), { timeout: 1200 });
     expect(await screen.findByText('Ana')).toBeTruthy();
     expect(screen.getByText('Página 1 de 1')).toBeTruthy();
   });

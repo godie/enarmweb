@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import EnarmUtil from '../../modules/EnarmUtil';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
 // V2 reemplazo de components/admin/Especialidades.jsx (Materialize).
@@ -11,6 +12,8 @@ const V2AdminEspecialidades = () => {
     const [especialidades, setEspecialidades] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [search, setSearch] = useState('');
+    const [pageSize, setPageSize] = useState(10);
 
     useEffect(() => {
         ExamService.loadCategories()
@@ -21,6 +24,16 @@ const V2AdminEspecialidades = () => {
             })
             .finally(() => setLoading(false));
     }, []);
+
+    const filtered = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        if (!term) return especialidades;
+        return especialidades.filter((item) =>
+            String(item.name || '').toLowerCase().includes(term) ||
+            String(item.description || '').toLowerCase().includes(term)
+        );
+    }, [especialidades, search]);
+    const visible = filtered.slice(0, pageSize);
 
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
@@ -46,6 +59,15 @@ const V2AdminEspecialidades = () => {
                 </div>
             )}
 
+            <V2AdminToolbar
+                searchLabel="Buscar especialidad"
+                searchPlaceholder="Nombre o descripción"
+                searchValue={search}
+                onSearchChange={setSearch}
+                pageSize={pageSize}
+                onPageSizeChange={setPageSize}
+            />
+
             <div className="v2-card v2-p-0 v2-overflow-hidden">
                 <table className="highlight responsive-table v2-table">
                     <thead className="v2-bg-surface-variant">
@@ -58,9 +80,9 @@ const V2AdminEspecialidades = () => {
                     <tbody>
                         {loading ? (
                             <tr><td colSpan="3" className="v2-text-center v2-p-40" role="status" aria-label="Cargando especialidades">Cargando…</td></tr>
-                        ) : especialidades.length === 0 ? (
-                            <tr><td colSpan="3" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">No hay especialidades registradas.</p></td></tr>
-                        ) : especialidades.map((e) => (
+                        ) : visible.length === 0 ? (
+                            <tr><td colSpan="3" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">{especialidades.length === 0 ? 'No hay especialidades registradas.' : 'No se encontraron especialidades.'}</p></td></tr>
+                        ) : visible.map((e) => (
                             <tr key={e.id}>
                                 <td className="v2-body-medium v2-px-24">{e.name}</td>
                                 <td className="v2-body-medium">{e.description}</td>
@@ -74,6 +96,7 @@ const V2AdminEspecialidades = () => {
                     </tbody>
                 </table>
             </div>
+            <V2TableFooter start={visible.length ? 1 : 0} end={visible.length} total={filtered.length} itemLabel="especialidades" />
         </div>
     );
 };

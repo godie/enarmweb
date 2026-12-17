@@ -66,7 +66,7 @@ describe('V2AdminPreguntas', () => {
     const { container } = renderPage();
 
     expect(await screen.findByText('Gestión de Preguntas (5)')).toBeTruthy();
-    expect(ExamService.getAllQuestions).toHaveBeenCalledWith({ page: 1 });
+    expect(ExamService.getAllQuestions).toHaveBeenCalledWith({ page: 1, per_page: 10 });
     const rows = container.querySelectorAll('table tbody tr');
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('¿Pregunta E2E uno?');
@@ -85,7 +85,7 @@ describe('V2AdminPreguntas', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
     expect(await screen.findByText('Página 2 de 3 · 5 preguntas')).toBeTruthy();
-    await waitFor(() => expect(ExamService.getAllQuestions).toHaveBeenCalledWith({ page: 2 }));
+    await waitFor(() => expect(ExamService.getAllQuestions).toHaveBeenCalledWith({ page: 2, per_page: 10 }));
     expect(container.querySelector('table tbody tr').textContent).toContain('¿Pregunta página 2?');
   });
 
