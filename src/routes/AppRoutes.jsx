@@ -1,4 +1,4 @@
-import { Route, Redirect, Switch, generatePath, Link } from "react-router-dom";
+import { Route, Redirect, Switch, generatePath } from "react-router-dom";
 import Auth from "../modules/Auth";
 // ScrollToTop component (to be implemented in Phase 5)
 // import { ScrollToTop } from "../components/custom";
@@ -54,12 +54,16 @@ import V2AdminEspecialidadForm from "../v2/pages/V2AdminEspecialidadForm";
 import V2AdminLogros from "../v2/pages/V2AdminLogros";
 import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
 
-// V1 Admin (temporal: listas/edición de casos y exámenes mientras llega V2)
+// V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
 import CasoTable from "../components/admin/CasoTable";
 import CasoContainer from "../components/admin/CasoContainer";
 import UserForm from "../components/admin/UserForm";
 import ExamenTable from "../components/admin/ExamenTable";
 import ExamenForm from "../components/admin/ExamenForm";
+import QuestionTable from "../components/admin/QuestionTable";
+import QuestionDetail from "../components/admin/QuestionDetail";
+import FlashcardTable from "../components/admin/FlashcardTable";
+import FlashcardCreate from "../pages/Player/FlashcardCreate";
 
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
 function redirectWithParams(to) {
@@ -174,17 +178,8 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/players" exact component={() => <Redirect to="/admin/usuarios" />} />
       <PrivateRoute path="/admin/players/new" component={(props) => (<AdminLegacy><UserForm {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/flashcards/moderacion" exact component={() => (<V2AdminApp><V2AdminFlashcardModeration /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/flashcards" component={() => (
-        <AdminPlaceholder
-          icon='style'
-          title='Flashcards'
-          description='La gestión de flashcards estará disponible en una próxima fase. Por ahora puedes moderar las generadas por IA.'
-        >
-          <Link to='/admin/flashcards/moderacion' className='v2-btn-tonal'>
-            Ir a moderación de flashcards
-          </Link>
-        </AdminPlaceholder>
-      )} />
+      <PrivateRoute path="/admin/flashcards" exact component={(props) => (<AdminLegacy><FlashcardTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/flashcards/new" exact component={(props) => (<AdminLegacy><FlashcardCreate {...props} /></AdminLegacy>)} />
       <PrivateRoute path="/admin/especialidades" exact component={() => (<V2AdminApp><V2AdminEspecialidades /></V2AdminApp>)} />
       <PrivateRoute path="/admin/new/especialidad" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/edit/especialidad/:identificador" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
@@ -198,13 +193,10 @@ export default function AppRoutes() {
           description='La revisión de contribuciones de casos clínicos estará disponible en una próxima fase.'
         />
       )} />
-      <PrivateRoute path="/admin/questions" component={() => (
-        <AdminPlaceholder
-          icon='help'
-          title='Preguntas'
-          description='La gestión de preguntas estará disponible en una próxima fase.'
-        />
-      )} />
+      <PrivateRoute path="/admin/questions" exact component={(props) => (<AdminLegacy><QuestionTable {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/questions/new" exact component={(props) => (<AdminLegacy><QuestionDetail mode="create" {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/questions/:id/edit" exact component={(props) => (<AdminLegacy><QuestionDetail mode="edit" {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/questions/:id" exact component={(props) => (<AdminLegacy><QuestionDetail mode="view" {...props} /></AdminLegacy>)} />
 
       {/* Casos y exámenes: listas y editores actuales dentro del shell V2 mientras llega su pantalla V2 */}
       <PrivateRoute path="/admin/casos" exact component={() => <Redirect to="/admin/casos/1" />} />

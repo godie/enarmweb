@@ -89,6 +89,9 @@ vi.mock('../components/admin/Summary', () => ({ default: () => <div data-testid=
 vi.mock('../components/admin/ExamenTable', () => ({ default: () => <div data-testid="examtable-mock">ExamenTable</div> }));
 vi.mock('../components/admin/ExamenForm', () => ({ default: () => <div data-testid="examform-mock">ExamenForm</div> }));
 vi.mock('../components/admin/UserForm', () => ({ default: () => <div data-testid="userform-mock">UserForm</div> }));
+vi.mock('../components/admin/QuestionTable', () => ({ default: () => <div data-testid="questiontable-mock">QuestionTable</div> }));
+vi.mock('../components/admin/QuestionDetail', () => ({ default: ({ mode }) => <div data-testid="questiondetail-mock">QuestionDetail:{mode}</div> }));
+vi.mock('../components/admin/FlashcardTable', () => ({ default: () => <div data-testid="flashcardtable-mock">FlashcardTable</div> }));
 
 // --- Mock Other Components ---
 vi.mock('../components/Logout', () => ({
@@ -338,11 +341,25 @@ describe('AppRoutes', () => {
       await waitFor(() => expect(screen.getByTestId('v2-admin-users-mock')).toBeInTheDocument());
     });
 
-    it('renders Preguntas placeholder inside V2AdminApp for /admin/questions', async () => {
+    it('keeps legacy QuestionTable inside V2AdminApp for /admin/questions', async () => {
       renderWithRouter(['/admin/questions']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByRole('heading', { name: 'Preguntas' })).toBeInTheDocument();
-      expect(screen.getByText(/gestión de preguntas estará disponible/i)).toBeInTheDocument();
+      expect(screen.getByTestId('questiontable-mock')).toBeInTheDocument();
+    });
+
+    it('keeps legacy QuestionDetail create/view/edit inside V2AdminApp', async () => {
+      renderWithRouter(['/admin/questions/new']);
+      await waitFor(() => expect(screen.getByTestId('questiondetail-mock').textContent).toContain('create'));
+    });
+
+    it('keeps legacy QuestionDetail view inside V2AdminApp for /admin/questions/42', async () => {
+      renderWithRouter(['/admin/questions/42']);
+      await waitFor(() => expect(screen.getByTestId('questiondetail-mock').textContent).toContain('view'));
+    });
+
+    it('keeps legacy QuestionDetail edit inside V2AdminApp for /admin/questions/42/edit', async () => {
+      renderWithRouter(['/admin/questions/42/edit']);
+      await waitFor(() => expect(screen.getByTestId('questiondetail-mock').textContent).toContain('edit'));
     });
 
     it('renders Contribuciones placeholder inside V2AdminApp for /admin/contribuciones', async () => {
@@ -379,6 +396,18 @@ describe('AppRoutes', () => {
       renderWithRouter(['/admin/flashcards/moderacion']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
       expect(screen.getByTestId('v2-admin-moderation-mock')).toBeInTheDocument();
+    });
+
+    it('keeps legacy FlashcardTable inside V2AdminApp for /admin/flashcards', async () => {
+      renderWithRouter(['/admin/flashcards']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('flashcardtable-mock')).toBeInTheDocument();
+    });
+
+    it('keeps legacy FlashcardCreate inside V2AdminApp for /admin/flashcards/new', async () => {
+      renderWithRouter(['/admin/flashcards/new']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('flashcardcreate-mock')).toBeInTheDocument();
     });
   });
 
