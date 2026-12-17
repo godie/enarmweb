@@ -120,4 +120,67 @@ describe('V2ResetPassword', () => {
       expect(PasswordService.validateToken).toHaveBeenCalledWith('preferred-hash');
     });
   });
+
+  it('logs status-only diagnostics when token validation fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sensitiveError = {
+      response: { status: 500, data: { error: 'server error' } },
+      config: { data: JSON.stringify({ token: 'secret-validate-token' }) }
+    };
+    PasswordService.validateToken.mockRejectedValue(sensitiveError);
+
+    render(
+      <MemoryRouter initialEntries={['/reset-password#token=secret-validate-token']}>
+        <V2ResetPassword />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Enlace inválido o expirado/i)).toBeTruthy();
+    });
+
+    expect(errorSpy).toHaveBeenCalledWith('Error validating token', { status: 500 });
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('secret-validate-token');
+    errorSpy.mockRestore();
+  });
+
+  it('logs status-only diagnostics when password reset submission fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
+    const sensitiveError = {
+      response: { status: 422, data: { error: 'Token expirado' } },
+      config: {
+        data: JSON.stringify({
+          token: 'secret-submit-token',
+          password: 'SuperSecretPassword123!'
+        })
+      }
+    };
+    PasswordService.resetPassword.mockRejectedValue(sensitiveError);
+
+    render(
+      <MemoryRouter initialEntries={['/reset-password#token=secret-submit-token']}>
+        <V2ResetPassword />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => screen.getByLabelText(/Nueva contraseña/i));
+    fireEvent.change(screen.getByLabelText(/Nueva contraseña/i), {
+      target: { value: 'SuperSecretPassword123!' }
+    });
+    fireEvent.change(screen.getByLabelText(/Confirma tu contraseña/i), {
+      target: { value: 'SuperSecretPassword123!' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar contraseña/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Token expirado/i)).toBeTruthy();
+    });
+
+    expect(errorSpy).toHaveBeenCalledWith('Error resetting password', { status: 422 });
+    const logged = JSON.stringify(errorSpy.mock.calls);
+    expect(logged).not.toContain('secret-submit-token');
+    expect(logged).not.toContain('SuperSecretPassword123!');
+    errorSpy.mockRestore();
+  });
 });

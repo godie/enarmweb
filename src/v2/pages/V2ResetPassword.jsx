@@ -45,7 +45,7 @@ const V2ResetPassword = () => {
         const response = await PasswordService.validateToken(token);
         setTokenValid(Boolean(response.data?.valid));
       } catch (err) {
-        console.error('Error validating token:', err);
+        console.error('Error validating token', { status: err?.response?.status ?? 'network_error' });
         setTokenValid(false);
       } finally {
         setValidating(false);
@@ -73,7 +73,7 @@ const V2ResetPassword = () => {
       });
       setDone(true);
     } catch (err) {
-      console.error('Error resetting password:', err);
+      console.error('Error resetting password', { status: err?.response?.status ?? 'network_error' });
       setError(err.response?.data?.error || 'No pudimos restablecer tu contraseña. Intenta más tarde.');
     } finally {
       setLoading(false);
