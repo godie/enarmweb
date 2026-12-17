@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
@@ -8,6 +8,7 @@ const V2PracticaLanding = () => {
     const [selectedCategoryId, setSelectedCategoryId] = useState(null);
     const {
         visibleSpecialties: categories,
+        mySpecialties,
         loading,
         error,
         retry,
@@ -17,11 +18,13 @@ const V2PracticaLanding = () => {
         toggleShowAll,
     } = useMySpecialties();
 
-    useEffect(() => {
-        if (selectedCategoryId != null && !categories.some((category) => String(category.id) === String(selectedCategoryId))) {
+    const handleToggleShowAll = () => {
+        if (showAll && selectedCategoryId != null
+            && !mySpecialties.some((category) => String(category.id) === String(selectedCategoryId))) {
             setSelectedCategoryId(null);
         }
-    }, [categories, selectedCategoryId]);
+        toggleShowAll();
+    };
 
     const handleStart = () => {
         const visibleSelection = categories.find((category) => String(category.id) === String(selectedCategoryId));
@@ -47,7 +50,7 @@ const V2PracticaLanding = () => {
                             <button
                                 type='button'
                                 className='v2-btn-flat v2-label-medium'
-                                onClick={toggleShowAll}
+                                onClick={handleToggleShowAll}
                                 aria-expanded={showAll}
                                 aria-controls='practica-specialties-list'
                             >

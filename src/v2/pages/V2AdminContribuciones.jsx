@@ -278,7 +278,7 @@ const V2AdminContribuciones = () => {
                 <V2AdminDialog labelledBy="reject-dialog-title" onClose={closeReject}>
                     <h2 id="reject-dialog-title" className="v2-title-large v2-mb-8">Rechazar contribución</h2>
                     <p className="v2-body-medium v2-opacity-70 v2-mb-16">
-                        Explica el motivo de rechazo para "{rejectTarget.name}".
+                        Explica el motivo de rechazo para &quot;{rejectTarget.name}&quot;.
                     </p>
                     {rejectError && (
                         <div className="v2-card v2-bg-error-container v2-mb-16" role="alert">

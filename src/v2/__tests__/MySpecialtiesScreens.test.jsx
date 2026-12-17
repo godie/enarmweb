@@ -14,10 +14,8 @@ import UserExamService from '../../services/UserExamService';
 import UserService from '../../services/UserService';
 import FlashcardService from '../../services/FlashcardService';
 import AIService from '../../services/AIService';
-import Util from '../../commons/Util';
 
 vi.mock('../../modules/Auth');
-vi.mock('../../commons/Util');
 vi.mock('../../services/ExamService', () => ({
   default: { loadCategories: vi.fn(), getExams: vi.fn(), getErrorSummary: vi.fn() },
 }));

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import '../styles/v2-theme.css';
 
@@ -6,6 +6,7 @@ const matchesPrefix = (pathname, prefixes) => prefixes.some(
   (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
 );
 
+// eslint-disable-next-line react-refresh/only-export-components -- shared with dashboard and tests
 export const ADMIN_SECTIONS = [
   {
     label: 'Resumen',
@@ -74,28 +75,42 @@ export const ADMIN_SECTIONS = [
 
 const V2AdminApp = ({ children }) => {
   const location = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const locationKey = `${location.pathname}${location.search}`;
+  const [menuState, setMenuState] = useState({ open: false, key: locationKey });
+  if (menuState.key !== locationKey) {
+    setMenuState({ open: false, key: locationKey });
+  }
+  const menuOpen = menuState.open && menuState.key === locationKey;
+  const menuButtonRef = useRef(null);
+  const menuWasOpenRef = useRef(false);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') || 'light';
     document.documentElement.setAttribute('theme', savedTheme);
   }, []);
 
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [location.pathname]);
+  const openMenu = () => setMenuState({ open: true, key: locationKey });
+  const closeMenu = () => setMenuState({ open: false, key: locationKey });
 
   useEffect(() => {
     if (!menuOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setMenuOpen(false);
+      if (event.key === 'Escape') setMenuState((prev) => ({ ...prev, open: false }));
     };
     document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
     };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (menuWasOpenRef.current && !menuOpen) {
+      menuButtonRef.current?.focus();
+    }
+    menuWasOpenRef.current = menuOpen;
   }, [menuOpen]);
 
   return (
@@ -116,7 +131,7 @@ const V2AdminApp = ({ children }) => {
           <button
             type='button'
             className='v2-btn-icon v2-admin-close-btn'
-            onClick={() => setMenuOpen(false)}
+            onClick={closeMenu}
             aria-label='Cerrar menú de administración'
           >
             <i className='material-icons' aria-hidden='true'>close</i>
@@ -132,7 +147,7 @@ const V2AdminApp = ({ children }) => {
               activeClassName='active'
               isActive={() => section.isActive(location.pathname)}
               aria-current={section.isActive(location.pathname) ? 'page' : undefined}
-              onClick={() => setMenuOpen(false)}
+              onClick={closeMenu}
             >
               <i className='material-icons' aria-hidden='true'>{section.icon}</i>
               <span className='v2-label-large'>{section.label}</span>
@@ -144,7 +159,7 @@ const V2AdminApp = ({ children }) => {
           <Link
             to='/dashboard'
             className='v2-admin-back-link'
-            onClick={() => setMenuOpen(false)}
+            onClick={closeMenu}
           >
             <i className='material-icons' aria-hidden='true'>arrow_back</i>
             <span className='v2-label-large'>Volver a la app</span>
@@ -155,16 +170,17 @@ const V2AdminApp = ({ children }) => {
       {menuOpen && (
         <div
           className='v2-admin-backdrop'
-          onClick={() => setMenuOpen(false)}
+          onClick={closeMenu}
           aria-hidden='true'
         />
       )}
 
       <header className='v2-admin-topbar'>
         <button
+          ref={menuButtonRef}
           type='button'
           className='v2-btn-icon v2-admin-menu-btn'
-          onClick={() => setMenuOpen(true)}
+          onClick={openMenu}
           aria-label='Abrir menú de administración'
           aria-controls='v2-admin-sidebar'
           aria-expanded={menuOpen}

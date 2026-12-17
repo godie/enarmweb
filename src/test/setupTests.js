@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 
 vi.mock('@materializecss/materialize', async () => {
   const actual = await vi.importActual('@materializecss/materialize');
@@ -56,7 +56,7 @@ let _capturedConsoleError;
 let _capturedConsoleWarn;
 
 // Patterns that indicate test-quality issues (act warnings, prop leaks, controlled inputs)
-const CONSOLE_ERROR_PATTERNS = [
+export const CONSOLE_ERROR_PATTERNS = [
   /not wrapped in act/i,
   /changing an uncontrolled/i,
   /does not recognize the.*prop/i,
@@ -77,7 +77,7 @@ const CONSOLE_WARN_PATTERNS = [
   /Each child in a list should have a unique.*key/i,
 ];
 
-function hasBadConsoleCall(calls, patterns) {
+export function hasBadConsoleCall(calls, patterns) {
   return calls.some(args =>
     args.some(arg =>
       typeof arg === 'string' && patterns.some(p => p.test(arg))
@@ -87,6 +87,14 @@ function hasBadConsoleCall(calls, patterns) {
 
 function formatCalls(calls) {
   return calls.map(c => c.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')).join('\n');
+}
+
+export function assertCleanConsole(calls, patterns, label = 'console.error') {
+  if (!hasBadConsoleCall(calls, patterns)) return;
+  const bad = calls.filter(args =>
+    args.some(arg => typeof arg === 'string' && patterns.some(p => p.test(arg)))
+  );
+  throw new Error(`Unexpected ${label} warning(s) during test:\n${formatCalls(bad)}`);
 }
 
 beforeEach(() => {
@@ -109,20 +117,8 @@ afterEach(() => {
   console.error = originalConsoleError;
   console.warn = originalConsoleWarn;
 
-  if (!skipChecks && hasBadConsoleCall(errors, CONSOLE_ERROR_PATTERNS)) {
-    const bad = errors.filter(args =>
-      args.some(arg => typeof arg === 'string' && CONSOLE_ERROR_PATTERNS.some(p => p.test(arg)))
-    );
-    throw new Error(
-      `Unexpected console.error warning(s) during test:\n${formatCalls(bad)}`
-    );
-  }
-  if (!skipChecks && hasBadConsoleCall(warns, CONSOLE_WARN_PATTERNS)) {
-    const bad = warns.filter(args =>
-      args.some(arg => typeof arg === 'string' && CONSOLE_WARN_PATTERNS.some(p => p.test(arg)))
-    );
-    throw new Error(
-      `Unexpected console.warn warning(s) during test:\n${formatCalls(bad)}`
-    );
+  if (!skipChecks) {
+    assertCleanConsole(errors, CONSOLE_ERROR_PATTERNS, 'console.error');
+    assertCleanConsole(warns, CONSOLE_WARN_PATTERNS, 'console.warn');
   }
 });

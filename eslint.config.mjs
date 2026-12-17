@@ -55,5 +55,17 @@ export default [
             'react/prop-types': 'off', // Opcional, si no usas prop-types
         },
     },
+    {
+        // react-hooks v7 (React Compiler): estos 3 componentes admin usan el patrón
+        // latest-callback ref; migrar a refs en efecto en un PR dedicado.
+        files: [
+            'src/v2/components/V2AdminDialog.jsx',
+            'src/v2/components/V2AdminPasswordDialog.jsx',
+            'src/v2/components/V2AdminToolbar.jsx',
+        ],
+        rules: {
+            'react-hooks/refs': 'off',
+        },
+    },
     prettier, // Siempre al final para desactivar reglas que choquen
 ];

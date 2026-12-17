@@ -37,7 +37,7 @@ const V2Checkout = () => {
                 if (active) {
                     setPlan(plans.find((p) => p.id === 'premium_monthly') || plans[0] || null);
                 }
-            } catch (err) {
+            } catch {
                 if (active) setPlan(null);
             } finally {
                 if (active) setPlansLoading(false);
