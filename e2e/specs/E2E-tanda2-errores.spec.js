@@ -23,7 +23,7 @@ test.describe('E2E tanda2: mis errores', () => {
     } else {
       await expect(page.getByText(`Preguntas Falladas (${failedCount})`)).toBeVisible();
       const firstFailed = summary.data.recentFailedQuestions[0];
-      await expect(page.getByText(firstFailed.question)).toBeVisible();
+      await expect(page.getByText(firstFailed.question).first()).toBeVisible();
       await expect(page.getByText(firstFailed.userAnswer).first()).toBeVisible();
     }
   });
