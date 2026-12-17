@@ -22,7 +22,7 @@ test.describe('E2E tanda3: mensajes', () => {
     }
   });
 
-  test('E2E tanda3 mensajes: renderiza contactos con el contrato real de /messages (sin enviar)', async ({ page }) => {
+  test('E2E tanda3 mensajes: renderiza contactos y mensajes con el contrato real de /messages (sin enviar)', async ({ page }) => {
     await page.route('**/messages', (route) =>
       route.fulfill({
         status: 200,
@@ -30,9 +30,22 @@ test.describe('E2E tanda3: mensajes', () => {
         body: JSON.stringify([{ id: 2, name: 'E2E Contacto', username: 'e2e_contacto' }]),
       })
     );
+    await page.route('**/messages/2', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 101, content: 'Hola E2E desde la API', sender_id: 2, created_at: '2026-12-16T10:00:00.000Z' },
+        ]),
+      })
+    );
 
     await page.goto('/mensajes', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('E2E Contacto').first()).toBeVisible();
+    await expect(page.getByText('@e2e_contacto')).toBeVisible();
+    await expect(page.getByText(/Modo de demostración/i)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Conversación con E2E Contacto' }).click();
+    await expect(page.getByText('Hola E2E desde la API')).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 });
