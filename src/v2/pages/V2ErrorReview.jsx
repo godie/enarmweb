@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import Auth from '../../modules/Auth';
+import { getOrderedPreferredIds, SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const getSpecialtyColor = (specialty) => {
@@ -180,13 +182,16 @@ const QuestionCard = ({ error, isExpanded, onToggle }) => {
   );
 };
 
-const SpecialtyProgress = ({ specialty, maxCount }) => {
+const SpecialtyProgress = ({ specialty, maxCount, isMine }) => {
   const percentage = (specialty.count / maxCount) * 100;
 
   return (
     <div className='v2-mb-16'>
       <div className='v2-flex-justify-between v2-mb-8'>
-        <span className='v2-label-large'>{specialty.name}</span>
+        <span className='v2-label-large'>
+          {specialty.name}
+          {isMine && <span className='v2-badge' style={{ marginLeft: '8px' }}>Tu especialidad</span>}
+        </span>
         <span className='v2-label-large' style={{ color: specialty.color }}>
           {specialty.count} {specialty.count === 1 ? 'error' : 'errores'}
         </span>
@@ -208,12 +213,39 @@ const V2ErrorReview = () => {
   const [failedAnswers, setFailedAnswers] = useState([]);
   const [weaknesses, setWeaknesses] = useState([]);
   const [expandedId, setExpandedId] = useState(null);
+  const preferredIds = useMemo(() => {
+    try {
+      return getOrderedPreferredIds(Auth.getUserInfo()?.preferences).ids;
+    } catch {
+      return [];
+    }
+  }, []);
+  const hasPreferences = preferredIds.length > 0;
+
+  const rawSpecialtyId = (item) => String(item?.id || '').replace(/^esp/, '');
+
+  const sortedWeaknesses = useMemo(() => {
+    if (!hasPreferences) return weaknesses;
+    return [...weaknesses].sort((a, b) => {
+      const aIndex = preferredIds.indexOf(rawSpecialtyId(a));
+      const bIndex = preferredIds.indexOf(rawSpecialtyId(b));
+      if (aIndex >= 0 && bIndex >= 0) return aIndex - bIndex;
+      if (aIndex >= 0) return -1;
+      if (bIndex >= 0) return 1;
+      return 0;
+    });
+  }, [weaknesses, preferredIds, hasPreferences]);
+
+  const displayedWeaknesses = sortedWeaknesses;
+  const chartMax = Math.max(1, ...displayedWeaknesses.map((item) => Number(item.count) || 0));
 
   const stats = useMemo(() => {
     const totalErrors = weaknesses.reduce((sum, item) => sum + (item.count || 0), 0) || failedAnswers.length;
-    const mostFailedSpecialty = weaknesses.length > 0 ? weaknesses[0] : null;
+    const mostFailedSpecialty = displayedWeaknesses.reduce((weakest, item) => (
+      !weakest || (Number(item.count) || 0) > (Number(weakest.count) || 0) ? item : weakest
+    ), null);
     return { totalErrors, mostFailedSpecialty };
-  }, [failedAnswers, weaknesses]);
+  }, [failedAnswers, weaknesses, displayedWeaknesses]);
 
   const fetchFailedAnswers = useCallback(async () => {
     setLoading(true);
@@ -286,18 +318,29 @@ const V2ErrorReview = () => {
 
       <div className='v2-grid-auto-fit v2-gap-24 v2-mb-40'>
         <section className='v2-card v2-grid-span-2'>
-          <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-mb-24'>
+          <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-mb-16'>
             <i className='material-icons' aria-hidden='true'>analytics</i>
             Debilidades por Especialidad
           </h3>
-          <div className='v2-flex-col v2-gap-16'>
-            {weaknesses.slice(0, 5).map((specialty) => (
-              <SpecialtyProgress
-                key={specialty.id || specialty.name}
-                specialty={specialty}
-                maxCount={weaknesses[0]?.count || 1}
-              />
-            ))}
+          <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24'>
+            {!hasPreferences && (
+              <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
+            )}
+            <Link to='/perfil' className='v2-label-medium v2-text-primary'>Editar mis especialidades</Link>
+          </div>
+          <div id='error-weaknesses-list' className='v2-flex-col v2-gap-16'>
+            {displayedWeaknesses.length === 0 ? (
+              <p className='v2-body-medium v2-opacity-70'>No hay debilidades por especialidad en el resumen.</p>
+            ) : (
+              displayedWeaknesses.slice(0, 5).map((specialty) => (
+                <SpecialtyProgress
+                  key={specialty.id || specialty.name}
+                  specialty={specialty}
+                  maxCount={chartMax}
+                  isMine={hasPreferences && preferredIds.includes(rawSpecialtyId(specialty))}
+                />
+              ))
+            )}
           </div>
         </section>
 

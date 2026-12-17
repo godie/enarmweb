@@ -6,6 +6,7 @@ import ExamService from '../../services/ExamService';
 import { alertSuccess } from '../../services/AlertService';
 import Util from '../../commons/Util';
 import { normalizePreferences } from '../utils/preferences';
+import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const V2Profile = () => {
@@ -24,10 +25,21 @@ const V2Profile = () => {
     const [saveError, setSaveError] = useState(null);
     const [saving, setSaving] = useState(false);
     const [isVerifying, setIsVerifying] = useState(false);
+    const [specialtySearch, setSpecialtySearch] = useState('');
 
     const selectedSpecialties = useMemo(
-        () => (Array.isArray(preferences.specialties) ? preferences.specialties : []),
+        () => getOrderedPreferredIds(preferences).ids.map((id) => (Number.isFinite(Number(id)) ? Number(id) : id)),
         [preferences]
+    );
+    const savedPriorityId = preferences.priority_category_id;
+    const validPrioritySelected = savedPriorityId != null
+        && selectedSpecialties.some((id) => String(id) === String(savedPriorityId));
+    const displayedPriorityId = validPrioritySelected
+        ? savedPriorityId
+        : (selectedSpecialties[0] ?? null);
+    const filteredCategories = useMemo(
+        () => filterSpecialtyOptions(categories, specialtySearch),
+        [categories, specialtySearch]
     );
 
     const loadCategories = useCallback(async () => {
@@ -61,10 +73,18 @@ const V2Profile = () => {
     const toggleSpecialty = async (categoryId) => {
         if (!user?.id || saving) return;
         const previous = preferences;
-        const next = selectedSpecialties.includes(categoryId)
+        const removing = selectedSpecialties.includes(categoryId);
+        const next = removing
             ? selectedSpecialties.filter((id) => id !== categoryId)
             : [...selectedSpecialties, categoryId];
-        const updatedPreferences = { ...previous, specialties: next };
+        const removingPriority = removing
+            && displayedPriorityId != null
+            && String(displayedPriorityId) === String(categoryId);
+        const updatedPreferences = {
+            ...previous,
+            specialties: next,
+            priority_category_id: removingPriority || next.length === 0 ? null : next[0],
+        };
         setPreferences(updatedPreferences);
         Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
         setSaveError(null);
@@ -90,9 +110,9 @@ const V2Profile = () => {
         }, 1500);
     };
 
-    const priorityCategory = categories.find(
-        (cat) => String(cat.id) === String(preferences.priority_category_id)
-    );
+    const priorityCategory = displayedPriorityId != null
+        ? categories.find((cat) => String(cat.id) === String(displayedPriorityId))
+        : null;
 
     return (
         <div className='v2-page-wide'>
@@ -154,24 +174,41 @@ const V2Profile = () => {
                         ) : categories.length === 0 ? (
                             <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles.</p>
                         ) : (
-                            <div className='v2-flex v2-flex-wrap v2-gap-12'>
-                                {categories.map((cat) => {
-                                    const active = selectedSpecialties.some((id) => String(id) === String(cat.id));
-                                    return (
-                                        <button
-                                            key={cat.id}
-                                            type='button'
-                                            onClick={() => toggleSpecialty(cat.id)}
-                                            className={`v2-btn-selectable ${active ? 'v2-selected' : ''}`}
-                                            aria-pressed={active}
-                                            disabled={saving || !user?.id}
-                                        >
-                                            {active && <i className='material-icons' style={{ fontSize: '18px' }}>check</i>}
-                                            {cat.name}
-                                        </button>
-                                    );
-                                })}
-                            </div>
+                            <>
+                                <div className='v2-form-group v2-mb-16'>
+                                    <label htmlFor='profile-specialty-search' className='v2-label-large'>Buscar especialidad</label>
+                                    <input
+                                        id='profile-specialty-search'
+                                        className='v2-input'
+                                        type='search'
+                                        placeholder='Buscar especialidad...'
+                                        value={specialtySearch}
+                                        onChange={(event) => setSpecialtySearch(event.target.value)}
+                                    />
+                                </div>
+                                {filteredCategories.length === 0 ? (
+                                    <p className='v2-body-medium v2-opacity-70'>No se encontraron especialidades.</p>
+                                ) : (
+                                    <div className='v2-flex v2-flex-wrap v2-gap-12'>
+                                        {filteredCategories.map((cat) => {
+                                            const active = selectedSpecialties.some((id) => String(id) === String(cat.id));
+                                            return (
+                                                <button
+                                                    key={cat.id}
+                                                    type='button'
+                                                    onClick={() => toggleSpecialty(cat.id)}
+                                                    className={`v2-btn-selectable ${active ? 'v2-selected' : ''}`}
+                                                    aria-pressed={active}
+                                                    disabled={saving || !user?.id}
+                                                >
+                                                    {active && <i className='material-icons' style={{ fontSize: '18px' }}>check</i>}
+                                                    {cat.name}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </>
                         )}
                     </section>
 

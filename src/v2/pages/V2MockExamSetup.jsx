@@ -1,61 +1,77 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useHistory } from 'react-router-dom';
+import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import UserExamService from '../../services/UserExamService';
+import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const V2MockExamSetup = () => {
-  const [categories, setCategories] = useState([]);
   const [exams, setExams] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedExamId, setSelectedExamId] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [examsError, setExamsError] = useState(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(null);
   const history = useHistory();
+  const {
+    allSpecialties,
+    visibleSpecialties: categories,
+    loading: categoriesLoading,
+    error,
+    retry: retryCategories,
+    usingFallback,
+    showAll,
+    showAllToggleVisible,
+    toggleShowAll,
+  } = useMySpecialties();
 
-  const loadData = useCallback(async () => {
+  const loadExams = useCallback(async () => {
     setLoading(true);
-    setError(null);
     setExamsError(null);
-    const [categoriesResult, examsResult] = await Promise.allSettled([
-      ExamService.loadCategories(),
-      ExamService.getExams(),
-    ]);
-
-    if (categoriesResult.status === 'fulfilled') {
-      setCategories(Array.isArray(categoriesResult.value.data) ? categoriesResult.value.data : []);
-    } else {
-      console.error('Error loading categories:', categoriesResult.reason);
-      setCategories([]);
-      setError('No se pudieron cargar las especialidades.');
-    }
-
-    if (examsResult.status === 'fulfilled') {
-      const data = examsResult.value.data;
-      setExams(Array.isArray(data) ? data : []);
-    } else {
-      console.error('Error loading exams:', examsResult.reason);
+    try {
+      const result = await ExamService.getExams();
+      setExams(Array.isArray(result.data) ? result.data : []);
+    } catch (err) {
+      console.error('Error loading exams:', err);
       setExams([]);
       setExamsError(
-        examsResult.reason?.response?.status === 403
+        err?.response?.status === 403
           ? 'Próximamente: los simulacros estarán disponibles cuando la API los exponga.'
           : 'No se pudieron cargar los simulacros disponibles.'
       );
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadExams();
+  }, [loadExams]);
+
+  useEffect(() => {
+    if (selectedCategory != null && !categories.some((cat) => String(cat.id) === String(selectedCategory))) {
+      setSelectedCategory(null);
+      setSelectedExamId(null);
+    }
+  }, [categories, selectedCategory]);
+
+  const allowedExams = useMemo(() => {
+    if (usingFallback || showAll) return exams;
+    const visibleIds = new Set(categories.map((cat) => String(cat.id)));
+    return exams.filter((exam) => visibleIds.has(String(exam.category_id)));
+  }, [exams, categories, usingFallback, showAll]);
 
   const filteredExams = useMemo(() => {
-    if (!selectedCategory) return exams;
-    return exams.filter((exam) => String(exam.category_id) === String(selectedCategory));
-  }, [exams, selectedCategory]);
+    if (!selectedCategory) return allowedExams;
+    return allowedExams.filter((exam) => String(exam.category_id) === String(selectedCategory));
+  }, [allowedExams, selectedCategory]);
+
+  useEffect(() => {
+    if (selectedExamId != null && !filteredExams.some((exam) => exam.id === selectedExamId)) {
+      setSelectedExamId(null);
+    }
+  }, [filteredExams, selectedExamId]);
 
   const selectedExam = useMemo(
     () => filteredExams.find((exam) => exam.id === selectedExamId) || null,
@@ -90,7 +106,7 @@ const V2MockExamSetup = () => {
     }
   };
 
-  const selectedCategoryName = categories.find((cat) => String(cat.id) === String(selectedCategory))?.name;
+  const selectedCategoryName = allSpecialties.find((cat) => String(cat.id) === String(selectedCategory))?.name;
   const questionCount = selectedExam?.exam_questions?.length ?? 0;
 
   return (
@@ -106,14 +122,35 @@ const V2MockExamSetup = () => {
             <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>category</i>
             Especialidad
           </h2>
+          <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-16'>
+            {usingFallback && (
+              <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
+            )}
+            {showAllToggleVisible && (
+              <button
+                type='button'
+                className='v2-btn-flat v2-label-medium'
+                onClick={toggleShowAll}
+                aria-expanded={showAll}
+                aria-controls='mock-exam-specialties-list'
+              >
+                {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
+              </button>
+            )}
+            <Link to='/perfil' className='v2-label-medium v2-text-primary'>
+              Editar mis especialidades
+            </Link>
+          </div>
           {error && (
             <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
               <span className='v2-body-medium v2-flex-1'>{error}</span>
-              <button className='v2-btn-tonal' onClick={loadData}>Reintentar</button>
+              <button className='v2-btn-tonal' onClick={retryCategories}>Reintentar</button>
             </div>
           )}
-          <div className='v2-flex v2-flex-wrap' style={{ gap: '10px' }}>
-            {categories.map((cat) => (
+          <div id='mock-exam-specialties-list' className='v2-flex v2-flex-wrap' style={{ gap: '10px' }}>
+            {categoriesLoading ? (
+              <p className='v2-body-medium v2-opacity-70' role='status'>Cargando especialidades…</p>
+            ) : categories.map((cat) => (
               <button
                 key={cat.id}
                 type='button'
@@ -137,7 +174,7 @@ const V2MockExamSetup = () => {
           {examsError && (
             <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
               <span className='v2-body-medium v2-flex-1'>{examsError}</span>
-              <button className='v2-btn-tonal' onClick={loadData}>Reintentar</button>
+              <button className='v2-btn-tonal' onClick={loadExams}>Reintentar</button>
             </div>
           )}
           {loading ? (

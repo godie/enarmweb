@@ -1,21 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
-import ExamService from '../../services/ExamService';
 import AIService from '../../services/AIService';
+import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
-
-// Mock data for demo/fallback
-const MOCK_SPECIALTIES = [
-  { id: 1, name: 'Cardiología' },
-  { id: 2, name: 'Ginecología y Obstetricia' },
-  { id: 3, name: 'Pediatría' },
-  { id: 4, name: 'Neurología' },
-  { id: 5, name: 'Cirugía General' },
-  { id: 6, name: 'Medicina Interna' },
-  { id: 7, name: 'Dermatología' },
-  { id: 8, name: 'Psiquiatría' }
-];
 
 // Loading skeleton for specialties
 const SpecialtiesSkeleton = () => (
@@ -86,10 +74,28 @@ const V2FlashcardCreator = () => {
   const [specialtyId, setSpecialtyId] = useState('');
   
   // UI state
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const [specialties, setSpecialties] = useState([]);
+  const {
+    allSpecialties,
+    visibleSpecialties,
+    loading,
+    error: categoriesError,
+    retry: retryCategories,
+    usingFallback,
+    showAll,
+    showAllToggleVisible,
+    toggleShowAll,
+  } = useMySpecialties();
+  const catalogReady = !loading && !categoriesError && allSpecialties.length > 0;
+  const specialties = catalogReady ? visibleSpecialties : [];
+  const catalogMessage = categoriesError || (!loading && allSpecialties.length === 0 ? 'No hay especialidades disponibles.' : null);
+
+  useEffect(() => {
+    if (specialtyId && !specialties.some((spec) => String(spec.id) === String(specialtyId))) {
+      setSpecialtyId('');
+    }
+  }, [specialties, specialtyId]);
   
   // Preview mode
   const [showPreview, setShowPreview] = useState(false);
@@ -103,35 +109,14 @@ const V2FlashcardCreator = () => {
   // Success state
   const [showSuccess, setShowSuccess] = useState(false);
 
-  // Fetch specialties on mount
-  const fetchSpecialties = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await ExamService.loadCategories();
-      const data = response.data || [];
-      setSpecialties(data.length > 0 ? data : MOCK_SPECIALTIES);
-    } catch (err) {
-      console.error('Error fetching specialties:', err);
-      // Use mock data as fallback
-      setSpecialties(MOCK_SPECIALTIES);
-      setError('Modo de demostración. Los datos reales no están disponibles.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchSpecialties();
-  }, [fetchSpecialties]);
-
   // Validate form
-  const isFormValid = front.trim().length > 0 && back.trim().length > 0 && specialtyId;
+  const hasVisibleSpecialty = catalogReady && specialties.some((spec) => String(spec.id) === String(specialtyId));
+  const isFormValid = front.trim().length > 0 && back.trim().length > 0 && hasVisibleSpecialty;
 
   // Handle save
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!isFormValid) return;
+    if (!isFormValid || !hasVisibleSpecialty || !catalogReady) return;
 
     setSaving(true);
     setError(null);
@@ -153,7 +138,7 @@ const V2FlashcardCreator = () => {
 
   // Handle AI generation
   const handleAIGenerate = async () => {
-    if (!aiPrompt.trim() || !specialtyId) {
+    if (!aiPrompt.trim() || !hasVisibleSpecialty || !catalogReady) {
       setAiError('Por favor, ingresa un tema y selecciona una especialidad.');
       return;
     }
@@ -296,7 +281,7 @@ const V2FlashcardCreator = () => {
               <button 
                 className='v2-btn-primary'
                 onClick={handleAIGenerate}
-                disabled={generating || !specialtyId || !aiPrompt.trim()}
+                disabled={generating || !hasVisibleSpecialty || !aiPrompt.trim()}
               >
                 {generating ? (
                   <>
@@ -311,7 +296,7 @@ const V2FlashcardCreator = () => {
                 )}
               </button>
             </div>
-            {!specialtyId && (
+            {!hasVisibleSpecialty && (
               <p className='v2-ai-hint'>
                 <i className='material-icons'>info</i>
                 Selecciona una especialidad primero para usar el generador de IA
@@ -337,19 +322,47 @@ const V2FlashcardCreator = () => {
             {loading ? (
               <SpecialtiesSkeleton />
             ) : (
-              <select
-                id='specialty-select'
-                className='v2-input v2-select'
-                value={specialtyId}
-                onChange={(e) => setSpecialtyId(e.target.value)}
-                required
-              >
-                <option value='' disabled>Seleccionar especialidad...</option>
-                {specialties.map(spec => (
-                  <option key={spec.id} value={spec.id}>{spec.name}</option>
-                ))}
-              </select>
+              <>
+                {catalogMessage && (
+                  <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
+                    <span className='v2-body-medium v2-flex-1'>{catalogMessage}</span>
+                    <button type='button' className='v2-btn-tonal' onClick={retryCategories}>Reintentar</button>
+                  </div>
+                )}
+                <select
+                  id='specialty-select'
+                  className='v2-input v2-select'
+                  value={specialtyId}
+                  onChange={(e) => setSpecialtyId(e.target.value)}
+                  disabled={!catalogReady}
+                  required
+                >
+                  <option value='' disabled>Seleccionar especialidad...</option>
+                  {specialties.map(spec => (
+                    <option key={spec.id} value={spec.id}>{spec.name}</option>
+                  ))}
+                </select>
+              </>
             )}
+            <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mt-8'>
+              {usingFallback && catalogReady && (
+                <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
+              )}
+              {showAllToggleVisible && (
+                <button
+                  type='button'
+                  className='v2-btn-flat v2-label-medium'
+                  onClick={toggleShowAll}
+                  aria-expanded={showAll}
+                  aria-controls='specialty-select'
+                >
+                  {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
+                </button>
+              )}
+              <Link to='/perfil' className='v2-label-medium v2-text-primary'>
+                Editar mis especialidades
+              </Link>
+            </div>
           </div>
 
           {/* Front (Question) */}
