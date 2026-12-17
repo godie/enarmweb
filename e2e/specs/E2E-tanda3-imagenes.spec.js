@@ -15,11 +15,14 @@ test.describe('E2E tanda3: banco de imágenes', () => {
     const images = api.data?.images || [];
     expect(images.length).toBeGreaterThan(0);
 
-    await expect(page.getByText(images[0].title, { exact: true }).first()).toBeVisible();
+    const first = images[0];
+    await expect(page.getByText(first.title, { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: first.category === 'All' ? 'Todas' : first.category })).toBeVisible();
     await expect(page.getByText('Radiografía Tórax - Neumonía', { exact: true })).toHaveCount(0);
+    await expect(page.locator('img[src*="placehold.co"]')).toHaveCount(0);
 
-    await page.getByRole('button', { name: `Ver detalle de ${images[0].title}` }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByRole('dialog').getByText(images[0].title)).toBeVisible();
+    await page.getByRole('button', { name: `Ver detalle de ${first.title}`, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: first.title })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: first.title }).getByText(first.title, { exact: true })).toBeVisible();
   });
 });
