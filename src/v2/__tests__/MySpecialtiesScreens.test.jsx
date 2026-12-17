@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Switch } from 'react-router-dom';
 import V2MockExamSetup from '../pages/V2MockExamSetup';
 import V2FlashcardCreator from '../pages/V2FlashcardCreator';
 import V2ErrorReview from '../pages/V2ErrorReview';
 import V2Onboarding from '../pages/V2Onboarding';
 import V2Profile from '../pages/V2Profile';
+import V2PracticaLanding from '../pages/V2PracticaLanding';
+import V2Login from '../pages/V2Login';
 import Auth from '../../modules/Auth';
 import ExamService from '../../services/ExamService';
 import UserExamService from '../../services/UserExamService';
@@ -20,7 +22,7 @@ vi.mock('../../services/ExamService', () => ({
   default: { loadCategories: vi.fn(), getExams: vi.fn(), getErrorSummary: vi.fn() },
 }));
 vi.mock('../../services/UserExamService', () => ({ default: { startExam: vi.fn() } }));
-vi.mock('../../services/UserService', () => ({ default: { updateUser: vi.fn() } }));
+vi.mock('../../services/UserService', () => ({ default: { updateUser: vi.fn(), login: vi.fn(), googleLogin: vi.fn(), createUser: vi.fn() } }));
 vi.mock('../../services/FlashcardService', () => ({ default: { createFlashcard: vi.fn() } }));
 vi.mock('../../services/AIService', () => ({ default: { generateFlashcards: vi.fn() } }));
 vi.mock('../../services/AlertService', () => ({ alertError: vi.fn(), alertSuccess: vi.fn() }));
@@ -55,6 +57,15 @@ const renderMock = () => render(
   </MemoryRouter>
 );
 
+const renderPractica = () => render(
+  <MemoryRouter initialEntries={['/practica']}>
+    <Switch>
+      <Route path='/practica' component={V2PracticaLanding} />
+      <Route path='/caso/:identificador' render={({ location }) => <div data-testid='caso-route'>{location.pathname}{location.search}</div>} />
+    </Switch>
+  </MemoryRouter>
+);
+
 describe('My specialties screens', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -66,6 +77,55 @@ describe('My specialties screens', () => {
     UserService.updateUser.mockResolvedValue({ data: {} });
     FlashcardService.createFlashcard.mockResolvedValue({ data: { id: 1 } });
     AIService.generateFlashcards.mockResolvedValue({ data: { front: 'F', back: 'B' } });
+  });
+
+  it('Practice shows only my specialties with priority first and reveals all via disclosure toggle', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      id: 5,
+      preferences: { specialties: [3, 1], priority_category_id: 1 },
+    });
+    const { container } = renderPractica();
+
+    await screen.findByText('Urgencias');
+    expect(screen.queryByText('Pediatria')).toBeNull();
+    const order = [...container.querySelectorAll('.v2-selectable-card')].map((el) => el.querySelector('span')?.textContent.trim());
+    expect(order).toEqual(['Urgencias', 'General']);
+
+    const disclosure = screen.getByRole('button', { name: /Ver todas las especialidades/i });
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(disclosure.getAttribute('aria-controls'))).toBeTruthy();
+    fireEvent.click(disclosure);
+    expect(await screen.findByText('Pediatria')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Ver solo mis especialidades/i }).getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Ver solo mis especialidades/i }));
+    await waitFor(() => expect(screen.queryByText('Pediatria')).toBeNull());
+  });
+
+  it('Practice falls back to all specialties with hint and link when no preferences exist', async () => {
+    Auth.getUserInfo.mockReturnValue(null);
+    renderPractica();
+
+    await screen.findByText('Urgencias');
+    expect(screen.getByText(/Configura tus especialidades en tu perfil/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Ver todas las especialidades/i })).toBeNull();
+    expect(screen.getByRole('link', { name: /Editar mis especialidades/i }).getAttribute('href')).toBe('/perfil');
+  });
+
+  it('Practice clears a hidden selection before starting', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      id: 5,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    });
+    renderPractica();
+
+    await screen.findByText('Urgencias');
+    fireEvent.click(screen.getByRole('button', { name: /Ver todas las especialidades/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pediatria/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Ver solo mis especialidades/i }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Pediatria/i })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Comenzar/i }));
+    const route = await screen.findByTestId('caso-route');
+    expect(route.textContent).toBe('/caso/random');
   });
 
   it('MockExamSetup clears hidden category/exam on collapse and exposes disclosure state', async () => {
@@ -137,20 +197,23 @@ describe('My specialties screens', () => {
     expect(screen.queryByText(/Sin errores registrados en tus especialidades/i)).toBeNull();
   });
 
-  it('ErrorReview shows global weaknesses for omitted or stale specialty ids and hints fallback', async () => {
+  it('ErrorReview prioritizes session ids without fetching categories or inferring stale ids', async () => {
     Auth.getUserInfo.mockReturnValue({ id: 1, preferences: { specialties: [3], priority_category_id: 3 } });
     const first = render(<MemoryRouter><V2ErrorReview /></MemoryRouter>);
     expect((await screen.findAllByText('Cardiología')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Pediatría').length).toBeGreaterThan(0);
     expect(screen.queryByText(/Sin errores registrados en tus especialidades/i)).toBeNull();
     expect(screen.queryByText(/Configura tus especialidades/i)).toBeNull();
+    expect(ExamService.loadCategories).not.toHaveBeenCalled();
     first.unmount();
 
     Auth.getUserInfo.mockReturnValue({ id: 1, preferences: { specialties: [999], priority_category_id: 999 } });
     render(<MemoryRouter><V2ErrorReview /></MemoryRouter>);
     expect((await screen.findAllByText('Cardiología')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Pediatría').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Configura tus especialidades en tu perfil/i)).toBeTruthy();
+    expect(screen.queryByText(/Sin errores registrados en tus especialidades/i)).toBeNull();
+    expect(screen.queryByText(/Configura tus especialidades/i)).toBeNull();
+    expect(ExamService.loadCategories).not.toHaveBeenCalled();
   });
 
   it('Onboarding prefill keeps priority order, intersects catalog and filters with search', async () => {
@@ -199,5 +262,38 @@ describe('My specialties screens', () => {
     await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(3, {
       preferences: { specialties: [2, 3], priority_category_id: 2 },
     }));
+  });
+
+  it('hydrates saved preferences from the Google login response', async () => {
+    global.window.google = { accounts: { id: { initialize: vi.fn(), prompt: vi.fn() } } };
+    const payload = btoa(JSON.stringify({ sub: 'g-1', email: 'google@example.com', name: 'Google User' }));
+    const credential = `header.${payload}.sig`;
+    UserService.googleLogin.mockResolvedValueOnce({
+      data: {
+        token: 'google-token',
+        id: 44,
+        role: 'player',
+        preferences: { specialties: [2, 3], priority_category_id: 3, theme: 'dark' },
+      },
+    });
+    let script;
+    try {
+      render(<MemoryRouter><V2Login /></MemoryRouter>);
+      script = document.querySelector('script[src*="gsi/client"]');
+      script?.onload?.();
+      await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+      const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+      await act(async () => { callback({ credential }); });
+      await waitFor(() => expect(UserService.googleLogin).toHaveBeenCalled());
+      expect(Auth.authenticateUser).toHaveBeenCalledWith('google-token');
+      expect(Auth.saveUserInfo).toHaveBeenCalledWith(expect.objectContaining({
+        id: 44,
+        role: 'player',
+        preferences: { specialties: [2, 3], priority_category_id: 3, theme: 'dark' },
+      }));
+    } finally {
+      delete global.window.google;
+      script?.remove();
+    }
   });
 });

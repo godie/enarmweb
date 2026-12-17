@@ -92,13 +92,13 @@ describe('V2Profile', () => {
 
     await waitFor(() => {
       expect(UserService.updateUser).toHaveBeenCalledWith(123, {
-        preferences: { specialties: [2] },
+        preferences: { specialties: [2], priority_category_id: 2 },
       });
     });
     expect(button.className).toContain('v2-selected');
     expect(Auth.saveUserInfo).toHaveBeenCalledWith({
       ...mockUser,
-      preferences: { specialties: [2] },
+      preferences: { specialties: [2], priority_category_id: 2 },
     });
   });
 
@@ -111,5 +111,52 @@ describe('V2Profile', () => {
 
     expect(await screen.findByText('Aspirante: Pediatria')).toBeTruthy();
     expect(screen.queryByText('Aspirante: Pediatría')).toBeNull();
+  });
+
+  it('derives displayed priority from valid selected ids, not legacy priority alone', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      ...mockUser,
+      preferences: { priority_category_id: 2, specialties: [] },
+    });
+    const first = renderPage();
+    await screen.findByText('General');
+    expect(screen.queryByText(/Aspirante:/)).toBeNull();
+    first.unmount();
+
+    Auth.getUserInfo.mockReturnValue({
+      ...mockUser,
+      preferences: { priority_category_id: 2, specialties: [1] },
+    });
+    renderPage();
+    expect(await screen.findByText('Aspirante: Urgencias')).toBeTruthy();
+    expect(screen.queryByText('Aspirante: Pediatria')).toBeNull();
+  });
+
+  it('clears priority_category_id when removing the priority or clearing the list', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      ...mockUser,
+      preferences: { priority_category_id: 2, specialties: [2, 3] },
+    });
+    const first = renderPage();
+    await screen.findByText('Aspirante: Pediatria');
+    fireEvent.click(screen.getByRole('button', { name: /Pediatria/i }));
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(123, {
+      preferences: { specialties: [3], priority_category_id: null },
+    }));
+    expect(screen.queryByText('Aspirante: Pediatria')).toBeNull();
+    first.unmount();
+
+    UserService.updateUser.mockClear();
+    Auth.getUserInfo.mockReturnValue({
+      ...mockUser,
+      preferences: { priority_category_id: 2, specialties: [2] },
+    });
+    renderPage();
+    await screen.findByText('Aspirante: Pediatria');
+    fireEvent.click(screen.getByRole('button', { name: /Pediatria/i }));
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(123, {
+      preferences: { specialties: [], priority_category_id: null },
+    }));
+    expect(screen.queryByText(/Aspirante:/)).toBeNull();
   });
 });

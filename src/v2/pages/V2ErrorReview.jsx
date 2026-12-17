@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
-import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
+import Auth from '../../modules/Auth';
+import { getOrderedPreferredIds, SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
 const getSpecialtyColor = (specialty) => {
@@ -212,7 +213,13 @@ const V2ErrorReview = () => {
   const [failedAnswers, setFailedAnswers] = useState([]);
   const [weaknesses, setWeaknesses] = useState([]);
   const [expandedId, setExpandedId] = useState(null);
-  const { preferredIds } = useMySpecialties();
+  const preferredIds = useMemo(() => {
+    try {
+      return getOrderedPreferredIds(Auth.getUserInfo()?.preferences).ids;
+    } catch {
+      return [];
+    }
+  }, []);
   const hasPreferences = preferredIds.length > 0;
 
   const rawSpecialtyId = (item) => String(item?.id || '').replace(/^esp/, '');

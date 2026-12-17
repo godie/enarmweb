@@ -3,12 +3,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Switch } from 'react-router-dom';
 import V2PracticaLanding from '../pages/V2PracticaLanding';
 import ExamService from '../../services/ExamService';
-import Auth from '../../modules/Auth';
 
 vi.mock('../../services/ExamService', () => ({
   default: { loadCategories: vi.fn() },
 }));
-vi.mock('../../modules/Auth');
 
 const mockCategories = [
   { id: 1, name: 'Urgencias' },
@@ -31,7 +29,6 @@ const renderPage = () => render(
 describe('V2PracticaLanding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    Auth.getUserInfo.mockReturnValue(null);
     ExamService.loadCategories.mockResolvedValue({ data: mockCategories });
   });
 
@@ -59,57 +56,6 @@ describe('V2PracticaLanding', () => {
     renderPage();
     await screen.findByText('Urgencias');
 
-    fireEvent.click(screen.getByRole('button', { name: /Comenzar/i }));
-    const route = await screen.findByTestId('caso-route');
-    expect(route.textContent).toBe('/caso/random');
-  });
-
-  it('shows fallback hint and all specialties when the player has no configured preferences', async () => {
-    renderPage();
-
-    await screen.findByText('Urgencias');
-    expect(screen.getByText(/Configura tus especialidades en tu perfil/i)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Ver todas las especialidades/i })).toBeNull();
-    expect(screen.getByRole('link', { name: /Editar mis especialidades/i }).getAttribute('href')).toBe('/perfil');
-  });
-
-  it('shows only my specialties with priority first and reveals all via Ver todas', async () => {
-    Auth.getUserInfo.mockReturnValue({
-      id: 5,
-      preferences: { specialties: [3, 1], priority_category_id: 1 },
-    });
-    const { container } = renderPage();
-
-    await screen.findByText('Urgencias');
-    expect(screen.queryByText('Pediatria')).toBeNull();
-    const order = [...container.querySelectorAll('.v2-selectable-card')].map((el) => el.querySelector('span')?.textContent.trim());
-    expect(order).toEqual(['Urgencias', 'General']);
-    expect(screen.getByText('Urgencias').closest('button').className).not.toContain('v2-selected');
-
-    const disclosure = screen.getByRole('button', { name: /Ver todas las especialidades/i });
-    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
-    expect(document.getElementById(disclosure.getAttribute('aria-controls'))).toBeTruthy();
-    fireEvent.click(disclosure);
-    expect(await screen.findByText('Pediatria')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Ver solo mis especialidades/i }).getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: /Ver solo mis especialidades/i }));
-    await waitFor(() => expect(screen.queryByText('Pediatria')).toBeNull());
-  });
-
-  it('clears a selection that disappears when the list collapses before starting', async () => {
-    Auth.getUserInfo.mockReturnValue({
-      id: 5,
-      preferences: { specialties: [1], priority_category_id: 1 },
-    });
-    renderPage();
-
-    await screen.findByText('Urgencias');
-    fireEvent.click(screen.getByRole('button', { name: /Ver todas las especialidades/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /Pediatria/i }));
-    expect(screen.getByRole('button', { name: /Pediatria/i }).getAttribute('aria-pressed')).toBe('true');
-
-    fireEvent.click(screen.getByRole('button', { name: /Ver solo mis especialidades/i }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Pediatria/i })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: /Comenzar/i }));
     const route = await screen.findByTestId('caso-route');
     expect(route.textContent).toBe('/caso/random');

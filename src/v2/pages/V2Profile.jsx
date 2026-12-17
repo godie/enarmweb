@@ -31,6 +31,12 @@ const V2Profile = () => {
         () => getOrderedPreferredIds(preferences).ids.map((id) => (Number.isFinite(Number(id)) ? Number(id) : id)),
         [preferences]
     );
+    const savedPriorityId = preferences.priority_category_id;
+    const validPrioritySelected = savedPriorityId != null
+        && selectedSpecialties.some((id) => String(id) === String(savedPriorityId));
+    const displayedPriorityId = validPrioritySelected
+        ? savedPriorityId
+        : (selectedSpecialties[0] ?? null);
     const filteredCategories = useMemo(
         () => filterSpecialtyOptions(categories, specialtySearch),
         [categories, specialtySearch]
@@ -67,10 +73,18 @@ const V2Profile = () => {
     const toggleSpecialty = async (categoryId) => {
         if (!user?.id || saving) return;
         const previous = preferences;
-        const next = selectedSpecialties.includes(categoryId)
+        const removing = selectedSpecialties.includes(categoryId);
+        const next = removing
             ? selectedSpecialties.filter((id) => id !== categoryId)
             : [...selectedSpecialties, categoryId];
-        const updatedPreferences = { ...previous, specialties: next };
+        const removingPriority = removing
+            && displayedPriorityId != null
+            && String(displayedPriorityId) === String(categoryId);
+        const updatedPreferences = {
+            ...previous,
+            specialties: next,
+            priority_category_id: removingPriority || next.length === 0 ? null : next[0],
+        };
         setPreferences(updatedPreferences);
         Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
         setSaveError(null);
@@ -96,9 +110,9 @@ const V2Profile = () => {
         }, 1500);
     };
 
-    const priorityCategory = categories.find(
-        (cat) => String(cat.id) === String(preferences.priority_category_id)
-    );
+    const priorityCategory = displayedPriorityId != null
+        ? categories.find((cat) => String(cat.id) === String(displayedPriorityId))
+        : null;
 
     return (
         <div className='v2-page-wide'>

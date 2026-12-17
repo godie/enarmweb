@@ -259,15 +259,51 @@ describe('V2FlashcardCreator', () => {
     await screen.findByText('4 caracteres');
   });
 
-  it('uses mock specialties when API fails', async () => {
-    ExamService.loadCategories.mockRejectedValue(new Error('API Error'));
+  it('shows catalog error with retry and sends nothing on failed catalog', async () => {
+    ExamService.loadCategories.mockRejectedValueOnce(new Error('API Error'));
     render(
       <MemoryRouter>
         <V2FlashcardCreator />
       </MemoryRouter>
     );
-    // Should still show specialties (from fallback)
-    await screen.findByText('Cardiología');
-    await screen.findByText('Ginecología y Obstetricia');
+    expect(await screen.findByText('No se pudieron cargar las especialidades.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Reintentar/i })).toBeTruthy();
+    expect(screen.queryByText('Cardiología')).toBeNull();
+    const select = screen.getByRole('combobox');
+    expect(select.disabled).toBe(true);
+    expect([...select.options].map((o) => o.value)).toEqual(['']);
+
+    fireEvent.change(screen.getByLabelText(/Anverso/i), { target: { value: 'Frente' } });
+    fireEvent.change(screen.getByLabelText(/Reverso/i), { target: { value: 'Reverso' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Flashcard/i }));
+    expect(FlashcardService.createFlashcard).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Generar con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Tema' } });
+    expect(screen.getByRole('button', { name: /Generar/i }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Generar/i }));
+    expect(AIService.generateFlashcards).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    expect(await screen.findByText('Cardiología')).toBeTruthy();
+  });
+
+  it('shows empty catalog message and sends nothing when catalog is empty', async () => {
+    ExamService.loadCategories.mockResolvedValue({ data: [] });
+    render(
+      <MemoryRouter>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText('No hay especialidades disponibles.')).toBeTruthy();
+    const select = screen.getByRole('combobox');
+    expect(select.disabled).toBe(true);
+    expect([...select.options].map((o) => o.value)).toEqual(['']);
+
+    fireEvent.change(screen.getByLabelText(/Anverso/i), { target: { value: 'Frente' } });
+    fireEvent.change(screen.getByLabelText(/Reverso/i), { target: { value: 'Reverso' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Flashcard/i }));
+    expect(FlashcardService.createFlashcard).not.toHaveBeenCalled();
+    expect(AIService.generateFlashcards).not.toHaveBeenCalled();
   });
 });
