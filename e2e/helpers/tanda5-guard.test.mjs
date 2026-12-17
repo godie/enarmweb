@@ -77,3 +77,34 @@ test('guard authorizes existing-record mutations only by expected method, type a
   const unknownMethod = await guard.evaluateRequest('TRACE', `${WEB}/admin`, null);
   assert.equal(unknownMethod.action, 'abort');
 });
+
+
+test('allows the pending case create payload produced by the production UI and blocks published alternatives', async () => {
+  const guard = new Tanda5WriteGuard();
+  guard.expectCreate({ type: 'clinical_case', origin: API, pathname: '/clinical_cases', marker: 'E2E T5 Caso mxrt8mkpwqpe' });
+  const payload = {
+    clinical_case: {
+      name: 'E2E T5 Caso mxrt8mkpwqpe',
+      description: 'E2E T5 Descripción caso mxrt8mkp6g0k',
+      status: 'pending',
+      category_id: '1',
+      questions_attributes: [
+        {
+          text: 'E2E T5 ¿Pregunta del caso? mxrt8mkp5k9w',
+          answers_attributes: [
+            { text: 'E2E T5 Opción q1.1', is_correct: true, description: 'E2E T5 Justificación' },
+            { text: 'E2E T5 Opción q1.2', is_correct: false, description: '' },
+            { text: 'E2E T5 Opción q1.3', is_correct: false, description: '' },
+            { text: 'E2E T5 Opción q1.4', is_correct: false, description: '' },
+          ],
+        },
+      ],
+    },
+  };
+  const allowed = await guard.evaluateRequest('POST', `${API}/clinical_cases`, JSON.stringify(payload));
+  assert.equal(allowed.action, 'continue');
+  guard.expectCreate({ type: 'clinical_case', origin: API, pathname: '/clinical_cases', marker: 'E2E T5 Caso published' });
+  const published = await guard.evaluateRequest('POST', `${API}/clinical_cases`, JSON.stringify({ clinical_case: { ...payload.clinical_case, name: 'E2E T5 Caso published', status: 'published' } }));
+  assert.equal(published.action, 'abort');
+  assert.match(published.blocked.reason, /pending/);
+});

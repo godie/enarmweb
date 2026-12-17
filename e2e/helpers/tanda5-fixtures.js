@@ -6,6 +6,8 @@ import {
   assertExpectedEnvironment,
   isIsolatedEnv,
   loginAdminSession,
+  getAdminToken,
+  assertBackendHealthy,
   getStableCategoryId,
   ResourceRegistry,
 } from './tanda5.js';
@@ -60,6 +62,7 @@ export const test = base.extend({
       }
       await getStableCategoryId();
       const admin = await loginAdminSession();
+      await assertBackendHealthy(admin.token);
       const userInfo = {
         name: admin.name,
         email: admin.email,
