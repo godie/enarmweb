@@ -6,13 +6,15 @@ import PaymentService from '../../services/PaymentService';
 
 // Mock useHistory
 const mockGoBack = vi.fn();
+const mockPush = vi.fn();
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useHistory: () => ({
-      goBack: mockGoBack
-    })
+      goBack: mockGoBack,
+      push: mockPush,
+    }),
   };
 });
 
@@ -23,33 +25,26 @@ describe('V2Checkout', () => {
     vi.clearAllMocks();
   });
 
-  it('renders order summary correctly', () => {
+  it('renders plan name and price note without invented breakdown or promo', () => {
     render(
       <MemoryRouter>
         <V2Checkout />
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Suscripción Premium Mensual')).toBeTruthy();
-    expect(screen.getByText('46.84')).toBeTruthy();
-  });
-
-  it('handles promo code input', () => {
-    render(
-      <MemoryRouter>
-        <V2Checkout />
-      </MemoryRouter>
-    );
-
-    const promoInput = screen.getByPlaceholderText('Código promo');
-    fireEvent.change(promoInput, { target: { value: 'DESC50' } });
-    expect(promoInput.value).toBe('DESC50');
-
-    expect(screen.getByText('Descuento')).toBeTruthy();
+    expect(screen.getAllByText('Suscripción Premium Mensual').length).toBeGreaterThan(0);
+    expect(screen.getByText('Precio: Próximamente')).toBeTruthy();
+    expect(screen.getByText('El precio se confirma en el pago.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Continuar con Stripe/i })).toBeTruthy();
+    expect(screen.queryByText('99.00')).toBeNull();
+    expect(screen.queryByText('7.84')).toBeNull();
+    expect(screen.queryByText('46.84')).toBeNull();
+    expect(screen.queryByText('106.84')).toBeNull();
+    expect(screen.queryByPlaceholderText('Código promo')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aplicar' })).toBeNull();
   });
 
   it('handles payment redirection to Stripe', async () => {
-    // Mock window.location.href
     const originalLocation = window.location;
     delete window.location;
     window.location = { ...originalLocation, href: '' };
@@ -64,18 +59,22 @@ describe('V2Checkout', () => {
       </MemoryRouter>
     );
 
-    const payButton = screen.getByText('Continuar con Stripe');
-    fireEvent.click(payButton);
+    fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
 
     await waitFor(() => {
+      expect(PaymentService.createCheckoutSession).toHaveBeenCalledWith({
+        planId: 'premium_monthly',
+        successUrl: window.location.origin + '/dashboard?payment=success',
+        cancelUrl: window.location.origin + '/checkout?payment=cancelled'
+      });
       expect(window.location.href).toBe('https://checkout.stripe.com/test');
     });
 
     window.location = originalLocation;
   });
 
-  it('shows error message on payment failure', async () => {
-    PaymentService.createCheckoutSession.mockRejectedValue(new Error('Payment failed'));
+  it('shows error message on payment failure (400/502)', async () => {
+    PaymentService.createCheckoutSession.mockRejectedValue({ response: { status: 502 } });
 
     render(
       <MemoryRouter>
@@ -83,12 +82,28 @@ describe('V2Checkout', () => {
       </MemoryRouter>
     );
 
-    const payButton = screen.getByText('Continuar con Stripe');
-    fireEvent.click(payButton);
+    fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/No se pudo iniciar el proceso de pago/i)).toBeTruthy();
     });
+  });
+
+  it('shows Pagos en construcción when Stripe is not configured (503)', async () => {
+    PaymentService.createCheckoutSession.mockRejectedValue({ response: { status: 503 } });
+
+    render(
+      <MemoryRouter>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Pagos en construcción')).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: /Continuar con Stripe/i })).toBeNull();
   });
 
   it('navigates back when back button is clicked', () => {
@@ -98,8 +113,21 @@ describe('V2Checkout', () => {
       </MemoryRouter>
     );
 
-    const backButton = screen.getByText('arrow_back');
-    fireEvent.click(backButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Volver', exact: true }));
     expect(mockGoBack).toHaveBeenCalled();
+  });
+
+  it('navigates to dashboard from the not-available state', async () => {
+    PaymentService.createCheckoutSession.mockRejectedValue({ response: { status: 503 } });
+    render(
+      <MemoryRouter>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
+    const homeButton = await screen.findByRole('button', { name: /Volver al inicio/i });
+    fireEvent.click(homeButton);
+    expect(mockPush).toHaveBeenCalledWith('/dashboard');
   });
 });

@@ -7,7 +7,6 @@ import '../styles/v2-theme.css';
 
 const V2Checkout = () => {
     const history = useHistory();
-    const [promoCode, setPromoCode] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [notAvailable, setNotAvailable] = useState(false);
@@ -50,13 +49,13 @@ const V2Checkout = () => {
                     onClick={() => history.goBack()}
                     aria-label='Volver'
                 >
-                    <i className='material-icons'>arrow_back</i>
+                    <i className='material-icons' aria-hidden='true'>arrow_back</i>
                 </button>
                 <h1 className='v2-headline-medium v2-m-0'>Pago Seguro</h1>
             </header>
 
             {error && (
-                <div className='v2-card v2-bg-error-container v2-mb-24'>
+                <div className='v2-card v2-bg-error-container v2-mb-24' role='alert'>
                     {error}
                 </div>
             )}
@@ -95,7 +94,7 @@ const V2Checkout = () => {
                                 <div className="v2-label-medium">Tarjeta</div>
                             </div>
                             <div className='v2-card-tonal v2-text-center v2-opacity-60' style={{ flex: 1, padding: '12px' }}>
-                                <i className="material-icons" style={{ fontSize: '24px', marginBottom: '8px' }}>account_balance</i>
+                                <i className="material-icons" style={{ fontSize: '24px', marginBottom: '8px' }} aria-hidden='true'>account_balance</i>
                                 <div className="v2-label-medium">Transferencia</div>
                             </div>
                         </div>
@@ -105,7 +104,7 @@ const V2Checkout = () => {
                                 {loading ? <CustomPreloader /> : 'Continuar con Stripe'}
                             </button>
                             <p className='v2-label-small v2-text-center v2-text-secondary'>
-                                <i className="material-icons" style={{ fontSize: '12px', verticalAlign: 'middle', marginRight: '4px' }}>lock</i>
+                                <i className="material-icons" style={{ fontSize: '12px', verticalAlign: 'middle', marginRight: '4px' }} aria-hidden='true'>lock</i>
                                 Transacción cifrada y segura
                             </p>
                         </div>
@@ -117,43 +116,12 @@ const V2Checkout = () => {
                     <section className="v2-card">
                         <h3 className='v2-title-large v2-mb-20'>Resumen del pedido</h3>
 
-                        <div className='v2-flex-col v2-gap-12 v2-mb-20'>
-                            <div className='v2-flex-justify-between'>
-                                <span className="v2-body-large">Suscripción Premium</span>
-                                <span className="v2-body-large">99.00</span>
+                        <div className='v2-flex-col v2-gap-12'>
+                            <div className='v2-flex-justify-between v2-gap-16'>
+                                <span className="v2-body-large">Suscripción Premium Mensual</span>
                             </div>
-                            <div className='v2-flex-justify-between'>
-                                <span className="v2-body-large">IVA (16%)</span>
-                                <span className="v2-body-large">7.84</span>
-                            </div>
-                            {promoCode && (
-                                <div className='v2-flex-justify-between v2-text-primary'>
-                                    <span className="v2-body-large">Descuento</span>
-                                    <span className="v2-body-large">-0.00</span>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className='v2-border-top v2-pt-20 v2-mb-24'>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span className="v2-title-large">Total</span>
-                                <span className='v2-headline-small v2-text-primary'>46.84</span>
-                            </div>
-                        </div>
-
-                        <div className='v2-flex v2-gap-8'>
-                            <input
-                                type="text"
-                                placeholder="Código promo"
-                                value={promoCode}
-                                onChange={(e) => setPromoCode(e.target.value)}
-                                style={{
-                                    flex: 1, padding: '0 16px', borderRadius: '100px',
-                                    border: '1px solid var(--md-sys-color-outline)',
-                                    backgroundColor: 'transparent', color: 'var(--md-sys-color-on-surface)'
-                                }}
-                            />
-                            <button className="v2-btn-tonal">Aplicar</button>
+                            <p className='v2-body-medium v2-opacity-70'>Precio: Próximamente</p>
+                            <p className='v2-label-small v2-opacity-70'>El precio se confirma en el pago.</p>
                         </div>
                     </section>
                 </div>
