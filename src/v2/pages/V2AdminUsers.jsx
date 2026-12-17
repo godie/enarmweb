@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import { confirmDialog } from '../../services/AlertService';
+import V2RowActions from '../components/V2RowActions';
 import '../styles/v2-theme.css';
 
 const EMPTY_FORM = {
@@ -231,8 +232,8 @@ const V2AdminUsers = () => {
                 </div>
             )}
 
-            <div className="v2-flex v2-flex-wrap v2-align-center v2-gap-12 v2-mb-24">
-                <form className="v2-flex v2-flex-wrap v2-align-center v2-gap-8 v2-flex-1" onSubmit={handleSearch} style={{ minWidth: '220px' }}>
+            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24">
+                <form className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-8 v2-flex-1" onSubmit={handleSearch} style={{ minWidth: '220px' }}>
                     <div className="v2-form-group v2-flex-1 v2-m-0">
                         <label htmlFor="users-search">Buscar usuario</label>
                         <input
@@ -244,12 +245,12 @@ const V2AdminUsers = () => {
                             onChange={(event) => setSearchInput(event.target.value)}
                         />
                     </div>
-                    <button type="submit" className="v2-btn-tonal" aria-label="Buscar usuarios">Buscar</button>
+                    <button type="submit" className="v2-btn-tonal v2-btn-sm" aria-label="Buscar usuarios">Buscar</button>
                     {query && (
                         <button type="button" className="v2-btn-tonal" onClick={clearSearch} aria-label="Limpiar búsqueda">Limpiar</button>
                     )}
                 </form>
-                <button type="button" className="v2-btn-filled" onClick={openCreate}>
+                <button type="button" className="v2-btn-filled v2-btn-sm" onClick={openCreate}>
                     <i className="material-icons" aria-hidden="true">person_add</i>
                     Nuevo usuario
                 </button>
@@ -375,15 +376,18 @@ const V2AdminUsers = () => {
                                             <span className="v2-opacity-60">—</span>
                                         </td>
                                         <td className="v2-text-right v2-px-24 v2-py-16">
-                                            <button
-                                                type="button"
-                                                className="v2-btn-icon-lg"
-                                                aria-label={`Eliminar usuario ${user.email}`}
-                                                onClick={() => handleDelete(user)}
-                                                disabled={deletingId === user.id}
-                                            >
-                                                <i className="material-icons" aria-hidden="true">delete</i>
-                                            </button>
+                                            <V2RowActions
+                                                variant="menu"
+                                                menuLabel={`Más acciones para ${user.email}`}
+                                                actions={[{
+                                                    key: 'delete',
+                                                    label: `Eliminar usuario ${user.email}`,
+                                                    icon: 'delete',
+                                                    danger: true,
+                                                    onClick: () => handleDelete(user),
+                                                    disabled: deletingId === user.id,
+                                                }]}
+                                            />
                                         </td>
                                     </tr>
                                 ))
@@ -393,12 +397,12 @@ const V2AdminUsers = () => {
                 </div>
             </div>
 
-            <div className="v2-flex v2-flex-wrap v2-align-center v2-justify-between v2-gap-8 v2-mt-16">
+            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
                 <span className="v2-label-medium v2-opacity-70">
                     {pagination ? `${pagination.total} usuarios` : `${users.length} usuarios`}
                 </span>
                 {!legacy && pagination && (
-                    <div className="v2-flex v2-align-center v2-gap-8">
+                    <div className="v2-flex v2-flex-align-center v2-gap-8">
                         <span className="v2-label-small v2-opacity-70">
                             Página {pagination.current} de {totalPages}
                         </span>

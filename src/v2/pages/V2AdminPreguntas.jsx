@@ -185,11 +185,11 @@ const V2AdminPreguntas = () => {
                 </div>
             </div>
 
-            <div className="v2-flex v2-flex-wrap v2-align-center v2-justify-between v2-gap-8 v2-mt-16">
+            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
                 <span className="v2-label-medium v2-opacity-70">
                     Página {pagination.current} de {totalPages} · {pagination.total} preguntas
                 </span>
-                <div className="v2-flex v2-align-center v2-gap-8">
+                <div className="v2-flex v2-flex-align-center v2-gap-8">
                     <button
                         type="button"
                         className="v2-btn-tonal"
