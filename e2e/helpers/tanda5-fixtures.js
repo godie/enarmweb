@@ -6,6 +6,7 @@ import {
   assertExpectedEnvironment,
   isIsolatedEnv,
   loginAdminSession,
+  assertBackendHealthy,
   getStableCategoryId,
   ResourceRegistry,
 } from './tanda5.js';
@@ -60,6 +61,7 @@ export const test = base.extend({
       }
       await getStableCategoryId();
       const admin = await loginAdminSession();
+      await assertBackendHealthy(admin.token);
       const userInfo = {
         name: admin.name,
         email: admin.email,
@@ -80,7 +82,10 @@ export const test = base.extend({
   ],
   t5Registry: [
     async ({ context }, use) => {
-      const registry = new ResourceRegistry({ allowPublishedFlashcards: isIsolatedEnv() });
+      const registry = new ResourceRegistry({
+        apiOrigin: new URL(getT5ApiUrl()).origin,
+        allowPublishedFlashcards: isIsolatedEnv(),
+      });
       await registry.installGuard(context);
       await use(registry);
       await registry.cleanupAndAssert();

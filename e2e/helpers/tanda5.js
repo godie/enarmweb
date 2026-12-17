@@ -114,6 +114,14 @@ export async function getAdminToken() {
   return session.token;
 }
 
+export async function assertBackendHealthy(token) {
+  const res = await api(token, 'GET', '/clinical_cases?page=1&per_page=1');
+  if (res.status !== 200 || !res.data || !Array.isArray(res.data.clinical_cases)) {
+    throw new Error(`Backend no saludable: GET /clinical_cases respondió HTTP ${res.status}; no se ejecutan escrituras`);
+  }
+  return true;
+}
+
 export async function api(token, method, path, body) {
   return requestJson(`${getT5ApiUrl()}${path}`, {
     method,
@@ -211,6 +219,7 @@ async function readResponseTextWithTimeout(response, timeoutMs = RESPONSE_BODY_T
 export class ResourceRegistry {
   constructor(options = {}) {
     this.guard = new Tanda5WriteGuard({
+      apiOrigin: options.apiOrigin || new URL(getT5ApiUrl()).origin,
       allowPublishedFlashcards: Boolean(options.allowPublishedFlashcards),
       verifyMarker: (type, id, marker) => verifyResourceMarker(type, id, marker),
     });

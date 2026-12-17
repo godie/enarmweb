@@ -12,6 +12,8 @@ import {
 } from '../helpers/tanda5.js';
 
 const API_ORIGIN = new URL(getT5ApiUrl()).origin;
+const CATEGORY_MARKER = /^E2 ?E T5/i;
+const SPECIALTIES_DIALOG_ENABLED = process.env.E2E_SPECIALTIES_DIALOG === '1';
 
 function responseMatcher(method, pathname) {
   return (response) => {
@@ -83,6 +85,7 @@ async function createCaseThroughUi(page, registry, { name, description, status, 
   await expect(page.getByRole('heading', { name: 'Caso Clínico' })).toBeVisible({ timeout: 15000 });
 
   await page.locator('#name').fill(name);
+  await expect(page.locator(`select#category_id option[value="${categoryId}"]`)).toHaveCount(1, { timeout: 15000 });
   await page.locator('select#category_id').selectOption(String(categoryId));
   await page.locator('select#status').selectOption(status);
   await page.locator('#description').fill(description);
@@ -550,27 +553,32 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     expectCleanAudit(t5Audit);
   });
 
-  test('E2E T5 especialidades: abrir diálogo de contraseña y cancelar sin mutar', async ({ page, t5Registry: registry, t5Audit }) => {
-    const name = uniqueTag('Especialidad NO GUARDAR');
-    const description = uniqueTag('Descripción NO GUARDAR');
+  test.describe('E2E T5 especialidades', () => {
+    test.skip(!SPECIALTIES_DIALOG_ENABLED, 'Requiere E2E_SPECIALTIES_DIALOG=1 (diálogo #201 desplegado)');
+    test('E2E T5 especialidades: abrir diálogo de contraseña y cancelar sin mutar', async ({ page, t5Registry: registry, t5Audit }) => {
+      const name = uniqueTag('Especialidad NO GUARDAR');
+      const description = uniqueTag('Descripción NO GUARDAR');
 
-    await page.goto('/admin/new/especialidad', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Nueva especialidad' })).toBeVisible({ timeout: 25000 });
-    await page.locator('#especialidad-name').fill(name);
-    await page.locator('#especialidad-description').fill(description);
-    await page.getByRole('button', { name: 'Guardar especialidad', exact: true }).click();
+      await page.goto('/admin/new/especialidad', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('heading', { name: 'Nueva especialidad' })).toBeVisible({ timeout: 25000 });
+      await page.locator('#especialidad-name').fill(name);
+      await page.locator('#especialidad-description').fill(description);
+      await page.getByRole('button', { name: 'Guardar especialidad', exact: true }).click();
 
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible({ timeout: 10000 });
-    await expect(dialog.getByRole('heading', { name: 'Confirmar nueva especialidad' })).toBeVisible();
-    await expect(dialog.getByLabel('Contraseña de administrador')).toBeFocused();
-    await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page).toHaveURL(/\/admin\/new\/especialidad$/);
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(dialog.getByRole('heading', { name: 'Confirmar nueva especialidad' })).toBeVisible();
+      await expect(dialog.getByLabel('Contraseña de administrador')).toBeFocused();
+      await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page).toHaveURL(/\/admin\/new\/especialidad$/);
 
-    const categoriesRes = await publicApi('GET', '/categories');
-    expect((Array.isArray(categoriesRes.data) ? categoriesRes.data : []).some((c) => c.name === name)).toBe(false);
-    registry.assertNoBlockedMutations();
-    expectCleanAudit(t5Audit);
+      const categoriesRes = await publicApi('GET', '/categories');
+      expect(categoriesRes.status, 'GET /categories debe responder 200').toBe(200);
+      expect(Array.isArray(categoriesRes.data), 'GET /categories debe devolver un array').toBe(true);
+      expect(categoriesRes.data.some((c) => CATEGORY_MARKER.test(String(c.name || '')))).toBe(false);
+      registry.assertNoBlockedMutations();
+      expectCleanAudit(t5Audit);
+    });
   });
 });

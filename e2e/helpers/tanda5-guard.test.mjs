@@ -50,6 +50,7 @@ test('guard authorizes existing-record mutations only by expected method, type a
   let markerFound = false;
   const checked = [];
   const guard = new Tanda5WriteGuard({
+    apiOrigin: API,
     verifyMarker: async (type, id, marker) => {
       checked.push({ type, id, marker });
       return { found: markerFound };
@@ -76,4 +77,57 @@ test('guard authorizes existing-record mutations only by expected method, type a
   assert.equal(categoryCreate.action, 'abort');
   const unknownMethod = await guard.evaluateRequest('TRACE', `${WEB}/admin`, null);
   assert.equal(unknownMethod.action, 'abort');
+});
+
+
+test('allows the pending case create payload produced by the production UI and blocks published alternatives', async () => {
+  const guard = new Tanda5WriteGuard();
+  guard.expectCreate({ type: 'clinical_case', origin: API, pathname: '/clinical_cases', marker: 'E2E T5 Caso mxrt8mkpwqpe' });
+  const payload = {
+    clinical_case: {
+      name: 'E2E T5 Caso mxrt8mkpwqpe',
+      description: 'E2E T5 Descripción caso mxrt8mkp6g0k',
+      status: 'pending',
+      category_id: '1',
+      questions_attributes: [
+        {
+          text: 'E2E T5 ¿Pregunta del caso? mxrt8mkp5k9w',
+          answers_attributes: [
+            { text: 'E2E T5 Opción q1.1', is_correct: true, description: 'E2E T5 Justificación' },
+            { text: 'E2E T5 Opción q1.2', is_correct: false, description: '' },
+            { text: 'E2E T5 Opción q1.3', is_correct: false, description: '' },
+            { text: 'E2E T5 Opción q1.4', is_correct: false, description: '' },
+          ],
+        },
+      ],
+    },
+  };
+  const allowed = await guard.evaluateRequest('POST', `${API}/clinical_cases`, JSON.stringify(payload));
+  assert.equal(allowed.action, 'continue');
+  guard.expectCreate({ type: 'clinical_case', origin: API, pathname: '/clinical_cases', marker: 'E2E T5 Caso published' });
+  const published = await guard.evaluateRequest('POST', `${API}/clinical_cases`, JSON.stringify({ clinical_case: { ...payload.clinical_case, name: 'E2E T5 Caso published', status: 'published' } }));
+  assert.equal(published.action, 'abort');
+  assert.match(published.blocked.reason, /pending/);
+});
+
+
+test('blocks a mutation on a foreign origin before verifying its marker or consuming authorization', async () => {
+  let verifyCalls = 0;
+  const guard = new Tanda5WriteGuard({
+    apiOrigin: API,
+    verifyMarker: async () => {
+      verifyCalls += 1;
+      return { found: true };
+    },
+  });
+  const auth = guard.expectMutation({ method: 'PATCH', type: 'user', id: 7, marker: 'e2e_t5_abc' });
+  const foreign = await guard.evaluateRequest('PATCH', 'https://other-api.example.test/users/7', postData({ user: {} }));
+  assert.equal(foreign.action, 'abort');
+  assert.equal(foreign.blocked.reason, 'origen no previsto');
+  assert.equal(verifyCalls, 0);
+  assert.equal(auth.authorized, false);
+  const allowed = await guard.evaluateRequest('PATCH', `${API}/users/7`, postData({ user: {} }));
+  assert.equal(allowed.action, 'continue');
+  assert.equal(verifyCalls, 1);
+  assert.equal(auth.authorized, true);
 });
