@@ -175,10 +175,11 @@ export default class ExamService extends BaseService {
     return axios.get(BaseService.getURL("v2/errors/summary"), headers);
   }
 
-  // Load a random clinical case
-  static async loadRandomCaso() {
+  // Load a random clinical case (optionally filtered by category_id)
+  static async loadRandomCaso(categoryId) {
     const headers = this.getHeaders();
     headers.params = { page: 1 };
+    if (categoryId) headers.params.category_id = categoryId;
     const res = await axios.get(BaseService.getURL("clinical_cases"), headers);
     const cases = res.data?.clinical_cases || [];
     if (cases.length === 0) {

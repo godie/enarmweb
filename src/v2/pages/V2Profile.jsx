@@ -1,14 +1,50 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
+import UserService from '../../services/UserService';
+import ExamService from '../../services/ExamService';
 import { alertSuccess } from '../../services/AlertService';
 import Util from '../../commons/Util';
+import { normalizePreferences } from '../utils/preferences';
 import '../styles/v2-theme.css';
 
 const V2Profile = () => {
+    const history = useHistory();
+    const initialUser = useMemo(() => {
+        try {
+            return Auth.getUserInfo() || { name: 'García', email: '' };
+        } catch {
+            return { name: 'García', email: '' };
+        }
+    }, []);
+    const [user] = useState(initialUser);
+    const [preferences, setPreferences] = useState(() => normalizePreferences(initialUser.preferences));
+    const [categories, setCategories] = useState([]);
+    const [categoriesError, setCategoriesError] = useState(null);
+    const [saveError, setSaveError] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [isVerifying, setIsVerifying] = useState(false);
 
-    // Mock user with potentially missing email for testing
-    const [user] = useState(useMemo(() => Auth.getUserInfo() || { name: 'García', email: '' }, []));
+    const selectedSpecialties = useMemo(
+        () => (Array.isArray(preferences.specialties) ? preferences.specialties : []),
+        [preferences]
+    );
+
+    const loadCategories = useCallback(async () => {
+        setCategoriesError(null);
+        try {
+            const res = await ExamService.loadCategories();
+            setCategories(Array.isArray(res.data) ? res.data : []);
+        } catch (err) {
+            console.error('Error loading categories:', err);
+            setCategories([]);
+            setCategoriesError('No se pudieron cargar las especialidades.');
+        }
+    }, []);
+
+    useEffect(() => {
+        loadCategories();
+    }, [loadCategories]);
 
     const handleCopyEmail = () => {
         if (user.email) {
@@ -16,21 +52,33 @@ const V2Profile = () => {
             Util.showToast('Correo copiado al portapapeles');
         }
     };
-    const [selectedSpecialties, setSelectedSpecialties] = useState(['Pediatría', 'Medicina Interna']);
-    const allSpecialties = ['Cirugía General', 'Ginecología y Obstetricia', 'Medicina Interna', 'Pediatría', 'Traumatología'];
-    const [isVerifying, setIsVerifying] = useState(false);
-
-    const history = useHistory();
 
     const handleLogout = () => {
         Auth.deauthenticateUser();
         history.push('/login');
     };
 
-    const toggleSpecialty = (spec) => {
-        setSelectedSpecialties(prev =>
-            prev.includes(spec) ? prev.filter(s => s !== spec) : [...prev, spec]
-        );
+    const toggleSpecialty = async (categoryId) => {
+        if (!user?.id || saving) return;
+        const previous = preferences;
+        const next = selectedSpecialties.includes(categoryId)
+            ? selectedSpecialties.filter((id) => id !== categoryId)
+            : [...selectedSpecialties, categoryId];
+        const updatedPreferences = { ...previous, specialties: next };
+        setPreferences(updatedPreferences);
+        Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
+        setSaveError(null);
+        setSaving(true);
+        try {
+            await UserService.updateUser(user.id, { preferences: updatedPreferences });
+        } catch (err) {
+            console.error('Error saving preferences:', err);
+            setPreferences(previous);
+            Auth.saveUserInfo({ ...user, preferences: previous });
+            setSaveError('No se pudieron guardar las preferencias. Intenta de nuevo.');
+        } finally {
+            setSaving(false);
+        }
     };
 
     const handleAssignEmail = () => {
@@ -41,6 +89,10 @@ const V2Profile = () => {
             setIsVerifying(false);
         }, 1500);
     };
+
+    const priorityCategory = categories.find(
+        (cat) => String(cat.id) === String(preferences.priority_category_id)
+    );
 
     return (
         <div className='v2-page-wide'>
@@ -73,10 +125,12 @@ const V2Profile = () => {
                             )}
                         </div>
                       </div>
-                      <div className='v2-card-tonal v2-flex-align-center v2-gap-8' style={{ padding: '12px 24px', borderRadius: '24px' }}>
-                         <i className='material-icons v2-text-primary' style={{ fontSize: '20px' }}>workspace_premium</i>
-                         <span className='v2-label-large'>Aspirante: Pediatría</span>
-                      </div>
+                      {priorityCategory && (
+                        <div className='v2-card-tonal v2-flex-align-center v2-gap-8' style={{ padding: '12px 24px', borderRadius: '24px' }}>
+                           <i className='material-icons v2-text-primary' style={{ fontSize: '20px' }}>workspace_premium</i>
+                           <span className='v2-label-large'>Aspirante: {priorityCategory.name}</span>
+                        </div>
+                      )}
                    </div>
                 </section>
 
@@ -87,21 +141,38 @@ const V2Profile = () => {
                         <p className='v2-body-large v2-opacity-70 v2-mb-24'>
                             Selecciona las áreas en las que deseas enfocarte. Adaptaremos tus simulacros a estas elecciones.
                         </p>
-                        <div className='v2-flex v2-flex-wrap v2-gap-12'>
-                            {allSpecialties.map(spec => {
-                                const active = selectedSpecialties.includes(spec);
-                                return (
-                                    <button
-                                        key={spec}
-                                        onClick={() => toggleSpecialty(spec)}
-                                        className={`v2-btn-selectable ${active ? 'v2-selected' : ''}`}
-                                    >
-                                        {active && <i className='material-icons' style={{ fontSize: '18px' }}>check</i>}
-                                        {spec}
-                                    </button>
-                                );
-                            })}
-                        </div>
+                        {saveError && (
+                            <div className='v2-card-tonal v2-bg-error-container v2-mb-16' role='alert'>
+                                <p className='v2-body-medium'>{saveError}</p>
+                            </div>
+                        )}
+                        {categoriesError ? (
+                            <div className='v2-card-tonal v2-flex-align-center v2-gap-12' role='alert'>
+                                <span className='v2-body-medium v2-flex-1'>{categoriesError}</span>
+                                <button className='v2-btn-tonal' onClick={loadCategories}>Reintentar</button>
+                            </div>
+                        ) : categories.length === 0 ? (
+                            <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles.</p>
+                        ) : (
+                            <div className='v2-flex v2-flex-wrap v2-gap-12'>
+                                {categories.map((cat) => {
+                                    const active = selectedSpecialties.some((id) => String(id) === String(cat.id));
+                                    return (
+                                        <button
+                                            key={cat.id}
+                                            type='button'
+                                            onClick={() => toggleSpecialty(cat.id)}
+                                            className={`v2-btn-selectable ${active ? 'v2-selected' : ''}`}
+                                            aria-pressed={active}
+                                            disabled={saving || !user?.id}
+                                        >
+                                            {active && <i className='material-icons' style={{ fontSize: '18px' }}>check</i>}
+                                            {cat.name}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </section>
 
                     {/* Account Settings */}

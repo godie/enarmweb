@@ -53,6 +53,15 @@ describe("ExamService", () => {
       await ExamService.loadRandomCaso();
       expect(axios.get).toHaveBeenLastCalledWith(`${baseApiUrl}/clinical_cases/9`, expect.anything());
     });
+
+    it("sends category_id when filtering a random case", async () => {
+      vi.mocked(axios.get).mockResolvedValueOnce({ data: { clinical_cases: [{ id: 12 }] } });
+      await ExamService.loadRandomCaso(3);
+      expect(axios.get).toHaveBeenNthCalledWith(1, `${baseApiUrl}/clinical_cases`, {
+        ...expectedHeaders,
+        params: { page: 1, category_id: 3 },
+      });
+    });
   });
 
   describe("getQuestions", () => {
