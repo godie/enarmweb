@@ -3,18 +3,11 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2PlayerDashboard from '../pages/V2PlayerDashboard';
 import UserService from '../../services/UserService';
-import ExamService from '../../services/ExamService';
 
 vi.mock('../../services/UserService', () => ({
   default: {
     getUserStats: vi.fn(),
     getAchievements: vi.fn(),
-  },
-}));
-
-vi.mock('../../services/ExamService', () => ({
-  default: {
-    loadCategories: vi.fn(),
   },
 }));
 
@@ -41,13 +34,11 @@ describe('V2PlayerDashboard', () => {
         accuracy_percentage: 75,
         questions_answered: 12,
         total_points: 150,
+        progress_by_specialty: [
+          { category_id: 1, name: 'Urgencias', answered: 3, correct: 2, total_questions: 10, accuracy: 66.67, progress: 30 },
+          { category_id: 2, name: 'Pediatria', answered: 1, correct: 1, total_questions: 5, accuracy: 100, progress: 20 },
+        ],
       },
-    });
-    ExamService.loadCategories.mockResolvedValue({
-      data: [
-        { id: 1, name: 'Urgencias' },
-        { id: 2, name: 'Pediatria' },
-      ],
     });
     UserService.getAchievements.mockResolvedValue({
       data: [{ id: 1, name: 'Primer logro real' }],
@@ -56,7 +47,6 @@ describe('V2PlayerDashboard', () => {
 
   it('renders loading state initially', () => {
     UserService.getUserStats.mockReturnValue(new Promise(() => {}));
-    ExamService.loadCategories.mockReturnValue(new Promise(() => {}));
     UserService.getAchievements.mockReturnValue(new Promise(() => {}));
     renderPage();
     expect(screen.getByText('Cargando...')).toBeDefined();
@@ -79,13 +69,27 @@ describe('V2PlayerDashboard', () => {
     expect(UserService.getAchievements).toHaveBeenCalledWith(7);
   });
 
-  it('shows real categories with upcoming progress label', async () => {
+  it('renders progress_by_specialty from /users/me/stats', async () => {
     renderPage();
 
     expect(await screen.findByText('Urgencias')).toBeDefined();
     expect(screen.getByText('Pediatria')).toBeDefined();
-    expect(screen.getAllByText('Progreso: Próximamente').length).toBe(2);
-    expect(screen.queryByText('74%')).toBeNull();
+    expect(screen.getByText('30%')).toBeDefined();
+    expect(screen.getByText('3/10 preguntas')).toBeDefined();
+    expect(screen.getByText('66.67% precisión')).toBeDefined();
+    const bar = screen.getByRole('progressbar', { name: 'Progreso en Urgencias' });
+    expect(bar).toHaveAttribute('aria-valuenow', '30');
+    expect(screen.queryByText('Progreso: Próximamente')).toBeNull();
+  });
+
+  it('shows empty state when progress_by_specialty is empty', async () => {
+    UserService.getUserStats.mockResolvedValueOnce({
+      data: { accuracy_percentage: 0, questions_answered: 0, total_points: 0, progress_by_specialty: [] },
+    });
+    renderPage();
+
+    expect(await screen.findByText('Aún no hay respuestas. Practica para ver tu progreso por especialidad.')).toBeDefined();
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   it('shows quick action buttons', async () => {
