@@ -1,5 +1,6 @@
 import axios from "axios";
 import BaseService from "./BaseService";
+import Auth from "../modules/Auth";
 
 class UserService extends BaseService {
   // Login unificado para Administradores y Jugadores
@@ -10,9 +11,14 @@ class UserService extends BaseService {
     });
   }
 
-  // Registro de usuarios (Jugadores por defecto en el backend)
+  // Registro de usuarios. Con token admin el backend acepta role.
   static createUser(params) {
-    return axios.post(BaseService.getURL("users"), { user: params });
+    const token = Auth.getToken();
+    const url = BaseService.getURL("users");
+    if (token) {
+      return axios.post(url, { user: params }, { headers: { Authorization: `bearer ${token}` } });
+    }
+    return axios.post(url, { user: params });
   }
 
   // Google Login unificado
@@ -44,9 +50,10 @@ class UserService extends BaseService {
     return axios.get(BaseService.getURL("users/me/contributions"), headers);
   }
 
-  // Admin: Listar usuarios
-  static getUsers() {
+  // Admin: Listar usuarios (nueva API paginada; la vieja devuelve array plano)
+  static getUsers(params = {}) {
     const headers = this.getHeaders();
+    headers.params = params;
     return axios.get(BaseService.getURL("users"), headers);
   }
 

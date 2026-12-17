@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import { confirmDialog } from '../../services/AlertService';
@@ -10,6 +10,7 @@ const EMPTY_FORM = {
     email: '',
     password: '',
     password_confirmation: '',
+    role: 'player',
 };
 
 const ROLE_OPTIONS = [
@@ -18,11 +19,24 @@ const ROLE_OPTIONS = [
     { value: 'specialist', label: 'Especialista' },
 ];
 
+const filterLocalUsers = (list, query) => {
+    const term = query.trim().toLowerCase();
+    if (!term) return list;
+    return list.filter((user) => [user.name, user.email, user.username]
+        .some((value) => String(value || '').toLowerCase().includes(term)));
+};
+
 const V2AdminUsers = () => {
     const history = useHistory();
+    const modeRef = useRef('unknown');
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [legacy, setLegacy] = useState(false);
+    const [pagination, setPagination] = useState(null);
+    const [page, setPage] = useState(1);
+    const [searchInput, setSearchInput] = useState('');
+    const [query, setQuery] = useState('');
     const [showCreate, setShowCreate] = useState(false);
     const [form, setForm] = useState(EMPTY_FORM);
     const [formError, setFormError] = useState(null);
@@ -34,15 +48,46 @@ const V2AdminUsers = () => {
         if (showLoader) setLoading(true);
         setError(null);
         try {
-            const response = await UserService.getUsers();
-            setUsers(Array.isArray(response.data) ? response.data : (response.data?.users || []));
+            if (modeRef.current === 'legacy') {
+                const response = await UserService.getUsers();
+                const list = Array.isArray(response.data) ? response.data : (response.data?.users || []);
+                setUsers(filterLocalUsers(list, query));
+                setPagination(null);
+                setLegacy(true);
+                return;
+            }
+
+            const params = { page, per_page: 20 };
+            if (query.trim()) params.q = query.trim();
+            const response = await UserService.getUsers(params);
+            const data = response.data;
+
+            if (Array.isArray(data)) {
+                modeRef.current = 'legacy';
+                setLegacy(true);
+                setPagination(null);
+                setUsers(filterLocalUsers(data, query));
+                return;
+            }
+
+            modeRef.current = 'paged';
+            setLegacy(false);
+            const list = Array.isArray(data?.users) ? data.users : [];
+            setUsers(list);
+            setPagination({
+                current: Number(data?.current_page) || page,
+                perPage: Number(data?.per_page) || 20,
+                total: Number(data?.total_entries) || list.length,
+            });
         } catch (err) {
             console.error('Error fetching users:', err);
+            setUsers([]);
+            setPagination(null);
             setError('No se pudo cargar la lista de usuarios.');
         } finally {
             if (showLoader) setLoading(false);
         }
-    }, []);
+    }, [page, query]);
 
     useEffect(() => {
         loadUsers();
@@ -77,6 +122,7 @@ const V2AdminUsers = () => {
             password_confirmation: form.password_confirmation,
         };
         if (form.username.trim()) payload.username = form.username.trim();
+        if (!legacy) payload.role = form.role;
 
         setCreating(true);
         try {
@@ -121,12 +167,42 @@ const V2AdminUsers = () => {
         try {
             await UserService.deleteUser(user.id);
             setUsers((prev) => prev.filter((item) => item.id !== user.id));
+            if (pagination) {
+                setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
+            }
         } catch (err) {
             console.error('Error deleting user:', err);
             setError('No se pudo eliminar el usuario.');
         } finally {
             setDeletingId(null);
         }
+    };
+
+    const handleSearch = (event) => {
+        event.preventDefault();
+        const term = searchInput.trim();
+        if (term === query && page === 1) {
+            loadUsers();
+            return;
+        }
+        setPage(1);
+        setQuery(term);
+    };
+
+    const clearSearch = () => {
+        setSearchInput('');
+        if (query) {
+            setPage(1);
+            setQuery('');
+        }
+    };
+
+    const totalPages = pagination && pagination.perPage > 0
+        ? Math.max(1, Math.ceil(pagination.total / pagination.perPage))
+        : 1;
+    const goToPage = (target) => {
+        if (!pagination || target < 1 || target > totalPages || target === page) return;
+        setPage(target);
     };
 
     if (loading) {
@@ -156,16 +232,23 @@ const V2AdminUsers = () => {
             )}
 
             <div className="v2-flex v2-flex-wrap v2-align-center v2-gap-12 v2-mb-24">
-                <div className="v2-form-group v2-flex-1 v2-m-0" style={{ minWidth: '220px' }}>
-                    <label htmlFor="users-search">Buscar usuario (Próximamente)</label>
-                    <input
-                        id="users-search"
-                        className="v2-input"
-                        type="search"
-                        placeholder="Buscar por nombre o correo (Próximamente)"
-                        disabled
-                    />
-                </div>
+                <form className="v2-flex v2-flex-wrap v2-align-center v2-gap-8 v2-flex-1" onSubmit={handleSearch} style={{ minWidth: '220px' }}>
+                    <div className="v2-form-group v2-flex-1 v2-m-0">
+                        <label htmlFor="users-search">Buscar usuario</label>
+                        <input
+                            id="users-search"
+                            className="v2-input"
+                            type="search"
+                            placeholder="Nombre, email o usuario"
+                            value={searchInput}
+                            onChange={(event) => setSearchInput(event.target.value)}
+                        />
+                    </div>
+                    <button type="submit" className="v2-btn-tonal" aria-label="Buscar usuarios">Buscar</button>
+                    {query && (
+                        <button type="button" className="v2-btn-tonal" onClick={clearSearch} aria-label="Limpiar búsqueda">Limpiar</button>
+                    )}
+                </form>
                 <button type="button" className="v2-btn-filled" onClick={openCreate}>
                     <i className="material-icons" aria-hidden="true">person_add</i>
                     Nuevo usuario
@@ -214,13 +297,25 @@ const V2AdminUsers = () => {
                         </div>
                     </div>
                     <div className="v2-form-group">
-                        <label htmlFor="new-user-role">Rol (Próximamente)</label>
-                        <select id="new-user-role" className="v2-input v2-select" value="player" disabled aria-describedby="new-user-role-note">
-                            <option value="player">Jugador</option>
+                        <label htmlFor="new-user-role">Rol{legacy ? ' (Próximamente)' : ''}</label>
+                        <select
+                            id="new-user-role"
+                            className="v2-input v2-select"
+                            name="role"
+                            value={form.role}
+                            onChange={handleCreateChange}
+                            disabled={legacy}
+                            aria-describedby={legacy ? 'new-user-role-note' : undefined}
+                        >
+                            {ROLE_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
                         </select>
-                        <p id="new-user-role-note" className="v2-label-small v2-opacity-70 v2-mt-4 v2-mb-0">
-                            Asignar otro rol al crear estará disponible próximamente.
-                        </p>
+                        {legacy && (
+                            <p id="new-user-role-note" className="v2-label-small v2-opacity-70 v2-mt-4 v2-mb-0">
+                                Asignar rol al crear estará disponible próximamente.
+                            </p>
+                        )}
                     </div>
                     <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
                         <button type="button" className="v2-btn-tonal" onClick={() => setShowCreate(false)} disabled={creating}>
@@ -250,7 +345,9 @@ const V2AdminUsers = () => {
                             {users.length === 0 ? (
                                 <tr>
                                     <td colSpan="6" className="v2-text-center v2-p-40">
-                                        <p className="v2-body-medium v2-opacity-70 v2-m-0">No hay usuarios registrados.</p>
+                                        <p className="v2-body-medium v2-opacity-70 v2-m-0">
+                                            {query ? 'No se encontraron usuarios con esa búsqueda.' : 'No hay usuarios registrados.'}
+                                        </p>
                                     </td>
                                 </tr>
                             ) : (
@@ -297,12 +394,34 @@ const V2AdminUsers = () => {
             </div>
 
             <div className="v2-flex v2-flex-wrap v2-align-center v2-justify-between v2-gap-8 v2-mt-16">
-                <span className="v2-label-medium v2-opacity-70">{users.length} usuarios</span>
-                <div className="v2-flex v2-align-center v2-gap-8">
-                    <button type="button" className="v2-btn-tonal" disabled aria-label="Página anterior (Próximamente)">Anterior</button>
-                    <span className="v2-label-small v2-opacity-70">Paginación: Próximamente</span>
-                    <button type="button" className="v2-btn-tonal" disabled aria-label="Página siguiente (Próximamente)">Siguiente</button>
-                </div>
+                <span className="v2-label-medium v2-opacity-70">
+                    {pagination ? `${pagination.total} usuarios` : `${users.length} usuarios`}
+                </span>
+                {!legacy && pagination && (
+                    <div className="v2-flex v2-align-center v2-gap-8">
+                        <span className="v2-label-small v2-opacity-70">
+                            Página {pagination.current} de {totalPages}
+                        </span>
+                        <button
+                            type="button"
+                            className="v2-btn-tonal"
+                            onClick={() => goToPage(page - 1)}
+                            disabled={page <= 1}
+                            aria-label="Página anterior"
+                        >
+                            Anterior
+                        </button>
+                        <button
+                            type="button"
+                            className="v2-btn-tonal"
+                            onClick={() => goToPage(page + 1)}
+                            disabled={page >= totalPages}
+                            aria-label="Página siguiente"
+                        >
+                            Siguiente
+                        </button>
+                    </div>
+                )}
             </div>
         </div>
     );
