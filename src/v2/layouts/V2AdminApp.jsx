@@ -73,8 +73,7 @@ export const ADMIN_SECTIONS = [
   },
 ];
 
-const V2AdminApp = ({ children }) => {
-  const location = useLocation();
+const V2AdminShell = ({ location, children }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -175,6 +174,15 @@ const V2AdminApp = ({ children }) => {
         {children}
       </main>
     </div>
+  );
+};
+
+const V2AdminApp = ({ children }) => {
+  const location = useLocation();
+  return (
+    <V2AdminShell key={location.pathname} location={location}>
+      {children}
+    </V2AdminShell>
   );
 };
 

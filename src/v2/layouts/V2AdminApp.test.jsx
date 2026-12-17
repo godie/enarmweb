@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2AdminApp, { ADMIN_SECTIONS } from './V2AdminApp';
 import { assertCleanConsole, CONSOLE_ERROR_PATTERNS } from '../../test/setupTests';
 
@@ -72,11 +73,31 @@ describe('V2AdminApp', () => {
   it('closes the mobile menu after navigating with a sidebar link', () => {
     const { container } = renderLayout('/admin');
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
-    const sidebar = container.querySelector('.v2-admin-sidebar');
-    expect(sidebar.className).toContain('open');
+    expect(container.querySelector('.v2-admin-sidebar').className).toContain('open');
 
     fireEvent.click(container.querySelector('.v2-admin-nav-item[href="/admin/logros"]'));
-    expect(sidebar.className).not.toContain('open');
+    expect(container.querySelector('.v2-admin-sidebar').className).not.toContain('open');
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('closes the mobile menu and restores scroll on history navigation with the menu open', () => {
+    const history = createMemoryHistory({ initialEntries: ['/admin', '/admin/casos/1'], initialIndex: 1 });
+    const { container } = render(
+      <Router history={history}>
+        <V2AdminApp>
+          <div data-testid="admin-child">Contenido</div>
+        </V2AdminApp>
+      </Router>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
+    expect(container.querySelector('.v2-admin-sidebar').className).toContain('open');
+    expect(document.body.style.overflow).toBe('hidden');
+
+    act(() => { history.goBack(); });
+
+    expect(history.location.pathname).toBe('/admin');
+    expect(container.querySelector('.v2-admin-sidebar').className).not.toContain('open');
+    expect(document.body.style.overflow).toBe('');
   });
 
   it('fails when a blocked console.error warning is emitted', () => {
