@@ -1,20 +1,73 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
+import Auth from '../../modules/Auth';
+import UserService from '../../services/UserService';
+import ExamService from '../../services/ExamService';
+import { normalizePreferences } from '../utils/preferences';
 import '../styles/v2-theme.css';
 
 const V2Onboarding = () => {
     const [step, setStep] = useState(1);
     const history = useHistory();
-    const specialties = [
-        { name: 'Medicina Interna', icon: 'monitor_heart' },
-        { name: 'Pediatría', icon: 'child_care' },
-        { name: 'Cirugía General', icon: 'content_cut' },
-        { name: 'Ginecología', icon: 'pregnant_woman' },
-        { name: 'Urgencias', icon: 'medical_services' }
-    ];
-
+    const [categories, setCategories] = useState([]);
+    const [categoriesLoading, setCategoriesLoading] = useState(true);
+    const [categoriesError, setCategoriesError] = useState(null);
     const [selectedSpec, setSelectedSpec] = useState(null);
     const [selectedYear, setSelectedYear] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [submitError, setSubmitError] = useState(null);
+
+    const currentYear = new Date().getFullYear();
+    const years = [currentYear, currentYear + 1, currentYear + 2];
+
+    const loadCategories = useCallback(async () => {
+        setCategoriesLoading(true);
+        setCategoriesError(null);
+        try {
+            const res = await ExamService.loadCategories();
+            setCategories(Array.isArray(res.data) ? res.data : []);
+        } catch (err) {
+            console.error('Error loading categories:', err);
+            setCategories([]);
+            setCategoriesError('No se pudieron cargar las especialidades.');
+        } finally {
+            setCategoriesLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadCategories();
+    }, [loadCategories]);
+
+    const handleFinish = async () => {
+        const user = Auth.getUserInfo();
+        if (!user?.id) {
+            setSubmitError('No hay una sesión activa para guardar tus preferencias.');
+            return;
+        }
+        setSaving(true);
+        setSubmitError(null);
+        try {
+            const existing = normalizePreferences(user.preferences);
+            const existingSpecialties = Array.isArray(existing.specialties) ? existing.specialties : [];
+            const updatedPreferences = {
+                ...existing,
+                priority_category_id: selectedSpec,
+                exam_year: selectedYear,
+                specialties: existingSpecialties.includes(selectedSpec)
+                    ? existingSpecialties
+                    : [...existingSpecialties, selectedSpec],
+            };
+            await UserService.updateUser(user.id, { preferences: updatedPreferences });
+            Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
+            history.push('/dashboard');
+        } catch (err) {
+            console.error('Error saving onboarding preferences:', err);
+            setSubmitError('No se pudieron guardar tus preferencias. Intenta de nuevo.');
+        } finally {
+            setSaving(false);
+        }
+    };
 
     return (
         <div className='v2-page-narrow v2-text-center' style={{ padding: '0 20px' }}>
@@ -29,19 +82,33 @@ const V2Onboarding = () => {
                 <section className='v2-card v2-card-elevated v2-p-40'>
                     <h2 className='v2-headline-medium v2-mb-16'>Define tu Meta</h2>
                     <p className='v2-body-large v2-opacity-70 v2-mb-32'>¿Qué especialidad es tu prioridad para el ENARM?</p>
-                    <div className='v2-grid-auto-fit-sm v2-gap-12' style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
-                        {specialties.map(s => (
-                            <button
-                                key={s.name}
-                                onClick={() => setSelectedSpec(s.name)}
-                                className={`v2-btn-selectable v2-flex-col v2-flex-align-center v2-gap-12 ${selectedSpec === s.name ? 'v2-selected' : ''}`}
-                                style={{ padding: '20px' }}
-                            >
-                                <i className='material-icons'>{s.icon}</i>
-                                <span className='v2-label-large'>{s.name}</span>
-                            </button>
-                        ))}
-                    </div>
+                    {categoriesError && (
+                        <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
+                            <span className='v2-body-medium v2-flex-1'>{categoriesError}</span>
+                            <button className='v2-btn-tonal' onClick={loadCategories}>Reintentar</button>
+                        </div>
+                    )}
+                    {categoriesLoading ? (
+                        <p className='v2-body-medium v2-opacity-70' role='status'>Cargando especialidades…</p>
+                    ) : categories.length === 0 ? (
+                        <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles.</p>
+                    ) : (
+                        <div className='v2-grid-auto-fit-sm v2-gap-12' style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+                            {categories.map((cat) => (
+                                <button
+                                    key={cat.id}
+                                    type='button'
+                                    onClick={() => setSelectedSpec(cat.id)}
+                                    aria-pressed={selectedSpec === cat.id}
+                                    className={`v2-btn-selectable v2-flex-col v2-flex-align-center v2-gap-12 ${selectedSpec === cat.id ? 'v2-selected' : ''}`}
+                                    style={{ padding: '20px' }}
+                                >
+                                    <i className='material-icons'>medical_services</i>
+                                    <span className='v2-label-large'>{cat.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     <button
                         className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-48'
                         disabled={!selectedSpec}
@@ -58,10 +125,12 @@ const V2Onboarding = () => {
                     <h2 className='v2-headline-medium v2-mb-16'>¿Cuándo es tu examen?</h2>
                     <p className='v2-body-large v2-opacity-70 v2-mb-32'>Selecciona el año en que presentarás el examen.</p>
                     <div className='v2-flex v2-gap-20 v2-flex-justify-center'>
-                        {[2024, 2025, 2026].map(y => (
+                        {years.map((y) => (
                             <button
                                 key={y}
+                                type='button'
                                 onClick={() => setSelectedYear(y)}
+                                aria-pressed={selectedYear === y}
                                 className={`v2-btn-selectable v2-flex-center v2-text-bold ${selectedYear === y ? 'v2-selected' : ''}`}
                                 style={{ width: '100px', height: '100px', borderRadius: '50%', fontSize: '20px' }}
                             >
@@ -69,12 +138,17 @@ const V2Onboarding = () => {
                             </button>
                         ))}
                     </div>
+                    {submitError && (
+                        <div className='v2-card-tonal v2-bg-error-container v2-mt-24' role='alert'>
+                            <p className='v2-body-medium'>{submitError}</p>
+                        </div>
+                    )}
                     <button
                         className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-48'
-                        disabled={!selectedYear}
-                        onClick={() => history.push('/dashboard')}
+                        disabled={!selectedYear || saving}
+                        onClick={handleFinish}
                     >
-                        ¡Empezar ahora!
+                        {saving ? 'Guardando...' : '¡Empezar ahora!'}
                         <i className='material-icons'>rocket_launch</i>
                     </button>
                     <button

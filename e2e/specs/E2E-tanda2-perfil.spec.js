@@ -1,6 +1,6 @@
 import { test, expect } from '../helpers/fixtures.js';
 import { authStatePath } from '../helpers/paths.js';
-import { expectNoHorizontalOverflow, getPlayerInfo } from '../helpers/tanda2.js';
+import { expectNoHorizontalOverflow, apiGet, getPlayerInfo } from '../helpers/tanda2.js';
 
 test.describe('E2E tanda2: perfil', () => {
   test.use({ storageState: authStatePath('player') });
@@ -18,14 +18,27 @@ test.describe('E2E tanda2: perfil', () => {
     await page.goto('/perfil', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Preferencias de Especialidad' })).toBeVisible();
 
-    const button = page.locator('.v2-btn-selectable').filter({ hasText: 'Pediatría' }).first();
+    const api = await apiGet(page, '/categories');
+    expect(api.status).toBe(200);
+    const category = api.data[0];
+
+    const button = page.locator('.v2-btn-selectable').filter({ hasText: category.name }).first();
+    await expect(button).toBeVisible();
     const wasSelected = (await button.getAttribute('class')).includes('v2-selected');
+
+    const patchResponsePromise = page.waitForResponse(
+      (res) => res.request().method() === 'PATCH' && /\/users\/\d+$/.test(new URL(res.url()).pathname)
+    );
     await button.click();
+    const patchResponse = await patchResponsePromise;
+    expect(patchResponse.status()).toBeLessThan(400);
+
     const nowSelected = (await button.getAttribute('class')).includes('v2-selected');
     expect(nowSelected).toBe(!wasSelected);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Preferencias de Especialidad' })).toBeVisible();
+    await expect(button).toBeVisible();
     const afterReload = (await button.getAttribute('class')).includes('v2-selected');
     expect(afterReload).toBe(nowSelected);
   });

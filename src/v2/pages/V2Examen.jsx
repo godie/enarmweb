@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useHistory } from 'react-router-dom';
+import { useParams, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
 import Util from '../../commons/Util';
@@ -7,6 +7,8 @@ import '../styles/v2-theme.css';
 
 const V2Examen = () => {
   const { identificador } = useParams();
+  const location = useLocation();
+  const categoryId = new URLSearchParams(location.search).get('category_id');
   const history = useHistory();
   
   // Core state
@@ -59,7 +61,7 @@ const V2Examen = () => {
         
         let res;
         if (identificador === 'random') {
-          res = await ExamService.loadRandomCaso();
+          res = await ExamService.loadRandomCaso(categoryId);
         } else {
           res = await ExamService.getCaso(identificador);
         }
@@ -82,7 +84,7 @@ const V2Examen = () => {
         clearInterval(timerRef.current);
       }
     };
-  }, [identificador]);
+  }, [identificador, categoryId]);
 
   // Handle answer selection
   const handleSelectAnswer = useCallback((questionIndex, answerIndex) => {

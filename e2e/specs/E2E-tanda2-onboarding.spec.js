@@ -28,6 +28,7 @@ test.describe('E2E tanda2: onboarding', () => {
     const api = await apiGet(page, '/categories');
     expect(api.status).toBe(200);
     const apiNames = (Array.isArray(api.data) ? api.data : []).map((c) => c.name).sort();
+    await expect(page.locator('.v2-btn-selectable').first()).toBeVisible();
     const uiNames = (await page.locator('.v2-btn-selectable .v2-label-large').allTextContents())
       .map((t) => t.trim())
       .sort();

@@ -50,10 +50,10 @@ class UserService extends BaseService {
     return axios.get(BaseService.getURL("users"), headers);
   }
 
-  // Admin: Actualizar usuario
+  // Actualizar usuario/preferencias (PATCH /users/:id)
   static updateUser(id, params) {
     const headers = this.getHeaders();
-    return axios.put(BaseService.getURL(`users/${id}`), { user: params }, headers);
+    return axios.patch(BaseService.getURL(`users/${id}`), { user: params }, headers);
   }
 
   // Admin: Eliminar usuario
