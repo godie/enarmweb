@@ -26,7 +26,7 @@ const page1Questions = [
     text: '¿Pregunta E2E uno?',
     category_id: 1,
     clinical_case_id: 5,
-    clinical_case: { id: 5, name: 'Caso E2E' },
+    clinical_case: { id: 5, name: 'Caso E2E', category_id: 1 },
     answers: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }],
   },
   {
@@ -44,7 +44,22 @@ describe('V2AdminPreguntas', () => {
     ExamService.loadCategories.mockResolvedValue({
       data: [{ id: 1, name: 'Urgencias' }, { id: 2, name: 'Pediatría' }],
     });
-    ExamService.getAllQuestions.mockImplementation(async ({ page }) => {
+    ExamService.getAllQuestions.mockImplementation(async ({ page = 1, per_page } = {}) => {
+      if (per_page === 100) {
+        return {
+          data: {
+            current_page: 1,
+            per_page: 100,
+            total_entries: 5,
+            questions: [
+              ...page1Questions,
+              { id: 12, text: '¿Pregunta página 2?', category_id: 2, clinical_case_id: null, answers: [] },
+              { id: 13, text: '¿Pregunta heredada?', category_id: null, clinical_case_id: 6, clinical_case: { id: 6, name: 'Caso Cardio', category_id: 2 }, answers: [] },
+              { id: 14, text: '¿Pregunta suelta?', category_id: 1, clinical_case_id: null, answers: [] },
+            ],
+          },
+        };
+      }
       if (page === 2) {
         return {
           data: {
@@ -71,11 +86,16 @@ describe('V2AdminPreguntas', () => {
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('¿Pregunta E2E uno?');
     expect(rows[0].textContent).toContain('Caso E2E');
+    expect(rows[0].textContent).toContain('Urgencias');
+    expect(rows[0].textContent).toContain('Heredada del caso Caso E2E');
     expect(rows[0].textContent).toContain('4');
+    expect(rows[1].textContent).toContain('Pediatría');
     expect(rows[1].textContent).toContain('Suelta');
     expect(screen.getByText('Página 1 de 3 · 5 preguntas')).toBeTruthy();
-    expect(container.querySelector('a[href="/admin/questions/10"]')).toBeTruthy();
-    expect(container.querySelector('a[href="/admin/questions/10/edit"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/admin/questions/10"]').className).toContain('v2-btn-flat');
+    expect(container.querySelector('a[href="/admin/questions/10/edit"]').className).toContain('v2-btn-flat');
+    expect(screen.getByLabelText('Eliminar pregunta 10').className).toContain('v2-btn-flat');
+    expect(screen.getByLabelText('Ver pregunta 10').title).toBe('Ver pregunta 10');
     expect(screen.getByRole('link', { name: /Nueva pregunta/i }).getAttribute('href')).toBe('/admin/questions/new');
   });
 
@@ -86,6 +106,34 @@ describe('V2AdminPreguntas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
     expect(await screen.findByText('Página 2 de 3 · 5 preguntas')).toBeTruthy();
     await waitFor(() => expect(ExamService.getAllQuestions).toHaveBeenCalledWith({ page: 2, per_page: 10 }));
+    expect(container.querySelector('table tbody tr').textContent).toContain('¿Pregunta página 2?');
+  });
+
+
+  it('filters locally by specialty, case presence and search over all pages', async () => {
+    const { container } = renderPage();
+    await screen.findByText('Gestión de Preguntas (5)');
+
+    fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '2' } });
+    await waitFor(() => expect(screen.getByText('Gestión de Preguntas (3)')).toBeTruthy());
+    expect(container.querySelectorAll('table tbody tr').length).toBe(3);
+    expect(screen.getByText('Página 1 de 1 · 3 preguntas')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Caso clínico'), { target: { value: 'with' } });
+    await waitFor(() => expect(screen.getByText('Gestión de Preguntas (1)')).toBeTruthy());
+    expect(container.querySelector('table tbody tr').textContent).toContain('¿Pregunta heredada?');
+    expect(container.querySelector('table tbody tr').textContent).toContain('Heredada del caso Caso Cardio');
+
+    fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByText('Gestión de Preguntas (2)')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText('Caso clínico'), { target: { value: 'without' } });
+    await waitFor(() => expect(screen.getByText('Gestión de Preguntas (3)')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText('Caso clínico'), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByText('Gestión de Preguntas (5)')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Buscar pregunta'), { target: { value: 'página 2' } });
+    await waitFor(() => expect(screen.getByText('Gestión de Preguntas (1)')).toBeTruthy(), { timeout: 1200 });
     expect(container.querySelector('table tbody tr').textContent).toContain('¿Pregunta página 2?');
   });
 

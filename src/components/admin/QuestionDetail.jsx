@@ -32,6 +32,14 @@ const QuestionDetail = ({ mode = "view" }) => {
   const [searchingCases, setSearchingCases] = useState(false);
 
   const hasClinicalCase = useMemo(() => Boolean(question?.clinical_case_id), [question]);
+  const categoryMap = useMemo(
+    () => new Map(categories.map((category) => [String(category.id), category.name])),
+    [categories]
+  );
+  const caseName = question?.clinical_case?.name || (question?.clinical_case_id ? `Caso #${question.clinical_case_id}` : "");
+  const inheritedCategoryName = question?.clinical_case
+    ? categoryMap.get(String(question.clinical_case.category_id ?? question.clinical_case.category?.id ?? "")) || question.clinical_case.category?.name || ""
+    : "";
 
   useEffect(() => {
     if (isCreateMode) {
@@ -272,20 +280,31 @@ const QuestionDetail = ({ mode = "view" }) => {
 
       <CustomRow>
         <CustomCol s={12} m={6}>
-          <CustomSelect
-            id="question-category-edit"
-            label="Especialidad (si no tiene caso clínico)"
-            value={question.category_id || ""}
-            onChange={onCategoryChange}
-            disabled={isReadOnly || hasClinicalCase}
-          >
-            <option value="">Sin especialidad</option>
-            {categories.map((category) => (
-              <option key={category.id} value={String(category.id)}>
-                {category.name}
-              </option>
-            ))}
-          </CustomSelect>
+          {hasClinicalCase ? (
+            <CustomTextInput
+              id="question-category-inherited"
+              label="Especialidad"
+              value={`Heredada del caso ${caseName}`}
+              onChange={() => {}}
+              disabled
+              helperText={inheritedCategoryName ? `Especialidad del caso: ${inheritedCategoryName}` : "La especialidad se hereda del caso clínico"}
+            />
+          ) : (
+            <CustomSelect
+              id="question-category-edit"
+              label="Especialidad"
+              value={question.category_id || ""}
+              onChange={onCategoryChange}
+              disabled={isReadOnly}
+            >
+              <option value="">Sin especialidad</option>
+              {categories.map((category) => (
+                <option key={category.id} value={String(category.id)}>
+                  {category.name}
+                </option>
+              ))}
+            </CustomSelect>
+          )}
         </CustomCol>
         <CustomCol s={12} m={6}>
           <CustomTextInput
