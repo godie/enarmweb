@@ -1,0 +1,29 @@
+import { test, expect } from '../helpers/fixtures.js';
+import { authStatePath } from '../helpers/paths.js';
+import { expectNoHorizontalOverflow, apiGet } from '../helpers/tanda2.js';
+
+test.describe('E2E tanda2: práctica', () => {
+  test.use({ storageState: authStatePath('player') });
+
+  test('E2E tanda2 practica: carga y Comenzar navega a caso aleatorio sin scroll horizontal', async ({ page }) => {
+    await page.goto('/practica', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Configura tu Sesión' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole('button', { name: /Comenzar/i }).click();
+    await expect(page).toHaveURL(/\/caso\/random$/);
+  });
+
+  test('E2E tanda2 practica: especialidades mostradas son las reales de /categories', async ({ page }) => {
+    await page.goto('/practica', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Configura tu Sesión' })).toBeVisible();
+
+    const api = await apiGet(page, '/categories');
+    expect(api.status).toBe(200);
+    const apiNames = (Array.isArray(api.data) ? api.data : []).map((c) => c.name).sort();
+    const uiNames = (await page.locator('.v2-specialties-grid .v2-body-large').allTextContents())
+      .map((t) => t.trim())
+      .sort();
+    expect(uiNames).toEqual(apiNames);
+  });
+});

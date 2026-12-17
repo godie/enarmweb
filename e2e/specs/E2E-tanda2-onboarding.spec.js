@@ -1,0 +1,36 @@
+import { test, expect } from '../helpers/fixtures.js';
+import { authStatePath } from '../helpers/paths.js';
+import { expectNoHorizontalOverflow, apiGet } from '../helpers/tanda2.js';
+
+test.describe('E2E tanda2: onboarding', () => {
+  test.use({ storageState: authStatePath('player') });
+
+  test('E2E tanda2 onboarding: completa pasos y navega a dashboard sin scroll horizontal', async ({ page }) => {
+    await page.goto('/onboarding', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Define tu Meta' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole('button', { name: /Urgencias/i }).click();
+    await page.getByRole('button', { name: /Continuar/i }).click();
+    await expect(page.getByRole('heading', { name: '¿Cuándo es tu examen?' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole('button', { name: '2026', exact: true }).click();
+    await page.getByRole('button', { name: /Empezar ahora/i }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.locator('h1')).toContainText('¡Hola, Dr.');
+  });
+
+  test('E2E tanda2 onboarding: especialidades mostradas son las reales de /categories', async ({ page }) => {
+    await page.goto('/onboarding', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Define tu Meta' })).toBeVisible();
+
+    const api = await apiGet(page, '/categories');
+    expect(api.status).toBe(200);
+    const apiNames = (Array.isArray(api.data) ? api.data : []).map((c) => c.name).sort();
+    const uiNames = (await page.locator('.v2-btn-selectable .v2-label-large').allTextContents())
+      .map((t) => t.trim())
+      .sort();
+    expect(uiNames).toEqual(apiNames);
+  });
+});
