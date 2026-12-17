@@ -29,7 +29,7 @@ function GoogleSocialButton({ onClick }) {
 // Sin botón de Facebook: la API responderá 409 en registros duplicados
 // (enarmapi#146), lo que rompe ese flujo. Ver issue de tracking #123.
 const V2Login = () => {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -82,19 +82,23 @@ const V2Login = () => {
       const destination = res.data.role === 'admin' ? '/admin' : '/dashboard';
       history.replace(destination);
     } catch (err) {
-      console.error('Google Login error:', err);
+      console.error('Google Login error', err?.response?.status ?? 'sin estado');
       alertError('Error', 'No se pudo iniciar sesión con Google');
     } finally {
       setLoading(false);
     }
   }, [history]);
 
-  // Email Login Handler
+  // Email or username Login Handler
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (!identifier.trim()) {
+      alertError('Error!', 'Ingresa tu correo o usuario.');
+      return;
+    }
     setLoading(true);
     try {
-      const response = await UserService.login({ email, password });
+      const response = await UserService.login({ email: identifier, password });
       Auth.authenticateUser(response.data.token);
       Auth.saveUserInfo({
         name: response.data.name,
@@ -107,7 +111,7 @@ const V2Login = () => {
       const destination = response.data.role === 'admin' ? '/admin' : '/dashboard';
       history.push(destination);
     } catch (err) {
-      console.error(err);
+      console.error('Error de inicio de sesión', err?.response?.status ?? 'sin estado');
       const errorMsg = err.response?.data?.error || 'Credenciales inválidas';
       alertError('Error!', errorMsg);
     } finally {
@@ -168,14 +172,18 @@ const V2Login = () => {
 
         <form onSubmit={handleLogin} className='v2-flex-col v2-gap-20 v2-text-left'>
           <div className='v2-input-outlined'>
-            <label htmlFor='email'>Correo Electrónico</label>
+            <label htmlFor='email'>Correo o usuario</label>
             <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>mail</i>
             <input
               id='email'
-              type='email'
-              placeholder='doctor@medical.com'
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              type='text'
+              inputMode='text'
+              autoComplete='username'
+              autoCapitalize='none'
+              spellCheck={false}
+              placeholder='doctor@medical.com o usuario'
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
               required
               aria-required='true'
               className='v2-input-with-prefix'
@@ -188,6 +196,7 @@ const V2Login = () => {
             <input
               id='password'
               type={showPassword ? 'text' : 'password'}
+              autoComplete='current-password'
               placeholder='••••••••'
               value={password}
               onChange={(e) => setPassword(e.target.value)}
