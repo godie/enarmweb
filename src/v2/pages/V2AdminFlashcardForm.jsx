@@ -123,7 +123,7 @@ const V2AdminFlashcardForm = () => {
                     <label htmlFor="flashcard-front">Frente *</label>
                     <textarea
                         id="flashcard-front"
-                        className="v2-textarea"
+                        className="v2-input v2-textarea"
                         value={front}
                         onChange={(event) => setFront(event.target.value)}
                         required
@@ -133,7 +133,7 @@ const V2AdminFlashcardForm = () => {
                     <label htmlFor="flashcard-back">Reverso *</label>
                     <textarea
                         id="flashcard-back"
-                        className="v2-textarea"
+                        className="v2-input v2-textarea"
                         value={back}
                         onChange={(event) => setBack(event.target.value)}
                         required
