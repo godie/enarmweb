@@ -106,7 +106,7 @@ const QuestionDetail = ({ mode = "view" }) => {
     const timeoutId = setTimeout(async () => {
       try {
         setSearchingCases(true);
-        const response = await ExamService.getClinicalCases({ page: 1, q: caseSearch.trim() });
+        const response = await ExamService.getClinicalCases(1, { q: caseSearch.trim() });
         const cases = Array.isArray(response.data?.clinical_cases) ? response.data.clinical_cases : [];
         setCaseSuggestions(cases.slice(0, 8));
       } catch (error) {
