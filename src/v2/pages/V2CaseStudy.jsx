@@ -1,5 +1,6 @@
-import { useReducer, useEffect } from 'react';
+import { useReducer, useEffect, useCallback } from 'react';
 import { useParams, useHistory } from 'react-router-dom';
+import ExamService from '../../services/ExamService';
 import CustomPreloader from '../../components/custom/CustomPreloader';
 import '../styles/v2-theme.css';
 
@@ -16,7 +17,7 @@ function reducer(state, action) {
         case 'FETCH_SUCCESS':
             return { ...state, loading: false, caseData: action.payload, error: null };
         case 'FETCH_ERROR':
-            return { ...state, loading: false, error: action.payload };
+            return { ...state, loading: false, error: action.payload, caseData: null };
         default:
             return state;
     }
@@ -27,56 +28,38 @@ const V2CaseStudy = () => {
     const history = useHistory();
     const [state, dispatch] = useReducer(reducer, initialState);
 
-    useEffect(() => {
-        const fetchCase = async () => {
-            dispatch({ type: 'FETCH_START' });
-            try {
-                // Simulate fetching clinical case study data
-                // In real app: const response = await UserExamService.getUserExam(id);
-
-                setTimeout(() => {
-                    const data = {
-                        id: id,
-                        title: "Caso Clínico: Lactante con Dificultad Respiratoria",
-                        specialty: "Pediatría",
-                        difficulty: "Media",
-                        content: "Lactante masculino de 8 meses de edad que acude a urgencias por presentar cuadro de 48 horas de evolución caracterizado por rinorrea hialina, estornudos y tos productiva. En las últimas 12 horas se agrega dificultad respiratoria y rechazo a las tomas.",
-                        physicalExam: "A la exploración física: FR 60 rpm, FC 140 lpm, SatO2 88% aire ambiente. Se observa retracción xifoidea y aleteo nasal. A la auscultación campos pulmonares con presencia de sibilancias espiratorias y estertores crepitantes finos bilaterales.",
-                        questions: [
-                            {
-                                id: "q1",
-                                question: "¿Cuál es el diagnóstico más probable?",
-                                userAnswer: "Bronquiolitis aguda",
-                                correctAnswer: "Bronquiolitis aguda",
-                                isCorrect: true,
-                                explanation: "La bronquiolitis es la primera causa de sibilancias en menores de 2 años, precedida habitualmente por un cuadro catarral."
-                            },
-                            {
-                                id: "q2",
-                                question: "¿Cuál es el agente etiológico más frecuente?",
-                                userAnswer: "Adenovirus",
-                                correctAnswer: "Virus Sincitial Respiratorio (VSR)",
-                                isCorrect: false,
-                                explanation: "El VSR es responsable de hasta el 75-80% de los casos de bronquiolitis aguda."
-                            }
-                        ],
-                        feedback: "Tu desempeño en este caso fue aceptable, pero debes repasar los agentes etiológicos en patología respiratoria pediátrica."
-                    };
-                    dispatch({ type: 'FETCH_SUCCESS', payload: data });
-                }, 800);
-            } catch (err) {
-                console.error("Error fetching case study:", err);
-                dispatch({ type: 'FETCH_ERROR', payload: "Ocurrió un error al cargar el estudio de caso." });
-            }
-        };
-
-        fetchCase();
+    const fetchCase = useCallback(async () => {
+        dispatch({ type: 'FETCH_START' });
+        try {
+            const response = await ExamService.getCaso(id);
+            if (!response.data) throw new Error('Caso vacío');
+            dispatch({ type: 'FETCH_SUCCESS', payload: response.data });
+        } catch (err) {
+            console.error("Error fetching case study:", err);
+            dispatch({ type: 'FETCH_ERROR', payload: "No se pudo cargar el caso clínico." });
+        }
     }, [id]);
+
+    useEffect(() => {
+        fetchCase();
+    }, [fetchCase]);
 
     const { loading, error, caseData } = state;
 
     if (loading) return <div className='v2-center-state v2-p-40'><CustomPreloader /></div>;
-    if (error) return <div className='v2-error-state v2-p-40'>{error}</div>;
+    if (error) {
+        return (
+            <div className='v2-error-state v2-p-40' role='alert'>
+                <p className='v2-body-large'>{error}</p>
+                <button className='v2-btn-tonal v2-mt-16' onClick={fetchCase}>
+                    Reintentar
+                </button>
+            </div>
+        );
+    }
+    if (!caseData) return null;
+
+    const questions = Array.isArray(caseData.questions) ? caseData.questions : [];
 
     return (
         <div className='v2-page-container'>
@@ -87,11 +70,11 @@ const V2CaseStudy = () => {
                     onClick={() => history.goBack()}
                     aria-label='Volver'
                 >
-                    <i className='material-icons'>arrow_back</i>
+                    <i className='material-icons' aria-hidden='true'>arrow_back</i>
                 </button>
                 <div>
-                    <div className='v2-label-large v2-text-primary'>{caseData.specialty} • {caseData.difficulty}</div>
-                    <h1 className='v2-headline-small v2-m-0'>{caseData.title}</h1>
+                    <div className='v2-label-large v2-text-primary'>Caso clínico</div>
+                    <h1 className='v2-headline-small v2-m-0'>{caseData.name}</h1>
                 </div>
             </header>
 
@@ -100,57 +83,87 @@ const V2CaseStudy = () => {
                 <div className='v2-flex-col v2-gap-24'>
                     <section className='v2-card'>
                         <h2 className='v2-title-large v2-mb-16'>Presentación del Caso</h2>
-                        <p className='v2-body-large v2-line-height-relaxed'>{caseData.content}</p>
-                        <h3 className='v2-title-medium v2-mt-20 v2-mb-12'>Exploración Física</h3>
-                        <p className='v2-body-large v2-line-height-relaxed'>{caseData.physicalExam}</p>
+                        <p className='v2-body-large v2-line-height-relaxed'>
+                            {caseData.description || 'Sin descripción disponible.'}
+                        </p>
                     </section>
 
                     <section>
                         <h2 className='v2-title-large v2-mb-16'>Revisión de Preguntas</h2>
-                        <div className='v2-flex-col v2-gap-16'>
-                            {caseData.questions.map((q, index) => (
-                                <div key={q.id} className="v2-card-tonal" style={{ borderLeft: `4px solid ${q.isCorrect ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-error)'}` }}>
-                                    <div className="v2-label-medium v2-opacity-70" style={{ marginBottom: '8px' }}>Pregunta {index + 1}</div>
-                                    <div className="v2-title-medium" style={{ marginBottom: '12px' }}>{q.question}</div>
+                        {questions.length === 0 ? (
+                            <div className='v2-card v2-text-center'>
+                                <p className='v2-body-medium v2-opacity-70 v2-m-0'>Este caso aún no tiene preguntas.</p>
+                            </div>
+                        ) : (
+                            <div className='v2-flex-col v2-gap-16'>
+                                {questions.map((q, index) => {
+                                    const answers = Array.isArray(q.answers) ? q.answers : [];
+                                    return (
+                                        <div key={q.id} className="v2-card-tonal">
+                                            <div className="v2-label-medium v2-opacity-70" style={{ marginBottom: '8px' }}>Pregunta {index + 1}</div>
+                                            <div className="v2-title-medium" style={{ marginBottom: '12px' }}>{q.text}</div>
 
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', borderRadius: '8px', backgroundColor: q.isCorrect ? 'var(--v2-primary-tint)' : 'var(--v2-error-tint)' }}>
-                                            <span className="v2-body-medium">Tu respuesta: <b>{q.userAnswer}</b></span>
-                                            <i className="material-icons" style={{ fontSize: '20px', color: q.isCorrect ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-error)' }}>
-                                                {q.isCorrect ? 'check_circle' : 'cancel'}
-                                            </i>
+                                            {answers.length === 0 ? (
+                                                <p className='v2-body-medium v2-opacity-70 v2-m-0'>Sin respuestas registradas.</p>
+                                            ) : (
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                    {answers.map((answer) => (
+                                                        <div
+                                                            key={answer.id}
+                                                            style={{
+                                                                padding: '8px 12px',
+                                                                borderRadius: '8px',
+                                                                backgroundColor: answer.is_correct ? 'var(--v2-primary-tint)' : 'transparent',
+                                                                border: '1px solid var(--md-sys-color-outline-variant)'
+                                                            }}
+                                                        >
+                                                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
+                                                                <span className="v2-body-medium">{answer.text}</span>
+                                                                {answer.is_correct && (
+                                                                    <span className="v2-label-small v2-text-primary v2-flex-align-center v2-gap-4">
+                                                                        <i className="material-icons" style={{ fontSize: '18px' }} aria-hidden='true'>check_circle</i>
+                                                                        Respuesta correcta
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {answer.is_correct && answer.description && (
+                                                                <div className="v2-card" style={{ backgroundColor: 'var(--md-sys-color-surface-variant)', padding: '12px', marginTop: '8px' }}>
+                                                                    <div className="v2-label-small" style={{ marginBottom: '4px', fontWeight: 'bold' }}>EXPLICACIÓN</div>
+                                                                    <p className="v2-body-small" style={{ margin: 0 }}>{answer.description}</p>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </div>
-                                        {!q.isCorrect && (
-                                            <div style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: 'var(--v2-primary-tint)' }}>
-                                                <span className="v2-body-medium">Respuesta correcta: <b>{q.correctAnswer}</b></span>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="v2-card" style={{ backgroundColor: 'var(--md-sys-color-surface-variant)', padding: '12px' }}>
-                                        <div className="v2-label-small" style={{ marginBottom: '4px', fontWeight: 'bold' }}>EXPLICACIÓN</div>
-                                        <p className="v2-body-small" style={{ margin: 0 }}>{q.explanation}</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </section>
                 </div>
 
                 {/* Sidebar */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                     <section className='v2-card-elevated v2-bg-primary-container v2-text-center'>
-                        <i className='material-icons' style={{ fontSize: '48px', marginBottom: '12px' }}>analytics</i>
-                        <h2 className="v2-title-large">Resultado</h2>
-                        <div className="v2-headline-medium">50%</div>
-                        <p className="v2-label-medium">1 de 2 correctas</p>
+                        <i className='material-icons' style={{ fontSize: '48px', marginBottom: '12px' }} aria-hidden='true'>quiz</i>
+                        <h2 className="v2-title-large">Preguntas</h2>
+                        <div className="v2-headline-medium">{questions.length}</div>
                     </section>
 
                     <section className='v2-card'>
-                        <h2 className='v2-title-medium v2-mb-12'>Retroalimentación</h2>
-                        <p className='v2-body-medium v2-text-secondary'>{caseData.feedback}</p>
-                        <button className='v2-btn-tonal v2-btn-full v2-mt-16'>
-                            <i className="material-icons" style={{ marginRight: '8px' }}>bookmark</i>
+                        <h2 className='v2-title-medium v2-mb-12'>Guardar para repaso</h2>
+                        <p className='v2-body-medium v2-opacity-70'>
+                            Próximamente podrás guardar este caso para repasarlo más tarde.
+                        </p>
+                        <button
+                            className='v2-btn-tonal v2-btn-full v2-mt-16'
+                            disabled
+                            title='Próximamente'
+                            aria-label='Guardar para repaso (Próximamente)'
+                        >
+                            <i className="material-icons" style={{ marginRight: '8px' }} aria-hidden='true'>bookmark</i>
                             Guardar para repaso
                         </button>
                     </section>

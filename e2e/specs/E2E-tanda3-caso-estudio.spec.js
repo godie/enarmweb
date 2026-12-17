@@ -9,13 +9,44 @@ test.describe('E2E tanda3: caso de estudio', () => {
     await page.goto('/caso-estudio/1', { waitUntil: 'domcontentloaded' });
     const api = await apiGet(page, '/clinical_cases/1');
     expect(api.status).toBe(200);
+    const caseData = api.data;
 
-    // Esperar a que renderice (la implementación actual usa un setTimeout local)
-    await expect(
-      page.getByRole('heading', { name: api.data.name }).or(page.getByRole('heading', { name: /Lactante con Dificultad Respiratoria/ }))
-    ).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByRole('heading', { name: caseData.name })).toBeVisible();
+    await expect(page.getByText(caseData.description)).toBeVisible();
+    await expect(page.getByText('Revisión de Preguntas')).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
-    await expect(page.getByRole('heading', { name: api.data.name })).toBeVisible();
+    const questions = caseData.questions || [];
+    if (questions.length === 0) {
+      await expect(page.getByText('Este caso aún no tiene preguntas.')).toBeVisible();
+    } else {
+      const firstQuestion = questions[0];
+      await expect(page.getByText(firstQuestion.text, { exact: true })).toBeVisible();
+      const answers = firstQuestion.answers || [];
+      for (const answer of answers) {
+        await expect(page.getByText(answer.text.trim()).first()).toBeVisible();
+      }
+      const correct = answers.find((answer) => answer.is_correct);
+      if (correct) {
+        await expect(page.getByText('Respuesta correcta').first()).toBeVisible();
+        if (correct.description) {
+          await expect(page.getByText(correct.description)).toBeVisible();
+        }
+      }
+    }
+
+    await expect(page.getByText(/Lactante con Dificultad Respiratoria/)).toHaveCount(0);
+    await expect(page.getByText('50%')).toHaveCount(0);
+    await expect(page.getByText('1 de 2 correctas')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Guardar para repaso (Próximamente)' })).toBeDisabled();
+    await expect(page.getByText(/Próximamente podrás guardar este caso/)).toBeVisible();
+  });
+
+  test('E2E tanda3 caso estudio: caso inexistente muestra error con Reintentar', async ({ page }) => {
+    await page.goto('/caso-estudio/999999', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('No se pudo cargar el caso clínico.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Reintentar/i })).toBeVisible();
+    await expect(page.getByText(/Lactante con Dificultad Respiratoria/)).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
   });
 });

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2CaseStudy from './V2CaseStudy';
+import ExamService from '../../services/ExamService';
 
 const mockGoBack = vi.fn();
 const mockPush = vi.fn();
@@ -14,26 +15,125 @@ vi.mock('react-router-dom', async () => {
       goBack: mockGoBack,
       push: mockPush
     }),
-    useParams: () => ({ id: 'case1' })
+    useParams: () => ({ id: '1' })
   };
 });
+
+vi.mock('../../services/ExamService');
+
+const mockCase = {
+  id: 1,
+  category_id: 1,
+  name: 'Caso de Trauma Básico',
+  description: 'Paciente llega a urgencias después de un accidente de tráfico.',
+  tags: null,
+  questions: [
+    {
+      id: 1,
+      text: '¿Cuál es la conducta inicial?',
+      answers: [
+        { id: 1, text: 'Respuesta 1', description: '', is_correct: false },
+        { id: 2, text: 'Respuesta 4', description: 'Por qué es la última', is_correct: true }
+      ]
+    }
+  ]
+};
 
 describe('V2CaseStudy', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    ExamService.getCaso.mockResolvedValue({ data: mockCase });
   });
 
-  it('renders case details after loading', async () => {
+  it('renders loading state initially', () => {
+    ExamService.getCaso.mockReturnValue(new Promise(() => {}));
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+  });
+
+  it('renders real case details from API', async () => {
     render(
       <MemoryRouter>
         <V2CaseStudy />
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Caso Clínico: Lactante con Dificultad Respiratoria')).toBeTruthy();
-      expect(screen.getByText('Bronquiolitis aguda')).toBeTruthy();
-    }, { timeout: 2000 });
+    expect(await screen.findByRole('heading', { name: 'Caso de Trauma Básico' })).toBeTruthy();
+    expect(ExamService.getCaso).toHaveBeenCalledWith('1');
+    expect(screen.getByText('Paciente llega a urgencias después de un accidente de tráfico.')).toBeTruthy();
+    expect(screen.getByText('Revisión de Preguntas')).toBeTruthy();
+    expect(screen.getByText('¿Cuál es la conducta inicial?')).toBeTruthy();
+    expect(screen.getByText('Respuesta 1')).toBeTruthy();
+    expect(screen.getByText('Respuesta 4')).toBeTruthy();
+    expect(screen.getByText('Respuesta correcta')).toBeTruthy();
+    expect(screen.getByText('Por qué es la última')).toBeTruthy();
+    expect(screen.queryByText(/Lactante con Dificultad Respiratoria/)).toBeNull();
+    expect(screen.queryByText('50%')).toBeNull();
+  });
+
+  it('shows empty states for missing description/questions/answers', async () => {
+    ExamService.getCaso.mockResolvedValue({
+      data: {
+        id: 2,
+        name: 'Caso vacío',
+        description: '',
+        questions: [{ id: 9, text: 'Pregunta sin respuestas', answers: [] }]
+      }
+    });
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Caso vacío')).toBeTruthy();
+    expect(screen.getByText('Sin descripción disponible.')).toBeTruthy();
+    expect(screen.getByText('Sin respuestas registradas.')).toBeTruthy();
+  });
+
+  it('shows no questions state when case has none', async () => {
+    ExamService.getCaso.mockResolvedValue({ data: { id: 3, name: 'Caso sin preguntas', description: 'Desc', questions: [] } });
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Este caso aún no tiene preguntas.')).toBeTruthy();
+  });
+
+  it('shows error with Reintentar and retries without mocks', async () => {
+    ExamService.getCaso.mockRejectedValueOnce({ response: { status: 404 } });
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No se pudo cargar el caso clínico.')).toBeTruthy();
+    expect(screen.queryByText(/Lactante con Dificultad Respiratoria/)).toBeNull();
+
+    ExamService.getCaso.mockResolvedValue({ data: mockCase });
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    expect(await screen.findByText('Caso de Trauma Básico')).toBeTruthy();
+    expect(ExamService.getCaso).toHaveBeenCalledTimes(2);
+  });
+
+  it('save to review is disabled with Próximamente', async () => {
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Caso de Trauma Básico');
+    expect(screen.getByText(/Próximamente podrás guardar este caso/)).toBeTruthy();
+    const saveButton = screen.getByRole('button', { name: /Guardar para repaso/i });
+    expect(saveButton.disabled).toBe(true);
   });
 
   it('navigates back and to practice', async () => {
@@ -43,26 +143,10 @@ describe('V2CaseStudy', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => screen.getByText('Siguiente Caso'));
-
-    fireEvent.click(screen.getByText('arrow_back'));
+    await screen.findByText('Siguiente Caso');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
     expect(mockGoBack).toHaveBeenCalled();
-
     fireEvent.click(screen.getByText('Siguiente Caso'));
     expect(mockPush).toHaveBeenCalledWith('/practica');
-  });
-
-  it('shows questions feedback', async () => {
-    render(
-        <MemoryRouter>
-          <V2CaseStudy />
-        </MemoryRouter>
-      );
-
-      await waitFor(() => screen.getByText('Revisión de Preguntas'));
-
-      expect(screen.getByText(/¿Cuál es el agente etiológico más frecuente?/i)).toBeTruthy();
-      // Use exact text from the component
-      expect(screen.getByText(/Virus Sincitial Respiratorio \(VSR\)/i)).toBeTruthy();
   });
 });
