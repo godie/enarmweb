@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import ImageService from '../../services/ImageService';
-import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 const ImageMedia = ({ image, style }) => {
@@ -84,7 +84,7 @@ const V2ImageBank = () => {
 
             {loading ? (
                 <div className='v2-center-state v2-p-40'>
-                    <CustomPreloader />
+                    <V2Spinner />
                 </div>
             ) : error ? (
                 <div className='v2-error-state v2-p-40' role='alert'>

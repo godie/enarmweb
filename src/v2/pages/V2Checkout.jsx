@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
-import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
 
@@ -142,7 +142,7 @@ const V2Checkout = () => {
 
                         <div className='v2-flex-col v2-gap-16'>
                             <button className='v2-btn-primary v2-btn-h-56' onClick={handlePayment} disabled={loading}>
-                                {loading ? <CustomPreloader /> : 'Continuar con Stripe'}
+                                {loading ? <V2Spinner /> : 'Continuar con Stripe'}
                             </button>
                             <p className='v2-label-small v2-text-center v2-text-secondary'>
                                 <i className="material-icons" style={{ fontSize: '12px', verticalAlign: 'middle', marginRight: '4px' }} aria-hidden='true'>lock</i>

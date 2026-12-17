@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import { ADMIN_SECTIONS } from '../layouts/V2AdminApp';
+import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 const formatRevenue = (value) => {
@@ -63,13 +64,7 @@ const V2AdminDashboard = () => {
 
     if (loading) return (
         <div className="v2-center-state v2-min-h-60vh" role="status" aria-live="polite" aria-label="Cargando estadísticas">
-            <div className="preloader-wrapper big active">
-                <div className="spinner-layer spinner-green-only">
-                    <div className="circle-clipper left"><div className="circle"></div></div>
-                    <div className="gap-patch"><div className="circle"></div></div>
-                    <div className="circle-clipper right"><div className="circle"></div></div>
-                </div>
-            </div>
+            <V2Spinner size="big" label="Cargando estadísticas" />
         </div>
     );
 
