@@ -10,7 +10,7 @@ const V2AdminLogroForm = () => {
     const history = useHistory();
     const { id } = useParams();
     const isEdit = Boolean(id);
-    const [form, setForm] = useState({ name: '', description: '', icon_url: '', points: 0 });
+    const [form, setForm] = useState({ name: '', description: '', icon_url: '', points: 0, criteria: { type: 'manual' } });
     const [loading, setLoading] = useState(isEdit);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
@@ -25,10 +25,16 @@ const V2AdminLogroForm = () => {
                     setError("No se encontró el logro solicitado.");
                     return;
                 }
-                setForm({ name: current.name || '', description: current.description || '', icon_url: current.icon_url || '', points: current.points || 0 });
+                setForm({
+                    name: current.name || '',
+                    description: current.description || '',
+                    icon_url: current.icon_url || '',
+                    points: current.points || 0,
+                    criteria: current.criteria || { type: 'manual' },
+                });
             })
             .catch((err) => {
-                console.error("Error fetching logro:", err);
+                console.error('Error fetching logro', err?.response?.status ?? 'sin estado');
                 setError("No se pudo cargar el logro.");
             })
             .finally(() => setLoading(false));
@@ -42,7 +48,7 @@ const V2AdminLogroForm = () => {
             else await AchievementService.createAchievement(form);
             history.push('/admin/logros');
         } catch (err) {
-            console.error("Error saving logro:", err);
+            console.error('Error saving logro', err?.response?.status ?? 'sin estado');
             setError("No se pudo guardar el logro.");
         } finally {
             setSaving(false);

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route } from 'react-router-dom';
 import V2AdminLogros from './V2AdminLogros';
 import V2AdminLogroForm from './V2AdminLogroForm';
 import AchievementService from '../../services/AchievementService';
@@ -97,8 +97,54 @@ describe('V2AdminLogros', () => {
 
     await waitFor(() => {
       expect(AchievementService.createAchievement).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'Nuevo logro', points: 50 })
+        expect.objectContaining({ name: 'Nuevo logro', points: 50, criteria: { type: 'manual' } })
       );
     });
   });
+
+  it('sends criteria {type: manual} by default and shows error without logging sensitive axios config', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sensitiveError = {
+      message: 'Request failed with status code 422',
+      response: { status: 422, data: { errors: ['Criteria can\'t be blank'] } },
+      config: {
+        data: JSON.stringify({ achievement: { name: 'E2E T5 Logro', criteria: { type: 'manual' } }, token: 'secret-logro-token' }),
+        headers: { Authorization: 'bearer secret-logro-auth' },
+      },
+    };
+    AchievementService.createAchievement.mockRejectedValueOnce(sensitiveError);
+    render(<MemoryRouter><V2AdminLogroForm /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(/Nombre/i), { target: { value: 'E2E T5 Logro' } });
+    fireEvent.change(screen.getByLabelText(/Descripción/i), { target: { value: 'E2E T5 Descripción' } });
+    fireEvent.change(screen.getByLabelText(/Puntos/i), { target: { value: '25' } });
+    fireEvent.click(screen.getByText('Guardar logro'));
+
+    expect(await screen.findByText('No se pudo guardar el logro.')).toBeTruthy();
+    expect(AchievementService.createAchievement).toHaveBeenCalledWith(expect.objectContaining({ criteria: { type: 'manual' } }));
+    const serialized = JSON.stringify(consoleSpy.mock.calls);
+    expect(serialized).not.toContain('secret-logro-token');
+    expect(serialized).not.toContain('secret-logro-auth');
+    expect(consoleSpy.mock.calls.flat()).not.toContain(sensitiveError);
+    consoleSpy.mockRestore();
+  });
+
+  it('preserves existing criteria when editing a logro', async () => {
+    AchievementService.getAchievements.mockResolvedValue({
+      data: [{ id: 7, name: 'Logro real', description: 'Desc', icon_url: '', points: 10, criteria: { type: 'streak', days: 7 } }],
+    });
+    AchievementService.updateAchievement.mockResolvedValue({ data: { id: 7 } });
+    render(
+      <MemoryRouter initialEntries={['/admin/logros/edit/7']}>
+        <Route path="/admin/logros/edit/:id"><V2AdminLogroForm /></Route>
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByLabelText(/Nombre/i).value).toBe('Logro real'));
+    fireEvent.change(screen.getByLabelText(/Descripción/i), { target: { value: 'Desc editada' } });
+    fireEvent.click(screen.getByText('Guardar logro'));
+    await waitFor(() => expect(AchievementService.updateAchievement).toHaveBeenCalledWith(
+      '7',
+      expect.objectContaining({ criteria: { type: 'streak', days: 7 } })
+    ));
+  });
+
 });
