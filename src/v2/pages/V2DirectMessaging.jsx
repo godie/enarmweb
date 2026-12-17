@@ -8,49 +8,31 @@ import '../styles/v2-theme.css';
 // Polling interval for new messages (5 seconds)
 const POLL_INTERVAL = 5000;
 
-// Mock conversations for fallback
-const MOCK_CONVERSATIONS = [
-  {
-    id: 1,
-    participant: { id: 10, name: 'Dra. García', role: 'support', avatar: 'support_agent' },
-    last_message: 'Estamos revisando el caso que reportaste.',
-    last_message_time: '2025-01-15T10:30:00Z',
-    unread_count: 1
+// GET /messages devuelve contactos {id, name, username}; se normalizan a la forma interna.
+const normalizeContact = (contact) => ({
+  id: contact.id,
+  participant: {
+    id: contact.id,
+    name: contact.name || contact.username || 'Usuario',
+    username: contact.username || '',
+    avatar: 'person',
   },
-  {
-    id: 2,
-    participant: { id: 11, name: 'Dr. López', role: 'student', avatar: 'person' },
-    last_message: '¿Puedes compartir tus notas de Pediatría?',
-    last_message_time: '2025-01-14T18:00:00Z',
-    unread_count: 0
-  },
-  {
-    id: 3,
-    participant: { id: 12, name: 'Soporte ENARM', role: 'support', avatar: 'help' },
-    last_message: 'Tu suscripción ha sido renovada exitosamente.',
-    last_message_time: '2025-01-13T09:15:00Z',
-    unread_count: 0
-  }
-];
+  last_message: '',
+  last_message_time: null,
+  unread_count: 0,
+});
 
-// Mock messages for a conversation
-const MOCK_MESSAGES = {
-  1: [
-    { id: 101, text: '¡Hola! Bienvenido a la comunidad ENARM V2. ¿En qué podemos ayudarte hoy?', sender_id: 10, time: '2025-01-15T10:00:00Z' },
-    { id: 102, text: 'Tengo una duda sobre el simulacro de ayer, la pregunta 45 parece tener un error.', sender_id: 'me', time: '2025-01-15T10:05:00Z' },
-    { id: 103, text: 'Gracias por reportarlo. Estamos revisando el caso con nuestro equipo médico. Te notificaremos en cuanto se actualice.', sender_id: 10, time: '2025-01-15T10:10:00Z' },
-    { id: 104, text: 'Estamos revisando el caso que reportaste.', sender_id: 10, time: '2025-01-15T10:30:00Z' }
-  ],
-  2: [
-    { id: 201, text: '¿Puedes compartir tus notas de Pediatría?', sender_id: 11, time: '2025-01-14T18:00:00Z' }
-  ],
-  3: [
-    { id: 301, text: 'Tu suscripción ha sido renovada exitosamente.', sender_id: 12, time: '2025-01-13T09:15:00Z' }
-  ]
-};
+// GET /messages/:user_id devuelve {id, content, sender_id, created_at}.
+const normalizeMessages = (data) => (Array.isArray(data) ? data : []).map((message) => ({
+  id: message.id,
+  text: message.content ?? message.text ?? '',
+  sender_id: message.sender_id,
+  time: message.created_at ?? message.time,
+}));
 
 // Format time for message display
 const formatMessageTime = (dateString) => {
+  if (!dateString) return '';
   try {
     const date = new Date(dateString);
     if (isNaN(date.getTime())) return '';
@@ -62,6 +44,7 @@ const formatMessageTime = (dateString) => {
 
 // Format relative time for conversation list
 const formatRelativeTime = (dateString) => {
+  if (!dateString) return '';
   try {
     const date = new Date(dateString);
     if (isNaN(date.getTime())) return '';
@@ -157,7 +140,7 @@ const ConversationItem = ({ conversation, isSelected, onSelect }) => {
         </div>
         <div className='v2-messaging-conversation-preview'>
           <p className='v2-messaging-conversation-last-message'>
-            {conversation.last_message}
+            {conversation.last_message || (participant.username ? `@${participant.username}` : '')}
           </p>
           {isUnread && (
             <span className='v2-messaging-unread-badge'>{conversation.unread_count}</span>
@@ -253,17 +236,6 @@ const UserSearchPanel = ({ onClose, onSelectUser }) => {
   );
 };
 
-// Typing indicator
-const TypingIndicator = () => (
-  <div className='v2-messaging-bubble-container other'>
-    <div className='v2-messaging-bubble other v2-messaging-typing'>
-      <span className='v2-messaging-typing-dot'></span>
-      <span className='v2-messaging-typing-dot'></span>
-      <span className='v2-messaging-typing-dot'></span>
-    </div>
-  </div>
-);
-
 // Main component
 const V2DirectMessaging = () => {
   const history = useHistory();
@@ -282,9 +254,7 @@ const V2DirectMessaging = () => {
   const [error, setError] = useState(null);
   const [messagesError, setMessagesError] = useState(null);
   const [showSearch, setShowSearch] = useState(false);
-  const [isDemoMode, setIsDemoMode] = useState(false);
   const [showMobileChat, setShowMobileChat] = useState(false);
-  const [otherTyping, setOtherTyping] = useState(false);
 
   // Get current user info
   const currentUser = useMemo(() => {
@@ -312,26 +282,17 @@ const V2DirectMessaging = () => {
     }
   }, [messages, scrollToBottom]);
 
-  // Track whether mock fallback has been applied to avoid re-fetch loop
-  const hasLoadedFallback = useRef(false);
-
   // Fetch conversations
   const fetchConversations = useCallback(async () => {
     try {
       const res = await MessageService.getConversations();
-      const data = res.data || [];
-      setConversations(data);
+      const data = Array.isArray(res.data) ? res.data : [];
+      setConversations(data.map(normalizeContact));
       setError(null);
-      setIsDemoMode(false);
     } catch (err) {
       console.error('Error fetching conversations:', err);
-      // Fallback to mock data on error (only once)
-      if (!hasLoadedFallback.current) {
-        hasLoadedFallback.current = true;
-        setConversations(MOCK_CONVERSATIONS);
-        setIsDemoMode(true);
-        setError('Modo de demostración. Los datos reales no están disponibles.');
-      }
+      setConversations([]);
+      setError('No se pudieron cargar las conversaciones.');
     } finally {
       setLoadingConversations(false);
     }
@@ -345,17 +306,12 @@ const V2DirectMessaging = () => {
 
     try {
       const res = await MessageService.getConversation(conversation.participant.id);
-      const data = res.data || [];
-      setMessages(data);
+      setMessages(normalizeMessages(res.data));
       setMessagesError(null);
     } catch (err) {
       console.error('Error fetching messages:', err);
-      // Fallback to mock messages
-      const mockMsgs = MOCK_MESSAGES[conversation.id] || [];
-      if (mockMsgs.length > 0) {
-        setMessages(mockMsgs);
-      }
-      setIsDemoMode(true);
+      setMessages([]);
+      setMessagesError('No se pudieron cargar los mensajes.');
     } finally {
       setLoadingMessages(false);
     }
@@ -368,7 +324,7 @@ const V2DirectMessaging = () => {
     const poll = async () => {
       try {
         const res = await MessageService.getConversation(selectedConversation.participant.id);
-        const data = res.data || [];
+        const data = normalizeMessages(res.data);
         // Only update if new messages arrived
         if (data.length > messages.length) {
           setMessages(data);
@@ -418,8 +374,8 @@ const V2DirectMessaging = () => {
 
     try {
       await MessageService.sendMessage({
-        recipient_id: selectedConversation.participant.id,
-        text: messageText
+        receiver_id: selectedConversation.participant.id,
+        content: messageText
       });
 
       // Update conversation list with new last message
@@ -432,27 +388,13 @@ const V2DirectMessaging = () => {
       );
     } catch (err) {
       console.error('Error sending message:', err);
-      // In demo mode, simulate a response
-      if (isDemoMode) {
-        setOtherTyping(true);
-        setTimeout(() => {
-          setOtherTyping(false);
-          setMessages(prev => [...prev, {
-            id: `reply-${Date.now()}`,
-            text: 'He recibido tu mensaje. Un asesor se pondrá en contacto contigo pronto.',
-            sender_id: selectedConversation.participant.id,
-            time: new Date().toISOString()
-          }]);
-        }, 1500);
-      } else {
-        // Remove optimistic message on failure
-        setMessages(prev => prev.filter(m => m.id !== optimisticMessage.id));
-        setNewMessage(messageText); // Restore message text
-      }
+      // Remove optimistic message on failure
+      setMessages(prev => prev.filter(m => m.id !== optimisticMessage.id));
+      setNewMessage(messageText); // Restore message text
     } finally {
       setSendingMessage(false);
     }
-  }, [newMessage, selectedConversation, isDemoMode]);
+  }, [newMessage, selectedConversation]);
 
   // Handle starting a new conversation from search
   const handleStartConversation = useCallback((user) => {
@@ -478,7 +420,6 @@ const V2DirectMessaging = () => {
   // Handle retry
   const handleRetry = useCallback(() => {
     setError(null);
-    hasLoadedFallback.current = false;
     setLoadingConversations(true);
     fetchConversations();
   }, [fetchConversations]);
@@ -506,14 +447,6 @@ const V2DirectMessaging = () => {
 
   return (
     <div className='v2-messaging-container'>
-      {/* Demo Mode Banner */}
-      {isDemoMode && (
-        <div className='v2-messaging-demo-banner'>
-          <i className='material-icons' style={{ fontSize: '16px' }}>info</i>
-          {error || 'Modo de demostración — datos de ejemplo'}
-        </div>
-      )}
-
       {/* Sidebar - Conversation List */}
       <div className={`v2-messaging-sidebar ${showMobileChat ? 'mobile-hidden' : ''}`}>
         <div className='v2-messaging-sidebar-header'>
@@ -603,10 +536,9 @@ const V2DirectMessaging = () => {
                     <MessageBubble
                       key={msg.id}
                       message={msg}
-                      isOwnMessage={msg.sender_id === 'me' || msg.sender_id === currentUser.id}
+                      isOwnMessage={msg.sender_id === 'me' || String(msg.sender_id) === String(currentUser.id)}
                     />
                   ))}
-                  {otherTyping && <TypingIndicator />}
                   <div ref={messagesEndRef} />
                 </>
               )}
