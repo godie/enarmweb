@@ -6,6 +6,7 @@ const matchesPrefix = (pathname, prefixes) => prefixes.some(
   (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
 );
 
+// eslint-disable-next-line react-refresh/only-export-components -- shared with dashboard and tests
 export const ADMIN_SECTIONS = [
   {
     label: 'Resumen',
@@ -80,10 +81,6 @@ const V2AdminApp = ({ children }) => {
     const savedTheme = localStorage.getItem('theme') || 'light';
     document.documentElement.setAttribute('theme', savedTheme);
   }, []);
-
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [location.pathname]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;

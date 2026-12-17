@@ -40,6 +40,9 @@ jobs:
           echo "VITE_GOOGLE_ANALYTICS_ID=${{ vars.VITE_GOOGLE_ANALYTICS_ID }}" >> .env.test
           echo "VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}" >> .env.test
 
+      - name: Run lint
+        run: npm run lint
+
       - name: Run tests
         run: npm test
 

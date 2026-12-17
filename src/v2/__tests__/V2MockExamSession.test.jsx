@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Switch } from 'react-router-dom';
 import V2MockExamSession from '../pages/V2MockExamSession';
 import UserExamService from '../../services/UserExamService';
-import Auth from '../../modules/Auth';
 
 vi.mock('../../services/UserExamService', () => ({
   default: { getUserExam: vi.fn(), completeExam: vi.fn() },

@@ -53,6 +53,9 @@ export default [
             ],
             'react/react-in-jsx-scope': 'off',
             'react/prop-types': 'off', // Opcional, si no usas prop-types
+            // Regla de React Compiler (react-hooks v7): los diálogos/toolbar admin
+            // usan el patrón latest-callback ref; migrar en un PR dedicado.
+            'react-hooks/refs': 'off',
         },
     },
     prettier, // Siempre al final para desactivar reglas que choquen

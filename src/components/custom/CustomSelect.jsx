@@ -80,7 +80,7 @@ const CustomSelect = ({
     }
   };
 
-  let wrapperClasses = `input-field ${className}`.trim();
+  let wrapperClasses = `${noMargin ? '' : 'input-field'} ${className}`.trim();
   if (s) wrapperClasses += ` col s${s}`;
   if (m) wrapperClasses += ` col m${m}`;
   if (l) wrapperClasses += ` col l${l}`;

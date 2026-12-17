@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2AdminApp, { ADMIN_SECTIONS } from './V2AdminApp';
+import { assertCleanConsole, CONSOLE_ERROR_PATTERNS } from '../../test/setupTests';
 
 const renderLayout = (path = '/admin') => render(
   <MemoryRouter initialEntries={[path]}>
@@ -76,6 +77,15 @@ describe('V2AdminApp', () => {
 
     fireEvent.click(container.querySelector('.v2-admin-nav-item[href="/admin/logros"]'));
     expect(sidebar.className).not.toContain('open');
+  });
+
+  it('fails when a blocked console.error warning is emitted', () => {
+    expect(() => assertCleanConsole(
+      [['Warning: An update to Component inside a test was not wrapped in act(...).']],
+      CONSOLE_ERROR_PATTERNS,
+      'console.error'
+    )).toThrow(/Unexpected console\.error warning/);
+    expect(() => assertCleanConsole([['expected API error log']], CONSOLE_ERROR_PATTERNS)).not.toThrow();
   });
 
   it('applies the saved theme and does not use Materialize layout classes', () => {
