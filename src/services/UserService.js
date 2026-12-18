@@ -63,6 +63,28 @@ class UserService extends BaseService {
     return axios.patch(BaseService.getURL(`users/${id}`), { user: params }, headers);
   }
 
+  // Perfil propio: datos actuales, incluido username/cooldown (GET /users/:id)
+  static getUser(id) {
+    const headers = this.getHeaders();
+    return axios.get(BaseService.getURL(`users/${id}`), headers);
+  }
+
+  // Cambiar contraseña propia: POST /users/me/password (params top-level)
+  static changePassword({ current_password, password, password_confirmation }) {
+    const headers = this.getHeaders();
+    return axios.post(
+      BaseService.getURL("users/me/password"),
+      { current_password, password, password_confirmation },
+      headers
+    );
+  }
+
+  // Cambiar username propio: PATCH /users/me/username (body top-level)
+  static changeUsername(username) {
+    const headers = this.getHeaders();
+    return axios.patch(BaseService.getURL("users/me/username"), { username }, headers);
+  }
+
   // Admin: Eliminar usuario
   static deleteUser(id) {
     const headers = this.getHeaders();

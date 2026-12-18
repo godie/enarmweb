@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useHistory } from 'react-router-dom';
+import { Link, useHistory } from 'react-router-dom';
+import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
@@ -20,6 +21,14 @@ const ROLE_OPTIONS = [
     { value: 'admin', label: 'Admin' },
     { value: 'specialist', label: 'Especialista' },
 ];
+
+const getCurrentUser = () => {
+    try {
+        return Auth.getUserInfo();
+    } catch {
+        return null;
+    }
+};
 
 const filterLocalUsers = (list, query) => {
     const term = query.trim().toLowerCase();
@@ -91,7 +100,7 @@ const V2AdminUsers = () => {
                 total: Number(data?.total_entries) || list.length,
             });
         } catch (err) {
-            console.error('Error fetching users:', err);
+            console.error('Error fetching users:', err?.response?.status ?? 'sin estado');
             setUsers([]);
             setPagination(null);
             setError('No se pudo cargar la lista de usuarios.');
@@ -142,7 +151,7 @@ const V2AdminUsers = () => {
             setForm(EMPTY_FORM);
             await loadUsers(false);
         } catch (err) {
-            console.error('Error creating user:', err);
+            console.error('Error creating user:', err?.response?.status ?? 'sin estado');
             const message = err.response?.status === 409
                 ? 'Ese correo ya está registrado.'
                 : err.response?.data?.error || 'No se pudo crear el usuario.';
@@ -163,6 +172,11 @@ const V2AdminUsers = () => {
         setEditError(null);
     };
 
+    const currentUser = getCurrentUser();
+    const isOwnAccount = Boolean(
+        editingUser && currentUser && String(editingUser.id) === String(currentUser.id)
+    );
+
     const handleEditChange = (event) => {
         const { name, value } = event.target;
         setEditForm((prev) => ({ ...prev, [name]: value }));
@@ -171,13 +185,21 @@ const V2AdminUsers = () => {
     const handleEditSave = async (event) => {
         event.preventDefault();
         setEditError(null);
-        if (editMode === 'edit' && (!editForm.name.trim() || !editForm.email.trim())) {
-            setEditError('Nombre y email son obligatorios.');
+        if (editMode === 'edit' && (!editForm.name.trim() || (!isOwnAccount && !editForm.email.trim()))) {
+            setEditError(isOwnAccount ? 'El nombre es obligatorio.' : 'Nombre y email son obligatorios.');
             return;
         }
-        const payload = editMode === 'role'
-            ? { role: editForm.role }
-            : { name: editForm.name.trim(), email: editForm.email.trim(), role: editForm.role };
+        let payload;
+        if (editMode === 'role') {
+            payload = { role: editForm.role };
+        } else {
+            payload = { name: editForm.name.trim(), role: editForm.role };
+            const nextEmail = editForm.email.trim();
+            const previousEmail = (editingUser.email || '').trim();
+            if (!isOwnAccount && nextEmail !== previousEmail) {
+                payload.email = nextEmail;
+            }
+        }
         setSavingEdit(true);
         try {
             await UserService.updateUser(editingUser.id, payload);
@@ -188,7 +210,7 @@ const V2AdminUsers = () => {
             )));
             setEditingUser(null);
         } catch (err) {
-            console.error('Error updating user:', err);
+            console.error('Error updating user:', err?.response?.status ?? 'sin estado');
             setEditError('No se pudo actualizar el usuario.');
         } finally {
             setSavingEdit(false);
@@ -210,7 +232,7 @@ const V2AdminUsers = () => {
                 setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
             }
         } catch (err) {
-            console.error('Error deleting user:', err);
+            console.error('Error deleting user:', err?.response?.status ?? 'sin estado');
             setError('No se pudo eliminar el usuario.');
         } finally {
             setDeletingId(null);
@@ -305,9 +327,14 @@ const V2AdminUsers = () => {
                             </div>
                             <div className="v2-form-group">
                                 <label htmlFor="edit-user-email">Email</label>
-                                <input id="edit-user-email" className="v2-input" type="email" name="email" value={editForm.email} onChange={handleEditChange} />
+                                <input id="edit-user-email" className="v2-input" type="email" name="email" value={editForm.email} onChange={handleEditChange} disabled={isOwnAccount} />
                             </div>
                         </div>
+                    )}
+                    {isOwnAccount && editMode === 'edit' && (
+                        <p className="v2-body-medium v2-opacity-70 v2-mt-8">
+                            El usuario y la contraseña de tu propia cuenta se gestionan en <Link to="/perfil">tu perfil</Link>. El correo no se puede cambiar aquí.
+                        </p>
                     )}
                     <div className="v2-form-group">
                         <label htmlFor="edit-user-role">Rol</label>
