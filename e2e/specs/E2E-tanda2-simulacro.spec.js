@@ -93,7 +93,14 @@ test.describe('E2E tanda2: simulacro', () => {
     let startPayload = null;
     let completePayload = null;
     await page.route(`${API_ORIGIN}/user_exams`, async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
+      if (route.request().method() !== 'POST') {
+        await route.fulfill({
+          status: 405,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Método no permitido en mock E2E de /user_exams' }),
+        });
+        return;
+      }
       startPayload = route.request().postDataJSON();
       await route.fulfill({
         status: 201,
@@ -119,8 +126,30 @@ test.describe('E2E tanda2: simulacro', () => {
         });
         return;
       }
-      await route.continue();
+      await route.fulfill({
+        status: 405,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Método no permitido en mock E2E de /user_exams/:id' }),
+      });
     });
+    const unexpectedMethods = await page.evaluate(async ({ origin, id }) => {
+      const token = localStorage.getItem('token');
+      const results = [];
+      const cases = [['PATCH', `/user_exams/${id}`], ['DELETE', `/user_exams/${id}`], ['PATCH', '/user_exams']];
+      for (const [method, path] of cases) {
+        const res = await fetch(`${origin}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(method === 'PATCH' ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: method === 'PATCH' ? JSON.stringify({ answers: [] }) : undefined,
+        });
+        results.push({ method, path, status: res.status });
+      }
+      return results;
+    }, { origin: API_ORIGIN, id: sessionId });
+    expect(unexpectedMethods.map((item) => item.status)).toEqual([405, 405, 405]);
 
     const startResponsePromise = page.waitForResponse(
       (res) => res.request().method() === 'POST' && /\/user_exams$/.test(new URL(res.url()).pathname)
@@ -149,6 +178,37 @@ test.describe('E2E tanda2: simulacro', () => {
     await expect(page).toHaveURL(/\/simulacro\/resumen$/);
     await expect(page.getByRole('heading', { name: 'Resumen de la Sesión' })).toBeVisible();
     await expect(page.getByText('Puntaje Obtenido')).toBeVisible();
+  });
+
+  test('E2E tanda2 simulacro: guard bloquea PATCH/DELETE no previstos a /user_exams', async ({ page }) => {
+    test.skip(process.env.E2E_ALLOW_PROD_WRITES === '1', 'Solo aplica sin opt-in de escrituras');
+    await page.goto('/biblioteca', { waitUntil: 'domcontentloaded' });
+    const checks = await page.evaluate(async (origin) => {
+      const token = localStorage.getItem('token');
+      const results = [];
+      const cases = [
+        ['PATCH', '/user_exams/999999'],
+        ['DELETE', '/user_exams/999999'],
+        ['PATCH', '/user_exams'],
+      ];
+      for (const [method, path] of cases) {
+        const res = await fetch(`${origin}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(method === 'PATCH' ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: method === 'PATCH' ? JSON.stringify({ answers: [] }) : undefined,
+        });
+        results.push({ method, path, status: res.status, body: await res.json().catch(() => null) });
+      }
+      return results;
+    }, API_ORIGIN);
+    expect(checks).toHaveLength(3);
+    for (const check of checks) {
+      expect(check.status, `${check.method} ${check.path} debe bloquearse`).toBe(403);
+      expect(check.body?.error).toContain('Mutación bloqueada');
+    }
   });
 
   test('E2E tanda2 simulacro resumen: carga sin scroll horizontal', async ({ page }) => {

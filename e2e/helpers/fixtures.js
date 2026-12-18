@@ -23,6 +23,9 @@ const LOCAL_MUTATION_STUBS = new Map([
     body: { message: 'Respuestas guardadas correctamente!', results: [], unlocked_achievements: [] },
   }],
 ]);
+const WRITE_ONLY_SPECS = new Map([
+  ['E2E-access-signup.spec.js', 'Crea usuarios reales; requiere E2E_ALLOW_PROD_WRITES=1'],
+]);
 
 const E2E_LOG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'E2E-logs');
 
@@ -143,6 +146,14 @@ export const test = base.extend({
   ],
   apiGuard: [
     async ({ page }, use, testInfo) => {
+      if (process.env.E2E_ALLOW_PROD_WRITES !== '1') {
+        const skipReason = WRITE_ONLY_SPECS.get(path.basename(testInfo.file));
+        if (skipReason) {
+          base.skip(true, skipReason);
+          await use();
+          return;
+        }
+      }
       if (process.env.E2E_ALLOW_PROD_WRITES === '1') {
         await use();
         return;

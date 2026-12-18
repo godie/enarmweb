@@ -54,7 +54,8 @@ test.describe('E2E acceso: recuperar y restablecer contraseña', () => {
     });
 
     const validateResponse = await validatePromise;
-    expect(validateResponse.status()).toBeLessThan(500);
+    expect(validateResponse.status()).toBe(200);
+    expect(await validateResponse.json()).toEqual({ valid: false });
     expect(page.url()).not.toContain(token);
     await expect(page.getByText('Enlace inválido o expirado')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Regresar al Login' })).toHaveAttribute('href', '/login');
@@ -75,7 +76,7 @@ test.describe('E2E acceso: recuperar y restablecer contraseña', () => {
         });
         return;
       }
-      await route.continue();
+      await route.fallback();
     });
 
     await page.route('**/users/password/reset', async (route) => {
@@ -88,7 +89,7 @@ test.describe('E2E acceso: recuperar y restablecer contraseña', () => {
         });
         return;
       }
-      await route.continue();
+      await route.fallback();
     });
 
     await page.goto(`/reset-password#token=${encodeURIComponent(token)}`, {
