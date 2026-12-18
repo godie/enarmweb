@@ -3,6 +3,7 @@ import { authStatePath } from '../helpers/paths.js';
 import { expectNoHorizontalOverflow, apiGet } from '../helpers/tanda2.js';
 
 const API_HOST = 'https://enarmapi.godieboy.com';
+const ADMIN_PAGE_SIZE = 10;
 
 function expectCleanFlow(flowLog) {
   const apiErrors = flowLog.apiResponsesAtLeast400.filter((r) => r.url.startsWith(API_HOST));
@@ -111,7 +112,7 @@ const routes = [
       const api = await apiGet(page, '/categories');
       expect(api.status).toBe(200);
       const rows = page.locator('table tbody tr');
-      expect(await rows.count()).toBe(api.data.length);
+      expect(await rows.count()).toBe(Math.min(api.data.length, ADMIN_PAGE_SIZE));
       if (api.data.length > 0) {
         expect(await rows.first().innerText()).toContain(api.data[0].name);
       }
@@ -149,7 +150,7 @@ const routes = [
       if (api.data.length > 0) {
         const first = api.data[0];
         const rows = page.locator('table tbody tr');
-        expect(await rows.count()).toBe(api.data.length);
+        expect(await rows.count()).toBe(Math.min(api.data.length, ADMIN_PAGE_SIZE));
         await expect.soft(
           page.getByText('Sin pregunta', { exact: true }),
           'Flashcards V2 debe mostrar frente real de GET /flashcards'
@@ -187,7 +188,7 @@ const routes = [
       if (pending === 0) {
         await expect(page.getByText('No hay contribuciones pendientes por revisar.')).toBeVisible();
       } else {
-        expect(await page.locator('table tbody tr').count()).toBe(pending);
+        expect(await page.locator('article').count()).toBe(pending);
       }
     },
   },

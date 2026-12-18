@@ -22,6 +22,10 @@ test.describe('E2E tanda2: práctica', () => {
     expect(api.status).toBe(200);
     const apiNames = (Array.isArray(api.data) ? api.data : []).map((c) => c.name).sort();
 
+    await expect(page.locator('.v2-specialties-grid .v2-body-large').first()).toBeVisible({ timeout: 12_000 });
+    const showAll = page.getByRole('button', { name: 'Ver todas las especialidades' });
+    if (await showAll.count()) await showAll.click();
+
     // La pantalla carga /categories de forma asíncrona: esperar a que la UI tenga los nombres.
     await expect
       .poll(

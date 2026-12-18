@@ -2,6 +2,8 @@ import { test, expect } from '../helpers/fixtures.js';
 import { authStatePath } from '../helpers/paths.js';
 import { expectNoHorizontalOverflow, apiGet, getPlayerInfo } from '../helpers/tanda2.js';
 
+const allowProdWrites = process.env.E2E_ALLOW_PROD_WRITES === '1';
+
 test.describe('E2E tanda2: perfil', () => {
   test.use({ storageState: authStatePath('player') });
 
@@ -15,6 +17,7 @@ test.describe('E2E tanda2: perfil', () => {
   });
 
   test('E2E tanda2 perfil: preferencias de especialidad se guardan (no hardcode)', async ({ page }) => {
+    test.skip(!allowProdWrites, 'Guarda preferencias del jugador; requiere E2E_ALLOW_PROD_WRITES=1');
     await page.goto('/perfil', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Preferencias de Especialidad' })).toBeVisible();
 

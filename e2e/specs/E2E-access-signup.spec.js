@@ -1,5 +1,7 @@
 import { test, expect } from '../helpers/fixtures.js';
 
+const allowProdWrites = process.env.E2E_ALLOW_PROD_WRITES === '1';
+
 function e2eSignupData(extra = '') {
   const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   return {
@@ -21,6 +23,7 @@ test.describe('E2E acceso: registro', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('E2E registro crea cuenta E2E, redirige a onboarding y persiste al recargar', async ({ page }) => {
+    test.skip(!allowProdWrites, 'Crea usuarios reales; requiere E2E_ALLOW_PROD_WRITES=1');
     const data = e2eSignupData();
     await page.goto('/signup', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Crear Cuenta' })).toBeVisible();
@@ -43,6 +46,7 @@ test.describe('E2E acceso: registro', () => {
   });
 
   test('E2E registro con correo duplicado muestra "Ese correo ya está registrado"', async ({ page }) => {
+    test.skip(!allowProdWrites, 'Crea un usuario real antes de probar el duplicado; requiere E2E_ALLOW_PROD_WRITES=1');
     const data = e2eSignupData();
     await page.goto('/signup', { waitUntil: 'domcontentloaded' });
     await fillSignup(page, data);

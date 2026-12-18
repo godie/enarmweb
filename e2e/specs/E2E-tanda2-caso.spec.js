@@ -2,6 +2,8 @@ import { test, expect } from '../helpers/fixtures.js';
 import { authStatePath } from '../helpers/paths.js';
 import { expectNoHorizontalOverflow } from '../helpers/tanda2.js';
 
+const allowProdWrites = process.env.E2E_ALLOW_PROD_WRITES === '1';
+
 test.describe('E2E tanda2: resolver un caso', () => {
   test.use({ storageState: authStatePath('player') });
 
@@ -35,6 +37,7 @@ test.describe('E2E tanda2: resolver un caso', () => {
   });
 
   test('E2E tanda2 caso: responder pregunta muestra retroalimentación y permite avanzar', async ({ page }) => {
+    test.skip(!allowProdWrites, 'Guarda respuestas en /user_answers; requiere E2E_ALLOW_PROD_WRITES=1');
     await page.goto('/caso/random', { waitUntil: 'domcontentloaded' });
     await expect(
       page.getByRole('heading', { name: 'Este caso no tiene preguntas' }),

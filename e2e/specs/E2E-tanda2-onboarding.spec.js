@@ -2,10 +2,13 @@ import { test, expect } from '../helpers/fixtures.js';
 import { authStatePath } from '../helpers/paths.js';
 import { expectNoHorizontalOverflow, apiGet } from '../helpers/tanda2.js';
 
+const allowProdWrites = process.env.E2E_ALLOW_PROD_WRITES === '1';
+
 test.describe('E2E tanda2: onboarding', () => {
   test.use({ storageState: authStatePath('player') });
 
   test('E2E tanda2 onboarding: completa pasos y navega a dashboard sin scroll horizontal', async ({ page }) => {
+    test.skip(!allowProdWrites, 'Guarda preferencias del jugador; requiere E2E_ALLOW_PROD_WRITES=1');
     await page.goto('/onboarding', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Define tu Meta' })).toBeVisible();
     await expectNoHorizontalOverflow(page);

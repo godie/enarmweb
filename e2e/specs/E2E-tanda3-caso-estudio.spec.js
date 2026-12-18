@@ -6,8 +6,14 @@ test.describe('E2E tanda3: caso de estudio', () => {
   test.use({ storageState: authStatePath('player') });
 
   test('E2E tanda3 caso estudio: muestra el caso real de la API, no datos simulados', async ({ page }) => {
-    await page.goto('/caso-estudio/1', { waitUntil: 'domcontentloaded' });
-    const api = await apiGet(page, '/clinical_cases/1');
+    await page.goto('/biblioteca', { waitUntil: 'domcontentloaded' });
+    const list = await apiGet(page, '/clinical_cases?page=1');
+    expect(list.status).toBe(200);
+    const firstCase = Array.isArray(list.data?.clinical_cases) ? list.data.clinical_cases[0] : null;
+    test.skip(!firstCase, 'No hay casos clínicos publicados en producción');
+
+    await page.goto(`/caso-estudio/${firstCase.id}`, { waitUntil: 'domcontentloaded' });
+    const api = await apiGet(page, `/clinical_cases/${firstCase.id}`);
     expect(api.status).toBe(200);
     const caseData = api.data;
 

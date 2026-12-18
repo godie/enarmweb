@@ -1,8 +1,9 @@
 import { test, expect } from '../helpers/fixtures.js';
 import { requireE2EEnv } from '../helpers/env.js';
+import { apiGet } from '../helpers/tanda2.js';
 
 test.describe('E2E acceso: login', () => {
-  test.use({ storageState: { cookies: [], origins: [] }, trace: 'off', video: 'off', screenshot: 'off' });
+  test.use({ storageState: { cookies: [], origins: [] } });
 
   test('E2E login jugador redirige a /dashboard y persiste al recargar', async ({ page }) => {
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
@@ -32,21 +33,25 @@ test.describe('E2E acceso: login', () => {
   test('E2E login jugador con nombre de usuario redirige a /dashboard', async ({ page }) => {
     const email = requireE2EEnv('E2E_PLAYER_EMAIL');
     const password = requireE2EEnv('E2E_PLAYER_PASSWORD');
-    let username = process.env.E2E_PLAYER_USERNAME;
+    let username = (process.env.E2E_PLAYER_USERNAME || '').trim() || null;
     if (!username) {
       await page.goto('/login', { waitUntil: 'domcontentloaded' });
       await page.getByLabel('Correo o usuario').fill(email);
       await page.locator('#password').fill(password);
       await page.locator('button[type=submit]').click();
       await expect(page).toHaveURL(/\/dashboard$/);
-      username = await page.evaluate(() => {
+      const info = await page.evaluate(() => {
         try {
-          return JSON.parse(localStorage.getItem('userInfo') || '{}').username || null;
+          return JSON.parse(localStorage.getItem('userInfo') || '{}');
         } catch {
-          return null;
+          return {};
         }
       });
-      expect(username).toBeTruthy();
+      expect(info.id, 'El login debe guardar el id del jugador').toBeTruthy();
+      const profile = await apiGet(page, `/users/${info.id}`);
+      expect(profile.status).toBe(200);
+      username = typeof profile.data?.username === 'string' ? profile.data.username.trim() : '';
+      expect(username, 'El perfil E2E debe tener username para probar login por usuario').toBeTruthy();
       await page.evaluate(() => localStorage.clear());
     }
 
