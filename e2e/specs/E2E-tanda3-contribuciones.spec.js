@@ -2,10 +2,13 @@ import { test, expect } from '../helpers/fixtures.js';
 import { authStatePath } from '../helpers/paths.js';
 import { expectNoHorizontalOverflow, apiGet } from '../helpers/tanda2.js';
 
+const allowProdWrites = process.env.E2E_ALLOW_PROD_WRITES === '1';
+
 test.describe('E2E tanda3: contribuciones', () => {
   test.use({ storageState: authStatePath('player') });
 
   test('E2E tanda3 contribuir: envía el caso a la API y muestra éxito', async ({ page }) => {
+    test.skip(!allowProdWrites, 'Crea un caso clínico real; requiere E2E_ALLOW_PROD_WRITES=1');
     await page.goto('/contribuir', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Contribuir Caso Clínico' })).toBeVisible();
     await expect(page.locator('#categoria-select')).toBeVisible();

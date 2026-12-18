@@ -2,6 +2,8 @@ import { test, expect } from '../helpers/fixtures.js';
 import { authStatePath } from '../helpers/paths.js';
 import { expectNoHorizontalOverflow, apiGet } from '../helpers/tanda2.js';
 
+const allowProdWrites = process.env.E2E_ALLOW_PROD_WRITES === '1';
+
 test.describe('E2E tanda3: flashcards', () => {
   test.use({ storageState: authStatePath('player') });
 
@@ -55,6 +57,7 @@ test.describe('E2E tanda3: flashcards', () => {
   });
 
   test('E2E tanda3 flashcards crear: categorías reales y guarda flashcard E2E', async ({ page }) => {
+    test.skip(!allowProdWrites, 'Crea una flashcard real; requiere E2E_ALLOW_PROD_WRITES=1');
     await page.goto('/flashcards/crear', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#front-input')).toBeVisible();
     await expectNoHorizontalOverflow(page);
@@ -64,6 +67,9 @@ test.describe('E2E tanda3: flashcards', () => {
     const categories = api.data || [];
     expect(categories.length).toBeGreaterThan(0);
 
+    await expect(page.locator('#specialty-select')).toBeEnabled({ timeout: 12_000 });
+    const showAll = page.getByRole('button', { name: 'Ver todas las especialidades' });
+    if (await showAll.count()) await showAll.click();
     await expect
       .poll(async () => (await page.locator('#specialty-select option').allTextContents()).slice(1).map((t) => t.trim()).sort().join('|'))
       .toBe(categories.map((c) => c.name).sort().join('|'));

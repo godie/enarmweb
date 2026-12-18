@@ -6,6 +6,27 @@ import { loadE2EEnv } from './env.js';
 
 loadE2EEnv();
 
+const API_ORIGIN = 'https://enarmapi.godieboy.com';
+const READ_ONLY_POST_PATHS = new Set([
+  '/users/login',
+  '/users/password/reset/validate',
+]);
+// Respuestas locales fieles para flujos que solo validan UI en lecturas de
+// producción. Nunca hacen fallback a la red.
+const LOCAL_MUTATION_STUBS = new Map([
+  ['POST /users/password/forgot', {
+    status: 200,
+    body: { message: 'Si el correo está registrado, recibirás las instrucciones para restablecer tu contraseña.' },
+  }],
+  ['POST /user_answers', {
+    status: 201,
+    body: { message: 'Respuestas guardadas correctamente!', results: [], unlocked_achievements: [] },
+  }],
+]);
+const WRITE_ONLY_SPECS = new Map([
+  ['E2E-access-signup.spec.js', 'Crea usuarios reales; requiere E2E_ALLOW_PROD_WRITES=1'],
+]);
+
 const E2E_LOG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'test-results', 'E2E-logs');
 
 // Evita que credenciales reales o contraseñas queden en la evidencia del flujo.
@@ -38,6 +59,7 @@ export const test = base.extend({
         apiResponsesAtLeast400: [],
         failedRequests: [],
       };
+      const validateChecks = [];
 
       page.on('console', (msg) => {
         if (msg.type() === 'error') {
@@ -59,6 +81,26 @@ export const test = base.extend({
             url: res.url(),
           });
         }
+        const req = res.request();
+        if (req.method() === 'POST') {
+          let pathname = '';
+          try {
+            pathname = new URL(res.url()).pathname;
+          } catch {
+            pathname = '';
+          }
+          if (pathname === '/users/password/reset/validate') {
+            validateChecks.push((async () => {
+              if (res.status() !== 200) {
+                throw new Error(`POST /users/password/reset/validate debe responder HTTP 200, recibió ${res.status()}`);
+              }
+              const payload = await res.json().catch(() => null);
+              if (!payload || typeof payload.valid !== 'boolean') {
+                throw new Error('POST /users/password/reset/validate debe responder JSON con valid booleano');
+              }
+            })());
+          }
+        }
       });
       page.on('requestfailed', (req) => {
         events.failedRequests.push({
@@ -69,6 +111,7 @@ export const test = base.extend({
       });
 
       await use(events);
+      if (validateChecks.length > 0) await Promise.all(validateChecks);
 
       const body = JSON.stringify(
         {
@@ -98,6 +141,51 @@ export const test = base.extend({
       } catch {
         // la evidencia ya va adjunta al reporte
       }
+    },
+    { auto: true },
+  ],
+  apiGuard: [
+    async ({ page }, use, testInfo) => {
+      if (process.env.E2E_ALLOW_PROD_WRITES !== '1') {
+        const skipReason = WRITE_ONLY_SPECS.get(path.basename(testInfo.file));
+        if (skipReason) {
+          base.skip(true, skipReason);
+          await use();
+          return;
+        }
+      }
+      if (process.env.E2E_ALLOW_PROD_WRITES === '1') {
+        await use();
+        return;
+      }
+      const blocked = [];
+      await page.route((url) => url.origin === API_ORIGIN, async (route) => {
+        const req = route.request();
+        if (['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return route.continue();
+        const pathname = new URL(req.url()).pathname;
+        if (req.method() === 'POST' && READ_ONLY_POST_PATHS.has(pathname)) {
+          return route.continue();
+        }
+        const stub = LOCAL_MUTATION_STUBS.get(`${req.method()} ${pathname}`);
+        if (stub) {
+          return route.fulfill({
+            status: stub.status,
+            contentType: 'application/json',
+            body: JSON.stringify(stub.body),
+          });
+        }
+        blocked.push(`${req.method()} ${pathname}`);
+        return route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Mutación bloqueada en E2E sin E2E_ALLOW_PROD_WRITES=1' }),
+        });
+      });
+      await use();
+      testInfo.annotations.push({
+        type: 'E2E-write-guard',
+        description: blocked.length ? `blocked=${blocked.join(',')}` : 'blocked=0',
+      });
     },
     { auto: true },
   ],
