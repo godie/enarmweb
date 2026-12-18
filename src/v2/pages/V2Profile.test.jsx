@@ -604,4 +604,151 @@ describe('V2Profile', () => {
     expect(logged).not.toContain('FAKE_BODY');
     expect(console.error).toHaveBeenCalledWith('Error loading categories:', 500);
   });
+
+  it('aborts every mutation before service call when the session changed or token is empty', async () => {
+    const sessionA = {
+      ...mockUser,
+      username: 'doctor_a',
+      username_changed_at: null,
+      username_changeable_at: null,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    };
+    setSession(sessionA);
+    UserService.getUser.mockResolvedValue({ data: sessionA });
+    const view = renderPage();
+    expect(await screen.findByText('doctor_a')).toBeTruthy();
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+
+    Auth.getToken.mockReturnValue('token-B');
+    setSession({ id: 999, name: 'B', email: 'b@test.com', username: 'doctor_b', preferences: { specialties: [3], priority_category_id: 3 } });
+
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nombre A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+    await waitFor(() => expect(screen.getAllByText(/Tu sesión cambió/).length).toBeGreaterThan(0));
+    expect(UserService.updateUser).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'usuario_a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+    expect(UserService.changeUsername).not.toHaveBeenCalled();
+
+    fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+    expect(UserService.changePassword).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pediatria/i }));
+    expect(UserService.updateUser).not.toHaveBeenCalled();
+    view.unmount();
+
+    vi.clearAllMocks();
+    setSession(mockUser);
+    Auth.getToken.mockReturnValue('');
+    ExamService.loadCategories.mockResolvedValue({ data: mockCategories });
+    UserService.getUser.mockResolvedValue({ data: mockUser });
+    renderPage();
+    await screen.findByText('Urgencias');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Sin Token' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+    expect(await screen.findByText(/Tu sesión cambió/)).toBeTruthy();
+    expect(UserService.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('still applies username GET after a concurrent name mutation', async () => {
+    let resolveProfile;
+    UserService.getUser.mockImplementationOnce(() => new Promise((resolve) => { resolveProfile = resolve; }));
+    UserService.updateUser.mockResolvedValueOnce({ data: { name: 'Nombre Nuevo' } });
+    renderPage();
+    await screen.findByText('Urgencias');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nombre Nuevo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(123, { name: 'Nombre Nuevo' }));
+    await act(async () => {
+      resolveProfile({ data: { ...mockUser, username: 'doctor_cargado', username_changed_at: null, username_changeable_at: null } });
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('doctor_cargado')).toBeTruthy();
+    expect(screen.queryByText('No asignado')).toBeNull();
+    expect(screen.getByLabelText('Nuevo nombre de usuario').disabled).toBe(false);
+  });
+
+  it('keeps GET error and retry when the profile load fails concurrently with a mutation', async () => {
+    let rejectProfile;
+    UserService.getUser.mockImplementationOnce(() => new Promise((_, reject) => { rejectProfile = reject; }));
+    UserService.updateUser.mockResolvedValueOnce({ data: { name: 'Nombre Nuevo' } });
+    renderPage();
+    await screen.findByText('Urgencias');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nombre Nuevo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(123, { name: 'Nombre Nuevo' }));
+    await act(async () => {
+      rejectProfile(new Error('Network'));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('No se pudo cargar tu usuario actual.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(screen.queryByText('No asignado')).toBeNull();
+  });
+
+  it('does not write optimistic preferences to Auth and restores old state after failure when navigating away', async () => {
+    const session = {
+      ...mockUser,
+      username: 'doctor_viejo',
+      username_changeable_at: null,
+      preferences: { specialties: [1], priority_category_id: 1, theme: 'light', exam_year: 2026 },
+    };
+    setSession(session);
+    UserService.getUser.mockResolvedValue({ data: session });
+    let rejectUpdate;
+    UserService.updateUser.mockImplementationOnce(() => new Promise((_, reject) => { rejectUpdate = reject; }));
+    const first = renderPage();
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Pediatria/i }));
+    expect(screen.getByRole('button', { name: /Pediatria/i }).className).toContain('v2-selected');
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+    first.unmount();
+    await act(async () => {
+      rejectUpdate(new Error('PATCH failed'));
+      await Promise.resolve();
+    });
+    expect(activeSession().preferences).toEqual({
+      specialties: [1], priority_category_id: 1, theme: 'light', exam_year: 2026,
+    });
+
+    UserService.getUser.mockResolvedValue({ data: session });
+    renderPage();
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Pediatria/i }).className).not.toContain('v2-selected');
+  });
+
+  it('merges confirmed specialty changes with independent preference changes made since mount', async () => {
+    const session = {
+      ...mockUser,
+      username: 'doctor_viejo',
+      username_changeable_at: null,
+      preferences: { specialties: [1], priority_category_id: 1, theme: 'light', exam_year: 2026 },
+    };
+    setSession(session);
+    UserService.getUser.mockResolvedValue({ data: session });
+    let resolveUpdate;
+    UserService.updateUser.mockImplementationOnce((id, payload) => new Promise((resolve) => {
+      resolveUpdate = { resolve, payload };
+    }));
+    renderPage();
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Pediatria/i }));
+    await waitFor(() => expect(resolveUpdate).toBeTruthy());
+    expect(resolveUpdate.payload).toEqual({
+      preferences: { specialties: [1, 2], priority_category_id: 1 },
+    });
+    setSession({
+      ...session,
+      preferences: { specialties: [1], priority_category_id: 1, theme: 'dark', exam_year: 2027 },
+    });
+    await act(async () => {
+      resolveUpdate.resolve({ data: {} });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(activeSession().preferences).toEqual({
+      specialties: [1, 2], priority_category_id: 1, theme: 'dark', exam_year: 2027,
+    }));
+  });
 });

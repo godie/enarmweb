@@ -68,6 +68,7 @@ describe('My specialties screens', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Auth.getUserInfo.mockReturnValue(null);
+    Auth.getToken.mockReturnValue('test-token');
     ExamService.loadCategories.mockResolvedValue({ data: categories });
     ExamService.getExams.mockResolvedValue({ data: mockExams });
     ExamService.getErrorSummary.mockResolvedValue({ data: summary });

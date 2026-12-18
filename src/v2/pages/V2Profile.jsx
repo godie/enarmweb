@@ -59,9 +59,12 @@ const readToken = () => {
 
 const isSessionCurrent = (session) => {
     if (!session || session.id == null) return false;
+    if (typeof session.token !== 'string' || !session.token.trim()) return false;
     const stored = readSession();
     return Boolean(stored && String(stored.id) === String(session.id) && readToken() === session.token);
 };
+
+const SESSION_CHANGED_MESSAGE = 'Tu sesión cambió. Recarga la página antes de continuar.';
 
 const validateNewPassword = (currentPassword, newPassword, confirmation) => {
     if (!currentPassword || !newPassword || !confirmation) {
@@ -92,6 +95,7 @@ const V2Profile = () => {
         }
     }, []);
     const [user, setUser] = useState(initialUser);
+    const [viewSession] = useState(() => ({ id: initialUser?.id, token: readToken() }));
     const [preferences, setPreferences] = useState(() => normalizePreferences(initialUser.preferences));
     const [categories, setCategories] = useState([]);
     const [categoriesError, setCategoriesError] = useState(null);
@@ -102,7 +106,7 @@ const V2Profile = () => {
     const [profileError, setProfileError] = useState(null);
     const [profileReloadNonce, setProfileReloadNonce] = useState(0);
     const mountedRef = useRef(true);
-    const mutationVersionRef = useRef(0);
+    const usernameMutationVersionRef = useRef(0);
     const [nameValue, setNameValue] = useState(initialUser.name || '');
     const [savingName, setSavingName] = useState(false);
     const [nameError, setNameError] = useState(null);
@@ -150,14 +154,23 @@ const V2Profile = () => {
         };
     }, []);
 
-    const captureSession = () => ({ id: user?.id, token: readToken() });
-
     const commitSessionFields = (session, fields) => {
         if (!mountedRef.current || !isSessionCurrent(session)) return false;
         const stored = readSession();
         if (!stored) return false;
         Auth.saveUserInfo({ ...stored, ...fields });
         setUser((prev) => ({ ...prev, ...fields }));
+        return true;
+    };
+
+    const commitPreferences = (session, confirmedPreferences) => {
+        if (!mountedRef.current || !isSessionCurrent(session)) return false;
+        const stored = readSession();
+        if (!stored) return false;
+        const merged = { ...normalizePreferences(stored.preferences), ...confirmedPreferences };
+        Auth.saveUserInfo({ ...stored, preferences: merged });
+        setPreferences(merged);
+        setUser((prev) => ({ ...prev, preferences: merged }));
         return true;
     };
 
@@ -180,12 +193,13 @@ const V2Profile = () => {
     useEffect(() => {
         let active = true;
         if (!user?.id || typeof UserService.getUser !== 'function') return undefined;
-        const session = { id: user.id, token: readToken() };
-        const versionAtRequest = mutationVersionRef.current;
+        const session = viewSession;
+        if (!isSessionCurrent(session)) return undefined;
+        const versionAtRequest = usernameMutationVersionRef.current;
         UserService.getUser(user.id)
             .then((res) => {
                 if (!active || !mountedRef.current || !isSessionCurrent(session)) return;
-                if (mutationVersionRef.current !== versionAtRequest) {
+                if (usernameMutationVersionRef.current !== versionAtRequest) {
                     setProfileLoading(false);
                     return;
                 }
@@ -203,13 +217,11 @@ const V2Profile = () => {
             .catch((err) => {
                 if (!active || !mountedRef.current || !isSessionCurrent(session)) return;
                 console.error('Error loading profile:', err?.response?.status ?? 'sin estado');
-                if (mutationVersionRef.current === versionAtRequest) {
-                    setProfileError('No se pudo cargar tu usuario actual.');
-                }
+                setProfileError('No se pudo cargar tu usuario actual.');
                 setProfileLoading(false);
             });
         return () => { active = false; };
-    }, [user?.id, profileReloadNonce]);
+    }, [user?.id, profileReloadNonce, viewSession]);
 
     const handleRetryProfileLoad = () => {
         setProfileLoading(true);
@@ -225,8 +237,11 @@ const V2Profile = () => {
             return;
         }
         if (!user?.id || savingName) return;
-        mutationVersionRef.current += 1;
-        const session = captureSession();
+        if (!isSessionCurrent(viewSession)) {
+            setNameError(SESSION_CHANGED_MESSAGE);
+            return;
+        }
+        const session = viewSession;
         setSavingName(true);
         setNameError(null);
         setNameSuccess(null);
@@ -261,8 +276,12 @@ const V2Profile = () => {
             return;
         }
         if (!user?.id || savingUsername || usernameOnCooldown || profileLoading || profileError) return;
-        mutationVersionRef.current += 1;
-        const session = captureSession();
+        if (!isSessionCurrent(viewSession)) {
+            setUsernameError(SESSION_CHANGED_MESSAGE);
+            return;
+        }
+        usernameMutationVersionRef.current += 1;
+        const session = viewSession;
         setSavingUsername(true);
         setUsernameError(null);
         setUsernameSuccess(null);
@@ -325,8 +344,13 @@ const V2Profile = () => {
             clearPasswordFields();
             return;
         }
-        mutationVersionRef.current += 1;
-        const session = captureSession();
+        if (!isSessionCurrent(viewSession)) {
+            setPasswordError(SESSION_CHANGED_MESSAGE);
+            setPasswordSuccess(null);
+            clearPasswordFields();
+            return;
+        }
+        const session = viewSession;
         setSavingPassword(true);
         setPasswordError(null);
         setPasswordSuccess(null);
@@ -384,19 +408,27 @@ const V2Profile = () => {
             specialties: next,
             priority_category_id: removingPriority || next.length === 0 ? null : next[0],
         };
-        mutationVersionRef.current += 1;
-        const session = captureSession();
+        if (!isSessionCurrent(viewSession)) {
+            setSaveError(SESSION_CHANGED_MESSAGE);
+            return;
+        }
+        const session = viewSession;
+        const preferencesPayload = {
+            specialties: updatedPreferences.specialties,
+            priority_category_id: updatedPreferences.priority_category_id,
+        };
         setPreferences(updatedPreferences);
-        commitSessionFields(session, { preferences: updatedPreferences });
         setSaveError(null);
         setSaving(true);
         try {
-            await UserService.updateUser(user.id, { preferences: updatedPreferences });
+            await UserService.updateUser(user.id, { preferences: preferencesPayload });
+            if (mountedRef.current && isSessionCurrent(session)) {
+                commitPreferences(session, preferencesPayload);
+            }
         } catch (err) {
             console.error('Error saving preferences:', err?.response?.status ?? 'sin estado');
             if (mountedRef.current && isSessionCurrent(session)) {
                 setPreferences(previous);
-                commitSessionFields(session, { preferences: previous });
                 setSaveError('No se pudieron guardar las preferencias. Intenta de nuevo.');
             }
         } finally {
