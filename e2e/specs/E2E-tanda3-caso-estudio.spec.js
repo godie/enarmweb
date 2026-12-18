@@ -9,7 +9,8 @@ test.describe('E2E tanda3: caso de estudio', () => {
     await page.goto('/biblioteca', { waitUntil: 'domcontentloaded' });
     const list = await apiGet(page, '/clinical_cases?page=1');
     expect(list.status).toBe(200);
-    const firstCase = Array.isArray(list.data?.clinical_cases) ? list.data.clinical_cases[0] : null;
+    expect(Array.isArray(list.data?.clinical_cases), 'GET /clinical_cases debe devolver clinical_cases[]').toBe(true);
+    const firstCase = list.data.clinical_cases[0];
     test.skip(!firstCase, 'No hay casos clínicos publicados en producción');
 
     await page.goto(`/caso-estudio/${firstCase.id}`, { waitUntil: 'domcontentloaded' });

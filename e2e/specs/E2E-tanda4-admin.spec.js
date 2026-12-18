@@ -94,12 +94,14 @@ const routes = [
     verify: async (page) => {
       const api = await apiGet(page, '/exams');
       expect(api.status).toBe(200);
+      expect(Array.isArray(api.data), 'GET /exams debe devolver un arreglo').toBe(true);
       const rows = page.locator('table tbody tr');
-      expect(await rows.count()).toBe(api.data.length);
-      if (api.data.length > 0) {
-        expect(await rows.first().innerText()).toContain(api.data[0].name);
-      } else {
+      if (api.data.length === 0) {
         await expect(page.getByText('No hay exámenes configurados')).toBeVisible();
+        await expect(rows).toHaveCount(1);
+      } else {
+        await expect(rows).toHaveCount(Math.min(api.data.length, ADMIN_PAGE_SIZE));
+        expect(await rows.first().innerText()).toContain(api.data[0].name);
       }
     },
   },
@@ -111,9 +113,13 @@ const routes = [
       await expect(page.getByText('Cargando…')).toHaveCount(0);
       const api = await apiGet(page, '/categories');
       expect(api.status).toBe(200);
+      expect(Array.isArray(api.data), 'GET /categories debe devolver un arreglo').toBe(true);
       const rows = page.locator('table tbody tr');
-      expect(await rows.count()).toBe(Math.min(api.data.length, ADMIN_PAGE_SIZE));
-      if (api.data.length > 0) {
+      if (api.data.length === 0) {
+        await expect(page.getByText('No hay especialidades registradas.')).toBeVisible();
+        await expect(rows).toHaveCount(1);
+      } else {
+        await expect(rows).toHaveCount(Math.min(api.data.length, ADMIN_PAGE_SIZE));
         expect(await rows.first().innerText()).toContain(api.data[0].name);
       }
     },
@@ -147,10 +153,14 @@ const routes = [
     verify: async (page) => {
       const api = await apiGet(page, '/flashcards');
       expect(api.status).toBe(200);
-      if (api.data.length > 0) {
+      expect(Array.isArray(api.data), 'GET /flashcards debe devolver un arreglo').toBe(true);
+      const rows = page.locator('table tbody tr');
+      if (api.data.length === 0) {
+        await expect(page.getByText('No se encontraron flashcards con los filtros actuales.')).toBeVisible();
+        await expect(rows).toHaveCount(1);
+      } else {
         const first = api.data[0];
-        const rows = page.locator('table tbody tr');
-        expect(await rows.count()).toBe(Math.min(api.data.length, ADMIN_PAGE_SIZE));
+        await expect(rows).toHaveCount(Math.min(api.data.length, ADMIN_PAGE_SIZE));
         await expect.soft(
           page.getByText('Sin pregunta', { exact: true }),
           'Flashcards V2 debe mostrar frente real de GET /flashcards'
@@ -183,12 +193,18 @@ const routes = [
     path: '/admin/contribuciones',
     ready: (page) => page.getByRole('heading', { name: 'Contribuciones' }),
     verify: async (page) => {
-      const summary = await page.getByText(/Casos clínicos pendientes de revisión \(\d+\)/).innerText();
-      const pending = Number(summary.match(/\((\d+)\)/)?.[1] || 0);
+      const api = await apiGet(page, '/clinical_cases?status=pending&page=1');
+      expect(api.status).toBe(200);
+      expect(Array.isArray(api.data?.clinical_cases), 'GET /clinical_cases debe devolver clinical_cases[]').toBe(true);
+      const pending = Number(api.data.total_entries);
+      expect(Number.isInteger(pending) && pending >= 0, 'total_entries debe ser un entero').toBe(true);
       if (pending === 0) {
         await expect(page.getByText('No hay contribuciones pendientes por revisar.')).toBeVisible();
       } else {
-        expect(await page.locator('article').count()).toBe(pending);
+        await expect(page.locator('article')).toHaveCount(pending);
+        if (api.data.clinical_cases[0]?.name) {
+          await expect(page.getByText(api.data.clinical_cases[0].name, { exact: true }).first()).toBeVisible();
+        }
       }
     },
   },
@@ -200,9 +216,13 @@ const routes = [
       await expect(page.getByText('Cargando…')).toHaveCount(0);
       const api = await apiGet(page, '/achievements');
       expect(api.status).toBe(200);
+      expect(Array.isArray(api.data), 'GET /achievements debe devolver un arreglo').toBe(true);
       const rows = page.locator('table tbody tr');
-      expect(await rows.count()).toBe(api.data.length);
-      if (api.data.length > 0) {
+      if (api.data.length === 0) {
+        await expect(page.getByText('No hay logros configurados.')).toBeVisible();
+        await expect(rows).toHaveCount(1);
+      } else {
+        await expect(rows).toHaveCount(Math.min(api.data.length, ADMIN_PAGE_SIZE));
         expect(await rows.first().innerText()).toContain(api.data[0].name);
       }
     },

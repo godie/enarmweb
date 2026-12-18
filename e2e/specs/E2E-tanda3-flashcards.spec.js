@@ -67,6 +67,9 @@ test.describe('E2E tanda3: flashcards', () => {
     const categories = api.data || [];
     expect(categories.length).toBeGreaterThan(0);
 
+    await expect(page.locator('#specialty-select')).toBeEnabled({ timeout: 12_000 });
+    const showAll = page.getByRole('button', { name: 'Ver todas las especialidades' });
+    if (await showAll.count()) await showAll.click();
     await expect
       .poll(async () => (await page.locator('#specialty-select option').allTextContents()).slice(1).map((t) => t.trim()).sort().join('|'))
       .toBe(categories.map((c) => c.name).sort().join('|'));

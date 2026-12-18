@@ -2,6 +2,8 @@ import { test, expect } from '../helpers/fixtures.js';
 import { requireE2EEnv } from '../helpers/env.js';
 import { apiGet } from '../helpers/tanda2.js';
 
+test.use({ trace: 'off', video: 'off', screenshot: 'off' });
+
 test.describe('E2E acceso: login', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

@@ -20,7 +20,8 @@ test.describe('E2E tanda2: práctica', () => {
 
     const api = await apiGet(page, '/categories');
     expect(api.status).toBe(200);
-    const apiNames = (Array.isArray(api.data) ? api.data : []).map((c) => c.name).sort();
+    expect(Array.isArray(api.data), 'GET /categories debe devolver un arreglo').toBe(true);
+    const apiNames = api.data.map((c) => c.name).sort();
 
     await expect(page.locator('.v2-specialties-grid .v2-body-large').first()).toBeVisible({ timeout: 12_000 });
     const showAll = page.getByRole('button', { name: 'Ver todas las especialidades' });
