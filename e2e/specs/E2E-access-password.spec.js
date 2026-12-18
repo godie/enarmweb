@@ -47,15 +47,67 @@ test.describe('E2E acceso: recuperar y restablecer contraseña', () => {
   test('E2E reset-password con token inválido consulta validate y muestra enlace inválido', async ({ page }) => {
     const token = `E2E-invalid-token-${Date.now()}`;
     const validatePromise = page.waitForResponse(
-      (res) => res.url().includes('/users/password/reset/validate') && res.request().method() === 'GET'
+      (res) => res.url().includes('/users/password/reset/validate') && res.request().method() === 'POST'
     );
-    await page.goto(`/reset-password?token=${encodeURIComponent(token)}`, {
+    await page.goto(`/reset-password#token=${encodeURIComponent(token)}`, {
       waitUntil: 'domcontentloaded',
     });
 
     const validateResponse = await validatePromise;
     expect(validateResponse.status()).toBeLessThan(500);
+    expect(page.url()).not.toContain(token);
     await expect(page.getByText('Enlace inválido o expirado')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Regresar al Login' })).toHaveAttribute('href', '/login');
+  });
+
+  test('E2E reset-password con token válido limpia URL, renderiza formulario y envía nueva contraseña', async ({ page }) => {
+    const token = `E2E-valid-token-${Date.now()}`;
+    let validatePayload = null;
+    let resetPayload = null;
+
+    await page.route('**/users/password/reset/validate', async (route) => {
+      if (route.request().method() === 'POST') {
+        validatePayload = route.request().postDataJSON();
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ valid: true }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.route('**/users/password/reset', async (route) => {
+      if (route.request().method() === 'POST') {
+        resetPayload = route.request().postDataJSON();
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'ok' }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto(`/reset-password#token=${encodeURIComponent(token)}`, {
+      waitUntil: 'domcontentloaded',
+    });
+
+    await expect(page.getByLabel(/Nueva contraseña/i)).toBeVisible();
+    expect(validatePayload).toEqual({ token });
+    expect(page.url()).not.toContain(token);
+
+    await page.getByLabel(/Nueva contraseña/i).fill('nuevaClave123');
+    await page.getByLabel(/Confirma tu contraseña/i).fill('nuevaClave123');
+    await page.getByRole('button', { name: /Guardar contraseña/i }).click();
+
+    await expect(page.getByText(/Contraseña actualizada/i)).toBeVisible();
+    expect(resetPayload).toEqual({
+      token,
+      password: 'nuevaClave123',
+      password_confirmation: 'nuevaClave123',
+    });
   });
 });

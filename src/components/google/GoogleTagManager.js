@@ -1,12 +1,48 @@
-import { useEffect } from 'react';
+import { useEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
 import { useLocation } from 'react-router-dom';
 
+const RESET_PASSWORD_ROUTE_PATTERN = /^\/(?:v2\/)?reset-password(?:\/|$)/i;
+
+export const isResetPasswordRoute = (pathname = '') =>
+  RESET_PASSWORD_ROUTE_PATTERN.test(String(pathname || ''));
+
+const extractPathname = (urlOrPath) => {
+  if (!urlOrPath) return '';
+  const raw = String(urlOrPath);
+  if (raw.startsWith('/')) {
+    return raw.split(/[?#]/)[0];
+  }
+  try {
+    return new URL(raw).pathname;
+  } catch {
+    return raw.split(/[?#]/)[0];
+  }
+};
+
+const sanitizePageLocation = (pageLocation) => {
+  if (!pageLocation) return pageLocation;
+  const raw = String(pageLocation);
+  try {
+    const parsed = new URL(raw);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return raw.split(/[?#]/)[0];
+  }
+};
+
 // Componente principal de GTM
 const GoogleTagManager = ({ gtmId }) => {
+  const location = useLocation();
+  const isResetRoute = isResetPasswordRoute(location?.pathname);
+
   useEffect(() => {
     if (!gtmId) {
       console.warn('Google Tag Manager: No GTM ID provided');
+      return;
+    }
+
+    if (isResetRoute) {
       return;
     }
 
@@ -36,11 +72,14 @@ const GoogleTagManager = ({ gtmId }) => {
       if (script.parentNode) {
         script.parentNode.removeChild(script);
       }
+      document.head
+        .querySelectorAll(`script[src*="googletagmanager.com/gtm.js?id=${gtmId}"]`)
+        .forEach((el) => el.parentNode && el.parentNode.removeChild(el));
       if (noscript.parentNode) {
         noscript.parentNode.removeChild(noscript);
       }
     };
-  }, [gtmId]);
+  }, [gtmId, isResetRoute]);
 
   return null;
 };
@@ -51,14 +90,28 @@ GoogleTagManager.propTypes = {
 };
 
 // Hook para enviar eventos a GTM
-const useGTMEvent = () => {
-  const pushEvent = (eventData) => {
+export const useGTMEvent = () => {
+  const location = useLocation();
+
+  const pushEvent = useCallback((eventData) => {
+    const currentPath =
+      location?.pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
+    const targetPath = eventData?.page_path || extractPathname(eventData?.page_location);
+
+    if (isResetPasswordRoute(currentPath) || isResetPasswordRoute(targetPath)) {
+      return;
+    }
+
     if (typeof window !== 'undefined' && window.dataLayer) {
-      window.dataLayer.push(eventData);
+      const sanitizedEvent =
+        eventData?.event === 'page_view' && eventData?.page_location
+          ? { ...eventData, page_location: sanitizePageLocation(eventData.page_location) }
+          : eventData;
+      window.dataLayer.push(sanitizedEvent);
     } else {
       console.warn('Google Tag Manager: dataLayer not found');
     }
-  };
+  }, [location?.pathname]);
 
   return { pushEvent };
 };
@@ -70,11 +123,15 @@ export const GTMRouteTracker = () => {
   const { pushEvent } = useGTMEvent();
 
   useEffect(() => {
-    // Enviar page_view cada vez que cambia la ruta
+    if (isResetPasswordRoute(location.pathname)) {
+      return;
+    }
+
+    // Enviar page_view cada vez que cambia la ruta sin query string ni fragmento
     pushEvent({
       event: 'page_view',
       page_path: location.pathname,
-      page_location: window.location.href,
+      page_location: `${window.location.origin}${location.pathname}`,
       page_title: document.title,
       timestamp: new Date().toISOString()
     });

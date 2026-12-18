@@ -4,6 +4,9 @@ import PasswordService from '../../services/PasswordService';
 import CustomPreloader from '../../components/custom/CustomPreloader';
 import '../styles/v2-theme.css';
 
+const extractResetToken = (location) =>
+  new URLSearchParams((location.hash || '').replace(/^#/, '')).get('token') || '';
+
 const V2ResetPassword = () => {
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
@@ -14,8 +17,17 @@ const V2ResetPassword = () => {
   const [error, setError] = useState(null);
   const history = useHistory();
   const location = useLocation();
+  const [token] = useState(() => extractResetToken(location));
 
-  const token = new URLSearchParams(location.search).get('token');
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.history?.replaceState &&
+      (location.hash || location.search || window.location.hash || window.location.search)
+    ) {
+      window.history.replaceState({}, document.title, location.pathname);
+    }
+  }, [location.hash, location.pathname, location.search]);
 
   useEffect(() => {
     const checkToken = async () => {
@@ -28,7 +40,7 @@ const V2ResetPassword = () => {
         const response = await PasswordService.validateToken(token);
         setTokenValid(Boolean(response.data?.valid));
       } catch (err) {
-        console.error('Error validating token:', err);
+        console.error('Error validating token', { status: err?.response?.status ?? 'network_error' });
         setTokenValid(false);
       } finally {
         setValidating(false);
@@ -56,7 +68,7 @@ const V2ResetPassword = () => {
       });
       setDone(true);
     } catch (err) {
-      console.error('Error resetting password:', err);
+      console.error('Error resetting password', { status: err?.response?.status ?? 'network_error' });
       setError(err.response?.data?.error || 'No pudimos restablecer tu contraseña. Intenta más tarde.');
     } finally {
       setLoading(false);
