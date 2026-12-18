@@ -267,6 +267,8 @@ describe('V2AdminUsers', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario admin@test.com' }));
     expect(screen.getByLabelText('Email').disabled).toBe(true);
     expect(screen.getByRole('link', { name: 'tu perfil' }).getAttribute('href')).toBe('/perfil');
+    expect(screen.getByText(/El correo no se puede cambiar aquí/)).toBeTruthy();
+    expect(screen.queryByText(/correo y el usuario de tu propia cuenta/i)).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Admin Editado' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
@@ -291,5 +293,42 @@ describe('V2AdminUsers', () => {
     await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(2, { name: 'Premium Editado', role: 'player' }));
     const payload = UserService.updateUser.mock.calls.at(-1)[1];
     expect(payload).not.toHaveProperty('email');
+  });
+  it('logs only fixed labels and status, never raw config headers or passwords', async () => {
+    const fakeConfig = {
+      headers: { Authorization: 'Bearer FAKE_ADMIN_HEADER' },
+      data: JSON.stringify({ user: { password: 'FAKE_PASSWORD', password_confirmation: 'FAKE_PASSWORD' } }),
+    };
+    UserService.createUser.mockRejectedValueOnce({
+      response: { status: 500, data: {} },
+      config: fakeConfig,
+    });
+    UserService.getUsers.mockRejectedValueOnce({
+      response: { status: 503, data: {} },
+      config: fakeConfig,
+    });
+    renderPage();
+    expect(await screen.findByText('No se pudo cargar la lista de usuarios.')).toBeTruthy();
+    const getLogged = JSON.stringify(console.error.mock.calls);
+    expect(getLogged).not.toContain('FAKE_ADMIN_HEADER');
+    expect(getLogged).not.toContain('FAKE_PASSWORD');
+    expect(console.error).toHaveBeenCalledWith('Error fetching users:', 503);
+
+    console.error.mockClear();
+    UserService.getUsers.mockResolvedValue({
+      data: { current_page: 1, per_page: 20, total_entries: 2, users: baseUsers },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    expect(await screen.findByText('Admin User')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Nuevo usuario/i }));
+    fireEvent.change(screen.getByLabelText('Email *'), { target: { value: 'nuevo@test.com' } });
+    fireEvent.change(screen.getByLabelText('Contraseña *'), { target: { value: 'FAKE_PASSWORD' } });
+    fireEvent.change(screen.getByLabelText('Confirmar contraseña *'), { target: { value: 'FAKE_PASSWORD' } });
+    fireEvent.click(screen.getByRole('button', { name: /Crear usuario/i }));
+    expect(await screen.findByText('No se pudo crear el usuario.')).toBeTruthy();
+    const createLogged = JSON.stringify(console.error.mock.calls);
+    expect(createLogged).not.toContain('FAKE_ADMIN_HEADER');
+    expect(createLogged).not.toContain('FAKE_PASSWORD');
+    expect(console.error).toHaveBeenCalledWith('Error creating user:', 500);
   });
 });

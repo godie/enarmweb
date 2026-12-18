@@ -100,7 +100,7 @@ const V2AdminUsers = () => {
                 total: Number(data?.total_entries) || list.length,
             });
         } catch (err) {
-            console.error('Error fetching users:', err);
+            console.error('Error fetching users:', err?.response?.status ?? 'sin estado');
             setUsers([]);
             setPagination(null);
             setError('No se pudo cargar la lista de usuarios.');
@@ -151,7 +151,7 @@ const V2AdminUsers = () => {
             setForm(EMPTY_FORM);
             await loadUsers(false);
         } catch (err) {
-            console.error('Error creating user:', err);
+            console.error('Error creating user:', err?.response?.status ?? 'sin estado');
             const message = err.response?.status === 409
                 ? 'Ese correo ya está registrado.'
                 : err.response?.data?.error || 'No se pudo crear el usuario.';
@@ -210,7 +210,7 @@ const V2AdminUsers = () => {
             )));
             setEditingUser(null);
         } catch (err) {
-            console.error('Error updating user:', err);
+            console.error('Error updating user:', err?.response?.status ?? 'sin estado');
             setEditError('No se pudo actualizar el usuario.');
         } finally {
             setSavingEdit(false);
@@ -232,7 +232,7 @@ const V2AdminUsers = () => {
                 setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
             }
         } catch (err) {
-            console.error('Error deleting user:', err);
+            console.error('Error deleting user:', err?.response?.status ?? 'sin estado');
             setError('No se pudo eliminar el usuario.');
         } finally {
             setDeletingId(null);
@@ -333,7 +333,7 @@ const V2AdminUsers = () => {
                     )}
                     {isOwnAccount && editMode === 'edit' && (
                         <p className="v2-body-medium v2-opacity-70 v2-mt-8">
-                            El correo y el usuario de tu propia cuenta se gestionan en <Link to="/perfil">tu perfil</Link>.
+                            El usuario y la contraseña de tu propia cuenta se gestionan en <Link to="/perfil">tu perfil</Link>. El correo no se puede cambiar aquí.
                         </p>
                     )}
                     <div className="v2-form-group">

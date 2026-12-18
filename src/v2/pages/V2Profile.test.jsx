@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Profile from './V2Profile';
 import Auth from '../../modules/Auth';
@@ -40,9 +40,25 @@ describe('V2Profile', () => {
     id: 123,
   };
 
+  let currentSession;
+  const setSession = (info) => {
+    currentSession = info;
+    Auth.getUserInfo.mockImplementation(() => currentSession);
+    Auth.saveUserInfo.mockImplementation((saved) => {
+      currentSession = saved;
+    });
+  };
+  const activeSession = () => currentSession;
+  const fillPassword = (currentPwd, newPwd, confirmationPwd) => {
+    fireEvent.change(screen.getByLabelText('Contraseña actual'), { target: { value: currentPwd } });
+    fireEvent.change(screen.getByLabelText('Nueva contraseña'), { target: { value: newPwd } });
+    fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: confirmationPwd } });
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
-    Auth.getUserInfo.mockReturnValue(mockUser);
+    setSession(mockUser);
+    Auth.getToken.mockReturnValue('test-token');
     ExamService.loadCategories.mockResolvedValue({ data: mockCategories });
     UserService.updateUser.mockResolvedValue({ data: mockUser });
     UserService.getUser.mockResolvedValue({ data: mockUser });
@@ -93,8 +109,9 @@ describe('V2Profile', () => {
     await waitFor(() => expect(screen.getByText('Urgencias')).toBeDefined());
 
     expect(screen.queryByLabelText('Copiar correo')).toBeNull();
-    expect(screen.getByText('Correo no asignado')).toBeTruthy();
-    expect(screen.getByText('Asignar Correo')).toBeTruthy();
+    expect(screen.getAllByText('Correo no asignado').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Asignar Correo')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Asignar Correo/i })).toBeNull();
   });
 
   it('toggles a specialty and saves preferences with updateUser (PATCH)', async () => {
@@ -174,7 +191,8 @@ describe('V2Profile', () => {
     expect(screen.queryByText(/Aspirante:/)).toBeNull();
   });
 
-  it('updates the name with PATCH and updates local session', async () => {
+  it('updates the name with PATCH and updates local session without copying token', async () => {
+    UserService.updateUser.mockResolvedValueOnce({ data: { ...mockUser, name: 'Nueva Doctora', token: 'fake-test-token' } });
     renderPage();
     await screen.findByText('Urgencias');
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: '  Nueva Doctora  ' } });
@@ -184,6 +202,7 @@ describe('V2Profile', () => {
     expect((await screen.findAllByText('Dr. Nueva Doctora')).length).toBeGreaterThan(0);
     expect(await screen.findByText('Nombre actualizado.')).toBeTruthy();
     expect(Auth.saveUserInfo).toHaveBeenCalledWith(expect.objectContaining({ name: 'Nueva Doctora' }));
+    expect(activeSession()).not.toHaveProperty('token');
   });
 
   it('loads username/cooldown from API and changes username with updated cooldown dates', async () => {
@@ -257,6 +276,10 @@ describe('V2Profile', () => {
     fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'Nueva123!' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
     expect(await screen.findByText('La contrasena actual no es correcta')).toBeTruthy();
+    expect(screen.getByLabelText('Contraseña actual').value).toBe('');
+    expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
+    expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
   });
 
   it('degrades gracefully with 404 on password and username endpoints', async () => {
@@ -289,5 +312,296 @@ describe('V2Profile', () => {
     expect(await screen.findByText('El username solo se puede cambiar cada 30 días')).toBeTruthy();
     expect(screen.getByText(/Podrás cambiar tu usuario de nuevo el .*2099/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cambiar usuario' }).disabled).toBe(true);
+  });
+
+  it('validates password before POST and clears fields on validation failure', async () => {
+    renderPage();
+    await screen.findByText('Urgencias');
+    const cases = [
+      ['Actual1!', 'Nueva123!', 'Otra123!', /no coincide/i],
+      ['Actual1!', '12345', '12345', /al menos 6/i],
+      ['Actual1!', 'é'.repeat(37), 'é'.repeat(37), /72 bytes/i],
+      ['Actual1!', 'abc\0def', 'abc\0def', /caracteres nulos/i],
+    ];
+    for (const [currentPwd, newPwd, confirmationPwd, expected] of cases) {
+      fillPassword(currentPwd, newPwd, confirmationPwd);
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+      expect(await screen.findByText(expected)).toBeTruthy();
+      expect(screen.getByLabelText('Contraseña actual').value).toBe('');
+      expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
+      expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+    }
+    expect(UserService.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('preserves password spaces and clears fields on cancel', async () => {
+    renderPage();
+    await screen.findByText('Urgencias');
+    fillPassword(' actual ', ' nueva pass ', ' nueva pass ');
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+    await waitFor(() => expect(UserService.changePassword).toHaveBeenCalledWith({
+      current_password: ' actual ',
+      password: ' nueva pass ',
+      password_confirmation: ' nueva pass ',
+    }));
+    expect(await screen.findByText('Contraseña actualizada.')).toBeTruthy();
+    expect(screen.getByLabelText('Contraseña actual').value).toBe('');
+    expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
+    expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+
+    fillPassword('Otra1!', 'Nueva123!', 'Nueva123!');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByLabelText('Contraseña actual').value).toBe('');
+    expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
+    expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+    expect(UserService.changePassword).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears password fields on 422/404/network errors and never saves session', async () => {
+    renderPage();
+    await screen.findByText('Urgencias');
+    const failures = [
+      { error: { response: { status: 401, data: {} } }, text: /Tu sesión expiró/ },
+      { error: { response: { status: 422, data: { errors: { password: 'demasiado corta' } } } }, text: /demasiado corta/ },
+      { error: { response: { status: 404, data: {} } }, text: /todavía no está disponible/ },
+      { error: new Error('Network Error'), text: /No se pudo cambiar la contraseña/ },
+    ];
+    for (const failure of failures) {
+      UserService.changePassword.mockRejectedValueOnce(failure.error);
+      fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+      expect(await screen.findByText(failure.text)).toBeTruthy();
+      expect(screen.getByLabelText('Contraseña actual').value).toBe('');
+      expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
+      expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+    }
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+  });
+
+  it('validates username format client-side and trims valid input', async () => {
+    UserService.getUser.mockResolvedValue({
+      data: { ...mockUser, username: 'doctor_viejo', username_changeable_at: null },
+    });
+    renderPage();
+    expect(await screen.findByText('doctor_viejo')).toBeTruthy();
+    for (const badUsername of ['ab', 'con espacio', 'dr.é', 'x'.repeat(31)]) {
+      fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: badUsername } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+      expect((await screen.findAllByText(/entre 3 y 30 caracteres/)).length).toBeGreaterThan(0);
+    }
+    expect(UserService.changeUsername).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: '  doctor_nuevo  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+    await waitFor(() => expect(UserService.changeUsername).toHaveBeenCalledWith('doctor_nuevo'));
+  });
+
+  it('does not invent username success when 200 response lacks canonical username', async () => {
+    UserService.getUser.mockResolvedValue({
+      data: { ...mockUser, username: 'doctor_viejo', username_changeable_at: null },
+    });
+    UserService.changeUsername.mockResolvedValueOnce({ data: { token: 'fake-token' } });
+    renderPage();
+    expect(await screen.findByText('doctor_viejo')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'doctor_nuevo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+    expect(await screen.findByText(/No se pudo confirmar el nuevo nombre de usuario/)).toBeTruthy();
+    expect(screen.queryByText('Nombre de usuario actualizado.')).toBeNull();
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Nuevo nombre de usuario').value).toBe('doctor_nuevo');
+    expect(screen.getByText('doctor_viejo')).toBeTruthy();
+  });
+
+  it('handles 401 username change as expired session without writing session', async () => {
+    UserService.getUser.mockResolvedValue({
+      data: { ...mockUser, username: 'doctor_viejo', username_changeable_at: null },
+    });
+    UserService.changeUsername.mockRejectedValueOnce({
+      response: { status: 401, data: { next_change_at: '2099-01-01T12:00:00Z' } },
+    });
+    renderPage();
+    expect(await screen.findByText('doctor_viejo')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'doctor_nuevo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+    expect(await screen.findByText(/Tu sesión expiró/)).toBeTruthy();
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+  });
+
+  it('updates only cooldown date on 422 and preserves other session fields', async () => {
+    const session = {
+      id: 123,
+      name: 'Test Doctor',
+      email: 'test@doctor.com',
+      username: 'doctor_viejo',
+      username_changed_at: '2026-01-01T12:00:00Z',
+      username_changeable_at: null,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    };
+    setSession(session);
+    UserService.getUser.mockResolvedValue({ data: session });
+    UserService.changeUsername.mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: { error: 'El username solo se puede cambiar cada 30 días', next_change_at: '2099-02-20T12:00:00Z' },
+      },
+    });
+    renderPage();
+    expect(await screen.findByText('doctor_viejo')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'otro_usuario' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+    expect(await screen.findByText('El username solo se puede cambiar cada 30 días')).toBeTruthy();
+    expect(activeSession()).toEqual(expect.objectContaining({
+      id: 123,
+      name: 'Test Doctor',
+      username: 'doctor_viejo',
+      username_changeable_at: '2099-02-20T12:00:00Z',
+      preferences: { specialties: [1], priority_category_id: 1 },
+    }));
+  });
+
+  it('shows GET profile failure warning with retry instead of No asignado', async () => {
+    UserService.getUser.mockRejectedValueOnce(new Error('Network'));
+    renderPage();
+    expect(await screen.findByText('No se pudo cargar tu usuario actual.')).toBeTruthy();
+    expect(screen.queryByText('No asignado')).toBeNull();
+    expect(screen.getByText(/No disponible/)).toBeTruthy();
+    expect(screen.getByLabelText('Nuevo nombre de usuario').disabled).toBe(true);
+    UserService.getUser.mockResolvedValueOnce({
+      data: { ...mockUser, username: 'doctor_retry', username_changed_at: null, username_changeable_at: null },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('doctor_retry')).toBeTruthy();
+    expect(screen.getByLabelText('Nuevo nombre de usuario').disabled).toBe(false);
+  });
+
+  it('keeps updated preferences when changing username afterwards', async () => {
+    const session = {
+      ...mockUser,
+      username: 'doctor_viejo',
+      username_changeable_at: null,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    };
+    setSession(session);
+    UserService.getUser.mockResolvedValue({ data: session });
+    renderPage();
+    expect(await screen.findByText('doctor_viejo')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Pediatria/i }));
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(123, {
+      preferences: { specialties: [1, 2], priority_category_id: 1 },
+    }));
+    fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'doctor_nuevo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+    expect(await screen.findByText('Nombre de usuario actualizado.')).toBeTruthy();
+    expect(activeSession().preferences).toEqual({ specialties: [1, 2], priority_category_id: 1 });
+    expect(activeSession().username).toBe('doctor_nuevo');
+    expect(activeSession()).not.toHaveProperty('token');
+  });
+
+  it('merges concurrent name and username promises in either resolution order without leaking token', async () => {
+    for (const firstField of ['name', 'username']) {
+      vi.clearAllMocks();
+      const session = {
+        ...mockUser,
+        name: 'Nombre Viejo',
+        username: 'doctor_viejo',
+        username_changed_at: null,
+        username_changeable_at: null,
+        preferences: { specialties: [1], priority_category_id: 1 },
+      };
+      setSession(session);
+      Auth.getToken.mockReturnValue('test-token');
+      ExamService.loadCategories.mockResolvedValue({ data: mockCategories });
+      UserService.getUser.mockResolvedValue({ data: session });
+      let resolveName;
+      let resolveUsername;
+      UserService.updateUser.mockImplementationOnce(() => new Promise((resolve) => { resolveName = resolve; }));
+      UserService.changeUsername.mockImplementationOnce(() => new Promise((resolve) => { resolveUsername = resolve; }));
+      const view = renderPage();
+      expect(await screen.findByText('doctor_viejo')).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nombre Nuevo' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+      fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'usuario_nuevo' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+      expect(typeof resolveName).toBe('function');
+      expect(typeof resolveUsername).toBe('function');
+      const resolvePayload = (field, resolve) => {
+        if (field === 'name') {
+          resolve({ data: { name: 'Nombre Nuevo', token: 'fake-test-token' } });
+        } else {
+          resolve({ data: { username: 'usuario_nuevo', username_changed_at: null, username_changeable_at: null, token: 'fake-test-token' } });
+        }
+      };
+      await act(async () => {
+        resolvePayload(firstField, firstField === 'name' ? resolveName : resolveUsername);
+        await Promise.resolve();
+      });
+      await act(async () => {
+        const second = firstField === 'name' ? 'username' : 'name';
+        resolvePayload(second, second === 'name' ? resolveName : resolveUsername);
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(activeSession().name).toBe('Nombre Nuevo'));
+      expect(activeSession().username).toBe('usuario_nuevo');
+      expect(activeSession().preferences).toEqual({ specialties: [1], priority_category_id: 1 });
+      expect(activeSession()).not.toHaveProperty('token');
+      view.unmount();
+    }
+  });
+
+  it('does not write a late mutation response after session switch or logout', async () => {
+    let resolveName;
+    UserService.updateUser.mockImplementationOnce(() => new Promise((resolve) => { resolveName = resolve; }));
+    const firstView = renderPage();
+    await screen.findByText('Urgencias');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cambio Tardio' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+    expect(typeof resolveName).toBe('function');
+    Auth.saveUserInfo.mockClear();
+    Auth.getToken.mockReturnValue('new-token');
+    setSession({ id: 456, name: 'Otra Sesion', email: 'otra@test.com', username: 'otra' });
+    await act(async () => {
+      resolveName({ data: { name: 'Cambio Tardio', token: 'leak-token' } });
+      await Promise.resolve();
+    });
+    expect(activeSession().id).toBe(456);
+    expect(activeSession().name).toBe('Otra Sesion');
+    expect(activeSession()).not.toHaveProperty('token');
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+    firstView.unmount();
+
+    vi.clearAllMocks();
+    setSession(mockUser);
+    Auth.getToken.mockReturnValue('test-token');
+    ExamService.loadCategories.mockResolvedValue({ data: mockCategories });
+    UserService.getUser.mockResolvedValue({ data: mockUser });
+    let resolveUsername;
+    UserService.changeUsername.mockImplementationOnce(() => new Promise((resolve) => { resolveUsername = resolve; }));
+    const secondView = renderPage();
+    await screen.findByText('Urgencias');
+    fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'doctor_nuevo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+    expect(typeof resolveUsername).toBe('function');
+    Auth.saveUserInfo.mockClear();
+    Auth.getUserInfo.mockImplementation(() => null);
+    Auth.getToken.mockReturnValue(null);
+    await act(async () => {
+      resolveUsername({ data: { username: 'doctor_nuevo', username_changed_at: null, username_changeable_at: null } });
+      await Promise.resolve();
+    });
+    expect(Auth.getUserInfo()).toBeNull();
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+    secondView.unmount();
+  });
+
+  it('logs only fixed labels and status for category GET errors', async () => {
+    ExamService.loadCategories.mockRejectedValueOnce({
+      response: { status: 500, data: { error: 'x' } },
+      config: { headers: { Authorization: 'Bearer FAKE_HEADER' }, data: 'FAKE_BODY' },
+    });
+    renderPage();
+    expect(await screen.findByText(/No se pudieron cargar las especialidades/)).toBeTruthy();
+    const logged = JSON.stringify(console.error.mock.calls);
+    expect(logged).not.toContain('FAKE_HEADER');
+    expect(logged).not.toContain('FAKE_BODY');
+    expect(console.error).toHaveBeenCalledWith('Error loading categories:', 500);
   });
 });

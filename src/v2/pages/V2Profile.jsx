@@ -1,9 +1,8 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
-import { alertSuccess } from '../../services/AlertService';
 import Util from '../../commons/Util';
 import { normalizePreferences } from '../utils/preferences';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
@@ -17,17 +16,20 @@ const formatDate = (value) => {
 };
 
 const extractApiError = (err, fallback) => {
+    const stringsOf = (value) => (Array.isArray(value) ? value : [value])
+        .filter((item) => typeof item === 'string' && item.trim())
+        .map((item) => item.trim().slice(0, 200));
     const data = err?.response?.data;
-    if (typeof data?.error === 'string' && data.error.trim()) return data.error;
+    if (typeof data?.error === 'string' && data.error.trim()) return data.error.trim().slice(0, 200);
     if (Array.isArray(data?.errors)) {
-        const messages = data.errors.filter(Boolean);
+        const messages = stringsOf(data.errors);
         return messages.length > 0 ? messages.join(' ') : fallback;
     }
     if (data?.errors && typeof data.errors === 'object') {
         const entries = Object.entries(data.errors);
         if (entries.length > 0) {
             const [field, value] = entries[0];
-            const messages = (Array.isArray(value) ? value : [value]).filter(Boolean).map(String);
+            const messages = stringsOf(value);
             if (messages.length > 0) {
                 if (field === 'username') return `Usuario: ${messages.join(', ')}`;
                 if (field === 'password_confirmation') return `La confirmación de contraseña ${messages.join(', ')}.`;
@@ -37,6 +39,47 @@ const extractApiError = (err, fallback) => {
         }
     }
     return fallback;
+};
+
+const readSession = () => {
+    try {
+        return Auth.getUserInfo();
+    } catch {
+        return null;
+    }
+};
+
+const readToken = () => {
+    try {
+        return Auth.getToken();
+    } catch {
+        return null;
+    }
+};
+
+const isSessionCurrent = (session) => {
+    if (!session || session.id == null) return false;
+    const stored = readSession();
+    return Boolean(stored && String(stored.id) === String(session.id) && readToken() === session.token);
+};
+
+const validateNewPassword = (currentPassword, newPassword, confirmation) => {
+    if (!currentPassword || !newPassword || !confirmation) {
+        return 'Completa todos los campos de contraseña.';
+    }
+    if (newPassword !== confirmation) {
+        return 'La confirmación de contraseña no coincide.';
+    }
+    if (newPassword.includes('\0') || currentPassword.includes('\0') || confirmation.includes('\0')) {
+        return 'La contraseña no puede contener caracteres nulos.';
+    }
+    if ([...newPassword].length < 6) {
+        return 'La nueva contraseña debe tener al menos 6 caracteres.';
+    }
+    if (new TextEncoder().encode(newPassword).length > 72) {
+        return 'La nueva contraseña no puede superar 72 bytes.';
+    }
+    return null;
 };
 
 const V2Profile = () => {
@@ -54,8 +97,12 @@ const V2Profile = () => {
     const [categoriesError, setCategoriesError] = useState(null);
     const [saveError, setSaveError] = useState(null);
     const [saving, setSaving] = useState(false);
-    const [isVerifying, setIsVerifying] = useState(false);
     const [specialtySearch, setSpecialtySearch] = useState('');
+    const [profileLoading, setProfileLoading] = useState(() => Boolean(initialUser?.id && typeof UserService.getUser === 'function'));
+    const [profileError, setProfileError] = useState(null);
+    const [profileReloadNonce, setProfileReloadNonce] = useState(0);
+    const mountedRef = useRef(true);
+    const mutationVersionRef = useRef(0);
     const [nameValue, setNameValue] = useState(initialUser.name || '');
     const [savingName, setSavingName] = useState(false);
     const [nameError, setNameError] = useState(null);
@@ -93,13 +140,34 @@ const V2Profile = () => {
         [categories, specialtySearch]
     );
 
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            setCurrentPassword('');
+            setNewPassword('');
+            setConfirmPassword('');
+        };
+    }, []);
+
+    const captureSession = () => ({ id: user?.id, token: readToken() });
+
+    const commitSessionFields = (session, fields) => {
+        if (!mountedRef.current || !isSessionCurrent(session)) return false;
+        const stored = readSession();
+        if (!stored) return false;
+        Auth.saveUserInfo({ ...stored, ...fields });
+        setUser((prev) => ({ ...prev, ...fields }));
+        return true;
+    };
+
     const loadCategories = useCallback(async () => {
         setCategoriesError(null);
         try {
             const res = await ExamService.loadCategories();
             setCategories(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
-            console.error('Error loading categories:', err);
+            console.error('Error loading categories:', err?.response?.status ?? 'sin estado');
             setCategories([]);
             setCategoriesError('No se pudieron cargar las especialidades.');
         }
@@ -112,20 +180,42 @@ const V2Profile = () => {
     useEffect(() => {
         let active = true;
         if (!user?.id || typeof UserService.getUser !== 'function') return undefined;
+        const session = { id: user.id, token: readToken() };
+        const versionAtRequest = mutationVersionRef.current;
         UserService.getUser(user.id)
             .then((res) => {
-                if (!active) return;
+                if (!active || !mountedRef.current || !isSessionCurrent(session)) return;
+                if (mutationVersionRef.current !== versionAtRequest) {
+                    setProfileLoading(false);
+                    return;
+                }
                 const profile = res?.data || {};
-                setUser((prev) => ({
-                    ...prev,
-                    ...(profile.username !== undefined ? { username: profile.username } : {}),
-                    ...(profile.username_changed_at !== undefined ? { username_changed_at: profile.username_changed_at } : {}),
-                    ...(profile.username_changeable_at !== undefined ? { username_changeable_at: profile.username_changeable_at } : {}),
-                }));
+                const fields = {};
+                ['username', 'username_changed_at', 'username_changeable_at'].forEach((key) => {
+                    if (Object.prototype.hasOwnProperty.call(profile, key)) fields[key] = profile[key];
+                });
+                if (Object.keys(fields).length > 0) {
+                    setUser((prev) => ({ ...prev, ...fields }));
+                }
+                setProfileLoading(false);
+                setProfileError(null);
             })
-            .catch(() => {});
+            .catch((err) => {
+                if (!active || !mountedRef.current || !isSessionCurrent(session)) return;
+                console.error('Error loading profile:', err?.response?.status ?? 'sin estado');
+                if (mutationVersionRef.current === versionAtRequest) {
+                    setProfileError('No se pudo cargar tu usuario actual.');
+                }
+                setProfileLoading(false);
+            });
         return () => { active = false; };
-    }, [user?.id]);
+    }, [user?.id, profileReloadNonce]);
+
+    const handleRetryProfileLoad = () => {
+        setProfileLoading(true);
+        setProfileError(null);
+        setProfileReloadNonce((nonce) => nonce + 1);
+    };
 
     const handleNameSubmit = async (event) => {
         event.preventDefault();
@@ -135,22 +225,26 @@ const V2Profile = () => {
             return;
         }
         if (!user?.id || savingName) return;
+        mutationVersionRef.current += 1;
+        const session = captureSession();
         setSavingName(true);
         setNameError(null);
         setNameSuccess(null);
         try {
             const res = await UserService.updateUser(user.id, { name: trimmed });
+            if (!mountedRef.current || !isSessionCurrent(session)) return;
             const data = res?.data || {};
-            const stored = Auth.getUserInfo() || {};
-            const merged = { ...stored, ...user, ...data, name: trimmed, preferences };
-            setUser(merged);
-            Auth.saveUserInfo(merged);
-            setNameValue(trimmed);
-            setNameSuccess('Nombre actualizado.');
+            const canonicalName = typeof data.name === 'string' && data.name.trim() ? data.name : trimmed;
+            if (commitSessionFields(session, { name: canonicalName })) {
+                setNameValue(canonicalName);
+                setNameSuccess('Nombre actualizado.');
+            }
         } catch (err) {
-            setNameError(extractApiError(err, 'No se pudo actualizar el nombre.'));
+            if (mountedRef.current && isSessionCurrent(session)) {
+                setNameError(extractApiError(err, 'No se pudo actualizar el nombre.'));
+            }
         } finally {
-            setSavingName(false);
+            if (mountedRef.current) setSavingName(false);
         }
     };
 
@@ -161,50 +255,78 @@ const V2Profile = () => {
             setUsernameError('Ingresa un nombre de usuario.');
             return;
         }
-        if (!user?.id || savingUsername || usernameOnCooldown) return;
+        if (!/^[a-zA-Z0-9_.]{3,30}$/.test(trimmed)) {
+            setUsernameError('El usuario debe tener entre 3 y 30 caracteres y usar solo letras, números, _ y .');
+            setUsernameSuccess(null);
+            return;
+        }
+        if (!user?.id || savingUsername || usernameOnCooldown || profileLoading || profileError) return;
+        mutationVersionRef.current += 1;
+        const session = captureSession();
         setSavingUsername(true);
         setUsernameError(null);
         setUsernameSuccess(null);
         try {
             const res = await UserService.changeUsername(trimmed);
+            if (!mountedRef.current || !isSessionCurrent(session)) return;
             const data = res?.data || {};
-            const stored = Auth.getUserInfo() || {};
-            const merged = {
-                ...stored,
-                ...user,
-                username: data.username || trimmed,
-                username_changed_at: data.username_changed_at ?? user.username_changed_at,
-                username_changeable_at: data.username_changeable_at ?? user.username_changeable_at,
-            };
-            setUser(merged);
-            Auth.saveUserInfo(merged);
-            setUsernameValue('');
-            setUsernameSuccess('Nombre de usuario actualizado.');
+            if (typeof data.username !== 'string' || !data.username.trim()) {
+                setUsernameError('No se pudo confirmar el nuevo nombre de usuario. Intenta de nuevo.');
+                return;
+            }
+            const fields = { username: data.username };
+            if (Object.prototype.hasOwnProperty.call(data, 'username_changed_at')) {
+                fields.username_changed_at = data.username_changed_at;
+            }
+            if (Object.prototype.hasOwnProperty.call(data, 'username_changeable_at')) {
+                fields.username_changeable_at = data.username_changeable_at;
+            }
+            if (commitSessionFields(session, fields)) {
+                setUsernameValue('');
+                setUsernameSuccess('Nombre de usuario actualizado.');
+            }
         } catch (err) {
+            if (!mountedRef.current || !isSessionCurrent(session)) return;
             if (err?.response?.status === 404) {
                 setUsernameError('El cambio de nombre de usuario todavía no está disponible. Intenta de nuevo más tarde.');
+            } else if (err?.response?.status === 401) {
+                setUsernameError('Tu sesión expiró. Inicia sesión de nuevo.');
             } else {
                 const nextChange = err?.response?.data?.next_change_at;
-                if (nextChange) {
-                    const stored = Auth.getUserInfo() || {};
-                    const merged = { ...stored, ...user, username_changeable_at: nextChange };
-                    setUser(merged);
-                    Auth.saveUserInfo(merged);
+                if (typeof nextChange === 'string' && nextChange) {
+                    commitSessionFields(session, { username_changeable_at: nextChange });
                 }
                 setUsernameError(extractApiError(err, 'No se pudo cambiar el nombre de usuario.'));
             }
         } finally {
-            setSavingUsername(false);
+            if (mountedRef.current) setSavingUsername(false);
         }
+    };
+
+    const clearPasswordFields = () => {
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+    };
+
+    const handlePasswordCancel = () => {
+        clearPasswordFields();
+        setPasswordError(null);
+        setPasswordSuccess(null);
     };
 
     const handlePasswordSubmit = async (event) => {
         event.preventDefault();
         if (!user?.id || savingPassword) return;
-        if (!currentPassword || !newPassword || !confirmPassword) {
-            setPasswordError('Completa todos los campos de contraseña.');
+        const validationError = validateNewPassword(currentPassword, newPassword, confirmPassword);
+        if (validationError) {
+            setPasswordError(validationError);
+            setPasswordSuccess(null);
+            clearPasswordFields();
             return;
         }
+        mutationVersionRef.current += 1;
+        const session = captureSession();
         setSavingPassword(true);
         setPasswordError(null);
         setPasswordSuccess(null);
@@ -214,18 +336,24 @@ const V2Profile = () => {
                 password: newPassword,
                 password_confirmation: confirmPassword,
             });
-            setCurrentPassword('');
-            setNewPassword('');
-            setConfirmPassword('');
-            setPasswordSuccess('Contraseña actualizada.');
+            if (mountedRef.current && isSessionCurrent(session)) {
+                setPasswordSuccess('Contraseña actualizada.');
+            }
         } catch (err) {
-            if (err?.response?.status === 404) {
-                setPasswordError('El cambio de contraseña todavía no está disponible. Intenta de nuevo más tarde.');
-            } else {
-                setPasswordError(extractApiError(err, 'No se pudo cambiar la contraseña.'));
+            if (mountedRef.current && isSessionCurrent(session)) {
+                if (err?.response?.status === 404) {
+                    setPasswordError('El cambio de contraseña todavía no está disponible. Intenta de nuevo más tarde.');
+                } else if (err?.response?.status === 401) {
+                    setPasswordError('Tu sesión expiró. Inicia sesión de nuevo.');
+                } else {
+                    setPasswordError(extractApiError(err, 'No se pudo cambiar la contraseña.'));
+                }
             }
         } finally {
-            setSavingPassword(false);
+            if (mountedRef.current) {
+                clearPasswordFields();
+                setSavingPassword(false);
+            }
         }
     };
 
@@ -256,29 +384,24 @@ const V2Profile = () => {
             specialties: next,
             priority_category_id: removingPriority || next.length === 0 ? null : next[0],
         };
+        mutationVersionRef.current += 1;
+        const session = captureSession();
         setPreferences(updatedPreferences);
-        Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
+        commitSessionFields(session, { preferences: updatedPreferences });
         setSaveError(null);
         setSaving(true);
         try {
             await UserService.updateUser(user.id, { preferences: updatedPreferences });
         } catch (err) {
-            console.error('Error saving preferences:', err);
-            setPreferences(previous);
-            Auth.saveUserInfo({ ...user, preferences: previous });
-            setSaveError('No se pudieron guardar las preferencias. Intenta de nuevo.');
+            console.error('Error saving preferences:', err?.response?.status ?? 'sin estado');
+            if (mountedRef.current && isSessionCurrent(session)) {
+                setPreferences(previous);
+                commitSessionFields(session, { preferences: previous });
+                setSaveError('No se pudieron guardar las preferencias. Intenta de nuevo.');
+            }
         } finally {
-            setSaving(false);
+            if (mountedRef.current) setSaving(false);
         }
-    };
-
-    const handleAssignEmail = () => {
-        setIsVerifying(true);
-        // Simulate sending verification link
-        setTimeout(() => {
-            alertSuccess('Link enviado', 'Se ha enviado un enlace de verificación a tu nuevo correo.');
-            setIsVerifying(false);
-        }, 1500);
     };
 
     const priorityCategory = displayedPriorityId != null
@@ -426,8 +549,21 @@ const V2Profile = () => {
                         <form onSubmit={handleUsernameSubmit}>
                             <h3 className='v2-title-medium v2-mb-8'>Cambiar nombre de usuario</h3>
                             <p className='v2-body-medium v2-mb-8'>
-                                Usuario actual: <strong>{user.username || 'No asignado'}</strong>
+                                Usuario actual:{' '}
+                                {profileLoading
+                                    ? 'Cargando…'
+                                    : user.username
+                                        ? <strong>{user.username}</strong>
+                                        : (profileError ? 'No disponible' : <strong>No asignado</strong>)}
                             </p>
+                            {profileError && (
+                                <div className='v2-card-tonal v2-bg-error-container v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
+                                    <span className='v2-body-medium v2-flex-1'>{profileError}</span>
+                                    <button type='button' className='v2-btn-tonal v2-btn-sm' onClick={handleRetryProfileLoad}>
+                                        Reintentar
+                                    </button>
+                                </div>
+                            )}
                             {formatDate(user.username_changed_at) && (
                                 <p className='v2-body-medium v2-opacity-70 v2-m-0 v2-mb-8'>
                                     Último cambio: {formatDate(user.username_changed_at)}
@@ -447,7 +583,7 @@ const V2Profile = () => {
                                     value={usernameValue}
                                     onChange={(event) => setUsernameValue(event.target.value)}
                                     placeholder='3 a 30 caracteres: letras, números, _ y .'
-                                    disabled={savingUsername || usernameOnCooldown || !user?.id}
+                                    disabled={savingUsername || usernameOnCooldown || !user?.id || profileLoading || Boolean(profileError)}
                                     autoComplete='username'
                                 />
                             </div>
@@ -462,7 +598,7 @@ const V2Profile = () => {
                             <button
                                 type='submit'
                                 className='v2-btn-tonal'
-                                disabled={savingUsername || usernameOnCooldown || !user?.id || !usernameValue.trim()}
+                                disabled={savingUsername || usernameOnCooldown || !user?.id || profileLoading || Boolean(profileError) || !usernameValue.trim()}
                             >
                                 {savingUsername ? 'Cambiando…' : 'Cambiar usuario'}
                             </button>
@@ -517,13 +653,23 @@ const V2Profile = () => {
                             {passwordSuccess && (
                                 <p className='v2-body-medium v2-text-primary v2-mb-16' role='status'>{passwordSuccess}</p>
                             )}
-                            <button
-                                type='submit'
-                                className='v2-btn-filled'
-                                disabled={savingPassword || !user?.id}
-                            >
-                                {savingPassword ? 'Guardando…' : 'Cambiar contraseña'}
-                            </button>
+                            <div className='v2-flex v2-gap-12'>
+                                <button
+                                    type='button'
+                                    className='v2-btn-tonal'
+                                    onClick={handlePasswordCancel}
+                                    disabled={savingPassword}
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type='submit'
+                                    className='v2-btn-filled'
+                                    disabled={savingPassword || !user?.id}
+                                >
+                                    {savingPassword ? 'Guardando…' : 'Cambiar contraseña'}
+                                </button>
+                            </div>
                         </form>
                     </section>
 
@@ -550,14 +696,7 @@ const V2Profile = () => {
                                         </button>
                                     </div>
                                 ) : (
-                                    <button
-                                        className='v2-btn-tonal'
-                                        style={{ height: '44px', padding: '0 16px', fontSize: '12px' }}
-                                        onClick={handleAssignEmail}
-                                        disabled={isVerifying}
-                                    >
-                                        {isVerifying ? 'Enviando...' : 'Asignar Correo'}
-                                    </button>
+                                    <span className='v2-opacity-60'>Correo no asignado</span>
                                 )}
                             </div>
                             <div
