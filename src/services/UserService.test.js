@@ -113,3 +113,36 @@ describe("UserService", () => {
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, headers);
     });
   });
+
+describe("profile credentials", () => {
+  it("gets own profile by id", async () => {
+    const headers = { headers: { Authorization: "bearer t" }, params: {} };
+    vi.mocked(BaseService.getURL).mockReturnValue("http://api.example.com/users/7");
+    vi.mocked(UserService.getHeaders).mockReturnValue(headers);
+    vi.mocked(axios.get).mockResolvedValue({ data: { id: 7, username: "doc" } });
+    await UserService.getUser(7);
+    expect(BaseService.getURL).toHaveBeenCalledWith("users/7");
+    expect(axios.get).toHaveBeenCalledWith("http://api.example.com/users/7", headers);
+  });
+
+  it("posts password change with top-level fields", async () => {
+    const headers = { headers: { Authorization: "bearer t" }, params: {} };
+    const body = { current_password: "Actual1!", password: "Nueva123!", password_confirmation: "Nueva123!" };
+    vi.mocked(BaseService.getURL).mockReturnValue("http://api.example.com/users/me/password");
+    vi.mocked(UserService.getHeaders).mockReturnValue(headers);
+    vi.mocked(axios.post).mockResolvedValue({ data: { message: "Contrasena actualizada" } });
+    await UserService.changePassword(body);
+    expect(BaseService.getURL).toHaveBeenCalledWith("users/me/password");
+    expect(axios.post).toHaveBeenCalledWith("http://api.example.com/users/me/password", body, headers);
+  });
+
+  it("patches username with top-level username", async () => {
+    const headers = { headers: { Authorization: "bearer t" }, params: {} };
+    vi.mocked(BaseService.getURL).mockReturnValue("http://api.example.com/users/me/username");
+    vi.mocked(UserService.getHeaders).mockReturnValue(headers);
+    vi.mocked(axios.patch).mockResolvedValue({ data: { username: "doctor_nuevo" } });
+    await UserService.changeUsername("doctor_nuevo");
+    expect(BaseService.getURL).toHaveBeenCalledWith("users/me/username");
+    expect(axios.patch).toHaveBeenCalledWith("http://api.example.com/users/me/username", { username: "doctor_nuevo" }, headers);
+  });
+});

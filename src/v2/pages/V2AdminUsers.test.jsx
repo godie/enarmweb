@@ -3,9 +3,11 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2AdminUsers from './V2AdminUsers';
 import UserService from '../../services/UserService';
+import Auth from '../../modules/Auth';
 import { confirmDialog } from '../../services/AlertService';
 
 vi.mock('../../services/UserService');
+vi.mock('../../modules/Auth');
 vi.mock('../../services/AlertService', () => ({
   confirmDialog: vi.fn(),
   alertSuccess: vi.fn(),
@@ -31,6 +33,7 @@ const openUserMenu = async (email) => {
 describe('V2AdminUsers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    Auth.getUserInfo.mockReturnValue({ id: 99, name: 'Other Admin', email: 'other@test.com', role: 'admin' });
     UserService.getUsers.mockResolvedValue({
       data: { current_page: 1, per_page: 20, total_entries: 2, users: baseUsers },
     });
@@ -253,5 +256,40 @@ describe('V2AdminUsers', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar usuario premium@test.com' }));
     await waitFor(() => expect(UserService.deleteUser).toHaveBeenCalledWith(2));
     await waitFor(() => expect(screen.queryByText('premium@test.com')).toBeNull());
+  });
+  it('omits email for own account edits and points to the profile flow', async () => {
+    Auth.getUserInfo.mockReturnValue({ id: 1, name: 'Admin User', email: 'admin@test.com', role: 'admin' });
+    UserService.updateUser.mockResolvedValue({ data: { id: 1, name: 'Admin Editado', email: 'admin@test.com', role: 'admin' } });
+    renderPage();
+    await screen.findByText('Admin User');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones para admin@test.com' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario admin@test.com' }));
+    expect(screen.getByLabelText('Email').disabled).toBe(true);
+    expect(screen.getByRole('link', { name: 'tu perfil' }).getAttribute('href')).toBe('/perfil');
+
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Admin Editado' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(1, { name: 'Admin Editado', role: 'admin' }));
+    const payload = UserService.updateUser.mock.calls.at(-1)[1];
+    expect(payload).not.toHaveProperty('email');
+    expect(payload).not.toHaveProperty('username');
+    expect(await screen.findByText('Admin Editado')).toBeTruthy();
+  });
+
+  it('omits unchanged email when editing another user', async () => {
+    UserService.updateUser.mockResolvedValue({ data: { id: 2, name: 'Premium Editado', email: 'premium@test.com', role: 'player' } });
+    renderPage();
+    await screen.findByText('Admin User');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones para premium@test.com' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario premium@test.com' }));
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Premium Editado' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(2, { name: 'Premium Editado', role: 'player' }));
+    const payload = UserService.updateUser.mock.calls.at(-1)[1];
+    expect(payload).not.toHaveProperty('email');
   });
 });
