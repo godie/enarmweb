@@ -351,7 +351,7 @@ const V2FlashcardCreator = () => {
               {showAllToggleVisible && (
                 <button
                   type='button'
-                  className='v2-btn-flat v2-label-medium'
+                  className='v2-btn-ghost v2-label-medium'
                   onClick={toggleShowAll}
                   aria-expanded={showAll}
                   aria-controls='specialty-select'
@@ -359,7 +359,7 @@ const V2FlashcardCreator = () => {
                   {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
                 </button>
               )}
-              <Link to='/perfil' className='v2-label-medium v2-text-primary'>
+              <Link to='/perfil' className='v2-btn-ghost v2-label-medium v2-text-primary v2-text-decoration-none'>
                 Editar mis especialidades
               </Link>
             </div>

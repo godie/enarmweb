@@ -211,11 +211,39 @@ test.describe('E2E tanda2: simulacro', () => {
     }
   });
 
-  test('E2E tanda2 simulacro resumen: carga sin scroll horizontal', async ({ page }) => {
+  test('E2E tanda2 simulacro resumen: sin sesión muestra estado honesto y sin scroll horizontal', async ({ page }) => {
     await page.goto('/simulacro/resumen', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Resumen de la Sesión' })).toBeVisible();
-    await expect(page.getByText('Sin cambio')).toHaveCount(0);
-    await expect(page.getByText('+12')).toHaveCount(0);
+    await expect(page.getByText(/No hay una sesión para mostrar/i)).toBeVisible();
+    await expect(page.getByText('Respuestas Correctas')).toHaveCount(0);
+    await expect(page.getByText('Puntaje Obtenido')).toHaveCount(0);
+    await expect(page.getByText('+0')).toHaveCount(0);
+    await expect(page.getByText('00:00')).toHaveCount(0);
+    await expect(page.getByText('#1')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Ir a Práctica/i })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
+  test('E2E tanda2 simulacro resumen: recarga con el mismo state válido mantiene el resumen de esa sesión', async ({ page }) => {
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => {
+      window.history.replaceState(
+        {
+          key: 'e2e-valid-summary',
+          state: { totalQuestions: 10, correctAnswers: 8, xpEarned: 400, timeElapsed: 120, userId: 7 },
+        },
+        '',
+        '/simulacro/resumen'
+      );
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('heading', { name: 'Resumen de la Sesión' })).toBeVisible();
+    await expect(page.getByText('Respuestas Correctas')).toBeVisible();
+    await expect(page.getByText(/80%/).first()).toBeVisible();
+    await expect(page.getByText('+400', { exact: true })).toBeVisible();
+    await expect(page.getByText('02:00', { exact: true })).toBeVisible();
+    await expect(page.getByText(/No hay una sesión para mostrar/i)).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+
 });

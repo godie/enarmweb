@@ -4,12 +4,38 @@ import LeaderboardService from '../../services/LeaderboardService';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
 
+const isNonNegativeInteger = (value) => Number.isInteger(value) && value >= 0;
+
+const isValidSessionData = (data) => {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (!Number.isInteger(data.totalQuestions) || data.totalQuestions <= 0) return false;
+  if (!isNonNegativeInteger(data.timeElapsed)) return false;
+
+  const hasPracticeShape = data.correctAnswers !== undefined || data.xpEarned !== undefined;
+  if (hasPracticeShape) {
+    if (data.score !== undefined || data.maxScore !== undefined) return false;
+    if (!isNonNegativeInteger(data.correctAnswers) || data.correctAnswers > data.totalQuestions) return false;
+    if (!isNonNegativeInteger(data.xpEarned)) return false;
+    return true;
+  }
+
+  const hasMockShape = data.score !== undefined || data.maxScore !== undefined;
+  if (hasMockShape) {
+    if (!isNonNegativeInteger(data.score)) return false;
+    if (!Number.isInteger(data.maxScore) || data.maxScore <= 0) return false;
+    return data.score <= data.maxScore;
+  }
+
+  return false;
+};
+
 const V2SessionSummary = () => {
   const history = useHistory();
   const location = useLocation();
   
-  // Get session data from navigation state
-  const sessionData = location.state || {};
+  // Get session data from navigation state. Direct entry/reload has no session.
+  const sessionData = location.state && typeof location.state === 'object' ? location.state : null;
+  const hasSessionData = isValidSessionData(sessionData);
   const {
     totalQuestions = 5,
     correctAnswers = 0,
@@ -17,7 +43,7 @@ const V2SessionSummary = () => {
     timeElapsed = 0,
     score,
     maxScore,
-  } = sessionData;
+  } = sessionData || {};
   const hasScore = typeof score === 'number';
 
   // Calculate derived stats
@@ -55,12 +81,16 @@ const V2SessionSummary = () => {
       }
     };
 
+    if (!hasSessionData) {
+      setLoading(false);
+      return;
+    }
     if (user?.id) {
       fetchLeaderboard();
     } else {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, hasSessionData]);
 
   // Get performance message
   const getPerformanceMessage = () => {
@@ -99,6 +129,7 @@ const V2SessionSummary = () => {
 
   // Keyboard shortcuts
   useEffect(() => {
+    if (!hasSessionData) return undefined;
     const handleKeyDown = (e) => {
       // Avoid triggering shortcuts when typing in inputs/textareas or if contentEditable
       if (
@@ -123,7 +154,31 @@ const V2SessionSummary = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [hasErrors, handleNewSession, handleGoToDashboard, handleReviewMistakes]);
+  }, [hasSessionData, hasErrors, handleNewSession, handleGoToDashboard, handleReviewMistakes]);
+
+  if (!hasSessionData) {
+    return (
+      <div className='v2-page-medium v2-text-center'>
+        <div className='v2-icon-box-2xl v2-icon-box-tertiary v2-mx-auto v2-mb-20'>
+          <i className='material-icons' style={{ fontSize: '48px' }} aria-hidden='true'>history_toggle_off</i>
+        </div>
+        <h1 className='v2-headline-medium v2-mb-8'>Resumen de la Sesión</h1>
+        <p className='v2-body-large v2-opacity-70 v2-mb-24' role='status'>
+          No hay una sesión para mostrar. Inicia una práctica o un simulacro para ver tu resumen aquí.
+        </p>
+        <div className='v2-flex v2-gap-12 v2-flex-justify-center v2-flex-wrap'>
+          <button className='v2-btn-filled' onClick={handleNewSession}>
+            <i className='material-icons' aria-hidden='true'>refresh</i>
+            Ir a Práctica
+          </button>
+          <button className='v2-btn-tonal' onClick={handleGoToDashboard}>
+            <i className='material-icons' aria-hidden='true'>home</i>
+            Volver al Inicio
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className='v2-page-medium v2-text-center'>

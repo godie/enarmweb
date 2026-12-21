@@ -1046,9 +1046,15 @@ button:focus-visible,
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
   transition: background-color 0.2s ease, transform 0.1s ease;
   outline: none;
+}
+.v2-btn-ghost.v2-text-primary {
+  color: var(--md-sys-color-primary);
 }
 .v2-btn-ghost:hover:not(:disabled) {
   background-color: var(--md-sys-color-surface-variant);
@@ -1078,7 +1084,7 @@ button:focus-visible,
               box-shadow 0.2s ease, transform 0.1s ease;
   outline: none;
 }
-.v2-btn-selectable:hover:not(:disabled) {
+.v2-btn-selectable:hover:not(:disabled):not(.v2-selected) {
   border-color: var(--md-sys-color-primary);
   background-color: var(--md-sys-color-primary-container);
 }
@@ -1097,6 +1103,9 @@ button:focus-visible,
   box-shadow: var(--v2-shadow-1);
 }
 .v2-btn-selectable.v2-selected:hover:not(:disabled) {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-color: var(--md-sys-color-primary);
   filter: brightness(1.08);
   box-shadow: var(--v2-shadow-2);
 }
