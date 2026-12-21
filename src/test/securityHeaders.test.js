@@ -119,7 +119,10 @@ describe('HTTP security headers configuration', () => {
 
     expect(htaccessHeaders.has('Strict-Transport-Security')).toBe(true);
     expect(htaccessHeaders.get('Strict-Transport-Security').value).toBe(
-      'max-age=31536000; includeSubDomains'
+      'max-age=300'
+    );
+    expect(htaccessHeaders.get('Strict-Transport-Security').value).not.toContain(
+      'includeSubDomains'
     );
     expect(htaccessHeaders.get('Strict-Transport-Security').condition).toBe(
       'env=HTTPS'
@@ -145,7 +148,7 @@ describe('HTTP security headers configuration', () => {
     expect(scriptSrc).not.toContain("'unsafe-inline'");
     expect(scriptSrc).not.toContain("'unsafe-eval'");
     expect(scriptSrc).toContain('https://accounts.google.com');
-    expect(scriptSrc).toContain('https://www.googletagmanager.com');
+    expect(scriptSrc).toContain('https://*.googletagmanager.com');
     expect(scriptSrc).toContain('https://connect.facebook.net');
 
     const styleSrc = directives.get('style-src');
@@ -162,17 +165,23 @@ describe('HTTP security headers configuration', () => {
     expect(imgSrc).toContain('data:');
     expect(imgSrc).toContain('https://lh3.googleusercontent.com');
     expect(imgSrc).toContain('https://upload.wikimedia.org');
+    expect(imgSrc).toContain('https://*.google-analytics.com');
+    expect(imgSrc).toContain('https://*.googletagmanager.com');
+    expect(imgSrc).toContain('https://enarmapi.godieboy.com');
+    expect(imgSrc).toContain('https://*.r2.cloudflarestorage.com');
 
     const connectSrc = directives.get('connect-src');
     expect(connectSrc).toContain("'self'");
     expect(connectSrc).toContain('https://enarmapi.godieboy.com');
     expect(connectSrc).toContain('https://accounts.google.com');
-    expect(connectSrc).toContain('https://www.googletagmanager.com');
+    expect(connectSrc).toContain('https://*.google-analytics.com');
+    expect(connectSrc).toContain('https://*.analytics.google.com');
+    expect(connectSrc).toContain('https://*.googletagmanager.com');
     expect(connectSrc).toContain('https://connect.facebook.net');
 
     const frameSrc = directives.get('frame-src');
     expect(frameSrc).toContain('https://accounts.google.com');
-    expect(frameSrc).toContain('https://www.googletagmanager.com');
+    expect(frameSrc).toContain('https://*.googletagmanager.com');
     expect(frameSrc).toContain('https://www.facebook.com');
   });
 
