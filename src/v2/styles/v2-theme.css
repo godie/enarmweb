@@ -1,4 +1,5 @@
-:root {
+:root,
+:root[theme='light'] {
   /* Material Design 3 - Refined Emerald Palette */
   --md-sys-color-primary: #0fa397;
   --md-sys-color-on-primary: #ffffff;

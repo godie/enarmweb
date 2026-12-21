@@ -102,6 +102,50 @@ test.describe('E2E acceso: login', () => {
     await expect(page.getByRole('heading', { name: 'Panel de Administración' })).toBeVisible();
   });
 
+  test('E2E tema V2: tokens esmeralda ganan a Materialize en claro y oscuro', async ({ page }) => {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('theme', 'light');
+      } catch {
+        // sin storage disponible en contextos restringidos
+      }
+    });
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'ENARM V2' })).toBeVisible();
+
+    const readTheme = () => page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      const button = getComputedStyle(document.querySelector('button[type=submit]'));
+      const pageContainer = getComputedStyle(document.querySelector('.v2-app-container'));
+      return {
+        primary: root.getPropertyValue('--md-sys-color-primary').trim(),
+        primaryContainer: root.getPropertyValue('--md-sys-color-primary-container').trim(),
+        surface: root.getPropertyValue('--md-sys-color-surface').trim(),
+        buttonBg: button.backgroundColor,
+        pageBg: pageContainer.backgroundColor,
+      };
+    });
+
+    await page.evaluate(() => document.documentElement.setAttribute('theme', 'light'));
+    expect(await readTheme()).toEqual({
+      primary: '#0fa397',
+      primaryContainer: '#d2e8e5',
+      surface: '#f6fdfa',
+      buttonBg: 'rgb(15, 163, 151)',
+      pageBg: 'rgb(246, 253, 250)',
+    });
+
+    await page.evaluate(() => document.documentElement.setAttribute('theme', 'dark'));
+    await page.waitForTimeout(250);
+    expect(await readTheme()).toEqual({
+      primary: '#81d3c9',
+      primaryContainer: '#00504a',
+      surface: '#191c1b',
+      buttonBg: 'rgb(129, 211, 201)',
+      pageBg: 'rgb(25, 28, 27)',
+    });
+  });
+
   test('E2E login con credenciales inválidas muestra error y no guarda sesión', async ({ page }) => {
     const email = `e2e.invalid.${Date.now()}@e2e.test`;
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
