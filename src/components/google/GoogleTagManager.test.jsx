@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
-import { createMemoryHistory } from 'history';
+import { createBrowserHistory, createMemoryHistory } from 'history';
 import { BrowserRouter, MemoryRouter, Link, Router, Route } from 'react-router-dom';
 import {
   GoogleTagManager,
@@ -195,6 +195,30 @@ describe('GoogleTagManager reset-route policy', () => {
     expect(window.dataLayer[0].page_referrer).toBe('https://enarm.example.com/login');
   });
 
+  it('rejects relative, protocol-relative, invalid-scheme and encoded reset referrers', () => {
+    window.history.pushState({}, '', '/dashboard');
+    const invalidReferrers = [
+      '/login?next=/dashboard',
+      '//enarm.example.com/login?token=fixture-not-real-token',
+      'javascript:alert(1)',
+      'https://enarm.example.com/reset%2Dpassword?token=fixture-not-real-token#frag'
+    ];
+
+    for (const referrer of invalidReferrers) {
+      window.dataLayer = [];
+      setDocumentReferrer(referrer);
+      const { unmount } = render(
+        <BrowserRouter>
+          <GTMRouteTracker />
+        </BrowserRouter>
+      );
+      const pageView = window.dataLayer.find((entry) => entry.event === 'page_view');
+      expect(pageView).toBeDefined();
+      expect(pageView.page_referrer).toBe('');
+      unmount();
+    }
+  });
+
   it('hard-isolates an SPA transition into /reset-password with a full navigation while analytics is already running', () => {
     const assignSpy = vi.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
     const history = guardResetRouteNavigation(
@@ -250,6 +274,111 @@ describe('GoogleTagManager reset-route policy', () => {
     expect(assignSpy).toHaveBeenCalledTimes(1);
     expect(assignSpy.mock.calls[0][0]).toMatch(/\/login$/);
     expect(history.location.pathname).toBe('/reset-password');
+  });
+
+  it('normalizes percent-encoded, object-form and alias reset targets with real browser history', () => {
+    const assignSpy = vi.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
+    const variants = [
+      ['/reset%2Dpassword#token=fixture-encoded', /\/reset-password#token=fixture-encoded$/],
+      [
+        { pathname: '/reset-password', hash: 'token=fixture-object' },
+        /\/reset-password#token=fixture-object$/
+      ],
+      ['/v2/reset%2Dpassword#token=fixture-alias', /\/v2\/reset-password#token=fixture-alias$/]
+    ];
+
+    for (const [target, expectedHref] of variants) {
+      window.history.replaceState(null, '', '/login');
+      const history = guardResetRouteNavigation(createBrowserHistory());
+      const runningTagListener = vi.fn();
+      const unlisten = history.listen(runningTagListener);
+      assignSpy.mockClear();
+
+      history.push(target);
+
+      expect(assignSpy).toHaveBeenCalledTimes(1);
+      expect(assignSpy.mock.calls[0][0]).toMatch(expectedHref);
+      expect(runningTagListener).not.toHaveBeenCalled();
+      expect(history.location.pathname).toBe('/login');
+      expect(window.location.pathname).toBe('/login');
+      unlisten();
+    }
+  });
+
+  it('uses location.replace for replace navigation and forces a fresh document for a second reset fragment', () => {
+    const replaceSpy = vi.spyOn(browserNavigation, 'replace').mockImplementation(() => {});
+    const assignSpy = vi.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/login');
+    const browserHistory = guardResetRouteNavigation(createBrowserHistory());
+    const browserListener = vi.fn();
+    const unlistenBrowser = browserHistory.listen(browserListener);
+
+    browserHistory.replace('/v2/reset%2Dpassword#token=fixture-replace');
+
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(replaceSpy.mock.calls[0][0]).toMatch(/\/v2\/reset-password#token=fixture-replace$/);
+    expect(assignSpy).not.toHaveBeenCalled();
+    expect(browserListener).not.toHaveBeenCalled();
+    expect(browserHistory.location.pathname).toBe('/login');
+    expect(window.location.pathname).toBe('/login');
+    unlistenBrowser();
+
+    const replaceStateSpy = vi
+      .spyOn(browserNavigation, 'replaceState')
+      .mockImplementation(() => {});
+    const reloadSpy = vi.spyOn(browserNavigation, 'reload').mockImplementation(() => {});
+    const history = guardResetRouteNavigation(
+      createMemoryHistory({ initialEntries: ['/reset-password#token=fixture-old-token'] })
+    );
+    const runningTagListener = vi.fn();
+    const unlisten = history.listen(runningTagListener);
+    replaceSpy.mockClear();
+
+    history.push('/reset-password#token=fixture-new-token');
+
+    expect(replaceStateSpy).toHaveBeenCalledTimes(1);
+    expect(replaceStateSpy.mock.calls[0][2]).toMatch(
+      /\/reset-password#token=fixture-new-token$/
+    );
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(assignSpy).not.toHaveBeenCalled();
+    expect(runningTagListener).not.toHaveBeenCalled();
+    expect(history.location.hash).toBe('#token=fixture-old-token');
+    unlisten();
+  });
+
+  it('suppresses manual page views when either page_path or page_location targets a reset route', () => {
+    const { getByText, unmount } = render(
+      <MemoryRouter initialEntries={['/login']}>
+        <ManualPageViewButton
+          eventData={{
+            event: 'page_view',
+            page_path: '/login',
+            page_location: 'https://enarm.example.com/reset%2Dpassword#token=fixture-not-real-token'
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(getByText('Track manual page view'));
+    expect(window.dataLayer).toHaveLength(0);
+    unmount();
+
+    const { getByText: getByTextPath } = render(
+      <MemoryRouter initialEntries={['/login']}>
+        <ManualPageViewButton
+          eventData={{
+            event: 'page_view',
+            page_path: '/reset%2Dpassword?token=fixture-not-real-token',
+            page_location: 'https://enarm.example.com/login#frag'
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(getByTextPath('Track manual page view'));
+    expect(window.dataLayer).toHaveLength(0);
   });
 
   it('suppresses manual page_view pushes on reset routes and sanitizes non-reset manual page views', () => {
