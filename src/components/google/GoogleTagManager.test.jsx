@@ -1,12 +1,19 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter, Link } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
+import { BrowserRouter, MemoryRouter, Link, Router, Route } from 'react-router-dom';
 import {
   GoogleTagManager,
   GTMRouteTracker,
   useGTMEvent,
-  isResetPasswordRoute
+  isResetPasswordRoute,
+  browserNavigation,
+  guardResetRouteNavigation
 } from './GoogleTagManager';
+
+const setDocumentReferrer = (value) => {
+  Object.defineProperty(document, 'referrer', { configurable: true, value });
+};
 
 const ManualPageViewButton = ({ eventData }) => {
   const { pushEvent } = useGTMEvent();
@@ -23,6 +30,8 @@ describe('GoogleTagManager reset-route policy', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'referrer');
     document.head.querySelectorAll('script').forEach((el) => el.remove());
     document.body.querySelectorAll('noscript').forEach((el) => el.remove());
   });
@@ -128,6 +137,119 @@ describe('GoogleTagManager reset-route policy', () => {
     expect(pageView.page_location).toBe(`${window.location.origin}/dashboard`);
     expect(pageView.page_location).not.toContain('?');
     expect(pageView.page_location).not.toContain('#');
+  });
+
+  it('explicitly sets a sanitized page_referrer on automatic page views', () => {
+    setDocumentReferrer('https://enarm.example.com/login?next=/reset-password#token=fixture-not-real-token');
+    window.history.pushState({}, '', '/dashboard');
+
+    render(
+      <BrowserRouter>
+        <GTMRouteTracker />
+      </BrowserRouter>
+    );
+
+    const pageView = window.dataLayer.find((entry) => entry.event === 'page_view');
+    expect(pageView).toBeDefined();
+    expect(pageView.page_referrer).toBe('https://enarm.example.com/login');
+    expect(JSON.stringify(pageView)).not.toContain('fixture-not-real-token');
+  });
+
+  it('blanks reset-route referrers and sanitizes referrers on manual page views', () => {
+    setDocumentReferrer('https://enarm.example.com/reset-password?token=fixture-not-real-token#frag');
+
+    const { getByText, unmount } = render(
+      <MemoryRouter initialEntries={['/login']}>
+        <ManualPageViewButton
+          eventData={{
+            event: 'page_view',
+            page_path: '/login',
+            page_location: 'https://enarm.example.com/login?tab=1#frag'
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(getByText('Track manual page view'));
+    expect(window.dataLayer).toHaveLength(1);
+    expect(window.dataLayer[0].page_location).toBe('https://enarm.example.com/login');
+    expect(window.dataLayer[0].page_referrer).toBe('');
+    expect(JSON.stringify(window.dataLayer)).not.toContain('fixture-not-real-token');
+    unmount();
+
+    window.dataLayer = [];
+    const { getByText: getManualButton } = render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <ManualPageViewButton
+          eventData={{
+            event: 'page_view',
+            page_location: 'https://enarm.example.com/dashboard?tab=1',
+            page_referrer: 'https://enarm.example.com/login?token=fixture-not-real-token#section'
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(getManualButton('Track manual page view'));
+    expect(window.dataLayer).toHaveLength(1);
+    expect(window.dataLayer[0].page_referrer).toBe('https://enarm.example.com/login');
+  });
+
+  it('hard-isolates an SPA transition into /reset-password with a full navigation while analytics is already running', () => {
+    const assignSpy = vi.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
+    const history = guardResetRouteNavigation(
+      createMemoryHistory({ initialEntries: ['/login'] })
+    );
+    const simulatedRunningTag = vi.fn();
+    const unlistenTag = history.listen(simulatedRunningTag);
+
+    const { getByText, queryByText } = render(
+      <Router history={history}>
+        <GoogleTagManager gtmId="G-TEST-123" />
+        <GTMRouteTracker />
+        <Link to="/reset-password#token=fixture-not-real-token">Open reset</Link>
+        <Route path="/reset-password" render={() => <div>SPA reset page</div>} />
+      </Router>
+    );
+
+    expect(
+      document.head.querySelector(
+        'script[src*="googletagmanager.com/gtm.js?id=G-TEST-123"]'
+      )
+    ).not.toBeNull();
+    const dataLayerBeforeClick = JSON.stringify(window.dataLayer);
+    expect(dataLayerBeforeClick).toContain('/login');
+
+    fireEvent.click(getByText('Open reset'));
+
+    expect(assignSpy).toHaveBeenCalledTimes(1);
+    expect(assignSpy.mock.calls[0][0]).toMatch(
+      /\/reset-password#token=fixture-not-real-token$/
+    );
+    expect(simulatedRunningTag).not.toHaveBeenCalled();
+    expect(history.location.pathname).toBe('/login');
+    expect(queryByText('SPA reset page')).toBeNull();
+    expect(JSON.stringify(window.dataLayer)).toBe(dataLayerBeforeClick);
+    expect(JSON.stringify(window.dataLayer)).not.toContain('fixture-not-real-token');
+    unlistenTag();
+  });
+
+  it('leaves /reset-password with a full navigation so reset routes never share document history with tags', () => {
+    const assignSpy = vi.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
+    const history = guardResetRouteNavigation(
+      createMemoryHistory({ initialEntries: ['/reset-password'] })
+    );
+    const { getByText } = render(
+      <Router history={history}>
+        <Link to="/login">Go to login</Link>
+      </Router>
+    );
+
+    fireEvent.click(getByText('Go to login'));
+
+    expect(assignSpy).toHaveBeenCalledTimes(1);
+    expect(assignSpy.mock.calls[0][0]).toMatch(/\/login$/);
+    expect(history.location.pathname).toBe('/reset-password');
   });
 
   it('suppresses manual page_view pushes on reset routes and sanitizes non-reset manual page views', () => {

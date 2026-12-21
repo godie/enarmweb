@@ -31,6 +31,67 @@ const sanitizePageLocation = (pageLocation) => {
   }
 };
 
+const sanitizePageReferrer = (pageReferrer) => {
+  const raw =
+    pageReferrer ?? (typeof document !== 'undefined' ? document.referrer : '');
+  if (!raw) return '';
+  const sanitized = sanitizePageLocation(raw);
+  if (!sanitized) return '';
+  if (!/^https?:\/\//i.test(sanitized) && !sanitized.startsWith('/')) return '';
+  return isResetPasswordRoute(extractPathname(sanitized)) ? '' : sanitized;
+};
+
+export const browserNavigation = {
+  assign: (url) => window.location.assign(url)
+};
+
+const historyTargetToUrl = (to) => {
+  if (typeof to === 'string') return to;
+  if (!to) return '';
+  return `${to.pathname || ''}${to.search || ''}${to.hash || ''}`;
+};
+
+const resolveHistoryTarget = (to) => {
+  try {
+    const target = new URL(historyTargetToUrl(to), window.location.href);
+    return target.origin === window.location.origin ? target : null;
+  } catch {
+    return null;
+  }
+};
+
+export const guardResetRouteNavigation = (history) => {
+  const originalPush = history.push;
+  const originalReplace = history.replace;
+
+  const mustIsolate = (to) => {
+    const target = resolveHistoryTarget(to);
+    if (!target) return false;
+    return (
+      isResetPasswordRoute(history.location?.pathname) ||
+      isResetPasswordRoute(target.pathname)
+    );
+  };
+
+  history.push = (to, state) => {
+    if (mustIsolate(to)) {
+      browserNavigation.assign(resolveHistoryTarget(to).href);
+      return;
+    }
+    return originalPush.call(history, to, state);
+  };
+
+  history.replace = (to, state) => {
+    if (mustIsolate(to)) {
+      browserNavigation.assign(resolveHistoryTarget(to).href);
+      return;
+    }
+    return originalReplace.call(history, to, state);
+  };
+
+  return history;
+};
+
 // Componente principal de GTM
 const GoogleTagManager = ({ gtmId }) => {
   const location = useLocation();
@@ -104,8 +165,14 @@ export const useGTMEvent = () => {
 
     if (typeof window !== 'undefined' && window.dataLayer) {
       const sanitizedEvent =
-        eventData?.event === 'page_view' && eventData?.page_location
-          ? { ...eventData, page_location: sanitizePageLocation(eventData.page_location) }
+        eventData?.event === 'page_view'
+          ? {
+              ...eventData,
+              ...(eventData.page_location
+                ? { page_location: sanitizePageLocation(eventData.page_location) }
+                : {}),
+              page_referrer: sanitizePageReferrer(eventData.page_referrer)
+            }
           : eventData;
       window.dataLayer.push(sanitizedEvent);
     } else {
@@ -132,6 +199,7 @@ export const GTMRouteTracker = () => {
       event: 'page_view',
       page_path: location.pathname,
       page_location: `${window.location.origin}${location.pathname}`,
+      page_referrer: sanitizePageReferrer(document.referrer),
       page_title: document.title,
       timestamp: new Date().toISOString()
     });
