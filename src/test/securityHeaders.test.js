@@ -166,7 +166,11 @@ describe('HTTP security headers configuration', () => {
     expect(imgSrc).toContain('https://lh3.googleusercontent.com');
     expect(imgSrc).toContain('https://upload.wikimedia.org');
     expect(imgSrc).toContain('https://*.google-analytics.com');
+    expect(imgSrc).toContain('https://analytics.google.com');
+    expect(imgSrc).toContain('https://*.analytics.google.com');
     expect(imgSrc).toContain('https://*.googletagmanager.com');
+    expect(imgSrc).toContain('https://*.g.doubleclick.net');
+    expect(imgSrc).toContain('https://www.google.com');
     expect(imgSrc).toContain('https://enarmapi.godieboy.com');
     expect(imgSrc).toContain('https://*.r2.cloudflarestorage.com');
 
@@ -175,8 +179,11 @@ describe('HTTP security headers configuration', () => {
     expect(connectSrc).toContain('https://enarmapi.godieboy.com');
     expect(connectSrc).toContain('https://accounts.google.com');
     expect(connectSrc).toContain('https://*.google-analytics.com');
+    expect(connectSrc).toContain('https://analytics.google.com');
     expect(connectSrc).toContain('https://*.analytics.google.com');
     expect(connectSrc).toContain('https://*.googletagmanager.com');
+    expect(connectSrc).toContain('https://*.g.doubleclick.net');
+    expect(connectSrc).toContain('https://www.google.com');
     expect(connectSrc).toContain('https://connect.facebook.net');
 
     const frameSrc = directives.get('frame-src');

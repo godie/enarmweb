@@ -10,9 +10,10 @@
   - `img-src` includes both `https://enarmapi.godieboy.com` and `https://*.r2.cloudflarestorage.com` so the browser allows both the initial API request and the redirect target without committing account-specific IDs to the repository.
 - **Google Tag Manager & Google Analytics 4 (per Google CSP guidance)**:
   - `script-src`: `https://*.googletagmanager.com`
-  - `img-src`: `https://*.google-analytics.com https://*.googletagmanager.com`
-  - `connect-src`: `https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com`
+  - `img-src`: `https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://*.g.doubleclick.net https://www.google.com`
+  - `connect-src`: `https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://*.g.doubleclick.net https://www.google.com`
   - `frame-src`: `https://*.googletagmanager.com`
+  - Note: Including `https://analytics.google.com` alongside `https://*.analytics.google.com` covers both bare and regional GA4 collection endpoints (since CSP wildcards only match subdomains). `https://*.g.doubleclick.net` and `https://www.google.com` cover GA4 Google Signals endpoints without opening wildcard `*.google.com`. If country-specific Google Signals TLDs (e.g. `https://www.google.com.mx`) appear during Report-Only/staging validation, add those exact origins before switching to enforcement.
 - **Google OAuth (Google Identity Services)**:
   - `script-src`, `style-src`, `connect-src`, `frame-src`: `https://accounts.google.com`
 - **Stripe Checkout**:
@@ -22,7 +23,7 @@
 
 ### Staging Validation Checklist (Before Enforcing in Production)
 Before enforcing `Content-Security-Policy` in production, validate on a staging build (optionally switching `Content-Security-Policy` to `Content-Security-Policy-Report-Only` first to observe DevTools console / violation reports without blocking):
-1. **Analytics**: Confirm `gtm.js` loads, `window.dataLayer` initializes, and GA4 hits (`*.google-analytics.com` / `*.analytics.google.com`) succeed with zero CSP violations.
+1. **Analytics**: Confirm `gtm.js` loads, `window.dataLayer` initializes, and GA4 hits (`*.google-analytics.com`, `analytics.google.com`, `*.analytics.google.com`, and Google Signals endpoints such as `stats.g.doubleclick.net` / `www.google.com`) succeed with zero CSP violations.
 2. **OAuth**: Complete a Google Sign-In flow on `/login` and `/signup` (`accounts.google.com/gsi/client`) with zero CSP violations.
 3. **Checkout**: Load `/suscripcion` (plans + Visa badge), create a Stripe checkout session via `enarmapi.godieboy.com`, and confirm redirect to `checkout.stripe.com`.
 4. **R2 Images**: Load clinical case images, `/imagenes` (Image Bank), and achievement icons backed by Cloudflare R2 and confirm each `302` redirect renders (`naturalWidth > 0`) with zero CSP violations.

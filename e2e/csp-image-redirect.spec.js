@@ -23,7 +23,10 @@ const R2_HOST = 'account1234567890abcdef.r2.cloudflarestorage.com';
 const BLOCKED_HOST = 'blocked-origin.example.test';
 const GTM_HOST = 'www.googletagmanager.com';
 const GA_REGION_HOST = 'region1.google-analytics.com';
+const ANALYTICS_BARE_HOST = 'analytics.google.com';
 const ANALYTICS_REGION_HOST = 'region1.analytics.google.com';
+const DOUBLECLICK_STATS_HOST = 'stats.g.doubleclick.net';
+const GOOGLE_SIGNALS_HOST = 'www.google.com';
 const GSI_HOST = 'accounts.google.com';
 
 const SYNTHETIC_HOSTS = new Set([
@@ -32,7 +35,10 @@ const SYNTHETIC_HOSTS = new Set([
   BLOCKED_HOST,
   GTM_HOST,
   GA_REGION_HOST,
+  ANALYTICS_BARE_HOST,
   ANALYTICS_REGION_HOST,
+  DOUBLECLICK_STATS_HOST,
+  GOOGLE_SIGNALS_HOST,
   GSI_HOST,
 ]);
 
@@ -190,7 +196,13 @@ function startHarness(cspValue) {
       return;
     }
 
-    if (host === GA_REGION_HOST || host === ANALYTICS_REGION_HOST) {
+    if (
+      host === GA_REGION_HOST ||
+      host === ANALYTICS_BARE_HOST ||
+      host === ANALYTICS_REGION_HOST ||
+      host === DOUBLECLICK_STATS_HOST ||
+      host === GOOGLE_SIGNALS_HOST
+    ) {
       res.writeHead(204, { 'Access-Control-Allow-Origin': '*' });
       res.end();
       return;
@@ -375,13 +387,19 @@ test.describe('CSP browser regression tests (Apache & Nginx parity)', () => {
         await loadScript('https://accounts.google.com/gsi/client');
 
         const gaRes = await fetch('https://region1.google-analytics.com/g/collect?v=2');
+        const analyticsBareRes = await fetch('https://analytics.google.com/g/collect?v=2');
         const analyticsRes = await fetch('https://region1.analytics.google.com/g/collect?v=2');
+        const doubleclickRes = await fetch('https://stats.g.doubleclick.net/g/collect?v=2');
+        const googleSignalsRes = await fetch('https://www.google.com/ads/ga-audiences');
 
         return {
           gtmLoaded: Boolean(window.__gtmLoaded),
           gsiLoaded: Boolean(window.__gsiLoaded),
           gaStatus: gaRes.status,
+          analyticsBareStatus: analyticsBareRes.status,
           analyticsStatus: analyticsRes.status,
+          doubleclickStatus: doubleclickRes.status,
+          googleSignalsStatus: googleSignalsRes.status,
           violations: window.__cspViolations,
         };
       });
@@ -389,7 +407,10 @@ test.describe('CSP browser regression tests (Apache & Nginx parity)', () => {
       expect(outcome.gtmLoaded).toBe(true);
       expect(outcome.gsiLoaded).toBe(true);
       expect(outcome.gaStatus).toBe(204);
+      expect(outcome.analyticsBareStatus).toBe(204);
       expect(outcome.analyticsStatus).toBe(204);
+      expect(outcome.doubleclickStatus).toBe(204);
+      expect(outcome.googleSignalsStatus).toBe(204);
       expect(outcome.violations).toEqual([]);
     } finally {
       await context.close();
