@@ -5,7 +5,6 @@ import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 const initialState = {
-    isFollowing: false,
     loading: true,
     error: null,
     user: null,
@@ -19,8 +18,6 @@ function reducer(state, action) {
             return { ...state, loading: false, user: action.payload, error: null };
         case 'FETCH_ERROR':
             return { ...state, loading: false, error: action.payload, user: null };
-        case 'TOGGLE_FOLLOW':
-            return { ...state, isFollowing: !state.isFollowing };
         default:
             return state;
     }
@@ -49,7 +46,7 @@ const V2PublicProfile = () => {
         fetchProfile();
     }, [fetchProfile]);
 
-    const { loading, error, user, isFollowing } = state;
+    const { loading, error, user } = state;
 
     if (loading) return <div className='v2-center-state v2-p-40'><V2Spinner /></div>;
     if (error) {
@@ -82,9 +79,7 @@ const V2PublicProfile = () => {
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>
                 </button>
                 <h2 className='v2-title-large v2-m-0'>Perfil Público</h2>
-                <button className='v2-btn-icon' aria-label='Más opciones'>
-                    <i className='material-icons' aria-hidden='true'>more_vert</i>
-                </button>
+                <span aria-hidden='true' style={{ width: '40px', height: '40px' }} />
             </div>
 
             {/* Profile Header */}
@@ -124,19 +119,25 @@ const V2PublicProfile = () => {
                 <h1 className='v2-headline-medium v2-mb-4'>{user.nickname || user.name}</h1>
                 <p className='v2-body-large v2-text-secondary v2-mb-24'>{user.specialty || 'Sin especialidad registrada'}</p>
 
-                <div className='v2-flex v2-flex-justify-center v2-gap-12'>
+                <div className='v2-flex v2-flex-justify-center v2-flex-wrap v2-gap-12'>
                     <button
-                        className={isFollowing ? 'v2-btn-outlined' : 'v2-btn-primary'}
-                        onClick={() => dispatch({ type: 'TOGGLE_FOLLOW' })}
+                        type='button'
+                        className='v2-btn-primary'
                         style={{ minWidth: '140px' }}
+                        disabled
+                        title='Seguir estará disponible próximamente'
                     >
-                        <i className='material-icons' style={{ marginRight: '8px' }} aria-hidden='true'>
-                            {isFollowing ? 'person_remove' : 'person_add'}
-                        </i>
-                        {isFollowing ? 'Siguiendo' : 'Seguir'}
+                        <i className='material-icons' style={{ marginRight: '8px' }} aria-hidden='true'>person_add</i>
+                        Seguir · Próximamente
                     </button>
-                    <button className='v2-btn-tonal' aria-label='Enviar mensaje'>
+                    <button
+                        type='button'
+                        className='v2-btn-tonal'
+                        disabled
+                        title='La mensajería estará disponible próximamente'
+                    >
                         <i className='material-icons' aria-hidden='true'>mail</i>
+                        Mensaje · Próximamente
                     </button>
                 </div>
             </section>
@@ -157,15 +158,13 @@ const V2PublicProfile = () => {
                 </div>
             </div>
 
-            {/* Content Tabs (Simplified) */}
+            {/* Achievements only; activity tab is not available yet. */}
             <section className='v2-card v2-p-0'>
-                <div className='v2-border-bottom v2-flex'>
-                    <div style={{
-                        padding: '16px', flex: 1, textAlign: 'center',
-                        borderBottom: '3px solid var(--md-sys-color-primary)',
-                        color: 'var(--md-sys-color-primary)', fontWeight: 'bold'
-                    }}>Logros</div>
-                    <div style={{ padding: '16px', flex: 1, textAlign: 'center', color: 'var(--md-sys-color-on-surface-variant)' }}>Actividad</div>
+                <div className='v2-border-bottom'>
+                    <h3 className='v2-title-medium v2-text-primary' style={{
+                        padding: '16px', margin: 0, textAlign: 'center',
+                        borderBottom: '3px solid var(--md-sys-color-primary)'
+                    }}>Logros</h3>
                 </div>
 
                 <div className='v2-p-16'>

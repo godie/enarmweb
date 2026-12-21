@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Checkout from './V2Checkout';
@@ -32,7 +32,29 @@ const premiumPlan = {
 describe('V2Checkout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('VITE_STRIPE_ENABLED', 'true');
     PaymentService.getPlans.mockResolvedValue({ data: { plans: [premiumPlan] } });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('shows pagos no disponibles aún with disabled CTA when Stripe is not enabled', () => {
+    vi.stubEnv('VITE_STRIPE_ENABLED', '');
+    render(
+      <MemoryRouter>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { name: 'Pago Seguro' })).toBeTruthy();
+    expect(screen.getByText('Pagos no disponibles aún')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Continuar con Stripe/i }).disabled).toBe(true);
+    expect(screen.queryByText(/Transacción cifrada/i)).toBeNull();
+    expect(screen.queryByText('Método de Pago')).toBeNull();
+    expect(PaymentService.getPlans).not.toHaveBeenCalled();
+    expect(PaymentService.createCheckoutSession).not.toHaveBeenCalled();
   });
 
   it('renders real plan name and MXN price without invented IVA or promo', async () => {
@@ -136,7 +158,7 @@ describe('V2Checkout', () => {
     });
   });
 
-  it('shows Pagos en construcción when Stripe is not configured (503)', async () => {
+  it('shows Pagos no disponibles aún when Stripe is not configured (503)', async () => {
     PaymentService.createCheckoutSession.mockRejectedValue({ response: { status: 503 } });
 
     render(
@@ -149,7 +171,7 @@ describe('V2Checkout', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Pagos en construcción')).toBeTruthy();
+      expect(screen.getByText('Pagos no disponibles aún')).toBeTruthy();
     });
     expect(screen.queryByRole('button', { name: /Continuar con Stripe/i })).toBeNull();
   });
