@@ -103,7 +103,7 @@ const V2MockExamSetup = () => {
   };
 
   const handleStart = async () => {
-    if (!selectedExam || isExamExplicitlyEmpty(selectedExam)) return;
+    if (loading || starting || !selectedExam || isExamExplicitlyEmpty(selectedExam)) return;
     setStarting(true);
     setStartError(null);
     try {
@@ -311,7 +311,7 @@ const V2MockExamSetup = () => {
             type='button'
             className='v2-btn-filled v2-btn-full v2-btn-justify-center v2-mt-24'
             onClick={handleStart}
-            disabled={!selectedExam || starting}
+            disabled={!selectedExam || starting || loading}
           >
             {starting ? 'Iniciando...' : 'Comenzar Simulacro'}
             <i className='material-icons' aria-hidden='true'>play_arrow</i>

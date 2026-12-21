@@ -180,4 +180,32 @@ describe('V2MockExamSetup', () => {
     expect(UserExamService.startExam).not.toHaveBeenCalled();
   });
 
+  it('does not start an exam while a manual refresh is still loading', async () => {
+    ExamService.getExams.mockResolvedValueOnce({ data: [mockExams[0]] });
+    renderPage();
+
+    fireEvent.click(await screen.findByText('Simulacro Urgencias'));
+    const start = screen.getByRole('button', { name: /Comenzar Simulacro/i });
+    expect(start).not.toBeDisabled();
+
+    let resolveRefresh;
+    const pendingRefresh = new Promise((resolve) => {
+      resolveRefresh = resolve;
+    });
+    ExamService.getExams.mockReturnValueOnce(pendingRefresh);
+    fireEvent.click(screen.getByRole('button', { name: /Actualizar simulacros/i }));
+
+    expect(await screen.findByText('Cargando simulacros…')).toBeTruthy();
+    const startWhileLoading = screen.getByRole('button', { name: /Comenzar Simulacro/i });
+    expect(startWhileLoading).toBeDisabled();
+    fireEvent.click(startWhileLoading);
+    expect(UserExamService.startExam).not.toHaveBeenCalled();
+
+    resolveRefresh({ data: [mockExams[0]] });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).not.toBeDisabled();
+    });
+    expect(UserExamService.startExam).not.toHaveBeenCalled();
+  });
+
 });
