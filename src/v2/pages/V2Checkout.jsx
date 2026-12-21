@@ -22,13 +22,15 @@ const formatPlanPrice = (plan) => {
 
 const V2Checkout = () => {
     const history = useHistory();
+    const paymentsEnabled = import.meta.env.VITE_STRIPE_ENABLED === 'true';
     const [plan, setPlan] = useState(null);
-    const [plansLoading, setPlansLoading] = useState(true);
+    const [plansLoading, setPlansLoading] = useState(paymentsEnabled);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [notAvailable, setNotAvailable] = useState(false);
 
     useEffect(() => {
+        if (!paymentsEnabled) return undefined;
         let active = true;
         const loadPlans = async () => {
             try {
@@ -47,7 +49,7 @@ const V2Checkout = () => {
         return () => {
             active = false;
         };
-    }, []);
+    }, [paymentsEnabled]);
 
     const planName = plan?.name || FALLBACK_PLAN_NAME;
     const planPrice = formatPlanPrice(plan);
@@ -81,6 +83,37 @@ const V2Checkout = () => {
         }
     };
 
+    if (!paymentsEnabled) {
+        return (
+            <div className='v2-page-medium'>
+                <header className='v2-page-header-back v2-gap-16'>
+                    <button
+                        className='v2-btn-icon'
+                        onClick={() => history.goBack()}
+                        aria-label='Volver'
+                    >
+                        <i className='material-icons' aria-hidden='true'>arrow_back</i>
+                    </button>
+                    <h1 className='v2-headline-medium v2-m-0'>Pago Seguro</h1>
+                </header>
+                <V2UnderConstruction
+                    icon='payments'
+                    title='Pagos no disponibles aún'
+                    description='El pago en línea todavía no está habilitado. Te avisaremos cuando la suscripción Premium esté disponible.'
+                >
+                    <div className='v2-flex-col v2-gap-12 v2-mx-auto' style={{ maxWidth: '360px' }}>
+                        <button type='button' className='v2-btn-primary v2-btn-h-56 v2-btn-full' disabled>
+                            Continuar con Stripe
+                        </button>
+                        <button type='button' className='v2-btn-tonal v2-btn-full' onClick={() => history.push('/dashboard')}>
+                            Volver al inicio
+                        </button>
+                    </div>
+                </V2UnderConstruction>
+            </div>
+        );
+    }
+
     return (
         <div className='v2-page-medium'>
             {/* Header */}
@@ -104,7 +137,7 @@ const V2Checkout = () => {
             {notAvailable && (
                 <V2UnderConstruction
                     icon='payments'
-                    title='Pagos en construcción'
+                    title='Pagos no disponibles aún'
                     description='El pago de la suscripción Premium todavía no está disponible. Te avisaremos en cuanto esté listo.'
                 >
                     <button className='v2-btn-tonal' onClick={() => history.push('/dashboard')}>

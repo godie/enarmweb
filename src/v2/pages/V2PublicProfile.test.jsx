@@ -109,18 +109,20 @@ describe('V2PublicProfile', () => {
     expect(UserService.getPublicProfile).toHaveBeenCalledTimes(2);
   });
 
-  it('toggles follow button state', async () => {
+  it('shows unavailable social actions as disabled with honest labels', async () => {
     render(
       <MemoryRouter>
         <V2PublicProfile />
       </MemoryRouter>
     );
 
-    expect(await screen.findByText('Seguir')).toBeTruthy();
-    fireEvent.click(screen.getByText('Seguir'));
-    expect(screen.getByText('Siguiendo')).toBeTruthy();
-    fireEvent.click(screen.getByText('Siguiendo'));
-    expect(screen.getByText('Seguir')).toBeTruthy();
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
+    const follow = screen.getByRole('button', { name: /Seguir.*Próximamente/i });
+    expect(follow.disabled).toBe(true);
+    expect(follow.textContent).toMatch(/Próximamente/i);
+    expect(screen.queryByRole('button', { name: /Enviar mensaje/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Más opciones/i })).toBeNull();
+    expect(screen.queryByText('Actividad')).toBeNull();
   });
 
   it('navigates back when back button is clicked', async () => {
