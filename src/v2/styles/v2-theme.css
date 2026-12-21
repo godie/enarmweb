@@ -2916,3 +2916,103 @@ button:focus-visible,
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--v2-shadow-2);
 }
+
+/* ═══════════════════════════════════════════
+   PRÁCTICA - ESTADO VACÍO SIN CASOS PUBLICADOS
+   ═══════════════════════════════════════════ */
+.v2-practica-empty-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.v2-practica-empty-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 48px 32px;
+  text-align: center;
+}
+
+.v2-practica-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.v2-practica-alternatives {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.v2-practica-alternative {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  text-decoration: none;
+  transition: box-shadow 0.2s ease, transform 0.1s ease;
+}
+
+.v2-practica-alternative:hover {
+  box-shadow: var(--v2-shadow-1);
+}
+
+.v2-practica-alternative:active {
+  transform: scale(0.99);
+}
+
+.v2-practica-alternative-title {
+  display: block;
+  color: var(--md-sys-color-on-surface);
+}
+
+.v2-practica-alternative-desc {
+  display: block;
+  margin-top: 2px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+@media (max-width: 899px) {
+  .v2-practica-empty-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .v2-practica-empty-main {
+    padding: 32px 20px;
+  }
+
+  .v2-practica-empty-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .v2-practica-empty-actions .v2-btn-filled,
+  .v2-practica-empty-actions .v2-btn-tonal {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .v2-practica-alternatives {
+    gap: 0;
+  }
+
+  .v2-practica-alternative {
+    background-color: transparent;
+    padding: 12px 0;
+  }
+
+  .v2-practica-alternative + .v2-practica-alternative {
+    border-top: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: 0;
+    padding-top: 16px;
+  }
+}

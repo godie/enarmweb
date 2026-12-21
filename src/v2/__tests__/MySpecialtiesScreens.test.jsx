@@ -17,7 +17,7 @@ import AIService from '../../services/AIService';
 
 vi.mock('../../modules/Auth');
 vi.mock('../../services/ExamService', () => ({
-  default: { loadCategories: vi.fn(), getExams: vi.fn(), getErrorSummary: vi.fn() },
+  default: { loadCategories: vi.fn(), getClinicalCases: vi.fn(), getExams: vi.fn(), getErrorSummary: vi.fn() },
 }));
 vi.mock('../../services/UserExamService', () => ({ default: { startExam: vi.fn() } }));
 vi.mock('../../services/UserService', () => ({ default: { updateUser: vi.fn(), login: vi.fn(), googleLogin: vi.fn(), createUser: vi.fn() } }));
@@ -70,6 +70,7 @@ describe('My specialties screens', () => {
     Auth.getUserInfo.mockReturnValue(null);
     Auth.getToken.mockReturnValue('test-token');
     ExamService.loadCategories.mockResolvedValue({ data: categories });
+    ExamService.getClinicalCases.mockResolvedValue({ data: { clinical_cases: [{ id: 1 }] } });
     ExamService.getExams.mockResolvedValue({ data: mockExams });
     ExamService.getErrorSummary.mockResolvedValue({ data: summary });
     UserExamService.startExam.mockResolvedValue({ data: { id: 55 } });
