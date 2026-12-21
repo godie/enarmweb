@@ -110,7 +110,7 @@ async function createCaseThroughUi(page, registry, { name, description, status, 
   await page.goto('/admin/casos/1', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('h4', { hasText: /^Casos Clínicos \(\d+\)$/ })).toBeVisible({ timeout: 25000 });
   await page.getByRole('link', { name: /Nuevo caso/i }).click();
-  await expect(page.getByRole('heading', { name: 'Caso Clínico' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('heading', { name: 'Nuevo caso clínico' })).toBeVisible({ timeout: 15000 });
 
   await page.locator('#name').fill(name);
   await expect(page.locator(`select#category_id option[value="${categoryId}"]`)).toHaveCount(1, { timeout: 15000 });
@@ -128,7 +128,7 @@ async function createCaseThroughUi(page, registry, { name, description, status, 
     for (let i = 0; i < 4; i += 1) {
       await page.locator(`[name="questions[${qIndex}][answers][${i}][text]"]`).fill(uniqueTag(`Opción q${qIndex + 1}.${i + 1}`));
     }
-    await page.locator(`#answer-iscorrect-${qIndex}-0`).check();
+    await page.locator(`#answer-correct-${qIndex}-0`).check();
     await page.locator(`[name="questions[${qIndex}][answers][0][description]"]`).fill(question.answerDescription || uniqueTag('Justificación'));
   }
 
@@ -309,7 +309,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     await page.getByLabel('Buscar caso').fill(name);
     await expect(rowWithText(page, name)).toBeVisible({ timeout: 20000 });
     await page.getByRole('link', { name: `Editar caso ${name}` }).click();
-    await expect(page.getByRole('heading', { name: 'Caso Clínico' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Editar caso clínico' })).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#name')).toHaveValue(name);
     await expect(page.locator('[name="questions[0][text]"]')).toHaveValue(question);
     await page.locator('#description').fill(editedDescription);
