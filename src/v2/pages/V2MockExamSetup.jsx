@@ -5,7 +5,14 @@ import UserExamService from '../../services/UserExamService';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
-const getQuestionCount = (exam) => (Array.isArray(exam?.exam_questions) ? exam.exam_questions.length : 0);
+const getExamQuestionCount = (exam) => {
+  if (Array.isArray(exam?.exam_questions)) return exam.exam_questions.length;
+  const count = exam?.questions_count;
+  if (typeof count === 'number' && Number.isInteger(count) && count >= 0) return count;
+  return null;
+};
+
+const isExamExplicitlyEmpty = (exam) => getExamQuestionCount(exam) === 0;
 
 const V2MockExamSetup = () => {
   const [exams, setExams] = useState([]);
@@ -70,15 +77,17 @@ const V2MockExamSetup = () => {
   }, [allowedExams, selectedCategory]);
 
   useEffect(() => {
-    if (selectedExamId != null && !filteredExams.some((exam) => exam.id === selectedExamId)) {
+    if (selectedExamId == null) return;
+    const selected = filteredExams.find((exam) => exam.id === selectedExamId);
+    if (!selected || isExamExplicitlyEmpty(selected)) {
       setSelectedExamId(null);
     }
   }, [filteredExams, selectedExamId]);
 
-  const selectedExam = useMemo(
-    () => filteredExams.find((exam) => exam.id === selectedExamId) || null,
-    [filteredExams, selectedExamId]
-  );
+  const selectedExam = useMemo(() => {
+    const selected = filteredExams.find((exam) => exam.id === selectedExamId) || null;
+    return selected && !isExamExplicitlyEmpty(selected) ? selected : null;
+  }, [filteredExams, selectedExamId]);
 
   const handleSelectCategory = (categoryId) => {
     setSelectedCategory((prev) => (prev === categoryId ? null : categoryId));
@@ -88,13 +97,13 @@ const V2MockExamSetup = () => {
 
   const handleSelectExam = (examId) => {
     const exam = filteredExams.find((item) => item.id === examId);
-    if (!exam || getQuestionCount(exam) === 0) return;
+    if (!exam || isExamExplicitlyEmpty(exam)) return;
     setSelectedExamId(examId);
     setStartError(null);
   };
 
   const handleStart = async () => {
-    if (!selectedExam || getQuestionCount(selectedExam) === 0) return;
+    if (!selectedExam || isExamExplicitlyEmpty(selectedExam)) return;
     setStarting(true);
     setStartError(null);
     try {
@@ -111,7 +120,7 @@ const V2MockExamSetup = () => {
   };
 
   const selectedCategoryName = allSpecialties.find((cat) => String(cat.id) === String(selectedCategory))?.name;
-  const questionCount = getQuestionCount(selectedExam);
+  const questionCount = getExamQuestionCount(selectedExam);
 
   return (
     <div className='v2-page-medium'>
@@ -171,10 +180,22 @@ const V2MockExamSetup = () => {
         </section>
 
         <section className='v2-card'>
-          <h2 className='v2-title-large v2-mb-20'>
-            <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>quiz</i>
-            Simulacros Disponibles
-          </h2>
+          <div className='v2-flex v2-flex-justify-between v2-flex-align-center v2-mb-20'>
+            <h2 className='v2-title-large v2-m-0'>
+              <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>quiz</i>
+              Simulacros Disponibles
+            </h2>
+            <button
+              type='button'
+              className='v2-btn-icon'
+              onClick={loadExams}
+              disabled={loading}
+              aria-label='Actualizar simulacros'
+              title='Actualizar simulacros'
+            >
+              <i className='material-icons' aria-hidden='true'>refresh</i>
+            </button>
+          </div>
           {examsError && (
             <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
               <span className='v2-body-medium v2-flex-1'>{examsError}</span>
@@ -195,8 +216,8 @@ const V2MockExamSetup = () => {
           ) : (
             <div className='v2-flex-col v2-gap-12'>
               {filteredExams.map((exam) => {
-                const active = selectedExamId === exam.id;
-                const count = getQuestionCount(exam);
+                const active = selectedExam?.id === exam.id;
+                const count = getExamQuestionCount(exam);
                 const unavailable = count === 0;
                 return (
                   <button
@@ -210,7 +231,9 @@ const V2MockExamSetup = () => {
                     title={unavailable ? 'Este examen aún no tiene preguntas' : undefined}
                   >
                     <span className='v2-title-medium'>{exam.name}</span>
-                    <span className='v2-label-medium'>{count} preguntas</span>
+                    <span className='v2-label-medium'>
+                      {count === null ? 'Preguntas: por confirmar' : `${count} preguntas`}
+                    </span>
                     <span className='v2-label-medium'>
                       {exam.time_limit ? `${exam.time_limit} min` : 'Tiempo: Próximamente'}
                     </span>
@@ -233,7 +256,7 @@ const V2MockExamSetup = () => {
             <div className='v2-flex-col v2-gap-8'>
               <div className='v2-flex-justify-between'>
                 <span>Preguntas</span>
-                <span className='v2-text-bold'>{questionCount}</span>
+                <span className='v2-text-bold'>{questionCount === null ? 'Por confirmar' : questionCount}</span>
               </div>
               <div className='v2-flex-justify-between'>
                 <span>Tiempo límite</span>
@@ -268,7 +291,9 @@ const V2MockExamSetup = () => {
             </div>
             <div className='v2-flex-justify-between'>
               <span>Preguntas</span>
-              <span className='v2-text-bold'>{selectedExam ? questionCount : 'Próximamente'}</span>
+              <span className='v2-text-bold'>
+                {selectedExam ? (questionCount === null ? 'Por confirmar' : questionCount) : 'Próximamente'}
+              </span>
             </div>
             <div className='v2-flex-justify-between'>
               <span>Tiempo</span>
@@ -286,7 +311,7 @@ const V2MockExamSetup = () => {
             type='button'
             className='v2-btn-filled v2-btn-full v2-btn-justify-center v2-mt-24'
             onClick={handleStart}
-            disabled={!selectedExam || questionCount === 0 || starting}
+            disabled={!selectedExam || starting}
           >
             {starting ? 'Iniciando...' : 'Comenzar Simulacro'}
             <i className='material-icons' aria-hidden='true'>play_arrow</i>

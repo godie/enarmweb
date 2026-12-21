@@ -31,15 +31,26 @@ test.describe('E2E tanda2: simulacro', () => {
       await expect(page.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
     } else {
       for (const exam of examsApi.data) {
-        const count = Array.isArray(exam.exam_questions) ? exam.exam_questions.length : 0;
+        const hasQuestionsArray = Array.isArray(exam.exam_questions);
+        const serverCount = Number.isInteger(exam.questions_count) && exam.questions_count >= 0
+          ? exam.questions_count
+          : null;
+        const count = hasQuestionsArray ? exam.exam_questions.length : serverCount;
         const card = page.locator('button.v2-btn-selectable').filter({
           has: page.getByText(exam.name, { exact: true }),
         }).first();
         await expect(card).toBeVisible();
-        await expect(card).toContainText(`${count} preguntas`);
-        if (count === 0) {
-          await expect(card).toBeDisabled();
-          await expect(card).toContainText(/En preparación|sin preguntas/i);
+        if (count === null) {
+          await expect(card).toContainText(/Preguntas: por confirmar/i);
+          await expect(card).toBeEnabled();
+        } else {
+          await expect(card).toContainText(`${count} preguntas`);
+          if (count === 0) {
+            await expect(card).toBeDisabled();
+            await expect(card).toContainText(/En preparación|sin preguntas/i);
+          } else {
+            await expect(card).toBeEnabled();
+          }
         }
       }
     }
