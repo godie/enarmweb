@@ -1,6 +1,7 @@
-:root {
+:root,
+:root[theme='light'] {
   /* Material Design 3 - Refined Emerald Palette */
-  --md-sys-color-primary: #0fa397;
+  --md-sys-color-primary: #0b685f;
   --md-sys-color-on-primary: #ffffff;
   --md-sys-color-primary-container: #d2e8e5;
   --md-sys-color-on-primary-container: #00201e;
@@ -26,8 +27,9 @@
   --md-sys-color-on-surface: #191c1b;
   --md-sys-color-surface-variant: #dae5e1;
   --md-sys-color-on-surface-variant: #3f4946;
-  --md-sys-color-outline: #6f7976;
+  --md-sys-color-outline: #5b6763;
   --md-sys-color-outline-variant: #bec9c6;
+  --v2-control-border: #7f918b;
 
   /* Elevation & Roundness (MD3 standards) */
   --md-sys-shape-corner-none: 0px;
@@ -49,7 +51,7 @@
   --v2-on-primary-outline: rgba(255, 255, 255, 0.3);
 
   /* Subtle tints for review/feedback backgrounds (10% opacity) */
-  --v2-primary-tint: rgba(15, 163, 151, 0.1);
+  --v2-primary-tint: rgba(11, 104, 95, 0.1);
   --v2-error-tint: rgba(186, 26, 26, 0.1);
 }
 
@@ -66,6 +68,7 @@
   --md-sys-color-surface-variant: #3f4946;
   --md-sys-color-on-surface-variant: #dae5e1;
   --md-sys-color-outline: #89938f;
+  --v2-control-border: #bec9c6;
 
   /* Scrim & Overlays — darker overlays for light-on-dark surfaces */
   --v2-scrim: color-mix(in srgb, var(--md-sys-color-on-background) 70%, transparent);
@@ -128,6 +131,7 @@
   border-color: var(--md-sys-color-outline);
 }
 .v2-card-outlined.v2-selectable-card {
+  border-color: var(--v2-control-border);
   cursor: pointer;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
@@ -184,7 +188,10 @@
   transform: scale(0.97);
 }
 .v2-btn-base:disabled {
-  opacity: 0.5;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
   transform: none;
 }
@@ -235,7 +242,10 @@ button:focus-visible,
   box-shadow: none;
 }
 .v2-btn-filled:disabled {
-  opacity: 0.5;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -263,7 +273,10 @@ button:focus-visible,
   transform: scale(0.97);
 }
 .v2-btn-tonal:disabled {
-  opacity: 0.5;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -294,7 +307,10 @@ button:focus-visible,
   box-shadow: var(--v2-shadow-1);
 }
 .v2-fab:disabled {
-  opacity: 0.5;
+  background-color: var(--md-sys-color-surface-variant) !important;
+  color: var(--md-sys-color-on-surface-variant) !important;
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -319,7 +335,7 @@ button:focus-visible,
 .v2-input-outlined input, .v2-input-outlined textarea {
   width: 100%;
   padding: 16px;
-  border: 2px solid var(--md-sys-color-outline-variant);
+  border: 2px solid var(--v2-control-border);
   border-radius: var(--md-sys-shape-corner-medium);
   background: transparent;
   color: var(--md-sys-color-on-surface);
@@ -629,6 +645,14 @@ button:focus-visible,
 .v2-text-error { color: var(--md-sys-color-error); }
 .v2-text-outline { color: var(--md-sys-color-outline); }
 .v2-bg-primary { background-color: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.v2-bg-primary h1,
+.v2-bg-primary h2,
+.v2-bg-primary h3,
+.v2-bg-primary h4,
+.v2-bg-primary h5,
+.v2-bg-primary h6 {
+  color: inherit;
+}
 .v2-bg-primary-container { background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 .v2-bg-secondary-container { background-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .v2-bg-error-container { background-color: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
@@ -912,7 +936,10 @@ button:focus-visible,
   background-color: var(--md-sys-color-outline);
 }
 .v2-btn-icon:disabled {
-  opacity: 0.5;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 .v2-btn-icon-lg {
@@ -944,7 +971,10 @@ button:focus-visible,
   transform: scale(0.97);
 }
 .v2-btn-outlined:disabled {
-  opacity: 0.5;
+  background-color: transparent;
+  color: var(--md-sys-color-outline);
+  border-color: var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -972,7 +1002,10 @@ button:focus-visible,
   transform: scale(0.97);
 }
 .v2-btn-primary:disabled {
-  opacity: 0.5;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -1002,7 +1035,10 @@ button:focus-visible,
   color: var(--md-sys-color-on-error);
 }
 .v2-btn-destructive:disabled {
-  opacity: 0.5;
+  background-color: transparent;
+  color: var(--md-sys-color-outline);
+  border-color: var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -1030,7 +1066,10 @@ button:focus-visible,
   transform: scale(0.97);
 }
 .v2-btn-destructive-filled:disabled {
-  opacity: 0.5;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -1063,7 +1102,9 @@ button:focus-visible,
   transform: scale(0.97);
 }
 .v2-btn-ghost:disabled {
-  opacity: 0.5;
+  background-color: transparent;
+  color: var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -1071,7 +1112,7 @@ button:focus-visible,
 .v2-btn-selectable {
   background-color: transparent;
   color: var(--md-sys-color-on-surface);
-  border: 2px solid var(--md-sys-color-outline-variant);
+  border: 2px solid var(--v2-control-border);
   border-radius: var(--md-sys-shape-corner-large);
   padding: 12px 20px;
   font-weight: 500;
@@ -1091,8 +1132,13 @@ button:focus-visible,
 .v2-btn-selectable:active:not(:disabled) {
   transform: scale(0.97);
 }
-.v2-btn-selectable:disabled {
-  opacity: 0.5;
+.v2-btn-selectable:disabled,
+.v2-btn-selectable.v2-selected:disabled {
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  border-color: var(--md-sys-color-outline);
+  filter: none;
+  opacity: 1;
   cursor: not-allowed;
 }
 /* Selected state — when item is active/chosen */
@@ -1129,13 +1175,16 @@ button:focus-visible,
 }
 .v2-btn-social:hover:not(:disabled) {
   background-color: var(--md-sys-color-surface-variant);
-  border-color: var(--md-sys-color-outline-variant);
+  border-color: var(--md-sys-color-outline);
 }
 .v2-btn-social:active:not(:disabled) {
   transform: scale(0.98);
 }
 .v2-btn-social:disabled {
-  opacity: 0.5;
+  background-color: transparent;
+  color: var(--md-sys-color-outline);
+  border-color: var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 .v2-btn-full { width: 100%; justify-content: center; }
@@ -1184,7 +1233,7 @@ button:focus-visible,
 .v2-input {
   width: 100%;
   padding: 12px 16px;
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--v2-control-border);
   border-radius: var(--md-sys-shape-corner-medium);
   background: transparent;
   color: var(--md-sys-color-on-surface);
@@ -1870,7 +1919,7 @@ button:focus-visible,
   width: 100%;
   padding: 12px 20px;
   border-radius: 28px;
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--v2-control-border);
   background-color: var(--md-sys-color-surface-variant);
   color: var(--md-sys-color-on-surface);
   font-size: 15px;
@@ -1896,7 +1945,7 @@ button:focus-visible,
   transition: transform 0.2s, opacity 0.2s;
 }
 .v2-messaging-send-btn:disabled {
-  opacity: 0.5;
+  opacity: 1;
 }
 .v2-messaging-send-btn:not(:disabled):active {
   transform: scale(0.95);
@@ -2700,7 +2749,7 @@ button:focus-visible,
 .v2-textarea {
   width: 100%;
   padding: 12px 16px;
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--v2-control-border);
   background: transparent;
   color: var(--md-sys-color-on-surface);
   font-size: 16px;
@@ -2750,7 +2799,9 @@ button:focus-visible,
 }
 
 .v2-btn-flat:disabled {
-  opacity: 0.5;
+  background-color: transparent;
+  color: var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -2793,7 +2844,9 @@ button:focus-visible,
 }
 
 .v2-row-actions-menu-item:disabled {
-  opacity: 0.5;
+  background-color: transparent;
+  color: var(--md-sys-color-outline);
+  opacity: 1;
   cursor: not-allowed;
 }
 
