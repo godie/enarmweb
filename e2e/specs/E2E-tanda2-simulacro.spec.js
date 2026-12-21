@@ -238,6 +238,56 @@ test.describe('E2E tanda2: simulacro', () => {
     await expect(page.getByRole('button', { name: /Ir a Práctica/i })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
+  test('E2E tanda2 simulacro setup: examen sin preguntas muestra estado En preparación y alternativa real en desktop y mobile', async ({ page }) => {
+    const fixtureCategories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+    ];
+    const emptyExam = {
+      id: 99,
+      name: 'Examen perron',
+      category_id: 1,
+      exam_questions: [],
+      questions_count: 0,
+      time_limit: null,
+    };
+    await page.route((url) => url.pathname === '/categories', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(fixtureCategories),
+    }));
+    await page.route((url) => url.pathname === '/exams', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([emptyExam]),
+    }));
+
+    for (const viewport of [
+      { name: 'desktop', width: 1440, height: 900 },
+      { name: 'mobile', width: 390, height: 844 },
+    ]) {
+      await test.step(viewport.name, async () => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto('/simulacro/setup', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Configurar Simulacro' })).toBeVisible();
+        const allChip = page.getByRole('button', { name: 'Todas', exact: true });
+        await expect(allChip).toHaveAttribute('aria-pressed', 'true');
+        const examCard = page.getByRole('button', { name: /Examen perron/i });
+        await expect(examCard).toBeDisabled();
+        await expect(examCard).toContainText('0 preguntas');
+        await expect(examCard).toContainText('En preparación');
+        await expect(examCard).toContainText('Este examen aún no tiene preguntas cargadas.');
+        await expect(page.getByText('Elige un simulacro disponible para comenzar')).toBeVisible();
+        await expect(page.getByText('Se habilitará cuando el examen tenga preguntas')).toBeVisible();
+        await expect(page.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
+        await expect(page.getByRole('link', { name: /Editar mis especialidades/i })).toHaveAttribute('href', '/perfil');
+        await expect(page.getByRole('link', { name: /Mientras tanto, repasa flashcards/i })).toHaveAttribute('href', '/flashcards/repaso');
+        await expect(page.getByText('Configuración del Simulacro')).toHaveCount(0);
+        await expectNoHorizontalOverflow(page);
+      });
+    }
+  });
+
   test('E2E tanda2 simulacro resumen: recarga con el mismo state válido mantiene el resumen de esa sesión', async ({ page }) => {
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => {

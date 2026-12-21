@@ -176,7 +176,7 @@ describe('V2MockExamSetup', () => {
     expect(refreshedExam).toBeDisabled();
     expect(refreshedExam).toHaveAttribute('aria-pressed', 'false');
     expect(refreshedExam.textContent).toMatch(/En preparación|sin preguntas/i);
-    expect(screen.getByText('Sin seleccionar')).toBeTruthy();
+    expect(screen.getByText('Elige un simulacro disponible para comenzar')).toBeTruthy();
     expect(UserExamService.startExam).not.toHaveBeenCalled();
   });
 
@@ -206,6 +206,56 @@ describe('V2MockExamSetup', () => {
       expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).not.toBeDisabled();
     });
     expect(UserExamService.startExam).not.toHaveBeenCalled();
+  });
+
+  it('shows the approved empty state for an exam without questions with a real alternative', async () => {
+    const emptyExam = { id: 12, name: 'Examen perron', category_id: 1, exam_questions: [], questions_count: 0 };
+    ExamService.getExams.mockResolvedValueOnce({ data: [emptyExam] });
+    renderPage();
+
+    const emptyExamName = await screen.findByText('Examen perron');
+    const emptyExamCard = emptyExamName.closest('button');
+    expect(emptyExamCard).toBeTruthy();
+    expect(emptyExamCard).toBeDisabled();
+    expect(emptyExamCard.textContent).toContain('0 preguntas');
+    expect(emptyExamCard.textContent).toContain('En preparación');
+    expect(emptyExamCard.textContent).toContain('Este examen aún no tiene preguntas cargadas.');
+
+    expect(screen.getByText('Elige un simulacro disponible para comenzar')).toBeTruthy();
+    expect(screen.getByText('Se habilitará cuando el examen tenga preguntas')).toBeTruthy();
+    expect(screen.queryByText('Configuración del Simulacro')).toBeNull();
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
+    expect(screen.getByRole('link', { name: /Mientras tanto, repasa flashcards/i }).getAttribute('href')).toBe('/flashcards/repaso');
+    expect(UserExamService.startExam).not.toHaveBeenCalled();
+  });
+
+  it('shows Todas as the default specialty chip and restores all exams when clicked', async () => {
+    ExamService.getExams.mockResolvedValueOnce({ data: [mockExams[0]] });
+    renderPage();
+
+    const allChip = await screen.findByRole('button', { name: 'Todas' });
+    expect(allChip).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Urgencias' }));
+    expect(screen.getByRole('button', { name: 'Urgencias' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Todas' })).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(screen.getByText('Simulacro Urgencias'));
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
+    expect(screen.getByRole('button', { name: 'Todas' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
+  });
+
+  it('shows a selectable exam with questions in the Resumen card and keeps passing score', async () => {
+    ExamService.getExams.mockResolvedValueOnce({ data: [mockExams[0]] });
+    renderPage();
+
+    fireEvent.click(await screen.findByText('Simulacro Urgencias'));
+    expect(screen.getByText('Puntaje mínimo')).toBeTruthy();
+    expect(screen.getByText('60')).toBeTruthy();
+    expect(screen.queryByText('Elige un simulacro disponible para comenzar')).toBeNull();
+    expect(screen.getByText('Simulacro')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).not.toBeDisabled();
   });
 
 });
