@@ -4,42 +4,29 @@ import LeaderboardService from '../../services/LeaderboardService';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
 
-const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const isNonNegativeInteger = (value) => Number.isInteger(value) && value >= 0;
 
 const isValidSessionData = (data) => {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
   if (!Number.isInteger(data.totalQuestions) || data.totalQuestions <= 0) return false;
-  if (!isFiniteNumber(data.timeElapsed) || data.timeElapsed < 0) return false;
+  if (!isNonNegativeInteger(data.timeElapsed)) return false;
 
   const hasPracticeShape = data.correctAnswers !== undefined || data.xpEarned !== undefined;
   if (hasPracticeShape) {
     if (data.score !== undefined || data.maxScore !== undefined) return false;
-    if (!Number.isInteger(data.correctAnswers) || data.correctAnswers < 0 || data.correctAnswers > data.totalQuestions) return false;
-    if (!isFiniteNumber(data.xpEarned) || data.xpEarned < 0) return false;
+    if (!isNonNegativeInteger(data.correctAnswers) || data.correctAnswers > data.totalQuestions) return false;
+    if (!isNonNegativeInteger(data.xpEarned)) return false;
     return true;
   }
 
   const hasMockShape = data.score !== undefined || data.maxScore !== undefined;
   if (hasMockShape) {
-    if (!isFiniteNumber(data.score) || data.score < 0) return false;
-    if (!isFiniteNumber(data.maxScore) || data.maxScore <= 0) return false;
+    if (!isNonNegativeInteger(data.score)) return false;
+    if (!Number.isInteger(data.maxScore) || data.maxScore <= 0) return false;
     return data.score <= data.maxScore;
   }
 
   return false;
-};
-
-const isReloadNavigation = () => {
-  try {
-    if (typeof performance === 'undefined') return false;
-    const navEntry = typeof performance.getEntriesByType === 'function'
-      ? performance.getEntriesByType('navigation')[0]
-      : null;
-    if (navEntry?.type) return navEntry.type === 'reload';
-    return performance.navigation?.type === 1;
-  } catch {
-    return false;
-  }
 };
 
 const V2SessionSummary = () => {
@@ -48,7 +35,7 @@ const V2SessionSummary = () => {
   
   // Get session data from navigation state. Direct entry/reload has no session.
   const sessionData = location.state && typeof location.state === 'object' ? location.state : null;
-  const hasSessionData = !isReloadNavigation() && isValidSessionData(sessionData);
+  const hasSessionData = isValidSessionData(sessionData);
   const {
     totalQuestions = 5,
     correctAnswers = 0,
@@ -72,15 +59,6 @@ const V2SessionSummary = () => {
   
   // User info
   const user = useMemo(() => Auth.getUserInfo(), []);
-
-  // History state is not a safe source after a reload; consume and clear it once.
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.history?.replaceState) return;
-    const historyState = window.history.state;
-    if (historyState && typeof historyState === 'object' && historyState.state != null) {
-      window.history.replaceState({ ...historyState, state: null }, document.title);
-    }
-  }, []);
   
   // Format time
   const formatTime = (seconds) => {

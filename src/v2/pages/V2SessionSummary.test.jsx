@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter } from 'react-router-dom';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { BrowserRouter, MemoryRouter, Route, Router, Switch } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2SessionSummary from './V2SessionSummary';
 import LeaderboardService from '../../services/LeaderboardService';
 import Auth from '../../modules/Auth';
@@ -170,7 +171,11 @@ describe('V2SessionSummary', () => {
     ['práctica con correctAnswers > totalQuestions', { totalQuestions: 5, correctAnswers: 6, xpEarned: 10, timeElapsed: 10 }],
     ['simulacro con score > maxScore', { totalQuestions: 5, score: 8, maxScore: 5, timeElapsed: 10 }],
     ['tiempo negativo', { totalQuestions: 5, correctAnswers: 2, xpEarned: 10, timeElapsed: -1 }],
-    ['totalQuestions cero', { totalQuestions: 0, correctAnswers: 0, xpEarned: 0, timeElapsed: 0 }]
+    ['totalQuestions cero', { totalQuestions: 0, correctAnswers: 0, xpEarned: 0, timeElapsed: 0 }],
+    ['totalQuestions no entero', { totalQuestions: 5.5, correctAnswers: 2, xpEarned: 10, timeElapsed: 10 }],
+    ['correctAnswers no entero', { totalQuestions: 5, correctAnswers: 2.5, xpEarned: 10, timeElapsed: 10 }],
+    ['score no entero', { totalQuestions: 5, score: 1.5, maxScore: 5, timeElapsed: 10 }],
+    ['tiempo no entero', { totalQuestions: 5, correctAnswers: 2, xpEarned: 10, timeElapsed: 1.5 }]
   ])('rejects partial or inconsistent session payload (%s) as no-session', (_, state) => {
     render(
       <MemoryRouter initialEntries={[{ pathname: '/simulacro/resumen', state }]}>
@@ -184,7 +189,7 @@ describe('V2SessionSummary', () => {
     expect(LeaderboardService.getNationalLeaderboard).not.toHaveBeenCalled();
   });
 
-  it('clears valid session state from history after reading it so a reload is honest', () => {
+  it('shows the same valid state again after a reload with the persisted history state', () => {
     const staleState = { totalQuestions: 10, correctAnswers: 8, xpEarned: 400, timeElapsed: 120 };
     window.history.replaceState({ key: 'summary-key', state: staleState }, '', '/simulacro/resumen');
 
@@ -194,24 +199,64 @@ describe('V2SessionSummary', () => {
       </BrowserRouter>
     );
     expect(screen.getAllByText(/80%/).length).toBeGreaterThan(0);
-    expect(window.history.state?.state).toBeNull();
+    expect(screen.getByText(/\+400/)).toBeTruthy();
+    expect(screen.getByText(/02:00/)).toBeTruthy();
     first.unmount();
 
-    // Even if stale state is present again before a reload, a reload navigation is rejected.
-    LeaderboardService.getNationalLeaderboard.mockClear();
-    window.history.replaceState({ key: 'summary-key', state: staleState }, '', '/simulacro/resumen');
-    const navSpy = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'reload' }]);
+    // Same session state survives reload: showing that same session's summary is correct.
+    const second = render(
+      <BrowserRouter>
+        <V2SessionSummary />
+      </BrowserRouter>
+    );
+    expect(screen.getAllByText(/80%/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/\+400/)).toBeTruthy();
+    expect(screen.getByText(/02:00/)).toBeTruthy();
+    second.unmount();
+
+    // A later session after reload replaces the previous state and shows the NEW summary.
+    const freshState = { totalQuestions: 5, correctAnswers: 5, xpEarned: 120, timeElapsed: 30 };
+    window.history.replaceState({ key: 'summary-new-key', state: freshState }, '', '/simulacro/resumen');
     render(
       <BrowserRouter>
         <V2SessionSummary />
       </BrowserRouter>
     );
+    expect(screen.getAllByText(/100%/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/\+120/)).toBeTruthy();
+    expect(screen.getByText(/00:30/)).toBeTruthy();
+    expect(screen.queryByText(/\+400/)).toBeNull();
+  });
 
-    expect(screen.getByText(/No hay una sesión para mostrar/i)).toBeTruthy();
-    expect(screen.queryByText('Respuestas Correctas')).toBeNull();
-    expect(screen.queryByText(/Buen trabajo, Dr\. García/i)).toBeNull();
-    expect(LeaderboardService.getNationalLeaderboard).not.toHaveBeenCalled();
-    navSpy.mockRestore();
+  it('still shows the session summary after Back returns to its history entry', () => {
+    const history = createMemoryHistory({
+      initialEntries: [
+        { pathname: '/simulacro/resumen', state: sessionState },
+        { pathname: '/dashboard' },
+      ],
+      initialIndex: 0,
+    });
+
+    render(
+      <Router history={history}>
+        <Switch>
+          <Route path='/simulacro/resumen' component={V2SessionSummary} />
+          <Route path='/dashboard' render={() => <div data-testid='dash'>Dashboard</div>} />
+        </Switch>
+      </Router>
+    );
+    expect(screen.getAllByText(/80%/).length).toBeGreaterThan(0);
+
+    act(() => {
+      history.push('/dashboard');
+    });
+    expect(screen.getByTestId('dash')).toBeTruthy();
+
+    act(() => {
+      history.go(-1);
+    });
+    expect(screen.getAllByText(/80%/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/\+400/)).toBeTruthy();
   });
 
 });

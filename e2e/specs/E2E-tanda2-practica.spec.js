@@ -41,6 +41,40 @@ test.describe('E2E tanda2: práctica', () => {
   });
   test('E2E tanda2 practica: controles de especialidad miden 44px sin solaparse y el seleccionado mantiene contraste AA', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    const fixtureCategories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+      { id: 3, name: 'Medicina General' },
+    ];
+
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('theme', 'light');
+        const raw = localStorage.getItem('userInfo');
+        if (raw) {
+          const info = JSON.parse(raw);
+          info.preferences = {
+            ...(info.preferences || {}),
+            specialties: [1],
+            priority_category_id: 1,
+          };
+          localStorage.setItem('userInfo', JSON.stringify(info));
+        }
+      } catch {
+        // ignore malformed local storage in E2E context
+      }
+    });
+    await page.route('**/categories*', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(fixtureCategories),
+    }));
+    await page.route('**/exams*', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([]),
+    }));
+
     const routes = [
       { path: '/practica', ready: page.locator('#practica-specialties-list button').first() },
       { path: '/simulacro/setup', ready: page.locator('#mock-exam-specialties-list button').first() },
@@ -68,50 +102,77 @@ test.describe('E2E tanda2: práctica', () => {
       expect(overlaps, `${route.path}: controles sin solaparse`).toBe(false);
     }
 
+    await page.evaluate(() => {
+      document.documentElement.setAttribute('theme', 'light');
+      localStorage.setItem('theme', 'light');
+    });
     await page.goto('/onboarding', { waitUntil: 'domcontentloaded' });
-    const selectedCategory = page.locator('.v2-btn-selectable').first();
-    await expect(selectedCategory).toBeVisible({ timeout: 12_000 });
-    if ((await selectedCategory.getAttribute('aria-pressed')) !== 'true') {
-      await selectedCategory.click();
-    }
-    const measureContrast = () => selectedCategory.evaluate((el) => {
+    const target = page.locator('.v2-btn-selectable').filter({ hasText: 'Pediatría' }).first();
+    await expect(target).toBeVisible({ timeout: 12_000 });
+    await target.click();
+    await expect(target).toHaveAttribute('aria-pressed', 'true');
+    const targetBox = await target.boundingBox();
+    expect(targetBox).toBeTruthy();
+    await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2);
+    await page.waitForTimeout(150);
+
+    const measureContrast = () => target.evaluate((el) => {
       const parse = (value) => {
         const match = value.match(/rgba?\(([^)]+)\)/);
         if (!match) return null;
         const parts = match[1].split(/[\s,/]+/).map(Number);
         return { r: parts[0], g: parts[1], b: parts[2], a: parts[3] ?? 1 };
       };
+      const clamp = (value) => Math.max(0, Math.min(255, value));
       const luminance = ({ r, g, b }) => {
         const channel = (value) => {
-          const c = value / 255;
+          const c = clamp(value) / 255;
           return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
         };
         return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
       };
       const style = getComputedStyle(el);
-      const fg = parse(style.color);
-      const bg = parse(style.backgroundColor);
+      const filter = style.filter || 'none';
+      const brightnessMatch = filter.match(/brightness\(([^)]+)\)/);
+      const brightness = brightnessMatch ? Number(brightnessMatch[1]) : 1;
+      const rawFg = parse(style.color);
+      const rawBg = parse(style.backgroundColor);
+      const fg = {
+        r: clamp(rawFg.r * brightness),
+        g: clamp(rawFg.g * brightness),
+        b: clamp(rawFg.b * brightness),
+      };
+      const bg = {
+        r: clamp(rawBg.r * brightness),
+        g: clamp(rawBg.g * brightness),
+        b: clamp(rawBg.b * brightness),
+      };
       const l1 = luminance(fg);
       const l2 = luminance(bg);
       return {
+        rawFg,
+        rawBg,
         fg,
         bg,
-        filter: style.filter,
+        filter,
         ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
       };
     });
 
     const light = await measureContrast();
     expect(light.filter).toContain('brightness');
-    expect(light.ratio, 'contraste seleccionado en tema claro').toBeGreaterThanOrEqual(4.5);
+    expect(light.ratio, 'contraste seleccionado con hover en tema claro').toBeGreaterThanOrEqual(4.5);
 
     await page.evaluate(() => {
       document.documentElement.setAttribute('theme', 'dark');
       localStorage.setItem('theme', 'dark');
     });
-    await expect.poll(async () => (await measureContrast()).bg.r).not.toBe(light.bg.r);
+    await expect.poll(async () => (await measureContrast()).rawBg.r).not.toBe(light.rawBg.r);
+    await page.waitForTimeout(100);
     const dark = await measureContrast();
-    expect(dark.ratio, 'contraste seleccionado en tema oscuro').toBeGreaterThanOrEqual(4.5);
+    expect(dark.filter).toContain('brightness');
+    expect(dark.ratio, 'contraste seleccionado con hover en tema oscuro').toBeGreaterThanOrEqual(4.5);
+
     await page.evaluate(() => {
       document.documentElement.setAttribute('theme', 'light');
       localStorage.setItem('theme', 'light');
