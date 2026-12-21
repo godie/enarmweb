@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Switch } from 'react-router-dom';
 import V2MockExamSetup from '../pages/V2MockExamSetup';
 import ExamService from '../../services/ExamService';
@@ -79,6 +79,8 @@ describe('V2MockExamSetup', () => {
     renderPage();
 
     expect(await screen.findByText('No hay simulacros disponibles. Próximamente.')).toBeTruthy();
+    expect(screen.getByText('Aún no hay simulacros disponibles.')).toBeTruthy();
+    expect(screen.queryByText('Se habilitará cuando el examen tenga preguntas')).toBeNull();
     expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
   });
 
@@ -89,6 +91,53 @@ describe('V2MockExamSetup', () => {
     expect(await screen.findByText('No se pudieron cargar los simulacros disponibles.')).toBeTruthy();
     expect(screen.queryByText('Simulacro Urgencias')).toBeNull();
     expect(screen.queryByText('Simulacro Pediatria')).toBeNull();
+  });
+
+  it('does not show empty catalog copy or empty-exam hint when exams fail and allows retry', async () => {
+    ExamService.getExams.mockRejectedValueOnce(new Error('Network error'));
+    renderPage();
+
+    expect(await screen.findByText('No se pudieron cargar los simulacros disponibles.')).toBeTruthy();
+    expect(screen.queryByText('No hay simulacros disponibles. Próximamente.')).toBeNull();
+    expect(screen.queryByText('No hay simulacros disponibles para esta especialidad. Próximamente.')).toBeNull();
+    expect(screen.queryByText('Se habilitará cuando el examen tenga preguntas')).toBeNull();
+    expect(screen.getByText('Reintenta la carga para habilitar el simulacro.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
+
+    ExamService.getExams.mockResolvedValueOnce({ data: [mockExams[0]] });
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Simulacro Urgencias')).toBeTruthy();
+    expect(screen.queryByText('No se pudieron cargar los simulacros disponibles.')).toBeNull();
+  });
+
+  it('does not show empty catalog copy or empty-exam hint while exams are loading', async () => {
+    ExamService.loadCategories.mockReturnValueOnce(new Promise(() => {}));
+    let resolveExams;
+    ExamService.getExams.mockReturnValueOnce(new Promise((resolve) => {
+      resolveExams = resolve;
+    }));
+    renderPage();
+
+    expect(screen.getByText('Cargando simulacros…')).toBeTruthy();
+    expect(screen.queryByText('No hay simulacros disponibles. Próximamente.')).toBeNull();
+    expect(screen.queryByText('No hay simulacros disponibles para esta especialidad. Próximamente.')).toBeNull();
+    expect(screen.queryByText('Se habilitará cuando el examen tenga preguntas')).toBeNull();
+    expect(screen.getByText('Cargando simulacros disponibles…')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
+
+    await act(async () => {
+      resolveExams({ data: [mockExams[0]] });
+    });
+    expect(await screen.findByText('Simulacro Urgencias')).toBeTruthy();
+    expect(screen.getByText('Se habilitará cuando elijas un simulacro con preguntas')).toBeTruthy();
+  });
+
+  it('asks to choose a loaded exam with questions before starting', async () => {
+    renderPage();
+    expect(await screen.findByText('Simulacro Urgencias')).toBeTruthy();
+    expect(screen.getByText('Se habilitará cuando elijas un simulacro con preguntas')).toBeTruthy();
+    expect(screen.queryByText('Se habilitará cuando el examen tenga preguntas')).toBeNull();
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
   });
   it('disables exams without questions and never selects or starts them', async () => {
     const emptyExam = { id: 12, name: 'Simulacro Vacío', category_id: 1, time_limit: 30, passing_score: 60, exam_questions: [] };

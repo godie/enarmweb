@@ -128,9 +128,18 @@ const V2MockExamSetup = () => {
   const selectedCategoryName = allSpecialties.find((cat) => String(cat.id) === String(selectedCategory))?.name;
   const questionCount = getExamQuestionCount(selectedExam);
   const hasSelectableExam = filteredExams.some((exam) => !isExamExplicitlyEmpty(exam));
-  const summaryHint = hasSelectableExam
-    ? 'Se habilitará cuando elijas un simulacro con preguntas'
-    : 'Se habilitará cuando el examen tenga preguntas';
+  const summaryHint = (() => {
+    if (loading) return 'Cargando simulacros disponibles…';
+    if (examsError) return 'Reintenta la carga para habilitar el simulacro.';
+    if (filteredExams.length === 0) {
+      return exams.length === 0
+        ? 'Aún no hay simulacros disponibles.'
+        : 'No hay simulacros disponibles para esta especialidad.';
+    }
+    return hasSelectableExam
+      ? 'Se habilitará cuando elijas un simulacro con preguntas'
+      : 'Se habilitará cuando el examen tenga preguntas';
+  })();
 
   return (
     <div className='v2-page-wide'>
@@ -237,7 +246,7 @@ const V2MockExamSetup = () => {
             )}
             {loading ? (
               <p className='v2-body-medium v2-opacity-70' role='status'>Cargando simulacros…</p>
-            ) : filteredExams.length === 0 ? (
+            ) : examsError ? null : filteredExams.length === 0 ? (
               <div className='v2-empty-state v2-opacity-70'>
                 <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>quiz</i>
                 <p className='v2-body-large'>
