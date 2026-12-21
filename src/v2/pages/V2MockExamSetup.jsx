@@ -5,6 +5,8 @@ import UserExamService from '../../services/UserExamService';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
+const getQuestionCount = (exam) => (Array.isArray(exam?.exam_questions) ? exam.exam_questions.length : 0);
+
 const V2MockExamSetup = () => {
   const [exams, setExams] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -85,12 +87,14 @@ const V2MockExamSetup = () => {
   };
 
   const handleSelectExam = (examId) => {
+    const exam = filteredExams.find((item) => item.id === examId);
+    if (!exam || getQuestionCount(exam) === 0) return;
     setSelectedExamId(examId);
     setStartError(null);
   };
 
   const handleStart = async () => {
-    if (!selectedExam) return;
+    if (!selectedExam || getQuestionCount(selectedExam) === 0) return;
     setStarting(true);
     setStartError(null);
     try {
@@ -107,7 +111,7 @@ const V2MockExamSetup = () => {
   };
 
   const selectedCategoryName = allSpecialties.find((cat) => String(cat.id) === String(selectedCategory))?.name;
-  const questionCount = selectedExam?.exam_questions?.length ?? 0;
+  const questionCount = getQuestionCount(selectedExam);
 
   return (
     <div className='v2-page-medium'>
@@ -192,21 +196,27 @@ const V2MockExamSetup = () => {
             <div className='v2-flex-col v2-gap-12'>
               {filteredExams.map((exam) => {
                 const active = selectedExamId === exam.id;
-                const count = exam.exam_questions?.length ?? 0;
+                const count = getQuestionCount(exam);
+                const unavailable = count === 0;
                 return (
                   <button
                     key={exam.id}
                     type='button'
                     aria-pressed={active}
+                    disabled={unavailable}
                     onClick={() => handleSelectExam(exam.id)}
                     className={`v2-btn-selectable v2-flex-col v2-gap-8 ${active ? 'v2-selected' : ''}`}
                     style={{ alignItems: 'flex-start', textAlign: 'left' }}
+                    title={unavailable ? 'Este examen aún no tiene preguntas' : undefined}
                   >
                     <span className='v2-title-medium'>{exam.name}</span>
                     <span className='v2-label-medium'>{count} preguntas</span>
                     <span className='v2-label-medium'>
                       {exam.time_limit ? `${exam.time_limit} min` : 'Tiempo: Próximamente'}
                     </span>
+                    {unavailable && (
+                      <span className='v2-label-medium'>En preparación · sin preguntas</span>
+                    )}
                   </button>
                 );
               })}
@@ -276,7 +286,7 @@ const V2MockExamSetup = () => {
             type='button'
             className='v2-btn-filled v2-btn-full v2-btn-justify-center v2-mt-24'
             onClick={handleStart}
-            disabled={!selectedExam || starting}
+            disabled={!selectedExam || questionCount === 0 || starting}
           >
             {starting ? 'Iniciando...' : 'Comenzar Simulacro'}
             <i className='material-icons' aria-hidden='true'>play_arrow</i>

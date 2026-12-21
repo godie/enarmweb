@@ -90,4 +90,22 @@ describe('V2MockExamSetup', () => {
     expect(screen.queryByText('Simulacro Urgencias')).toBeNull();
     expect(screen.queryByText('Simulacro Pediatria')).toBeNull();
   });
+  it('disables exams without questions and never selects or starts them', async () => {
+    const emptyExam = { id: 12, name: 'Simulacro Vacío', category_id: 1, time_limit: 30, passing_score: 60, exam_questions: [] };
+    ExamService.getExams.mockResolvedValueOnce({ data: [...mockExams, emptyExam] });
+    renderPage();
+
+    const emptyName = await screen.findByText('Simulacro Vacío');
+    const emptyButton = emptyName.closest('button');
+    expect(emptyButton).toBeTruthy();
+    expect(emptyButton.disabled).toBe(true);
+    expect(emptyButton.textContent).toContain('0 preguntas');
+    expect(emptyButton.textContent).toMatch(/En preparación|sin preguntas/i);
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
+
+    fireEvent.click(emptyButton);
+    expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
+    expect(UserExamService.startExam).not.toHaveBeenCalled();
+  });
+
 });

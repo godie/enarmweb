@@ -37,6 +37,10 @@ test.describe('E2E tanda2: simulacro', () => {
         }).first();
         await expect(card).toBeVisible();
         await expect(card).toContainText(`${count} preguntas`);
+        if (count === 0) {
+          await expect(card).toBeDisabled();
+          await expect(card).toContainText(/En preparación|sin preguntas/i);
+        }
       }
     }
   });
