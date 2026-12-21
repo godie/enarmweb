@@ -88,9 +88,16 @@ jobs:
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
 
-      - name: Add remote host to known_hosts
+      - name: Write pinned SSH known_hosts
+        env:
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
-          ssh-keyscan -p ${{ secrets.REMOTE_PORT }} ${{ secrets.REMOTE_HOST }} >> ~/.ssh/known_hosts
+          if [ -z "$(printf '%s' "$SSH_KNOWN_HOSTS" | tr -d '[:space:]')" ]; then
+            echo "ERROR: SSH_KNOWN_HOSTS secret is not configured in the 'producto' GitHub environment." >&2
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
       - name: Ensure rsync is available
@@ -103,7 +110,7 @@ jobs:
           REMOTE_PORT: ${{ secrets.REMOTE_PORT }}
           REMOTE_TARGET: ${{ secrets.REMOTE_TARGET }}
         run: |
-          RSYNC_SSH="ssh -i ~/.ssh/deploy_key -p ${REMOTE_PORT} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          RSYNC_SSH="ssh -i ~/.ssh/deploy_key -p ${REMOTE_PORT} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts"
           SRC="dist/"
           DEST="${REMOTE_USER}@${REMOTE_HOST}:${REMOTE_TARGET}"
           ARGS="-az --delete --chmod=Du=rwx,Dg=rx,Fu=rw,Fg=r --partial --progress "
@@ -129,7 +136,7 @@ jobs:
           REMOTE_TARGET: ${{ secrets.REMOTE_TARGET }}
         run: |
           # las rutas se expanden en el runner; falla el job si .htaccess no llegó
-          ssh -i ~/.ssh/deploy_key -p ${REMOTE_PORT} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes ${REMOTE_USER}@${REMOTE_HOST} \
+          ssh -i ~/.ssh/deploy_key -p ${REMOTE_PORT} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts ${REMOTE_USER}@${REMOTE_HOST} \
             "test -f ${REMOTE_TARGET}/.htaccess && chmod 644 ${REMOTE_TARGET}/.htaccess"
 
       - name: Clean up SSH key
