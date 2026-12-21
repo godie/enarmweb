@@ -1,15 +1,22 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError } from '../../services/AlertService';
+import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 const DESCRIPTION_MAX_LENGTH = 2000;
 const QUESTION_MAX_LENGTH = 1000;
 
+let clientKeyCounter = 0;
+const createClientKey = (prefix) => {
+  clientKeyCounter += 1;
+  return `${prefix}-new-${clientKeyCounter}`;
+};
+
 const createEmptyAnswer = () => ({
   id: 0,
+  clientKey: createClientKey('answer'),
   text: '',
   is_correct: false,
   description: '',
@@ -17,6 +24,7 @@ const createEmptyAnswer = () => ({
 
 const createEmptyQuestion = () => ({
   id: 0,
+  clientKey: createClientKey('question'),
   text: '',
   answers: [createEmptyAnswer(), createEmptyAnswer(), createEmptyAnswer(), createEmptyAnswer()],
   removedAnswerIds: [],
@@ -35,8 +43,10 @@ const mapLoadedAnswers = (answers) => {
   return (Array.isArray(answers) ? answers : []).map((answer) => {
     const isCorrect = Boolean(answer?.is_correct) && !correctAssigned;
     if (isCorrect) correctAssigned = true;
+    const id = Number(answer?.id) > 0 ? Number(answer.id) : 0;
     return {
-      id: Number(answer?.id) > 0 ? Number(answer.id) : 0,
+      id,
+      clientKey: id > 0 ? `answer-${id}` : createClientKey('answer'),
       text: answer?.text || '',
       is_correct: isCorrect,
       description: answer?.description || '',
@@ -49,13 +59,31 @@ const mapLoadedCase = (data) => ({
   category_id: data?.category_id != null ? String(data.category_id) : '',
   status: data?.status || 'pending',
   description: data?.description || '',
-  questions: (Array.isArray(data?.questions) ? data.questions : []).map((question) => ({
-    id: Number(question?.id) > 0 ? Number(question.id) : 0,
-    text: question?.text || '',
-    answers: mapLoadedAnswers(question?.answers),
-    removedAnswerIds: [],
-  })),
+  questions: (Array.isArray(data?.questions) ? data.questions : []).map((question) => {
+    const id = Number(question?.id) > 0 ? Number(question.id) : 0;
+    return {
+      id,
+      clientKey: id > 0 ? `question-${id}` : createClientKey('question'),
+      text: question?.text || '',
+      answers: mapLoadedAnswers(question?.answers),
+      removedAnswerIds: [],
+    };
+  }),
 });
+
+const getApiErrorMessage = (err) => {
+  const data = err?.response?.data;
+  if (Array.isArray(data?.errors)) {
+    const joined = data.errors
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter(Boolean)
+      .join(' ');
+    if (joined) return joined;
+  }
+  if (typeof data?.errors === 'string' && data.errors.trim()) return data.errors.trim();
+  if (typeof data?.error === 'string' && data.error.trim()) return data.error.trim();
+  return null;
+};
 
 const ERROR_VALIDATION = 'Completa los campos obligatorios marcados con * y selecciona una respuesta correcta antes de guardar.';
 const ERROR_SAVE = 'No se pudo guardar el caso clínico. Intenta de nuevo.';
@@ -75,6 +103,10 @@ const V2AdminCasoForm = () => {
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+  const isDirtyRef = useRef(false);
+  const markDirty = useCallback(() => {
+    isDirtyRef.current = true;
+  }, []);
 
   const loadCategories = useCallback(async () => {
     setCategoriesLoading(true);
@@ -100,6 +132,7 @@ const V2AdminCasoForm = () => {
       const data = response?.data || {};
       setForm(mapLoadedCase(data));
       setRemovedQuestionIds([]);
+      isDirtyRef.current = false;
     } catch (err) {
       console.error('Error loading clinical case:', err?.response?.status ?? err?.message ?? 'sin estado');
       setLoadError('No se pudo cargar el caso clínico.');
@@ -113,13 +146,37 @@ const V2AdminCasoForm = () => {
     if (isEdit) loadCase();
   }, [loadCategories, loadCase, isEdit]);
 
+  useEffect(() => {
+    const handleBeforeUnload = (event) => {
+      if (!isDirtyRef.current) return undefined;
+      event.preventDefault();
+      event.returnValue = '';
+      return '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
+
+  useEffect(() => {
+    if (typeof history?.block !== 'function') return undefined;
+    const unblock = history.block(() => {
+      if (!isDirtyRef.current) return undefined;
+      return 'Tienes cambios sin guardar. ¿Deseas salir de esta página?';
+    });
+    return () => {
+      if (typeof unblock === 'function') unblock();
+    };
+  }, [history]);
+
   const handleFieldChange = (event) => {
     const { name, value } = event.target;
+    markDirty();
     setForm((prev) => ({ ...prev, [name]: value }));
     setFormError(null);
   };
 
   const updateQuestion = (questionIndex, updater) => {
+    markDirty();
     setForm((prev) => ({
       ...prev,
       questions: prev.questions.map((question, index) => (
@@ -130,6 +187,7 @@ const V2AdminCasoForm = () => {
   };
 
   const addQuestion = () => {
+    markDirty();
     setForm((prev) => ({ ...prev, questions: [...prev.questions, createEmptyQuestion()] }));
     setFormError(null);
   };
@@ -139,6 +197,7 @@ const V2AdminCasoForm = () => {
     if (target?.id > 0) {
       setRemovedQuestionIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
     }
+    markDirty();
     setForm((prev) => ({
       ...prev,
       questions: prev.questions.filter((_, index) => index !== questionIndex),
@@ -234,18 +293,30 @@ const V2AdminCasoForm = () => {
     setSaving(true);
     try {
       await ExamService.saveCaso(buildPayload());
+      isDirtyRef.current = false;
       await alertSuccess('Caso Clínico', 'Se ha guardado correctamente');
       history.push('/admin/casos/1');
     } catch (err) {
       console.error('Error saving clinical case:', err?.response?.status ?? err?.message ?? 'sin estado');
-      alertError('Caso Clínico', 'Ha ocurrido un error, no se pudo guardar');
-      setFormError(ERROR_SAVE);
+      const apiError = getApiErrorMessage(err);
+      alertError('Caso Clínico', apiError || 'Ha ocurrido un error, no se pudo guardar');
+      setFormError(apiError || ERROR_SAVE);
     } finally {
       setSaving(false);
     }
   };
 
-  const goBackToCases = () => history.push('/admin/casos/1');
+  const goBackToCases = async () => {
+    if (isDirtyRef.current) {
+      const confirmed = await confirmDialog(
+        'Cambios sin guardar',
+        '¿Deseas salir sin guardar los cambios de este caso clínico?'
+      );
+      if (!confirmed) return;
+    }
+    isDirtyRef.current = false;
+    history.push('/admin/casos/1');
+  };
 
   if (loading) {
     return (
@@ -393,7 +464,7 @@ const V2AdminCasoForm = () => {
           )}
 
           {form.questions.map((question, questionIndex) => (
-            <section className='v2-case-editor-question v2-bg-surface-variant v2-mb-16' key={`question-${questionIndex}`}>
+            <section className='v2-case-editor-question v2-bg-surface-variant v2-mb-16' key={question.clientKey}>
               <div className='v2-case-editor-question-header'>
                 <h3 className='v2-label-large v2-text-bold v2-text-primary v2-m-0'>Pregunta {questionIndex + 1}</h3>
                 <button
@@ -425,7 +496,7 @@ const V2AdminCasoForm = () => {
                 {question.answers.map((answer, answerIndex) => {
                   const answerKey = `${questionIndex}-${answerIndex}`;
                   return (
-                    <div className='v2-case-editor-answer' key={`answer-${answerKey}`}>
+                    <div className='v2-case-editor-answer' key={answer.clientKey}>
                       <div className='v2-case-editor-answer-header'>
                         <label htmlFor={`answer-text-${answerKey}`} className='v2-case-editor-answer-title'>
                           Respuesta {answerIndex + 1} *

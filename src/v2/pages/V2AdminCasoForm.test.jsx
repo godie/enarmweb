@@ -2,15 +2,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import V2AdminCasoForm from './V2AdminCasoForm';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError } from '../../services/AlertService';
+import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
+const mockHistory = {
+  push: mockPush,
+  goBack: vi.fn(),
+  block: vi.fn(),
+};
 let mockParams = {};
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
-    useHistory: () => ({ push: mockPush, goBack: vi.fn() }),
+    useHistory: () => mockHistory,
     useParams: () => mockParams,
   };
 });
@@ -19,6 +24,7 @@ vi.mock('../../services/ExamService');
 vi.mock('../../services/AlertService', () => ({
   alertSuccess: vi.fn(),
   alertError: vi.fn(),
+  confirmDialog: vi.fn(),
 }));
 
 const categories = [
@@ -63,7 +69,20 @@ describe('V2AdminCasoForm', () => {
     ExamService.saveCaso.mockResolvedValue({ data: { id: 99 } });
     alertSuccess.mockResolvedValue({ isConfirmed: true });
     alertError.mockResolvedValue({ isConfirmed: true });
+    confirmDialog.mockResolvedValue(true);
+    mockHistory.block.mockReset();
+    mockHistory.block.mockReturnValue(vi.fn());
   });
+
+  const fillValidForm = () => {
+    fireEvent.change(screen.getByLabelText(/Nombre del caso/i), { target: { value: 'Caso válido' } });
+    fireEvent.change(screen.getByLabelText(/Especialidad/i), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Descripción del caso/i), { target: { value: 'Descripción válida' } });
+    fireEvent.change(screen.getByLabelText('Texto de la pregunta *'), { target: { value: '¿Pregunta válida?' } });
+    const answers = screen.getAllByLabelText(/^Respuesta \d+ \*$/);
+    answers.forEach((input, index) => fireEvent.change(input, { target: { value: `Opción ${index + 1}` } }));
+    fireEvent.click(screen.getAllByLabelText('¿Es la respuesta correcta?')[0]);
+  };
 
   it('renders the approved new case editor with one question and four empty options', async () => {
     renderPage();
@@ -253,5 +272,67 @@ describe('V2AdminCasoForm', () => {
     mockPush.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(mockPush).toHaveBeenCalledWith('/admin/casos/1');
+  });
+  it.each([
+    ['errors array', { errors: ['La respuesta correcta ya fue confirmada', 'No se puede cambiar la clave'] }, 'La respuesta correcta ya fue confirmada No se puede cambiar la clave'],
+    ['error string', { error: 'La pregunta no puede estar asociada a un caso y una categoría' }, 'La pregunta no puede estar asociada a un caso y una categoría'],
+  ])('shows the API 422 message from %s before the generic save error', async (_label, responseData, expectedMessage) => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo caso clínico' });
+    await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+    fillValidForm();
+    ExamService.saveCaso.mockRejectedValueOnce({ response: { status: 422, data: responseData } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Caso Clínico', expectedMessage));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(expectedMessage);
+    expect(alert).not.toHaveTextContent('No se pudo guardar el caso clínico. Intenta de nuevo.');
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('guards unsaved changes with beforeunload and confirms before leaving from Volver or Cancelar', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo caso clínico' });
+    await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+
+    const cleanUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+    expect(mockHistory.block).toHaveBeenCalledTimes(1);
+    const blockCallback = mockHistory.block.mock.calls[0][0];
+    expect(blockCallback({ pathname: '/admin/casos/1' }, 'PUSH')).toBeUndefined();
+
+    fireEvent.change(screen.getByLabelText(/Nombre del caso/i), { target: { value: 'Borrador sin guardar' } });
+
+    const dirtyUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+    expect(blockCallback({ pathname: '/admin/casos/1' }, 'PUSH')).toBeTruthy();
+
+    confirmDialog.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: /Volver/i }));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(mockPush).not.toHaveBeenCalled();
+
+    confirmDialog.mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/admin/casos/1'));
+  });
+
+  it('clears the dirty guard after a successful save', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo caso clínico' });
+    await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+    fillValidForm();
+    const blockCallback = mockHistory.block.mock.calls[0][0];
+    expect(blockCallback({ pathname: '/admin/casos/1' }, 'PUSH')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/admin/casos/1'));
+    expect(blockCallback({ pathname: '/admin/casos/1' }, 'PUSH')).toBeUndefined();
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
   });
 });

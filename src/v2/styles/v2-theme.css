@@ -3339,6 +3339,7 @@ button:focus-visible,
   .v2-case-editor-correct-toggle {
     grid-column: 1 / -1;
     grid-row: 2;
+    min-height: 44px;
   }
 
   .v2-case-editor-answer-delete {
