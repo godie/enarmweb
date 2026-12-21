@@ -34,6 +34,17 @@ describe('V2AdminEspecialidades', () => {
     expect(screen.getByText('Mostrando 1–1 de 1 especialidades')).toBeTruthy();
   });
 
+  it('renders a V2 table without Materialize classes', async () => {
+    const { container } = renderPage();
+    await waitFor(() => expect(screen.getByText('Cardiología')).toBeTruthy());
+
+    const table = container.querySelector('table');
+    expect(table.className).toContain('v2-table');
+    expect(table.className).not.toContain('highlight');
+    expect(table.className).not.toContain('responsive-table');
+    expect(table.parentElement.className).toContain('v2-table-wrap');
+  });
+
   it('shows empty state', async () => {
     ExamService.loadCategories.mockResolvedValue({ data: [] });
     renderPage();

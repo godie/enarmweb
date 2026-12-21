@@ -115,49 +115,51 @@ const V2AdminLogros = () => {
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
-                <table className="highlight responsive-table v2-table">
-                    <thead className="v2-bg-surface-variant">
-                        <tr>
-                            <th className="v2-label-medium v2-px-24 v2-py-16">Nombre</th>
-                            <th className="v2-label-medium">Descripción</th>
-                            <th className="v2-label-medium">Puntos</th>
-                            <th className="v2-label-medium v2-text-right">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {loading ? (
-                            <tr><td colSpan="4" className="v2-text-center v2-p-40" role="status" aria-label="Cargando logros">Cargando…</td></tr>
-                        ) : visible.length === 0 ? (
-                            <tr><td colSpan="4" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">{logros.length === 0 ? 'No hay logros configurados.' : 'No se encontraron logros.'}</p></td></tr>
-                        ) : visible.map((logro) => (
-                            <tr key={logro.id}>
-                                <td className="v2-body-medium v2-px-24">{logro.name}</td>
-                                <td className="v2-body-medium">{logro.description}</td>
-                                <td className="v2-body-medium">{logro.points}</td>
-                                <td className="v2-text-right v2-px-24">
-                                    <V2RowActions
-                                        actions={[
-                                            {
-                                                key: 'edit',
-                                                label: `Editar logro ${logro.name}`,
-                                                icon: 'edit',
-                                                to: `/admin/logros/edit/${logro.id}`,
-                                            },
-                                            {
-                                                key: 'delete',
-                                                label: `Eliminar logro ${logro.name}`,
-                                                icon: 'delete',
-                                                danger: true,
-                                                onClick: () => onDelete(logro),
-                                                disabled: deletingId === logro.id,
-                                            },
-                                        ]}
-                                    />
-                                </td>
+                <div className="v2-table-wrap">
+                    <table className="v2-table">
+                        <thead className="v2-bg-surface-variant">
+                            <tr>
+                                <th className="v2-label-medium v2-px-24 v2-py-16">Nombre</th>
+                                <th className="v2-label-medium">Descripción</th>
+                                <th className="v2-label-medium">Puntos</th>
+                                <th className="v2-label-medium v2-text-right">Acciones</th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {loading ? (
+                                <tr><td colSpan="4" className="v2-text-center v2-p-40" role="status" aria-label="Cargando logros">Cargando…</td></tr>
+                            ) : visible.length === 0 ? (
+                                <tr><td colSpan="4" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">{logros.length === 0 ? 'No hay logros configurados.' : 'No se encontraron logros.'}</p></td></tr>
+                            ) : visible.map((logro) => (
+                                <tr key={logro.id}>
+                                    <td className="v2-body-medium v2-px-24">{logro.name}</td>
+                                    <td className="v2-body-medium">{logro.description}</td>
+                                    <td className="v2-body-medium">{logro.points}</td>
+                                    <td className="v2-text-right v2-px-24">
+                                        <V2RowActions
+                                            actions={[
+                                                {
+                                                    key: 'edit',
+                                                    label: `Editar logro ${logro.name}`,
+                                                    icon: 'edit',
+                                                    to: `/admin/logros/edit/${logro.id}`,
+                                                },
+                                                {
+                                                    key: 'delete',
+                                                    label: `Eliminar logro ${logro.name}`,
+                                                    icon: 'delete',
+                                                    danger: true,
+                                                    onClick: () => onDelete(logro),
+                                                    disabled: deletingId === logro.id,
+                                                },
+                                            ]}
+                                        />
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             </div>
             <V2TableFooter start={visible.length ? 1 : 0} end={visible.length} total={filtered.length} itemLabel="logros" />
         </div>

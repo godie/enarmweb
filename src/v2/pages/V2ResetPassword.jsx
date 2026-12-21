@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useHistory, useLocation, Link } from 'react-router-dom';
 import PasswordService from '../../services/PasswordService';
-import CustomPreloader from '../../components/custom/CustomPreloader';
+import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
 const extractResetToken = (location) =>
@@ -79,7 +79,7 @@ const V2ResetPassword = () => {
     if (validating) {
       return (
         <div className='v2-center-state v2-py-40'>
-          <CustomPreloader color="green" size="big" />
+          <V2Spinner size='big' />
         </div>
       );
     }
@@ -157,7 +157,7 @@ const V2ResetPassword = () => {
         <button type='submit' className='v2-btn-filled v2-btn-full v2-btn-h-56' disabled={loading}>
           {loading ? (
             <span className='v2-flex-align-center v2-gap-12'>
-              <CustomPreloader size='small' />
+              <V2Spinner size='small' />
               Guardando...
             </span>
           ) : (
