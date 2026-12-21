@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import V2SessionSummary from './V2SessionSummary';
 import LeaderboardService from '../../services/LeaderboardService';
 import Auth from '../../modules/Auth';
@@ -42,6 +42,11 @@ describe('V2SessionSummary', () => {
     Auth.getUserInfo.mockReturnValue({ id: '123', name: 'García' });
     // Make service return a never-resolving promise to avoid act() warnings during initial render tests
     LeaderboardService.getNationalLeaderboard.mockReturnValue(new Promise(() => {}));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
   });
 
   it('renders correctly with session data', async () => {
@@ -156,6 +161,57 @@ describe('V2SessionSummary', () => {
     expect(mockHistoryPush).toHaveBeenCalledWith('/practica');
     fireEvent.click(screen.getByRole('button', { name: /Volver al Inicio/i }));
     expect(mockHistoryPush).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it.each([
+    ['solo totalQuestions', { totalQuestions: 5 }],
+    ['práctica sin xpEarned', { totalQuestions: 5, correctAnswers: 2, timeElapsed: 10 }],
+    ['solo score', { score: 2 }],
+    ['práctica con correctAnswers > totalQuestions', { totalQuestions: 5, correctAnswers: 6, xpEarned: 10, timeElapsed: 10 }],
+    ['simulacro con score > maxScore', { totalQuestions: 5, score: 8, maxScore: 5, timeElapsed: 10 }],
+    ['tiempo negativo', { totalQuestions: 5, correctAnswers: 2, xpEarned: 10, timeElapsed: -1 }],
+    ['totalQuestions cero', { totalQuestions: 0, correctAnswers: 0, xpEarned: 0, timeElapsed: 0 }]
+  ])('rejects partial or inconsistent session payload (%s) as no-session', (_, state) => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/simulacro/resumen', state }]}>
+        <V2SessionSummary />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/No hay una sesión para mostrar/i)).toBeTruthy();
+    expect(screen.queryByText('Respuestas Correctas')).toBeNull();
+    expect(screen.queryByText('Puntaje Obtenido')).toBeNull();
+    expect(LeaderboardService.getNationalLeaderboard).not.toHaveBeenCalled();
+  });
+
+  it('clears valid session state from history after reading it so a reload is honest', () => {
+    const staleState = { totalQuestions: 10, correctAnswers: 8, xpEarned: 400, timeElapsed: 120 };
+    window.history.replaceState({ key: 'summary-key', state: staleState }, '', '/simulacro/resumen');
+
+    const first = render(
+      <BrowserRouter>
+        <V2SessionSummary />
+      </BrowserRouter>
+    );
+    expect(screen.getAllByText(/80%/).length).toBeGreaterThan(0);
+    expect(window.history.state?.state).toBeNull();
+    first.unmount();
+
+    // Even if stale state is present again before a reload, a reload navigation is rejected.
+    LeaderboardService.getNationalLeaderboard.mockClear();
+    window.history.replaceState({ key: 'summary-key', state: staleState }, '', '/simulacro/resumen');
+    const navSpy = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'reload' }]);
+    render(
+      <BrowserRouter>
+        <V2SessionSummary />
+      </BrowserRouter>
+    );
+
+    expect(screen.getByText(/No hay una sesión para mostrar/i)).toBeTruthy();
+    expect(screen.queryByText('Respuestas Correctas')).toBeNull();
+    expect(screen.queryByText(/Buen trabajo, Dr\. García/i)).toBeNull();
+    expect(LeaderboardService.getNationalLeaderboard).not.toHaveBeenCalled();
+    navSpy.mockRestore();
   });
 
 });

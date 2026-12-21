@@ -223,4 +223,25 @@ test.describe('E2E tanda2: simulacro', () => {
     await expect(page.getByRole('button', { name: /Ir a Práctica/i })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
+  test('E2E tanda2 simulacro resumen: recarga con state previo no muestra una sesión vieja', async ({ page }) => {
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => {
+      window.history.replaceState(
+        {
+          key: 'e2e-stale-summary',
+          state: { totalQuestions: 10, correctAnswers: 8, xpEarned: 400, timeElapsed: 120, userId: 7 },
+        },
+        '',
+        '/simulacro/resumen'
+      );
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('heading', { name: 'Resumen de la Sesión' })).toBeVisible();
+    await expect(page.getByText(/No hay una sesión para mostrar/i)).toBeVisible();
+    await expect(page.getByText('Respuestas Correctas')).toHaveCount(0);
+    await expect(page.getByText('+400')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+
 });

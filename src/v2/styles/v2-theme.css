@@ -1046,9 +1046,15 @@ button:focus-visible,
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
   transition: background-color 0.2s ease, transform 0.1s ease;
   outline: none;
+}
+.v2-btn-ghost.v2-text-primary {
+  color: var(--md-sys-color-primary);
 }
 .v2-btn-ghost:hover:not(:disabled) {
   background-color: var(--md-sys-color-surface-variant);
