@@ -4,17 +4,20 @@ import { createRoot } from "react-dom/client";
 import "@materializecss-css";
 import "@materializecss/materialize";
 import "./index.css";
-import { GoogleTagManager, GTMRouteTracker } from './components/google/GoogleTagManager';
+import { GoogleTagManager, GTMRouteTracker, guardResetRouteNavigation } from './components/google/GoogleTagManager';
 import AppRoutes from "./routes/AppRoutes.jsx";
-import { BrowserRouter as Router } from "react-router-dom";
+import { Router } from "react-router-dom";
+import { createBrowserHistory } from "history";
 
 import * as serviceWorker from "./serviceWorker";
+
+const appHistory = guardResetRouteNavigation(createBrowserHistory());
 
 const container = document.getElementById("root");
 const root = createRoot(container);
 root.render(
   <React.StrictMode>
-    <Router>
+    <Router history={appHistory}>
       <GoogleTagManager gtmId="G-XH57C3M6CB" />
       <GTMRouteTracker />
       <AppRoutes />

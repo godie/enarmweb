@@ -1,15 +1,14 @@
 import { useEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
 import { useLocation } from 'react-router-dom';
+import { createLocation } from 'history';
 
 const RESET_PASSWORD_ROUTE_PATTERN = /^\/(?:v2\/)?reset-password(?:\/|$)/i;
 
-export const isResetPasswordRoute = (pathname = '') =>
-  RESET_PASSWORD_ROUTE_PATTERN.test(String(pathname || ''));
-
 const extractPathname = (urlOrPath) => {
   if (!urlOrPath) return '';
-  const raw = String(urlOrPath);
+  const raw = String(urlOrPath).trim();
+  if (!raw) return '';
   if (raw.startsWith('/')) {
     return raw.split(/[?#]/)[0];
   }
@@ -20,6 +19,19 @@ const extractPathname = (urlOrPath) => {
   }
 };
 
+const canonicalPathname = (urlOrPath) => {
+  const pathname = extractPathname(urlOrPath);
+  if (!pathname) return '';
+  try {
+    return createLocation(pathname).pathname;
+  } catch {
+    return pathname;
+  }
+};
+
+export const isResetPasswordRoute = (pathname = '') =>
+  RESET_PASSWORD_ROUTE_PATTERN.test(canonicalPathname(pathname));
+
 const sanitizePageLocation = (pageLocation) => {
   if (!pageLocation) return pageLocation;
   const raw = String(pageLocation);
@@ -29,6 +41,94 @@ const sanitizePageLocation = (pageLocation) => {
   } catch {
     return raw.split(/[?#]/)[0];
   }
+};
+
+const sanitizePageReferrer = (pageReferrer) => {
+  const raw =
+    pageReferrer === undefined
+      ? typeof document !== 'undefined'
+        ? document.referrer
+        : ''
+      : pageReferrer;
+  if (!raw) return '';
+  try {
+    const parsed = new URL(String(raw).trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    if (!parsed.origin || parsed.origin === 'null') return '';
+    if (isResetPasswordRoute(parsed.pathname)) return '';
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return '';
+  }
+};
+
+export const browserNavigation = {
+  assign: (url) => window.location.assign(url),
+  replace: (url) => window.location.replace(url),
+  replaceState: (state, title, url) => window.history.replaceState(state, title, url),
+  reload: () => window.location.reload()
+};
+
+export const guardResetRouteNavigation = (history) => {
+  const originalPush = history.push;
+  const originalReplace = history.replace;
+
+  const resolveDestination = (to, state) => {
+    const location = createLocation(to, state, undefined, history.location);
+    const href = history.createHref(location);
+    let target;
+    try {
+      target = new URL(href, window.location.href);
+    } catch {
+      return null;
+    }
+    if (target.origin !== window.location.origin) return null;
+    return {
+      location,
+      href,
+      target,
+      pathname: canonicalPathname(target.pathname)
+    };
+  };
+
+  const isolate = (method, to, state) => {
+    const destination = resolveDestination(to, state);
+    if (!destination) return false;
+
+    const currentPathname = canonicalPathname(history.location?.pathname);
+    const currentIsReset = isResetPasswordRoute(currentPathname);
+    const targetIsReset = isResetPasswordRoute(destination.pathname);
+    if (!currentIsReset && !targetIsReset) return false;
+
+    if (
+      currentIsReset &&
+      targetIsReset &&
+      destination.pathname === currentPathname
+    ) {
+      browserNavigation.replaceState(history.location?.state, '', destination.href);
+      browserNavigation.reload();
+      return true;
+    }
+
+    if (method === 'replace') {
+      browserNavigation.replace(destination.target.href);
+    } else {
+      browserNavigation.assign(destination.target.href);
+    }
+    return true;
+  };
+
+  history.push = (to, state) => {
+    if (isolate('push', to, state)) return;
+    return originalPush.call(history, to, state);
+  };
+
+  history.replace = (to, state) => {
+    if (isolate('replace', to, state)) return;
+    return originalReplace.call(history, to, state);
+  };
+
+  return history;
 };
 
 // Componente principal de GTM
@@ -96,16 +196,26 @@ export const useGTMEvent = () => {
   const pushEvent = useCallback((eventData) => {
     const currentPath =
       location?.pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
-    const targetPath = eventData?.page_path || extractPathname(eventData?.page_location);
+    const targets = [
+      currentPath,
+      eventData?.page_path,
+      eventData?.page_location
+    ];
 
-    if (isResetPasswordRoute(currentPath) || isResetPasswordRoute(targetPath)) {
+    if (targets.some((target) => isResetPasswordRoute(target))) {
       return;
     }
 
     if (typeof window !== 'undefined' && window.dataLayer) {
       const sanitizedEvent =
-        eventData?.event === 'page_view' && eventData?.page_location
-          ? { ...eventData, page_location: sanitizePageLocation(eventData.page_location) }
+        eventData?.event === 'page_view'
+          ? {
+              ...eventData,
+              ...(eventData.page_location
+                ? { page_location: sanitizePageLocation(eventData.page_location) }
+                : {}),
+              page_referrer: sanitizePageReferrer(eventData.page_referrer)
+            }
           : eventData;
       window.dataLayer.push(sanitizedEvent);
     } else {
@@ -132,6 +242,7 @@ export const GTMRouteTracker = () => {
       event: 'page_view',
       page_path: location.pathname,
       page_location: `${window.location.origin}${location.pathname}`,
+      page_referrer: sanitizePageReferrer(document.referrer),
       page_title: document.title,
       timestamp: new Date().toISOString()
     });
