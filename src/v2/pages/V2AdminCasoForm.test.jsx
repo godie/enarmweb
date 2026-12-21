@@ -335,4 +335,133 @@ describe('V2AdminCasoForm', () => {
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(false);
   });
+  it('loads a question with 2 correct answers preserving flags, warns, blocks save until admin picks one', async () => {
+    mockParams = { identificador: '55' };
+    ExamService.getCaso.mockResolvedValueOnce({
+      data: {
+        ...loadedCase,
+        questions: [
+          {
+            id: 201,
+            text: '¿Pregunta con dos correctas?',
+            answers: [
+              { id: 301, text: 'Respuesta A', is_correct: true, description: 'Justificación A' },
+              { id: 302, text: 'Respuesta B', is_correct: true, description: 'Justificación B' },
+            ],
+          },
+        ],
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Editar caso clínico' })).toBeTruthy();
+    expect(await screen.findByText('Esta pregunta tiene 2 respuestas correctas; elige una antes de guardar')).toBeTruthy();
+    const radios = screen.getAllByLabelText('¿Es la respuesta correcta?');
+    expect(radios[0].checked).toBe(true);
+    expect(radios[1].checked).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+    expect(await screen.findByText('Elige una sola respuesta correcta en las preguntas marcadas antes de guardar.')).toBeTruthy();
+    expect(ExamService.saveCaso).not.toHaveBeenCalled();
+
+    fireEvent.click(radios[0]);
+    await waitFor(() => expect(screen.queryByText('Esta pregunta tiene 2 respuestas correctas; elige una antes de guardar')).toBeNull());
+    expect(radios[0].checked).toBe(true);
+    expect(radios[1].checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+
+    await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(1));
+    const payload = ExamService.saveCaso.mock.calls[0][0];
+    expect(payload.questions_attributes).toEqual([
+      {
+        id: 201,
+        text: '¿Pregunta con dos correctas?',
+        answers_attributes: [
+          { id: 301, text: 'Respuesta A', is_correct: true, description: 'Justificación A' },
+          { id: 302, text: 'Respuesta B', is_correct: false, description: 'Justificación B' },
+        ],
+      },
+    ]);
+    expect(mockPush).toHaveBeenCalledWith('/admin/casos/1');
+  });
+
+  it('loads a question with 0 correct answers preserving flags, warns, blocks save until admin picks one', async () => {
+    mockParams = { identificador: '55' };
+    ExamService.getCaso.mockResolvedValueOnce({
+      data: {
+        ...loadedCase,
+        questions: [
+          {
+            id: 201,
+            text: '¿Pregunta sin correcta?',
+            answers: [
+              { id: 301, text: 'Respuesta A', is_correct: false, description: '' },
+              { id: 302, text: 'Respuesta B', is_correct: false, description: '' },
+            ],
+          },
+        ],
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Editar caso clínico' })).toBeTruthy();
+    expect(await screen.findByText('Esta pregunta tiene 0 respuestas correctas; elige una antes de guardar')).toBeTruthy();
+    const radios = screen.getAllByLabelText('¿Es la respuesta correcta?');
+    expect(radios[0].checked).toBe(false);
+    expect(radios[1].checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+    expect(await screen.findByText('Elige una sola respuesta correcta en las preguntas marcadas antes de guardar.')).toBeTruthy();
+    expect(ExamService.saveCaso).not.toHaveBeenCalled();
+
+    fireEvent.click(radios[1]);
+    await waitFor(() => expect(screen.queryByText('Esta pregunta tiene 0 respuestas correctas; elige una antes de guardar')).toBeNull());
+    expect(radios[0].checked).toBe(false);
+    expect(radios[1].checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+
+    await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(1));
+    const payload = ExamService.saveCaso.mock.calls[0][0];
+    expect(payload.questions_attributes).toEqual([
+      {
+        id: 201,
+        text: '¿Pregunta sin correcta?',
+        answers_attributes: [
+          { id: 301, text: 'Respuesta A', is_correct: false, description: '' },
+          { id: 302, text: 'Respuesta B', is_correct: true, description: '' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps untouched valid loaded questions byte-identical in the payload without warnings', async () => {
+    mockParams = { identificador: '55' };
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Editar caso clínico' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByLabelText(/Nombre del caso/i)).toHaveValue('Caso viejo'));
+    expect(screen.queryByText(/Esta pregunta tiene/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+    await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(1));
+    const payload = ExamService.saveCaso.mock.calls[0][0];
+    expect(payload.questions_attributes).toEqual([
+      {
+        id: 201,
+        text: '¿Pregunta vieja?',
+        answers_attributes: [
+          { id: 301, text: 'Respuesta A', is_correct: true, description: 'Justificación A' },
+          { id: 302, text: 'Respuesta B', is_correct: false, description: '' },
+        ],
+      },
+      {
+        id: 202,
+        text: '¿Pregunta dos?',
+        answers_attributes: [
+          { id: 303, text: 'Respuesta C', is_correct: false, description: '' },
+          { id: 304, text: 'Respuesta D', is_correct: true, description: 'Justificación D' },
+        ],
+      },
+    ]);
+  });
 });

@@ -38,21 +38,16 @@ const createInitialForm = () => ({
   questions: [createEmptyQuestion()],
 });
 
-const mapLoadedAnswers = (answers) => {
-  let correctAssigned = false;
-  return (Array.isArray(answers) ? answers : []).map((answer) => {
-    const isCorrect = Boolean(answer?.is_correct) && !correctAssigned;
-    if (isCorrect) correctAssigned = true;
-    const id = Number(answer?.id) > 0 ? Number(answer.id) : 0;
-    return {
-      id,
-      clientKey: id > 0 ? `answer-${id}` : createClientKey('answer'),
-      text: answer?.text || '',
-      is_correct: isCorrect,
-      description: answer?.description || '',
-    };
-  });
-};
+const mapLoadedAnswers = (answers) => (Array.isArray(answers) ? answers : []).map((answer) => {
+  const id = Number(answer?.id) > 0 ? Number(answer.id) : 0;
+  return {
+    id,
+    clientKey: id > 0 ? `answer-${id}` : createClientKey('answer'),
+    text: answer?.text || '',
+    is_correct: Boolean(answer?.is_correct),
+    description: answer?.description || '',
+  };
+});
 
 const mapLoadedCase = (data) => ({
   name: data?.name || '',
@@ -244,15 +239,27 @@ const V2AdminCasoForm = () => {
     }));
   };
 
-  const validateForm = () => {
-    if (!form.name.trim() || !form.category_id || !form.description.trim()) return false;
-    if (form.questions.length === 0) return false;
-    return form.questions.every((question) => (
-      question.text.trim().length > 0
-      && question.answers.length > 0
-      && question.answers.every((answer) => answer.text.trim().length > 0)
-      && question.answers.filter((answer) => answer.is_correct).length === 1
+  const getCorrectCount = (question) => question.answers.filter((answer) => answer.is_correct).length;
+
+  const getValidationError = () => {
+    const hasMissingRequiredFields = !form.name.trim()
+      || !form.category_id
+      || !form.description.trim()
+      || form.questions.length === 0
+      || form.questions.some((question) => (
+        !question.text.trim()
+        || question.answers.length === 0
+        || question.answers.some((answer) => !answer.text.trim())
+      ));
+    if (hasMissingRequiredFields) return ERROR_VALIDATION;
+    const hasLoadedInvalidKey = form.questions.some((question) => (
+      question.id > 0 && getCorrectCount(question) !== 1
     ));
+    if (hasLoadedInvalidKey) {
+      return 'Elige una sola respuesta correcta en las preguntas marcadas antes de guardar.';
+    }
+    if (form.questions.some((question) => getCorrectCount(question) !== 1)) return ERROR_VALIDATION;
+    return null;
   };
 
   const buildPayload = () => {
@@ -286,8 +293,9 @@ const V2AdminCasoForm = () => {
     event.preventDefault();
     if (saving) return;
     setFormError(null);
-    if (!validateForm()) {
-      setFormError(ERROR_VALIDATION);
+    const validationError = getValidationError();
+    if (validationError) {
+      setFormError(validationError);
       return;
     }
     setSaving(true);
@@ -463,7 +471,10 @@ const V2AdminCasoForm = () => {
             <p className='v2-body-medium v2-opacity-70'>No hay preguntas. Agrega una para continuar.</p>
           )}
 
-          {form.questions.map((question, questionIndex) => (
+          {form.questions.map((question, questionIndex) => {
+            const correctCount = getCorrectCount(question);
+            const hasInvalidLoadedKey = question.id > 0 && correctCount !== 1;
+            return (
             <section className='v2-case-editor-question v2-bg-surface-variant v2-mb-16' key={question.clientKey}>
               <div className='v2-case-editor-question-header'>
                 <h3 className='v2-label-large v2-text-bold v2-text-primary v2-m-0'>Pregunta {questionIndex + 1}</h3>
@@ -477,6 +488,13 @@ const V2AdminCasoForm = () => {
                   <i className='material-icons' aria-hidden='true'>delete_outline</i>
                 </button>
               </div>
+
+              {hasInvalidLoadedKey && (
+                <div className='v2-case-editor-question-warning' role='alert'>
+                  <i className='material-icons' aria-hidden='true'>warning_amber</i>
+                  <span>Esta pregunta tiene {correctCount} respuestas correctas; elige una antes de guardar</span>
+                </div>
+              )}
 
               <div className='v2-form-group'>
                 <label htmlFor={`question-text-${questionIndex}`}>Texto de la pregunta *</label>
@@ -505,9 +523,12 @@ const V2AdminCasoForm = () => {
                           <input
                             id={`answer-correct-${answerKey}`}
                             type='radio'
-                            name={`question-${questionIndex}-correct`}
+                            name={hasInvalidLoadedKey
+                              ? `question-${questionIndex}-correct-${answerIndex}`
+                              : `question-${questionIndex}-correct`}
                             checked={Boolean(answer.is_correct)}
                             onChange={() => setCorrectAnswer(questionIndex, answerIndex)}
+                            onClick={hasInvalidLoadedKey ? () => setCorrectAnswer(questionIndex, answerIndex) : undefined}
                           />
                           <span>¿Es la respuesta correcta?</span>
                         </label>
@@ -561,7 +582,8 @@ const V2AdminCasoForm = () => {
                 Agregar opción
               </button>
             </section>
-          ))}
+            );
+          })}
 
           <button type='button' className='v2-btn-tonal v2-case-editor-add-question' onClick={addQuestion}>
             <i className='material-icons' aria-hidden='true'>add</i>

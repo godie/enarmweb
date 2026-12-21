@@ -3175,6 +3175,22 @@ button:focus-visible,
   min-height: 88px;
 }
 
+.v2-case-editor-question-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.v2-case-editor-question-warning .material-icons {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
 .v2-case-editor-answers {
   display: flex;
   flex-direction: column;
