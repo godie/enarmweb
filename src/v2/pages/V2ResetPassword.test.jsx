@@ -186,4 +186,31 @@ describe('V2ResetPassword', () => {
     expect(logged).not.toContain('SuperSecretPassword123!');
     errorSpy.mockRestore();
   });
+
+  it('uses the V2Spinner primitive while validating the token', () => {
+    PasswordService.validateToken.mockReturnValue(new Promise(() => {}));
+    const { container } = renderAt();
+
+    const spinner = screen.getByRole('progressbar');
+    expect(spinner.className).toContain('v2-spinner');
+    expect(spinner.className).toContain('v2-spinner-lg');
+    expect(container.querySelector('.preloader-wrapper')).toBeNull();
+  });
+
+  it('uses the V2Spinner primitive in the submit button while saving', async () => {
+    PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
+    PasswordService.resetPassword.mockReturnValue(new Promise(() => {}));
+    const { container } = renderAt();
+
+    await waitFor(() => screen.getByLabelText(/Nueva contraseña/i));
+    fireEvent.change(screen.getByLabelText(/Nueva contraseña/i), { target: { value: 'nueva123' } });
+    fireEvent.change(screen.getByLabelText(/Confirma tu contraseña/i), { target: { value: 'nueva123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar contraseña/i }));
+
+    const savingButton = await screen.findByRole('button', { name: /Guardando/i });
+    const spinner = savingButton.querySelector('.v2-spinner');
+    expect(spinner).not.toBeNull();
+    expect(spinner.className).toContain('v2-spinner-sm');
+    expect(container.querySelector('.preloader-wrapper')).toBeNull();
+  });
 });

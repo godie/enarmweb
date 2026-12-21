@@ -116,46 +116,48 @@ const V2AdminEspecialidades = () => {
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
-                <table className="highlight responsive-table v2-table">
-                    <thead className="v2-bg-surface-variant">
-                        <tr>
-                            <th className="v2-label-medium v2-px-24 v2-py-16">Nombre</th>
-                            <th className="v2-label-medium">Descripción</th>
-                            <th className="v2-label-medium v2-text-right">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {loading ? (
-                            <tr><td colSpan="3" className="v2-text-center v2-p-40" role="status" aria-label="Cargando especialidades">Cargando…</td></tr>
-                        ) : visible.length === 0 ? (
-                            <tr><td colSpan="3" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">{especialidades.length === 0 ? 'No hay especialidades registradas.' : 'No se encontraron especialidades.'}</p></td></tr>
-                        ) : visible.map((e) => (
-                            <tr key={e.id}>
-                                <td className="v2-body-medium v2-px-24">{e.name}</td>
-                                <td className="v2-body-medium">{e.description}</td>
-                                <td className="v2-text-right v2-px-24">
-                                    <V2RowActions
-                                        actions={[
-                                            {
-                                                key: 'edit',
-                                                label: `Editar especialidad ${e.name}`,
-                                                icon: 'edit',
-                                                to: `/admin/edit/especialidad/${e.id}`,
-                                            },
-                                            {
-                                                key: 'delete',
-                                                label: `Eliminar especialidad ${e.name}`,
-                                                icon: 'delete',
-                                                danger: true,
-                                                onClick: () => openDelete(e),
-                                            },
-                                        ]}
-                                    />
-                                </td>
+                <div className="v2-table-wrap">
+                    <table className="v2-table">
+                        <thead className="v2-bg-surface-variant">
+                            <tr>
+                                <th className="v2-label-medium v2-px-24 v2-py-16">Nombre</th>
+                                <th className="v2-label-medium">Descripción</th>
+                                <th className="v2-label-medium v2-text-right">Acciones</th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {loading ? (
+                                <tr><td colSpan="3" className="v2-text-center v2-p-40" role="status" aria-label="Cargando especialidades">Cargando…</td></tr>
+                            ) : visible.length === 0 ? (
+                                <tr><td colSpan="3" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">{especialidades.length === 0 ? 'No hay especialidades registradas.' : 'No se encontraron especialidades.'}</p></td></tr>
+                            ) : visible.map((e) => (
+                                <tr key={e.id}>
+                                    <td className="v2-body-medium v2-px-24">{e.name}</td>
+                                    <td className="v2-body-medium">{e.description}</td>
+                                    <td className="v2-text-right v2-px-24">
+                                        <V2RowActions
+                                            actions={[
+                                                {
+                                                    key: 'edit',
+                                                    label: `Editar especialidad ${e.name}`,
+                                                    icon: 'edit',
+                                                    to: `/admin/edit/especialidad/${e.id}`,
+                                                },
+                                                {
+                                                    key: 'delete',
+                                                    label: `Eliminar especialidad ${e.name}`,
+                                                    icon: 'delete',
+                                                    danger: true,
+                                                    onClick: () => openDelete(e),
+                                                },
+                                            ]}
+                                        />
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             </div>
             <V2TableFooter start={visible.length ? 1 : 0} end={visible.length} total={filtered.length} itemLabel="especialidades" />
 

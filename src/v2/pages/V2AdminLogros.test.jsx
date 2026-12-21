@@ -45,6 +45,17 @@ describe('V2AdminLogros', () => {
     expect(screen.getByText('Mostrando 1–1 de 1 logros')).toBeTruthy();
   });
 
+  it('renders a V2 table without Materialize classes', async () => {
+    const { container } = renderList();
+    await waitFor(() => expect(screen.getByText('Primera sangre')).toBeTruthy());
+
+    const table = container.querySelector('table');
+    expect(table.className).toContain('v2-table');
+    expect(table.className).not.toContain('highlight');
+    expect(table.className).not.toContain('responsive-table');
+    expect(table.parentElement.className).toContain('v2-table-wrap');
+  });
+
   it('deletes a row after confirmation', async () => {
     AchievementService.deleteAchievement.mockResolvedValue({ data: {} });
     renderList();
