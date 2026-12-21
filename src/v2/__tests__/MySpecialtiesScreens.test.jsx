@@ -92,6 +92,8 @@ describe('My specialties screens', () => {
 
     const disclosure = screen.getByRole('button', { name: /Ver todas las especialidades/i });
     expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    expect(disclosure.className).toContain('v2-btn-ghost');
+    expect(disclosure.className).not.toContain('v2-btn-flat');
     expect(document.getElementById(disclosure.getAttribute('aria-controls'))).toBeTruthy();
     fireEvent.click(disclosure);
     expect(await screen.findByText('Pediatria')).toBeTruthy();
@@ -136,6 +138,8 @@ describe('My specialties screens', () => {
     expect(screen.queryByText('Simulacro Pediatria')).toBeNull();
     const toggle = screen.getByRole('button', { name: /Ver todas las especialidades/i });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.className).toContain('v2-btn-ghost');
+    expect(toggle.className).not.toContain('v2-btn-flat');
     expect(document.getElementById(toggle.getAttribute('aria-controls'))).toBeTruthy();
 
     fireEvent.click(toggle);
@@ -158,6 +162,8 @@ describe('My specialties screens', () => {
     await waitFor(() => expect([...select.options].map((o) => o.value)).toEqual(['', '1']));
     const toggle = screen.getByRole('button', { name: /Ver todas las especialidades/i });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.className).toContain('v2-btn-ghost');
+    expect(toggle.className).not.toContain('v2-btn-flat');
     expect(toggle.getAttribute('aria-controls')).toBe('specialty-select');
     fireEvent.click(toggle);
     expect(screen.getByRole('button', { name: /Ver solo mis especialidades/i }).getAttribute('aria-expanded')).toBe('true');

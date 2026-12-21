@@ -211,11 +211,16 @@ test.describe('E2E tanda2: simulacro', () => {
     }
   });
 
-  test('E2E tanda2 simulacro resumen: carga sin scroll horizontal', async ({ page }) => {
+  test('E2E tanda2 simulacro resumen: sin sesión muestra estado honesto y sin scroll horizontal', async ({ page }) => {
     await page.goto('/simulacro/resumen', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Resumen de la Sesión' })).toBeVisible();
-    await expect(page.getByText('Sin cambio')).toHaveCount(0);
-    await expect(page.getByText('+12')).toHaveCount(0);
+    await expect(page.getByText(/No hay una sesión para mostrar/i)).toBeVisible();
+    await expect(page.getByText('Respuestas Correctas')).toHaveCount(0);
+    await expect(page.getByText('Puntaje Obtenido')).toHaveCount(0);
+    await expect(page.getByText('+0')).toHaveCount(0);
+    await expect(page.getByText('00:00')).toHaveCount(0);
+    await expect(page.getByText('#1')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Ir a Práctica/i })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 });

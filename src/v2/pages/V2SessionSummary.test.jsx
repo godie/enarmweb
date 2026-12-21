@@ -136,4 +136,26 @@ describe('V2SessionSummary', () => {
     expect(mockHistoryPush).not.toHaveBeenCalledWith('/errores');
     await waitFor(() => {}); // flush act()
   });
+  it('shows an honest no-session state on direct entry without invented stats', () => {
+    render(
+      <MemoryRouter initialEntries={['/simulacro/resumen']}>
+        <V2SessionSummary />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Resumen de la Sesión' })).toBeTruthy();
+    expect(screen.getByText(/No hay una sesión para mostrar/i)).toBeTruthy();
+    expect(screen.queryByText('Respuestas Correctas')).toBeNull();
+    expect(screen.queryByText('Puntaje Obtenido')).toBeNull();
+    expect(screen.queryByText('0/5')).toBeNull();
+    expect(screen.queryByText('5/5')).toBeNull();
+    expect(screen.queryByText('#1')).toBeNull();
+    expect(LeaderboardService.getNationalLeaderboard).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ir a Práctica/i }));
+    expect(mockHistoryPush).toHaveBeenCalledWith('/practica');
+    fireEvent.click(screen.getByRole('button', { name: /Volver al Inicio/i }));
+    expect(mockHistoryPush).toHaveBeenCalledWith('/dashboard');
+  });
+
 });

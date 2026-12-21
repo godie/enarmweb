@@ -49,7 +49,7 @@ const V2PracticaLanding = () => {
                         {showAllToggleVisible && (
                             <button
                                 type='button'
-                                className='v2-btn-flat v2-label-medium'
+                                className='v2-btn-ghost v2-label-medium'
                                 onClick={handleToggleShowAll}
                                 aria-expanded={showAll}
                                 aria-controls='practica-specialties-list'

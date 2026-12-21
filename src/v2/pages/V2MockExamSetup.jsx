@@ -129,7 +129,7 @@ const V2MockExamSetup = () => {
             {showAllToggleVisible && (
               <button
                 type='button'
-                className='v2-btn-flat v2-label-medium'
+                className='v2-btn-ghost v2-label-medium'
                 onClick={toggleShowAll}
                 aria-expanded={showAll}
                 aria-controls='mock-exam-specialties-list'
