@@ -2,12 +2,34 @@ import { test, expect } from '../helpers/fixtures.js';
 import { authStatePath } from '../helpers/paths.js';
 import { expectNoHorizontalOverflow, apiGet } from '../helpers/tanda2.js';
 
+const mockClinicalCasesList = (page, clinicalCases) => page.route(
+  (url) => url.pathname === '/clinical_cases',
+  (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      current_page: 1,
+      per_page: 10,
+      total_entries: clinicalCases.length,
+      clinical_cases: clinicalCases,
+    }),
+  })
+);
+
+const fixtureCategories = [
+  { id: 1, name: 'Urgencias' },
+  { id: 2, name: 'Pediatría' },
+  { id: 3, name: 'Medicina General' },
+];
+
 test.describe('E2E tanda2: práctica', () => {
   test.use({ storageState: authStatePath('player') });
 
   test('E2E tanda2 practica: carga y Comenzar navega a caso aleatorio sin scroll horizontal', async ({ page }) => {
+    await mockClinicalCasesList(page, [{ id: 1, name: 'Caso publicado' }]);
     await page.goto('/practica', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Configura tu Sesión' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Práctica' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Comenzar/i })).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
     await page.getByRole('button', { name: /Comenzar/i }).click();
@@ -15,8 +37,9 @@ test.describe('E2E tanda2: práctica', () => {
   });
 
   test('E2E tanda2 practica: especialidades mostradas son las reales de /categories', async ({ page }) => {
+    await mockClinicalCasesList(page, [{ id: 1, name: 'Caso publicado' }]);
     await page.goto('/practica', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Configura tu Sesión' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Práctica' })).toBeVisible();
 
     const api = await apiGet(page, '/categories');
     expect(api.status).toBe(200);
@@ -41,11 +64,6 @@ test.describe('E2E tanda2: práctica', () => {
   });
   test('E2E tanda2 practica: controles de especialidad miden 44px sin solaparse y el seleccionado mantiene contraste AA', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const fixtureCategories = [
-      { id: 1, name: 'Urgencias' },
-      { id: 2, name: 'Pediatría' },
-      { id: 3, name: 'Medicina General' },
-    ];
 
     await page.addInitScript(() => {
       try {
@@ -74,6 +92,7 @@ test.describe('E2E tanda2: práctica', () => {
       contentType: 'application/json',
       body: JSON.stringify([]),
     }));
+    await mockClinicalCasesList(page, [{ id: 1, name: 'Caso publicado' }]);
 
     const routes = [
       { path: '/practica', ready: page.locator('#practica-specialties-list button').first() },
@@ -177,6 +196,34 @@ test.describe('E2E tanda2: práctica', () => {
       document.documentElement.setAttribute('theme', 'light');
       localStorage.setItem('theme', 'light');
     });
+  });
+
+  test('E2E tanda2 practica: estado vacío honesto con alternativas reales en desktop y mobile', async ({ page }) => {
+    await page.route('**/categories*', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(fixtureCategories),
+    }));
+    await mockClinicalCasesList(page, []);
+
+    for (const viewport of [
+      { name: 'desktop', width: 1440, height: 900 },
+      { name: 'mobile', width: 390, height: 844 },
+    ]) {
+      await test.step(viewport.name, async () => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto('/practica', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Práctica' })).toBeVisible();
+        await expect(page.getByText('Todavía no hay casos clínicos publicados')).toBeVisible();
+        await expect(page.getByRole('button', { name: /Comenzar/i })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: /Repasar flashcards/i }).first()).toHaveAttribute('href', '/flashcards/repaso');
+        await expect(page.getByRole('link', { name: /Explorar la biblioteca/i })).toHaveAttribute('href', '/biblioteca');
+        await expect(page.getByRole('link', { name: /Revisar la biblioteca/i })).toHaveAttribute('href', '/biblioteca');
+        await expect(page.getByRole('link', { name: /Completar tu perfil de estudio/i })).toHaveAttribute('href', '/perfil');
+        await expect(page.getByRole('link', { name: /Editar mis especialidades/i })).toHaveAttribute('href', '/perfil');
+        await expectNoHorizontalOverflow(page);
+      });
+    }
   });
 
 });
