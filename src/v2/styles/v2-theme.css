@@ -3016,3 +3016,105 @@ button:focus-visible,
     padding-top: 16px;
   }
 }
+
+/* ═══════════════════════════════════════════
+   MOCK EXAM SETUP - Layout y estado sin preguntas
+   ═══════════════════════════════════════════ */
+.v2-mock-exam-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.v2-mock-exam-left {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.v2-mock-exam-section-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.v2-mock-exam-section-header .v2-icon-box-md {
+  flex-shrink: 0;
+}
+
+.v2-btn-selectable.v2-mock-exam-chip {
+  border: none;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+  min-height: 44px;
+  padding: 10px 20px;
+}
+
+.v2-btn-selectable.v2-mock-exam-chip.v2-selected {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.v2-btn-selectable.v2-mock-exam-empty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 16px;
+  border: none;
+  border-radius: var(--md-sys-shape-corner-large);
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: left;
+  cursor: not-allowed;
+}
+
+.v2-mock-exam-empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-mock-exam-empty-badge {
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.v2-mock-exam-empty-desc {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-mock-exam-summary-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+@media (max-width: 899px) {
+  .v2-mock-exam-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .v2-mock-exam-left {
+    gap: 24px;
+  }
+}

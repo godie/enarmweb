@@ -95,6 +95,12 @@ const V2MockExamSetup = () => {
     setStartError(null);
   };
 
+  const handleSelectAll = () => {
+    setSelectedCategory(null);
+    setSelectedExamId(null);
+    setStartError(null);
+  };
+
   const handleSelectExam = (examId) => {
     const exam = filteredExams.find((item) => item.id === examId);
     if (!exam || isExamExplicitlyEmpty(exam)) return;
@@ -121,202 +127,266 @@ const V2MockExamSetup = () => {
 
   const selectedCategoryName = allSpecialties.find((cat) => String(cat.id) === String(selectedCategory))?.name;
   const questionCount = getExamQuestionCount(selectedExam);
+  const hasSelectableExam = filteredExams.some((exam) => !isExamExplicitlyEmpty(exam));
+  const summaryHint = (() => {
+    if (loading) return 'Cargando simulacros disponibles…';
+    if (examsError) return 'Reintenta la carga para habilitar el simulacro.';
+    if (filteredExams.length === 0) {
+      return exams.length === 0
+        ? 'Aún no hay simulacros disponibles.'
+        : 'No hay simulacros disponibles para esta especialidad.';
+    }
+    return hasSelectableExam
+      ? 'Se habilitará cuando elijas un simulacro con preguntas'
+      : 'Se habilitará cuando el examen tenga preguntas';
+  })();
 
   return (
-    <div className='v2-page-medium'>
+    <div className='v2-page-wide'>
       <header className='v2-mb-32'>
-        <h1 className='v2-headline-medium'>Configurar Simulacro</h1>
-        <p className='v2-body-large v2-opacity-70'>Elige uno de los simulacros disponibles para el ENARM.</p>
+        <h1 className='v2-headline-large'>Configurar Simulacro</h1>
+        <p className='v2-body-large v2-opacity-80'>Elige uno de los simulacros disponibles para el ENARM.</p>
       </header>
 
-      <div className='v2-grid-auto-fit v2-gap-24 v2-mock-exam-grid'>
-        <section className='v2-card'>
-          <h2 className='v2-title-large v2-mb-20'>
-            <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>category</i>
-            Especialidad
-          </h2>
-          <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-16'>
-            {usingFallback && (
-              <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
-            )}
-            {showAllToggleVisible && (
-              <button
-                type='button'
-                className='v2-btn-ghost v2-label-medium'
-                onClick={toggleShowAll}
-                aria-expanded={showAll}
-                aria-controls='mock-exam-specialties-list'
-              >
-                {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
-              </button>
-            )}
-            <Link to='/perfil' className='v2-btn-ghost v2-label-medium v2-text-primary v2-text-decoration-none'>
-              Editar mis especialidades
-            </Link>
-          </div>
-          {error && (
-            <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
-              <span className='v2-body-medium v2-flex-1'>{error}</span>
-              <button className='v2-btn-tonal' onClick={retryCategories}>Reintentar</button>
+      <div className='v2-mock-exam-layout'>
+        <div className='v2-mock-exam-left'>
+          <section className='v2-card'>
+            <div className='v2-mock-exam-section-header v2-mb-20'>
+              <span className='v2-icon-box-md v2-icon-box-primary'>
+                <i className='material-icons' style={{ fontSize: '24px' }} aria-hidden='true'>medical_services</i>
+              </span>
+              <h2 className='v2-title-large v2-m-0'>Especialidad</h2>
             </div>
-          )}
-          <div id='mock-exam-specialties-list' className='v2-flex v2-flex-wrap' style={{ gap: '10px' }}>
-            {categoriesLoading ? (
-              <p className='v2-body-medium v2-opacity-70' role='status'>Cargando especialidades…</p>
-            ) : categories.map((cat) => (
-              <button
-                key={cat.id}
-                type='button'
-                aria-pressed={selectedCategory === cat.id}
-                aria-label={cat.name}
-                onClick={() => handleSelectCategory(cat.id)}
-                className={`v2-btn-selectable ${selectedCategory === cat.id ? 'v2-selected' : ''}`}
-                style={{ borderRadius: '12px', padding: '8px 16px' }}
-              >
-                {cat.name}
-              </button>
-            ))}
-          </div>
-        </section>
 
-        <section className='v2-card'>
-          <div className='v2-flex v2-flex-justify-between v2-flex-align-center v2-mb-20'>
-            <h2 className='v2-title-large v2-m-0'>
-              <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>quiz</i>
-              Simulacros Disponibles
-            </h2>
-            <button
-              type='button'
-              className='v2-btn-icon'
-              onClick={loadExams}
-              disabled={loading}
-              aria-label='Actualizar simulacros'
-              title='Actualizar simulacros'
-            >
-              <i className='material-icons' aria-hidden='true'>refresh</i>
-            </button>
-          </div>
-          {examsError && (
-            <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
-              <span className='v2-body-medium v2-flex-1'>{examsError}</span>
-              <button className='v2-btn-tonal' onClick={loadExams}>Reintentar</button>
-            </div>
-          )}
-          {loading ? (
-            <p className='v2-body-medium v2-opacity-70' role='status'>Cargando simulacros…</p>
-          ) : filteredExams.length === 0 ? (
-            <div className='v2-empty-state v2-opacity-70'>
-              <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>quiz</i>
-              <p className='v2-body-large'>
-                {exams.length === 0
-                  ? 'No hay simulacros disponibles. Próximamente.'
-                  : 'No hay simulacros disponibles para esta especialidad. Próximamente.'}
-              </p>
-            </div>
-          ) : (
-            <div className='v2-flex-col v2-gap-12'>
-              {filteredExams.map((exam) => {
-                const active = selectedExam?.id === exam.id;
-                const count = getExamQuestionCount(exam);
-                const unavailable = count === 0;
-                return (
+            {error && (
+              <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
+                <span className='v2-body-medium v2-flex-1'>{error}</span>
+                <button className='v2-btn-tonal' onClick={retryCategories}>Reintentar</button>
+              </div>
+            )}
+
+            <div id='mock-exam-specialties-list' className='v2-flex v2-flex-wrap' style={{ gap: '10px' }}>
+              {categoriesLoading ? (
+                <p className='v2-body-medium v2-opacity-70' role='status'>Cargando especialidades…</p>
+              ) : (
+                <>
                   <button
-                    key={exam.id}
                     type='button'
-                    aria-pressed={active}
-                    disabled={unavailable}
-                    onClick={() => handleSelectExam(exam.id)}
-                    className={`v2-btn-selectable v2-flex-col v2-gap-8 ${active ? 'v2-selected' : ''}`}
-                    style={{ alignItems: 'flex-start', textAlign: 'left' }}
-                    title={unavailable ? 'Este examen aún no tiene preguntas' : undefined}
+                    aria-pressed={selectedCategory == null}
+                    aria-label='Todas'
+                    onClick={handleSelectAll}
+                    className={`v2-btn-selectable v2-mock-exam-chip ${selectedCategory == null ? 'v2-selected' : ''}`}
                   >
-                    <span className='v2-title-medium'>{exam.name}</span>
-                    <span className='v2-label-medium'>
-                      {count === null ? 'Preguntas: por confirmar' : `${count} preguntas`}
-                    </span>
-                    <span className='v2-label-medium'>
-                      {exam.time_limit ? `${exam.time_limit} min` : 'Tiempo: Próximamente'}
-                    </span>
-                    {unavailable && (
-                      <span className='v2-label-medium'>En preparación · sin preguntas</span>
-                    )}
+                    Todas
                   </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <section className='v2-card'>
-          <h2 className='v2-title-large v2-mb-20'>
-            <i className='material-icons' aria-hidden='true' style={{ verticalAlign: 'middle', marginRight: '8px' }}>tune</i>
-            Configuración del Simulacro
-          </h2>
-          {selectedExam ? (
-            <div className='v2-flex-col v2-gap-8'>
-              <div className='v2-flex-justify-between'>
-                <span>Preguntas</span>
-                <span className='v2-text-bold'>{questionCount === null ? 'Por confirmar' : questionCount}</span>
-              </div>
-              <div className='v2-flex-justify-between'>
-                <span>Tiempo límite</span>
-                <span className='v2-text-bold'>
-                  {selectedExam.time_limit ? `${selectedExam.time_limit} min` : 'Próximamente'}
-                </span>
-              </div>
-              {selectedExam.passing_score != null && (
-                <div className='v2-flex-justify-between'>
-                  <span>Puntaje mínimo</span>
-                  <span className='v2-text-bold'>{selectedExam.passing_score}</span>
-                </div>
+                  {categories.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type='button'
+                      aria-pressed={selectedCategory === cat.id}
+                      aria-label={cat.name}
+                      onClick={() => handleSelectCategory(cat.id)}
+                      className={`v2-btn-selectable v2-mock-exam-chip ${selectedCategory === cat.id ? 'v2-selected' : ''}`}
+                    >
+                      {cat.name}
+                    </button>
+                  ))}
+                </>
               )}
             </div>
-          ) : (
-            <p className='v2-body-medium v2-opacity-70'>
-              Selecciona un simulacro para ver su número de preguntas y tiempo. Próximamente: personalizar preguntas y duración.
-            </p>
-          )}
-        </section>
 
-        <section className='v2-card v2-bg-primary-container'>
-          <h2 className='v2-title-large v2-mb-16'>Resumen</h2>
-          <div className='v2-flex-col v2-gap-8'>
-            <div className='v2-flex-justify-between'>
-              <span>Simulacro</span>
-              <span className='v2-text-bold'>{selectedExam ? selectedExam.name : 'Sin seleccionar'}</span>
+            {usingFallback && (
+              <p className='v2-body-medium v2-opacity-70 v2-mt-16 v2-mb-0'>{SPECIALTIES_FALLBACK_HINT}</p>
+            )}
+
+            <div className='v2-mock-exam-links v2-border-top v2-mt-16 v2-pt-16 v2-flex v2-flex-wrap v2-flex-justify-between v2-flex-align-center v2-gap-12'>
+              {showAllToggleVisible ? (
+                <button
+                  type='button'
+                  className='v2-btn-ghost v2-label-medium v2-text-primary'
+                  onClick={toggleShowAll}
+                  aria-expanded={showAll}
+                  aria-controls='mock-exam-specialties-list'
+                >
+                  {showAll ? 'Ver solo mis especialidades' : 'Ver todas las especialidades'}
+                  <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>arrow_forward</i>
+                </button>
+              ) : <span />}
+              <Link to='/perfil' className='v2-btn-ghost v2-label-medium v2-text-primary v2-text-decoration-none'>
+                <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>edit</i>
+                Editar mis especialidades
+              </Link>
             </div>
-            <div className='v2-flex-justify-between'>
-              <span>Especialidad</span>
-              <span className='v2-text-bold'>{selectedCategoryName || 'Todas'}</span>
+          </section>
+
+          <section className='v2-card'>
+            <div className='v2-flex v2-flex-justify-between v2-flex-align-center v2-mb-20'>
+              <div className='v2-mock-exam-section-header'>
+                <span className='v2-icon-box-md v2-icon-box-primary'>
+                  <i className='material-icons' style={{ fontSize: '24px' }} aria-hidden='true'>assignment</i>
+                </span>
+                <h2 className='v2-title-large v2-m-0'>Simulacros Disponibles</h2>
+              </div>
+              <button
+                type='button'
+                className='v2-btn-icon'
+                onClick={loadExams}
+                disabled={loading}
+                aria-label='Actualizar simulacros'
+                title='Actualizar simulacros'
+              >
+                <i className='material-icons' aria-hidden='true'>refresh</i>
+              </button>
             </div>
-            <div className='v2-flex-justify-between'>
-              <span>Preguntas</span>
-              <span className='v2-text-bold'>
-                {selectedExam ? (questionCount === null ? 'Por confirmar' : questionCount) : 'Próximamente'}
+            {examsError && (
+              <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
+                <span className='v2-body-medium v2-flex-1'>{examsError}</span>
+                <button className='v2-btn-tonal' onClick={loadExams}>Reintentar</button>
+              </div>
+            )}
+            {loading ? (
+              <p className='v2-body-medium v2-opacity-70' role='status'>Cargando simulacros…</p>
+            ) : examsError ? null : filteredExams.length === 0 ? (
+              <div className='v2-empty-state v2-opacity-70'>
+                <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>quiz</i>
+                <p className='v2-body-large'>
+                  {exams.length === 0
+                    ? 'No hay simulacros disponibles. Próximamente.'
+                    : 'No hay simulacros disponibles para esta especialidad. Próximamente.'}
+                </p>
+              </div>
+            ) : (
+              <div className='v2-flex-col v2-gap-12'>
+                {filteredExams.map((exam) => {
+                  const active = selectedExam?.id === exam.id;
+                  const count = getExamQuestionCount(exam);
+                  const unavailable = count === 0;
+                  if (unavailable) {
+                    return (
+                      <button
+                        key={exam.id}
+                        type='button'
+                        disabled
+                        aria-pressed={false}
+                        onClick={() => handleSelectExam(exam.id)}
+                        className='v2-btn-selectable v2-mock-exam-empty'
+                        title='Este examen aún no tiene preguntas'
+                      >
+                        <span className='v2-mock-exam-empty-icon'>
+                          <i className='material-icons' style={{ fontSize: '22px' }} aria-hidden='true'>hourglass_empty</i>
+                        </span>
+                        <span className='v2-flex-col v2-gap-4' style={{ alignItems: 'flex-start', textAlign: 'left' }}>
+                          <span className='v2-title-medium'>{exam.name}</span>
+                          <span className='v2-label-medium'>0 preguntas</span>
+                        </span>
+                        <span className='v2-badge v2-mock-exam-empty-badge'>En preparación</span>
+                        <span className='v2-body-medium v2-mock-exam-empty-desc'>Este examen aún no tiene preguntas cargadas.</span>
+                      </button>
+                    );
+                  }
+                  return (
+                    <button
+                      key={exam.id}
+                      type='button'
+                      aria-pressed={active}
+                      onClick={() => handleSelectExam(exam.id)}
+                      className={`v2-btn-selectable v2-flex-col v2-gap-8 ${active ? 'v2-selected' : ''}`}
+                      style={{ alignItems: 'flex-start', textAlign: 'left' }}
+                    >
+                      <span className='v2-title-medium'>{exam.name}</span>
+                      <span className='v2-label-medium'>
+                        {count === null ? 'Preguntas: por confirmar' : `${count} preguntas`}
+                      </span>
+                      <span className='v2-label-medium'>
+                        {exam.time_limit ? `${exam.time_limit} min` : 'Tiempo: Próximamente'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside className='v2-mock-exam-summary' aria-label='Resumen del simulacro'>
+          <section className='v2-card'>
+            <div className='v2-mock-exam-section-header v2-mb-20'>
+              <span className='v2-icon-box-md v2-icon-box-primary'>
+                <i className='material-icons' style={{ fontSize: '24px' }} aria-hidden='true'>description</i>
               </span>
+              <h2 className='v2-title-large v2-m-0'>Resumen</h2>
             </div>
-            <div className='v2-flex-justify-between'>
-              <span>Tiempo</span>
-              <span className='v2-text-bold'>
-                {selectedExam?.time_limit ? `${selectedExam.time_limit} min` : 'Próximamente'}
-              </span>
-            </div>
-          </div>
-          {startError && (
-            <div className='v2-card-tonal v2-bg-error-container v2-mt-16' role='alert'>
-              <p className='v2-body-medium'>{startError}</p>
-            </div>
-          )}
-          <button
-            type='button'
-            className='v2-btn-filled v2-btn-full v2-btn-justify-center v2-mt-24'
-            onClick={handleStart}
-            disabled={!selectedExam || starting || loading}
-          >
-            {starting ? 'Iniciando...' : 'Comenzar Simulacro'}
-            <i className='material-icons' aria-hidden='true'>play_arrow</i>
-          </button>
-        </section>
+
+            {selectedExam ? (
+              <>
+                <div className='v2-flex-col v2-gap-8'>
+                  <div className='v2-flex-justify-between'>
+                    <span>Simulacro</span>
+                    <span className='v2-text-bold'>{selectedExam.name}</span>
+                  </div>
+                  <div className='v2-flex-justify-between'>
+                    <span>Especialidad</span>
+                    <span className='v2-text-bold'>{selectedCategoryName || 'Todas'}</span>
+                  </div>
+                  <div className='v2-flex-justify-between'>
+                    <span>Preguntas</span>
+                    <span className='v2-text-bold'>
+                      {questionCount === null ? 'Por confirmar' : questionCount}
+                    </span>
+                  </div>
+                  <div className='v2-flex-justify-between'>
+                    <span>Tiempo</span>
+                    <span className='v2-text-bold'>
+                      {selectedExam.time_limit ? `${selectedExam.time_limit} min` : 'Próximamente'}
+                    </span>
+                  </div>
+                  {selectedExam.passing_score != null && (
+                    <div className='v2-flex-justify-between'>
+                      <span>Puntaje mínimo</span>
+                      <span className='v2-text-bold'>{selectedExam.passing_score}</span>
+                    </div>
+                  )}
+                </div>
+                {startError && (
+                  <div className='v2-card-tonal v2-bg-error-container v2-mt-16' role='alert'>
+                    <p className='v2-body-medium'>{startError}</p>
+                  </div>
+                )}
+                <button
+                  type='button'
+                  className='v2-btn-filled v2-btn-full v2-btn-justify-center v2-mt-24'
+                  onClick={handleStart}
+                  disabled={!selectedExam || starting || loading}
+                >
+                  {starting ? 'Iniciando...' : 'Comenzar Simulacro'}
+                  <i className='material-icons' aria-hidden='true'>play_arrow</i>
+                </button>
+              </>
+            ) : (
+              <>
+                <div className='v2-mock-exam-summary-empty'>
+                  <i className='material-icons' style={{ fontSize: '32px' }} aria-hidden='true'>quiz</i>
+                  <p className='v2-body-medium v2-m-0'>Elige un simulacro disponible para comenzar</p>
+                </div>
+                <button
+                  type='button'
+                  className='v2-btn-filled v2-btn-full v2-btn-justify-center v2-mt-24'
+                  disabled
+                >
+                  Comenzar Simulacro
+                  <i className='material-icons' aria-hidden='true'>play_arrow</i>
+                </button>
+                <p className='v2-label-medium v2-text-center v2-mt-12 v2-mb-0'>{summaryHint}</p>
+                <div className='v2-border-top v2-mt-16 v2-pt-16 v2-text-center'>
+                  <Link to='/flashcards/repaso' className='v2-btn-ghost v2-text-primary v2-label-large v2-text-decoration-none'>
+                    <i className='material-icons' style={{ fontSize: '20px' }} aria-hidden='true'>style</i>
+                    Mientras tanto, repasa flashcards
+                  </Link>
+                </div>
+              </>
+            )}
+          </section>
+        </aside>
       </div>
     </div>
   );
