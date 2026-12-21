@@ -25,19 +25,7 @@
     -->
   <title>Enarm Simulator</title>
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
-  <script>
-    (function () {
-      const savedTheme = localStorage.getItem('theme');
-      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const theme = savedTheme || (prefersDark ? 'dark' : 'light');
-      document.documentElement.setAttribute('theme', theme);
-    })();
-  </script>
-  <style>
-    .pagination li.active {
-      background-color: #43a047;
-    }
-  </style>
+  <script src="/theme-init.js"></script>
 </head>
 
 <body>

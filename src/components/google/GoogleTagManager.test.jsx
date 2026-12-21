@@ -79,11 +79,14 @@ describe('GoogleTagManager reset-route policy', () => {
 
     fireEvent.click(getByText('Go to login'));
 
+    const allScripts = Array.from(document.head.querySelectorAll('script'));
     const gtmLoaderScript = document.head.querySelector(
       'script[src*="googletagmanager.com/gtm.js?id=G-TEST-123"]'
     );
     const noscripts = document.body.querySelectorAll('noscript');
     expect(gtmLoaderScript).not.toBeNull();
+    expect(allScripts.every((el) => Boolean(el.getAttribute('src')) && !el.innerHTML.trim())).toBe(true);
+    expect(window.dataLayer.some((entry) => entry.event === 'gtm.js' && typeof entry['gtm.start'] === 'number')).toBe(true);
     expect(noscripts.length).toBe(1);
 
     fireEvent.click(getByText('Back to reset'));

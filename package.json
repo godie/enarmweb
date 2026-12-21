@@ -19,6 +19,7 @@
     "start": "vite",
     "build": "vite build",
     "test": "vitest run",
+    "test:csp": "playwright test -c e2e/playwright.csp.config.js",
     "test:e2e": "playwright test -c e2e/playwright.config.js",
     "lint": "eslint src/"
   },
