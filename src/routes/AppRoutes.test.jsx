@@ -82,6 +82,7 @@ vi.mock('../v2/pages/V2AdminPreguntas', () => ({ default: () => <div data-testid
 vi.mock('../v2/pages/V2AdminExamenes', () => ({ default: () => <div data-testid="v2-admin-examenes-mock">V2AdminExamenes</div> }));
 vi.mock('../v2/pages/V2AdminExamenForm', () => ({ default: () => <div data-testid="v2-admin-examen-form-mock">V2AdminExamenForm</div> }));
 vi.mock('../v2/pages/V2AdminContribuciones', () => ({ default: () => <div data-testid="v2-admin-contribuciones-mock">V2AdminContribuciones</div> }));
+vi.mock('../v2/pages/V2AdminCasoForm', () => ({ default: () => <div data-testid="v2-admin-caso-form-mock">V2AdminCasoForm</div> }));
 
 // --- Mock V2 Layout ---
 vi.mock('../v2/layouts/V2App', () => ({ default: ({ children }) => <div data-testid="v2-app-mock">{children}</div> }));
@@ -299,16 +300,16 @@ describe('AppRoutes', () => {
       expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument();
     });
 
-    it('renders Dashboard with CasoContainer for /dashboard/edit/caso/:identificador when authenticated', async () => {
+    it('renders V2AdminCasoForm for /dashboard/edit/caso/:identificador when authenticated', async () => {
       mockIsAuthenticated = true;
       renderWithRouter(['/dashboard/edit/caso/case123']);
-      await waitFor(() => expect(screen.getByTestId('casocontainer-mock')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('v2-admin-caso-form-mock')).toBeInTheDocument());
     });
 
-    it('renders Dashboard with CasoContainer for /dashboard/new/caso when authenticated', async () => {
+    it('renders V2AdminCasoForm for /dashboard/new/caso when authenticated', async () => {
       mockIsAuthenticated = true;
       renderWithRouter(['/dashboard/new/caso']);
-      await waitFor(() => expect(screen.getByTestId('casocontainer-mock')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId('v2-admin-caso-form-mock')).toBeInTheDocument());
     });
 
     // Especialidades migró a V2 (lista y form); las rutas V1 quedan sombreadas.
@@ -382,10 +383,22 @@ describe('AppRoutes', () => {
       expect(screen.getByTestId('v2-admin-casos-mock')).toBeInTheDocument();
     });
 
-    it('keeps legacy CasoContainer inside V2AdminApp for /admin/edit/caso/55', async () => {
+    it('renders V2AdminCasoForm inside V2AdminApp for /admin/edit/caso/55', async () => {
       renderWithRouter(['/admin/edit/caso/55']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByTestId('casocontainer-mock')).toBeInTheDocument();
+      expect(screen.getByTestId('v2-admin-caso-form-mock')).toBeInTheDocument();
+    });
+
+    it('renders V2AdminCasoForm inside V2AdminApp for /admin/new/caso', async () => {
+      renderWithRouter(['/admin/new/caso']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('v2-admin-caso-form-mock')).toBeInTheDocument();
+    });
+
+    it('renders V2AdminCasoForm inside V2AdminApp for /admin/add/caso', async () => {
+      renderWithRouter(['/admin/add/caso']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('v2-admin-caso-form-mock')).toBeInTheDocument();
     });
 
     it('renders V2AdminExamenes inside V2AdminApp for /admin/examenes', async () => {

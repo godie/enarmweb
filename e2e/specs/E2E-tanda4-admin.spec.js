@@ -242,36 +242,236 @@ test.describe('E2E tanda4: admin solo lectura', () => {
     });
   }
 
-  test('E2E tanda4 admin: enlace editar de casos abre formulario con datos reales (solo abrir)', async ({ page, flowLog }) => {
+  test('E2E tanda4 admin: enlace editar de casos abre V2 editor con datos mock (solo abrir)', async ({ page, flowLog }) => {
+    const categories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+    ];
+    const detail = {
+      id: 55,
+      name: 'Caso mock',
+      description: 'Descripción mock',
+      category_id: 2,
+      status: 'published',
+      questions: [
+        {
+          id: 201,
+          text: '¿Pregunta mock?',
+          answers: [
+            { id: 301, text: 'Respuesta mock', is_correct: true, description: 'Justificación mock' },
+            { id: 302, text: 'Respuesta mock 2', is_correct: false, description: '' },
+          ],
+        },
+      ],
+    };
+    await page.route((url) => url.pathname === '/categories', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(categories),
+    }));
+    await page.route((url) => url.pathname === '/clinical_cases', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ current_page: 1, per_page: 10, total_entries: 1, clinical_cases: [{ ...detail, questions_count: 1 }] }),
+    }));
+    await page.route((url) => url.pathname === '/clinical_cases/55', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(detail),
+    }));
+
     await page.goto('/admin/casos/1', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('h4', { hasText: /^Casos Clínicos \(\d+\)$/ })).toBeVisible();
-
-    const firstRow = page.locator('table tbody tr').first();
-    const editLink = firstRow.locator('a[href^="/admin/edit/caso/"]');
-    const href = await editLink.getAttribute('href');
-    const id = href.split('/').pop();
-    const detail = await apiGet(page, `/clinical_cases/${id}`);
-    expect(detail.status).toBe(200);
+    const editLink = page.locator('a[href="/admin/edit/caso/55"]');
+    await expect(editLink).toBeVisible();
 
     await editLink.click({ timeout: 8_000 });
-    await expect(page).toHaveURL(new RegExp(`/admin/edit/caso/${id}$`));
-    await expect(page.getByRole('heading', { name: 'Caso Clínico' })).toBeVisible();
-    await expect(page.locator('input#name')).toHaveValue(detail.data.name);
-    await expect(page.locator('textarea#description')).toHaveValue(detail.data.description || '');
-    if (detail.data.category_id != null) {
-      await expect(page.locator('select#category_id')).toHaveValue(String(detail.data.category_id));
-    }
-    await expect(page.locator('select#status')).toHaveValue(detail.data.status);
-    const firstQuestion = detail.data.questions?.[0];
-    if (firstQuestion) {
-      await expect(page.locator('[name="questions[0][text]"]')).toHaveValue(firstQuestion.text);
-      if (firstQuestion.answers?.[0]) {
-        await expect(page.locator('[name="questions[0][answers][0][text]"]')).toHaveValue(firstQuestion.answers[0].text);
-      }
-    }
-    await expect(page.getByRole('button', { name: /GUARDAR CASO CLÍNICO/i })).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/edit\/caso\/55$/);
+    await expect(page.getByRole('heading', { name: 'Editar caso clínico' })).toBeVisible();
+    await expect(page.locator('#name')).toHaveValue('Caso mock');
+    await expect(page.locator('#description')).toHaveValue('Descripción mock');
+    await expect(page.locator('#category_id')).toHaveValue('2');
+    await expect(page.locator('#status')).toHaveValue('published');
+    await expect(page.locator('[name="questions[0][text]"]')).toHaveValue('¿Pregunta mock?');
+    await expect(page.locator('[name="questions[0][answers][0][text]"]')).toHaveValue('Respuesta mock');
+    await expect(page.getByRole('button', { name: /Guardar caso clínico/i })).toBeVisible();
     expectCleanFlow(flowLog);
     await expectNoHorizontalOverflow(page);
+  });
+
+  test('E2E admin caso editor: nuevo caso con mocks valida, guarda pregunta/respuestas y navega en desktop y mobile', async ({ page, flowLog }) => {
+    const categories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+    ];
+    const savedPayloads = [];
+    await page.route((url) => url.pathname === '/categories', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(categories),
+    }));
+    await page.route((url) => url.pathname === '/clinical_cases', (route) => {
+      const method = route.request().method();
+      if (method === 'POST') {
+        const payload = route.request().postDataJSON();
+        savedPayloads.push(payload);
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: 99, ...payload.clinical_case }),
+        });
+      }
+      if (method === 'GET') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ current_page: 1, per_page: 10, total_entries: 0, clinical_cases: [] }),
+        });
+      }
+      return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ error: 'Método no esperado en mock' }) });
+    });
+
+    for (const viewport of [
+      { name: 'desktop', width: 1440, height: 900 },
+      { name: 'mobile', width: 390, height: 844 },
+    ]) {
+      await test.step(viewport.name, async () => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto('/admin/new/caso', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Nuevo caso clínico' })).toBeVisible();
+        await expect(page.locator('#category_id option[value="1"]')).toHaveCount(1);
+        await expectNoHorizontalOverflow(page);
+
+        if (viewport.name === 'mobile') {
+          const payloadsBeforeValidation = savedPayloads.length;
+          await page.getByRole('button', { name: /Guardar caso clínico/i }).click();
+          await expect(page.getByRole('alert')).toContainText('Completa los campos obligatorios marcados con * y selecciona una respuesta correcta antes de guardar.');
+          expect(savedPayloads).toHaveLength(payloadsBeforeValidation);
+        }
+
+        await page.locator('#name').fill('Caso E2E mock');
+        await page.locator('#category_id').selectOption('1');
+        await page.locator('#description').fill('Descripción clínica mock');
+        await expect(page.getByText(`${'Descripción clínica mock'.length} / 2000 caracteres`)).toBeVisible();
+        await page.locator('#question-text-0').fill('¿Pregunta mock?');
+        for (let i = 0; i < 4; i += 1) {
+          await page.locator(`#answer-text-0-${i}`).fill(`Respuesta mock ${i + 1}`);
+        }
+        await page.locator('#answer-correct-0-0').check();
+        await page.locator('#answer-description-0-0').fill('Justificación mock');
+        await page.getByRole('button', { name: /Guardar caso clínico/i }).click();
+        const popup = page.locator('.swal2-popup');
+        await expect(popup).toContainText('Se ha guardado correctamente');
+        await popup.locator('.swal2-confirm').click();
+        await expect(page).toHaveURL(/\/admin\/casos\/1$/, { timeout: 20000 });
+
+        const sent = savedPayloads[savedPayloads.length - 1].clinical_case;
+        expect(sent.name).toBe('Caso E2E mock');
+        expect(sent.category_id).toBe(1);
+        expect(sent.status).toBe('pending');
+        expect(sent.questions_attributes[0].text).toBe('¿Pregunta mock?');
+        expect(sent.questions_attributes[0].answers_attributes).toHaveLength(4);
+        expect(sent.questions_attributes[0].answers_attributes[0]).toEqual({
+          text: 'Respuesta mock 1',
+          is_correct: true,
+          description: 'Justificación mock',
+        });
+      });
+    }
+    expect(savedPayloads).toHaveLength(2);
+    expectCleanFlow(flowLog);
+  });
+
+  test('E2E admin caso editor: editar caso existente envía _destroy: true al quitar pregunta y respuesta (mocks)', async ({ page, flowLog }) => {
+    const categories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+    ];
+    const detail = {
+      id: 55,
+      name: 'Caso mock',
+      description: 'Descripción mock',
+      category_id: 2,
+      status: 'published',
+      questions: [
+        {
+          id: 201,
+          text: '¿Pregunta mock?',
+          answers: [
+            { id: 301, text: 'Respuesta mock', is_correct: true, description: 'Justificación mock' },
+            { id: 302, text: 'Respuesta mock 2', is_correct: false, description: '' },
+          ],
+        },
+        {
+          id: 202,
+          text: '¿Pregunta mock 2?',
+          answers: [
+            { id: 303, text: 'Respuesta mock 3', is_correct: false, description: '' },
+            { id: 304, text: 'Respuesta mock 4', is_correct: true, description: '' },
+          ],
+        },
+      ],
+    };
+    let savedPayload = null;
+    await page.route((url) => url.pathname === '/categories', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(categories),
+    }));
+    await page.route((url) => url.pathname === '/clinical_cases', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ current_page: 1, per_page: 10, total_entries: 0, clinical_cases: [] }),
+    }));
+    await page.route((url) => url.pathname === '/clinical_cases/55', (route) => {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) });
+      }
+      if (route.request().method() === 'PUT') {
+        savedPayload = route.request().postDataJSON();
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...detail }) });
+      }
+      return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ error: 'Método no esperado en mock' }) });
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/admin/edit/caso/55', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Editar caso clínico' })).toBeVisible();
+    await expect(page.locator('#name')).toHaveValue('Caso mock');
+    await expect(page.locator('#category_id')).toHaveValue('2');
+    await expect(page.locator('#status')).toHaveValue('published');
+    await expect(page.locator('[name="questions[0][text]"]')).toHaveValue('¿Pregunta mock?');
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole('button', { name: 'Eliminar respuesta 2 de pregunta 1' }).click();
+    await page.getByRole('button', { name: 'Eliminar pregunta 2' }).click();
+    await expect(page.locator('[name="questions[1][text]"]')).toHaveCount(0);
+    await page.getByRole('button', { name: /Guardar caso clínico/i }).click();
+    const popup = page.locator('.swal2-popup');
+    await expect(popup).toContainText('Se ha guardado correctamente');
+    await popup.locator('.swal2-confirm').click();
+    await expect(page).toHaveURL(/\/admin\/casos\/1$/, { timeout: 20000 });
+    await expectNoHorizontalOverflow(page);
+
+    expect(savedPayload).toBeTruthy();
+    const sent = savedPayload.clinical_case;
+    expect(sent).toMatchObject({
+      name: 'Caso mock',
+      category_id: 2,
+      status: 'published',
+      questions_attributes: [
+        {
+          id: 201,
+          text: '¿Pregunta mock?',
+          answers_attributes: [
+            { id: 301, text: 'Respuesta mock', is_correct: true, description: 'Justificación mock' },
+            { id: 302, _destroy: true },
+          ],
+        },
+        { id: 202, _destroy: true },
+      ],
+    });
+    expectCleanFlow(flowLog);
   });
 
   test('E2E tanda4 admin: enlace editar de examenes abre formulario con datos reales (solo abrir)', async ({ page, flowLog }) => {

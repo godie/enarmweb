@@ -59,9 +59,9 @@ import V2AdminPreguntas from "../v2/pages/V2AdminPreguntas";
 import V2AdminExamenes from "../v2/pages/V2AdminExamenes";
 import V2AdminExamenForm from "../v2/pages/V2AdminExamenForm";
 import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
+import V2AdminCasoForm from "../v2/pages/V2AdminCasoForm";
 
 // V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
-import CasoContainer from "../components/admin/CasoContainer";
 import UserForm from "../components/admin/UserForm";
 import QuestionDetail from "../components/admin/QuestionDetail";
 
@@ -184,9 +184,9 @@ export default function AppRoutes() {
       {/* Casos y exámenes: listas y editores actuales dentro del shell V2 mientras llega su pantalla V2 */}
       <PrivateRoute path="/admin/casos" exact component={() => <Redirect to="/admin/casos/1" />} />
       <PrivateRoute path="/admin/casos/:page" exact component={() => (<V2AdminApp><V2AdminCasos /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/edit/caso/:identificador" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
-      <PrivateRoute path="/admin/new/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
-      <PrivateRoute path="/admin/add/caso" component={(props) => (<AdminLegacy><CasoContainer {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/edit/caso/:identificador" component={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/new/caso" component={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/add/caso" component={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/examenes" exact component={() => (<V2AdminApp><V2AdminExamenes /></V2AdminApp>)} />
       <PrivateRoute path="/admin/new/exam" exact component={() => (<V2AdminApp><V2AdminExamenForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/edit/exam/:identificador" exact component={() => (<V2AdminApp><V2AdminExamenForm /></V2AdminApp>)} />
