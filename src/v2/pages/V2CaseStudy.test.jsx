@@ -149,4 +149,36 @@ describe('V2CaseStudy', () => {
     fireEvent.click(screen.getByText('Siguiente Caso'));
     expect(mockPush).toHaveBeenCalledWith('/practica');
   });
+
+  it('shows neutral answers and a reveal note when solution fields are omitted for players', async () => {
+    ExamService.getCaso.mockResolvedValue({
+      data: {
+        id: 4,
+        name: 'Caso protegido',
+        description: 'Descripción pública.',
+        questions: [
+          {
+            id: 10,
+            text: '¿Pregunta sin solución?',
+            answers: [
+              { id: 101, text: 'Opción A' },
+              { id: 102, text: 'Opción B' },
+            ],
+          },
+        ],
+      },
+    });
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Caso protegido')).toBeTruthy();
+    expect(screen.getByText('Opción A')).toBeTruthy();
+    expect(screen.getByText('Opción B')).toBeTruthy();
+    expect(screen.queryByText('Respuesta correcta')).toBeNull();
+    expect(screen.queryByText('EXPLICACIÓN')).toBeNull();
+    expect(screen.getByText(/se revelan después de responder cada pregunta/i)).toBeTruthy();
+  });
 });
