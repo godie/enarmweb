@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Router } from 'react-router-dom';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter, Route, Router } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import V2Examen from '../pages/V2Examen';
 import ExamService from '../../services/ExamService';
@@ -563,5 +563,70 @@ describe('V2Examen', () => {
       correctAnswers: 1,
       xpEarned: 60,
     });
+  });
+
+  it('resets answers, feedback, XP, and question index when switching to a new clinical case', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+    const secondCaso = {
+      id: 2,
+      name: 'Caso Clínico #200',
+      description: 'Nuevo paciente pediátrico.',
+      questions: [
+        {
+          id: 22,
+          text: '¿Diagnóstico más probable?',
+          answers: [
+            { id: 201, text: 'Bronquiolitis', is_correct: true, description: 'Perla 200' },
+            { id: 202, text: 'Asma', is_correct: false, description: '' },
+          ],
+        },
+      ],
+    };
+
+    ExamService.getCaso
+      .mockResolvedValueOnce({ data: mockCaso })
+      .mockResolvedValueOnce({ data: secondCaso });
+
+    render(
+      <Router history={history}>
+        <Route path='/caso/:identificador' component={V2Examen} />
+      </Router>
+    );
+
+    // Complete question in case 1
+    await screen.findByText('Caso Clínico #100');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+    await screen.findByText('Perla Médica');
+    expect(screen.getAllByText('+50 XP').length).toBeGreaterThan(0);
+
+    // Navigate to a different case on the same mounted V2Examen route
+    act(() => {
+      history.push('/caso/2');
+    });
+
+    expect(await screen.findByText('Caso Clínico #200')).toBeTruthy();
+    expect(screen.getByText('¿Diagnóstico más probable?')).toBeTruthy();
+    expect(screen.queryByText('Perla Médica')).toBeNull();
+    expect(screen.getByText('+0 XP')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Confirmar respuesta/i })).toBeDisabled();
+  });
+
+  it('offers a working Reintentar button when case loading fails', async () => {
+    ExamService.getCaso
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ data: mockCaso });
+
+    render(
+      <MemoryRouter initialEntries={['/caso/1']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No se pudo cargar el caso')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+
+    expect(await screen.findByText('Caso Clínico #100')).toBeTruthy();
+    expect(ExamService.getCaso).toHaveBeenCalledTimes(2);
   });
 });

@@ -17,6 +17,11 @@ export default class UserExamService extends BaseService {
     return axios.post(BaseService.getURL("user_exams"), { exam_id: examId }, headers);
   }
 
+  static saveProgress(userExamId, payload) {
+    const headers = this.getHeaders();
+    return axios.patch(BaseService.getURL(`user_exams/${userExamId}/progress`), payload, headers);
+  }
+
   static completeExam(userExamId, answers) {
     const headers = this.getHeaders();
     return axios.put(BaseService.getURL(`user_exams/${userExamId}`), { answers }, headers);

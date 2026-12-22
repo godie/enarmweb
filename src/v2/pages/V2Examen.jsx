@@ -105,39 +105,66 @@ const V2Examen = () => {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   }, []);
 
-  // Load case
-  useEffect(() => {
-    const loadCaso = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        
-        let res;
-        if (identificador === 'random') {
-          res = await ExamService.loadRandomCaso(categoryId);
-        } else {
-          res = await ExamService.getCaso(identificador);
-        }
-        
-        setCaso(res.data);
-        setIsTimerRunning(true);
-      } catch (err) {
-        console.error('Error loading case:', err);
-        setCaso(null);
-        setError('No se pudo cargar el caso. Intenta de nuevo.');
-      } finally {
+  const loadSeqRef = useRef(0);
+
+  // Load case and reset all session state whenever identificador or categoryId changes
+  const loadCaso = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+
+    submittingRef.current = false;
+    setLoading(true);
+    setError(null);
+    setCaso(null);
+    setSelectedAnswers({});
+    setShowFeedback(false);
+    setFeedback(null);
+    setGradedAnswers({});
+    setSubmittingAnswer(false);
+    setSubmitError(null);
+    setCurrentQuestionIndex(0);
+    setXpEarned(0);
+    setTotalXp(0);
+    setTimeElapsed(0);
+    setIsTimerRunning(false);
+
+    try {
+      let res;
+      if (identificador === 'random') {
+        res = await ExamService.loadRandomCaso(categoryId);
+      } else {
+        res = await ExamService.getCaso(identificador);
+      }
+
+      if (loadSeqRef.current !== seq) return;
+      setCaso(res.data);
+      setIsTimerRunning(true);
+    } catch (err) {
+      if (loadSeqRef.current !== seq) return;
+      console.error('Error loading case:', { status: err?.response?.status ?? 'network_error' });
+      setCaso(null);
+      setError('No se pudo cargar el caso. Intenta de nuevo.');
+    } finally {
+      if (loadSeqRef.current === seq) {
         setLoading(false);
       }
-    };
-    
+    }
+  }, [identificador, categoryId]);
+
+  useEffect(() => {
     loadCaso();
-    
+
     return () => {
+      loadSeqRef.current += 1;
       if (timerRef.current) {
         clearInterval(timerRef.current);
       }
     };
-  }, [identificador, categoryId]);
+  }, [loadCaso]);
 
   // Handle answer selection
   const handleSelectAnswer = useCallback((questionIndex, answerIndex) => {
@@ -286,12 +313,18 @@ const V2Examen = () => {
   if (!caso) {
     return (
       <div className='v2-center-state v2-min-h-60vh v2-gap-16' role='alert' aria-live='assertive'>
-        <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }}>error_outline</i>
+        <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }} aria-hidden='true'>error_outline</i>
         <h2 className='v2-title-large'>No se pudo cargar el caso</h2>
         {error && <p className='v2-body-large v2-opacity-70'>{error}</p>}
-        <button className='v2-btn-filled' onClick={() => history.push('/dashboard')}>
-          Volver al Inicio
-        </button>
+        <div className='v2-flex v2-gap-12 v2-flex-wrap v2-flex-justify-center'>
+          <button type='button' className='v2-btn-filled' onClick={loadCaso}>
+            <i className='material-icons' aria-hidden='true'>refresh</i>
+            Reintentar
+          </button>
+          <button type='button' className='v2-btn-tonal' onClick={() => history.push('/dashboard')}>
+            Volver al Inicio
+          </button>
+        </div>
       </div>
     );
   }

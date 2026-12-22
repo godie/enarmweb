@@ -259,4 +259,37 @@ describe('V2SessionSummary', () => {
     expect(screen.getByText(/\+400/)).toBeTruthy();
   });
 
+  it('enables Revisar Errores for scored mock exams with errors and routes to completed exam review', async () => {
+    const mockExamSummaryState = {
+      userExamId: 88,
+      examName: 'Simulacro Nacional',
+      totalQuestions: 10,
+      score: 14,
+      maxScore: 20,
+      correctAnswers: 7,
+      timeElapsed: 420,
+    };
+
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/simulacro/resumen', state: mockExamSummaryState }]}>
+        <V2SessionSummary />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Puntaje Obtenido')).toBeTruthy();
+    expect(screen.getByText('14/20')).toBeTruthy();
+    expect(screen.getByText('Respuestas Correctas')).toBeTruthy();
+    expect(screen.getByText('7/10')).toBeTruthy();
+    expect(screen.getByText('Respuestas Incorrectas')).toBeTruthy();
+    expect(screen.getByText('3/10')).toBeTruthy();
+
+    const reviewBtn = screen.getByRole('button', { name: /Revisar errores/i });
+    fireEvent.click(reviewBtn);
+    expect(mockHistoryPush).toHaveBeenCalledWith({
+      pathname: '/simulacro/sesion/88',
+      state: { initialFilter: 'errors' },
+    });
+    await waitFor(() => {});
+  });
+
 });

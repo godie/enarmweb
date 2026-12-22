@@ -9,7 +9,7 @@ vi.mock('../../services/ExamService', () => ({
   default: { loadCategories: vi.fn(), getExams: vi.fn() },
 }));
 vi.mock('../../services/UserExamService', () => ({
-  default: { startExam: vi.fn() },
+  default: { startExam: vi.fn(), getUserExams: vi.fn() },
 }));
 
 const mockCategories = [
@@ -40,6 +40,7 @@ describe('V2MockExamSetup', () => {
     ExamService.loadCategories.mockResolvedValue({ data: mockCategories });
     ExamService.getExams.mockResolvedValue({ data: mockExams });
     UserExamService.startExam.mockResolvedValue({ data: { id: 55 } });
+    UserExamService.getUserExams.mockResolvedValue({ data: [] });
   });
 
   it('renders real categories and available exams from the API', async () => {
@@ -305,6 +306,38 @@ describe('V2MockExamSetup', () => {
     expect(screen.queryByText('Elige un simulacro disponible para comenzar')).toBeNull();
     expect(screen.getByText('Simulacro')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).not.toBeDisabled();
+  });
+
+  it('displays resumable in-progress mock exams and navigates to resume the attempt', async () => {
+    UserExamService.getUserExams.mockResolvedValueOnce({
+      data: [
+        {
+          id: 99,
+          status: 'in_progress',
+          answered_count: 5,
+          questions_count: 20,
+          remaining_seconds: 900,
+          expired: false,
+          exam: { id: 10, name: 'Simulacro Urgencias' },
+        },
+        {
+          id: 100,
+          status: 'completed',
+          answered_count: 20,
+          questions_count: 20,
+          exam: { id: 11, name: 'Simulacro Pediatria' },
+        },
+      ],
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('Simulacros en progreso')).toBeTruthy();
+    expect(screen.getByText(/5 de 20 respondidas/i)).toBeTruthy();
+    expect(screen.getByText(/Restante: 15:00/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Continuar Simulacro/i }));
+    expect(await screen.findByTestId('session-route')).toHaveTextContent('99');
   });
 
 });

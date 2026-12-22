@@ -14,8 +14,17 @@ const getExamQuestionCount = (exam) => {
 
 const isExamExplicitlyEmpty = (exam) => getExamQuestionCount(exam) === 0;
 
+const formatRemainingCompact = (seconds) => {
+  if (typeof seconds !== 'number' || Number.isNaN(seconds)) return null;
+  const clamped = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+};
+
 const V2MockExamSetup = () => {
   const [exams, setExams] = useState([]);
+  const [inProgressExams, setInProgressExams] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedExamId, setSelectedExamId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -42,7 +51,7 @@ const V2MockExamSetup = () => {
       const result = await ExamService.getExams();
       setExams(Array.isArray(result.data) ? result.data : []);
     } catch (err) {
-      console.error('Error loading exams:', err);
+      console.error('Error loading exams:', { status: err?.response?.status ?? 'network_error' });
       setExams([]);
       setExamsError(
         err?.response?.status === 403
@@ -54,9 +63,22 @@ const V2MockExamSetup = () => {
     }
   }, []);
 
+  const loadInProgressExams = useCallback(async () => {
+    if (typeof UserExamService.getUserExams !== 'function') return;
+    try {
+      const result = await UserExamService.getUserExams();
+      const list = Array.isArray(result?.data) ? result.data : [];
+      setInProgressExams(list.filter((item) => item?.status === 'in_progress'));
+    } catch (err) {
+      console.error('Error loading in-progress exams:', { status: err?.response?.status ?? 'network_error' });
+      setInProgressExams([]);
+    }
+  }, []);
+
   useEffect(() => {
     loadExams();
-  }, [loadExams]);
+    loadInProgressExams();
+  }, [loadExams, loadInProgressExams]);
 
   useEffect(() => {
     if (selectedCategory != null && !categories.some((cat) => String(cat.id) === String(selectedCategory))) {
@@ -150,6 +172,56 @@ const V2MockExamSetup = () => {
 
       <div className='v2-mock-exam-layout'>
         <div className='v2-mock-exam-left'>
+          {inProgressExams.length > 0 && (
+            <section className='v2-card' aria-label='Simulacros en progreso'>
+              <div className='v2-mock-exam-section-header v2-mb-16'>
+                <span className='v2-icon-box-md v2-icon-box-primary'>
+                  <i className='material-icons' style={{ fontSize: '24px' }} aria-hidden='true'>play_circle</i>
+                </span>
+                <div>
+                  <h2 className='v2-title-large v2-m-0'>Simulacros en progreso</h2>
+                  <p className='v2-body-medium v2-opacity-70 v2-m-0'>
+                    Continúa donde te quedaste sin perder tus respuestas guardadas.
+                  </p>
+                </div>
+              </div>
+              <div className='v2-flex-col v2-gap-12'>
+                {inProgressExams.map((attempt) => {
+                  const answeredCount = typeof attempt.answered_count === 'number'
+                    ? attempt.answered_count
+                    : Object.keys(attempt.draft_answers || {}).length;
+                  const totalCount = typeof attempt.questions_count === 'number'
+                    ? attempt.questions_count
+                    : getExamQuestionCount(attempt.exam);
+                  const remainingFormatted = formatRemainingCompact(attempt.remaining_seconds);
+                  return (
+                    <div key={attempt.id} className='v2-mock-resume-card'>
+                      <div className='v2-flex-col v2-gap-4'>
+                        <span className='v2-title-medium'>{attempt.exam?.name || 'Simulacro en progreso'}</span>
+                        <span className='v2-label-medium'>
+                          {totalCount != null
+                            ? `${answeredCount} de ${totalCount} respondidas`
+                            : `${answeredCount} respondidas`}
+                          {remainingFormatted != null && (
+                            <> · {attempt.expired ? 'Tiempo expirado' : `Restante: ${remainingFormatted}`}</>
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type='button'
+                        className='v2-btn-filled'
+                        onClick={() => history.push(`/simulacro/sesion/${attempt.id}`)}
+                      >
+                        <i className='material-icons' aria-hidden='true'>play_arrow</i>
+                        Continuar Simulacro
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           <section className='v2-card'>
             <div className='v2-mock-exam-section-header v2-mb-20'>
               <span className='v2-icon-box-md v2-icon-box-primary'>

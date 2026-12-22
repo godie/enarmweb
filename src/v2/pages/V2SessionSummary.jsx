@@ -11,19 +11,26 @@ const isValidSessionData = (data) => {
   if (!Number.isInteger(data.totalQuestions) || data.totalQuestions <= 0) return false;
   if (!isNonNegativeInteger(data.timeElapsed)) return false;
 
-  const hasPracticeShape = data.correctAnswers !== undefined || data.xpEarned !== undefined;
-  if (hasPracticeShape) {
-    if (data.score !== undefined || data.maxScore !== undefined) return false;
-    if (!isNonNegativeInteger(data.correctAnswers) || data.correctAnswers > data.totalQuestions) return false;
-    if (!isNonNegativeInteger(data.xpEarned)) return false;
+  const hasMockShape = data.score !== undefined || data.maxScore !== undefined;
+  if (hasMockShape) {
+    if (data.xpEarned !== undefined) return false;
+    if (!isNonNegativeInteger(data.score)) return false;
+    if (!Number.isInteger(data.maxScore) || data.maxScore <= 0) return false;
+    if (data.score > data.maxScore) return false;
+    if (
+      data.correctAnswers !== undefined &&
+      (!isNonNegativeInteger(data.correctAnswers) || data.correctAnswers > data.totalQuestions)
+    ) {
+      return false;
+    }
     return true;
   }
 
-  const hasMockShape = data.score !== undefined || data.maxScore !== undefined;
-  if (hasMockShape) {
-    if (!isNonNegativeInteger(data.score)) return false;
-    if (!Number.isInteger(data.maxScore) || data.maxScore <= 0) return false;
-    return data.score <= data.maxScore;
+  const hasPracticeShape = data.correctAnswers !== undefined || data.xpEarned !== undefined;
+  if (hasPracticeShape) {
+    if (!isNonNegativeInteger(data.correctAnswers) || data.correctAnswers > data.totalQuestions) return false;
+    if (!isNonNegativeInteger(data.xpEarned)) return false;
+    return true;
   }
 
   return false;
@@ -38,20 +45,26 @@ const V2SessionSummary = () => {
   const hasSessionData = isValidSessionData(sessionData);
   const {
     totalQuestions = 5,
-    correctAnswers = 0,
+    correctAnswers,
     xpEarned = 0,
     timeElapsed = 0,
     score,
     maxScore,
+    userExamId,
   } = sessionData || {};
   const hasScore = typeof score === 'number';
+  const hasCorrectCounts = typeof correctAnswers === 'number';
+  const resolvedCorrectAnswers = hasCorrectCounts ? correctAnswers : 0;
+  const incorrectAnswers = hasCorrectCounts ? Math.max(0, totalQuestions - resolvedCorrectAnswers) : 0;
 
   // Calculate derived stats
   const accuracy = hasScore
     ? (maxScore > 0 ? Math.round((score / maxScore) * 100) : 0)
-    : (totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0);
+    : (totalQuestions > 0 ? Math.round((resolvedCorrectAnswers / totalQuestions) * 100) : 0);
   const isGoodPerformance = accuracy >= 70;
-  const hasErrors = !hasScore && totalQuestions - correctAnswers > 0;
+  const hasErrors = hasCorrectCounts
+    ? incorrectAnswers > 0
+    : (hasScore ? score < maxScore : false);
 
   // Local state
   const [currentRank, setCurrentRank] = useState(null);
@@ -124,8 +137,15 @@ const V2SessionSummary = () => {
   }, [history]);
 
   const handleReviewMistakes = useCallback(() => {
+    if (userExamId) {
+      history.push({
+        pathname: `/simulacro/sesion/${userExamId}`,
+        state: { initialFilter: 'errors' },
+      });
+      return;
+    }
     history.push('/errores');
-  }, [history]);
+  }, [history, userExamId]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -243,7 +263,7 @@ const V2SessionSummary = () => {
         <h2 className='v2-title-large v2-mb-16'>Resumen de la Sesión</h2>
         
         <div className='v2-flex-col v2-gap-16'>
-          {hasScore ? (
+          {hasScore && (
             <div className='v2-card-outlined v2-flex-justify-between v2-flex-align-center v2-p-16'>
               <div className='v2-flex-align-center v2-gap-12'>
                 <i className='material-icons v2-text-primary' aria-hidden='true'>emoji_events</i>
@@ -253,7 +273,9 @@ const V2SessionSummary = () => {
                 {score}/{maxScore}
               </span>
             </div>
-          ) : (
+          )}
+
+          {hasCorrectCounts && (
             <>
               {/* Correct/Incorrect breakdown */}
               <div className='v2-card-outlined v2-flex-justify-between v2-flex-align-center v2-p-16'>
@@ -262,7 +284,7 @@ const V2SessionSummary = () => {
                   <span className='v2-label-large'>Respuestas Correctas</span>
                 </div>
                 <span className='v2-title-large v2-text-primary'>
-                  {correctAnswers}/{totalQuestions}
+                  {resolvedCorrectAnswers}/{totalQuestions}
                 </span>
               </div>
 
@@ -272,7 +294,7 @@ const V2SessionSummary = () => {
                   <span className='v2-label-large'>Respuestas Incorrectas</span>
                 </div>
                 <span className='v2-title-large v2-text-error'>
-                  {totalQuestions - correctAnswers}/{totalQuestions}
+                  {incorrectAnswers}/{totalQuestions}
                 </span>
               </div>
             </>
