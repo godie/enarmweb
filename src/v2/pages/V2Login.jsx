@@ -89,7 +89,7 @@ const V2Login = () => {
       history.replace(destination);
     } catch (err) {
       console.error('Google Login error', err?.response?.status ?? 'sin estado');
-      alertError('Error', 'No se pudo iniciar sesión con Google');
+      alertError('Error', getRateLimitMessage(err) || 'No se pudo iniciar sesión con Google');
     } finally {
       setLoading(false);
     }

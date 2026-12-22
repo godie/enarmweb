@@ -13,7 +13,9 @@ const readHeader = (headers, name) => {
 export const getRetryAfterSeconds = (err) => {
   const raw = readHeader(err?.response?.headers, 'retry-after');
   if (raw == null || raw === '') return null;
-  const seconds = Number.parseInt(String(raw).trim(), 10);
+  const value = String(raw).trim();
+  if (!/^\d+$/.test(value)) return null;
+  const seconds = Number(value);
   if (!Number.isFinite(seconds) || seconds < 1) return null;
   return seconds;
 };

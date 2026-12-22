@@ -47,6 +47,20 @@ describe('AuthInterceptor', () => {
     expect(history.push).toHaveBeenCalledWith('/login');
   });
 
+  it('ignores a 401 from an older token after the session token rotated', async () => {
+    Auth.authenticateUser('fresh-token');
+    Auth.saveUserInfo({ id: 1, name: 'Doctor' });
+    const history = makeHistory('/perfil');
+    const instance = makeInstance(401);
+    uninstall = installAuthInterceptor({ history, axiosInstance: instance });
+
+    await expect(instance.get('/protected', { headers: { Authorization: 'bearer stale-token' } })).rejects.toThrow();
+
+    expect(localStorage.getItem('token')).toBe('fresh-token');
+    expect(localStorage.getItem('userInfo')).toBe(JSON.stringify({ id: 1, name: 'Doctor' }));
+    expect(history.push).not.toHaveBeenCalled();
+  });
+
   it('does not clear the session for a 401 without a bearer token (login/public)', async () => {
     Auth.authenticateUser('kept-token');
     const history = makeHistory('/perfil');

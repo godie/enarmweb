@@ -10,16 +10,16 @@ const getAuthorizationHeader = (config) => {
   return headers.Authorization || headers.authorization || headers.AUTHORIZATION || '';
 };
 
-const hasBearerToken = (config) => {
+const getBearerToken = (config) => {
   const match = String(getAuthorizationHeader(config) || '').trim().match(/^bearer\s+(.+)$/i);
-  if (!match) return false;
+  if (!match) return '';
   const token = match[1].trim();
-  if (!token) return false;
+  if (!token) return '';
   const normalized = token.toLowerCase();
-  return normalized !== 'null' && normalized !== 'undefined';
+  return normalized === 'null' || normalized === 'undefined' ? '' : token;
 };
 
-export const isProtectedRequest = (config) => hasBearerToken(config);
+export const isProtectedRequest = (config) => Boolean(getBearerToken(config));
 
 export const shouldHandleUnauthorized = (error) => (
   error?.response?.status === 401 && isProtectedRequest(error?.config)
@@ -30,13 +30,18 @@ export const installAuthInterceptor = ({ history, axiosInstance = axios } = {}) 
     (response) => response,
     (error) => {
       if (shouldHandleUnauthorized(error)) {
-        Auth.deauthenticateUser();
-        if (history) {
-          if (history.location?.pathname !== '/login') {
-            history.push('/login');
+        const failedToken = getBearerToken(error.config);
+        const activeToken = Auth.getToken();
+        const isStaleToken = Boolean(activeToken && failedToken && failedToken !== activeToken);
+        if (!isStaleToken) {
+          Auth.deauthenticateUser();
+          if (history) {
+            if (history.location?.pathname !== '/login') {
+              history.push('/login');
+            }
+          } else if (typeof window !== 'undefined' && window.location?.pathname !== '/login') {
+            window.location.assign('/login');
           }
-        } else if (typeof window !== 'undefined' && window.location?.pathname !== '/login') {
-          window.location.assign('/login');
         }
       }
       return Promise.reject(error);

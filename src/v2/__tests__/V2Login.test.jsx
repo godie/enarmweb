@@ -195,6 +195,24 @@ describe('V2Login', () => {
     consoleSpy.mockRestore();
   });
 
+  it('shows a friendly rate limit message when Google login returns 429', async () => {
+    const googleCredential = 'header.eyJzdWIiOiJmYWtlLWdvb2dsZS1pZCIsImVtYWlsIjoiZmFrZUBleGFtcGxlLmNvbSIsIm5hbWUiOiJGYWtlIn0=.sig';
+    UserService.googleLogin.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'Retry-After': '20' }, data: { error: 'Too Many Requests' } }
+    });
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+    await act(async () => { callback({ credential: googleCredential }); });
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
+      'Error',
+      'Demasiados intentos, espera un momento e intenta de nuevo en 20 segundos.'
+    ));
+    expect(alertError).not.toHaveBeenCalledWith('Error', 'No se pudo iniciar sesión con Google');
+  });
+
   it('shows password toggle button', () => {
     render(
       <MemoryRouter>
