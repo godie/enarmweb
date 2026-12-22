@@ -5,7 +5,6 @@ import CategoryAdminService from '../../services/CategoryAdminService';
 import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
 import '../styles/v2-theme.css';
 
-// V2 reemplazo de components/admin/EspecialidadForm.jsx.
 // saveCategory: id > 0 -> PUT, si no POST (mismo contrato V1).
 const V2AdminEspecialidadForm = () => {
     const history = useHistory();

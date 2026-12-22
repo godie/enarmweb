@@ -4,7 +4,6 @@ import AchievementService from '../../services/AchievementService';
 import { retryOnce } from '../utils/retryOnce';
 import '../styles/v2-theme.css';
 
-// V2 reemplazo de components/admin/AchievementForm.jsx.
 // Sin get-by-id en el service: se busca en el listado (igual que V1).
 const V2AdminLogroForm = () => {
     const history = useHistory();

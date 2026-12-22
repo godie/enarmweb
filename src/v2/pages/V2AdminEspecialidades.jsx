@@ -8,7 +8,6 @@ import V2RowActions from '../components/V2RowActions';
 import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
 import '../styles/v2-theme.css';
 
-// V2 reemplazo de components/admin/Especialidades.jsx (Materialize).
 // Stitch: "Specialty Management Admin View".
 const V2AdminEspecialidades = () => {
     const history = useHistory();
