@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useHistory, Link } from 'react-router-dom';
 import { alertError } from '../../services/AlertService';
+import { getRateLimitMessage } from '../utils/errorMessages';
 import PasswordService from '../../services/PasswordService';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
@@ -20,8 +21,8 @@ const V2ForgotPassword = () => {
       // que correos estan registrados.
       setSubmitted(true);
     } catch (err) {
-      console.error('Error requesting password reset:', err);
-      alertError('Error', 'No pudimos procesar tu solicitud. Intenta más tarde.');
+      console.error('Error requesting password reset:', err?.response?.status ?? 'sin estado');
+      alertError('Error', getRateLimitMessage(err) || 'No pudimos procesar tu solicitud. Intenta más tarde.');
     } finally {
       setLoading(false);
     }

@@ -1,8 +1,9 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useHistory, Link } from 'react-router-dom';
+import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import { alertError } from '../../services/AlertService';
+import { getRateLimitMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -34,6 +35,10 @@ const V2Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const history = useHistory();
+  const location = useLocation();
+  const loginMessage = typeof location?.state?.message === 'string'
+    ? location.state.message.trim()
+    : '';
   
   // Ref to store Google callback to avoid circular deps
   const googleCallbackRef = useRef(null);
@@ -113,7 +118,7 @@ const V2Login = () => {
       history.push(destination);
     } catch (err) {
       console.error('Error de inicio de sesión', err?.response?.status ?? 'sin estado');
-      const errorMsg = err.response?.data?.error || 'Credenciales inválidas';
+      const errorMsg = getRateLimitMessage(err) || err.response?.data?.error || 'Credenciales inválidas';
       alertError('Error!', errorMsg);
     } finally {
       setLoading(false);
@@ -161,6 +166,12 @@ const V2Login = () => {
           <h1 className='v2-headline-medium v2-text-primary'>ENARM V2</h1>
           <p className='v2-body-large v2-opacity-70'>Bienvenido de nuevo, Doctor</p>
         </div>
+
+        {loginMessage && (
+          <div className='v2-card v2-bg-primary-container v2-mb-24' role='status' style={{ padding: '12px 16px' }}>
+            <p className='v2-body-medium v2-m-0'>{loginMessage}</p>
+          </div>
+        )}
 
         {/* Social Login Buttons */}
         <div className='v2-flex-col v2-gap-12 v2-mb-24'>

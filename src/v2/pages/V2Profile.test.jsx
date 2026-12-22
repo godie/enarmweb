@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Switch } from 'react-router-dom';
 import V2Profile from './V2Profile';
 import Auth from '../../modules/Auth';
 import Util from '../../commons/Util';
@@ -62,7 +62,7 @@ describe('V2Profile', () => {
     ExamService.loadCategories.mockResolvedValue({ data: mockCategories });
     UserService.updateUser.mockResolvedValue({ data: mockUser });
     UserService.getUser.mockResolvedValue({ data: mockUser });
-    UserService.changePassword.mockResolvedValue({ data: { message: 'Contrasena actualizada' } });
+    UserService.changePassword.mockResolvedValue({ data: { token: 'new-token', message: 'Contrasena actualizada' } });
     UserService.changeUsername.mockResolvedValue({
       data: {
         username: 'doctor_nuevo',
@@ -263,6 +263,96 @@ describe('V2Profile', () => {
     expect(screen.getByLabelText('Contraseña actual').value).toBe('');
     expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
     expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+  });
+
+  it('replaces the stored token and keeps the session when password response includes token', async () => {
+    renderPage();
+    await screen.findByText('Urgencias');
+    fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+
+    expect(await screen.findByText('Contraseña actualizada.')).toBeTruthy();
+    expect(Auth.authenticateUser).toHaveBeenCalledWith('new-token');
+    expect(Auth.deauthenticateUser).not.toHaveBeenCalled();
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+    expect(screen.getByText('Dr. Test Doctor')).toBeTruthy();
+
+    Auth.getToken.mockReturnValue('new-token');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Doctor Renovado' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(123, { name: 'Doctor Renovado' }));
+    expect(screen.queryByText(/Tu sesión cambió/)).toBeNull();
+  });
+
+  it('deauthenticates and redirects to login with a clear message when password response has no token', async () => {
+    UserService.changePassword.mockResolvedValueOnce({ data: { message: 'Contrasena actualizada' } });
+    const view = render(
+      <MemoryRouter initialEntries={['/perfil']}>
+        <Switch>
+          <Route exact path='/perfil' component={V2Profile} />
+          <Route
+            path='/login'
+            render={({ location }) => (
+              <div data-testid='login-route'>{location.state?.message || ''}</div>
+            )}
+          />
+        </Switch>
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Urgencias');
+    fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+
+    const loginRoute = await screen.findByTestId('login-route');
+    expect(loginRoute).toHaveTextContent('Contraseña actualizada, inicia sesión de nuevo');
+    expect(Auth.deauthenticateUser).toHaveBeenCalledTimes(1);
+    expect(Auth.authenticateUser).not.toHaveBeenCalled();
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+    expect(screen.queryByText('Perfil del Estudiante')).toBeNull();
+    expect(view.container).toBeTruthy();
+  });
+
+  it('treats a blank token as no token and sends the user to login', async () => {
+    UserService.changePassword.mockResolvedValueOnce({ data: { token: '   ' } });
+    render(
+      <MemoryRouter initialEntries={['/perfil']}>
+        <Switch>
+          <Route exact path='/perfil' component={V2Profile} />
+          <Route
+            path='/login'
+            render={({ location }) => (
+              <div data-testid='login-route'>{location.state?.message || ''}</div>
+            )}
+          />
+        </Switch>
+      </MemoryRouter>
+    );
+    await screen.findByText('Urgencias');
+    fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+    expect(await screen.findByTestId('login-route')).toHaveTextContent('Contraseña actualizada, inicia sesión de nuevo');
+    expect(Auth.deauthenticateUser).toHaveBeenCalled();
+    expect(Auth.authenticateUser).not.toHaveBeenCalled();
+  });
+
+  it('shows a friendly rate limit message with retry seconds on password change 429', async () => {
+    UserService.changePassword.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'retry-after': '45' }, data: { error: 'Too Many Requests' } },
+    });
+    renderPage();
+    await screen.findByText('Urgencias');
+    fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+
+    expect(await screen.findByText(
+      'Demasiados intentos, espera un momento e intenta de nuevo en 45 segundos.'
+    )).toBeTruthy();
+    expect(screen.queryByText('Too Many Requests')).toBeNull();
+    expect(Auth.authenticateUser).not.toHaveBeenCalled();
+    expect(Auth.deauthenticateUser).not.toHaveBeenCalled();
+    expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Contraseña actual').value).toBe('');
   });
 
   it('shows API error for wrong current password', async () => {
