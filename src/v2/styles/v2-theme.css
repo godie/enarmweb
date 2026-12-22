@@ -61,6 +61,11 @@
   --md-sys-color-primary-container: #00504a;
   --md-sys-color-on-primary-container: #9df0e5;
 
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #ffdad6;
+
   --md-sys-color-background: #191c1b;
   --md-sys-color-on-background: #e1e3e0;
   --md-sys-color-surface: #191c1b;
@@ -68,6 +73,7 @@
   --md-sys-color-surface-variant: #3f4946;
   --md-sys-color-on-surface-variant: #dae5e1;
   --md-sys-color-outline: #89938f;
+  --md-sys-color-outline-variant: #3f4946;
   --v2-control-border: #bec9c6;
 
   /* Scrim & Overlays — darker overlays for light-on-dark surfaces */
@@ -3812,3 +3818,142 @@ button:focus-visible,
     justify-content: flex-start;
   }
 }
+
+/* ═══════════════════════════════════════════
+   INLINE ALERT BANNERS
+   ═══════════════════════════════════════════ */
+.v2-inline-alert {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--md-sys-shape-corner-small);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.v2-inline-alert .material-icons {
+  font-size: 18px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.v2-inline-alert-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-inline-alert-error {
+  background-color: color-mix(in srgb, var(--md-sys-color-error-container) 65%, var(--md-sys-color-surface));
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 35%, transparent);
+  color: var(--md-sys-color-error);
+}
+
+:root[theme='dark'] .v2-inline-alert-error {
+  background-color: color-mix(in srgb, var(--md-sys-color-error-container) 55%, var(--md-sys-color-surface));
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 45%, transparent);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.v2-inline-alert-success {
+  background-color: var(--md-sys-color-primary-container);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 35%, transparent);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.v2-inline-alert-info {
+  background-color: var(--md-sys-color-secondary-container);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-secondary) 30%, transparent);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+:root[theme='dark'] .v2-inline-alert-info {
+  background-color: var(--md-sys-color-surface-variant);
+  border-color: var(--md-sys-color-outline);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-inline-alert-dismiss {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 2px;
+  line-height: 1;
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+.v2-inline-alert-dismiss:hover {
+  opacity: 1;
+}
+
+/* ═══════════════════════════════════════════
+   SWEETALERT2 THEME OVERRIDES (LIGHT & DARK)
+   ═══════════════════════════════════════════ */
+.v2-swal-container.swal2-backdrop-show {
+  background: var(--v2-scrim);
+}
+
+.v2-swal-popup.swal2-popup {
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  box-shadow: var(--v2-shadow-3);
+  font-family: 'Lexend', sans-serif;
+}
+
+.v2-swal-title.swal2-title {
+  color: var(--md-sys-color-on-surface);
+}
+
+.v2-swal-html.swal2-html-container {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-swal-actions.swal2-actions {
+  gap: 12px;
+}
+
+.v2-swal-confirm {
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border: none;
+  border-radius: var(--md-sys-shape-corner-full);
+  padding: 10px 24px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.1s ease;
+}
+
+.v2-swal-confirm:hover {
+  filter: brightness(1.08);
+}
+
+.v2-swal-cancel {
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 35%, transparent);
+  border-radius: var(--md-sys-shape-corner-full);
+  padding: 10px 24px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.1s ease;
+}
+
+.v2-swal-cancel:hover {
+  filter: brightness(0.96);
+}
+

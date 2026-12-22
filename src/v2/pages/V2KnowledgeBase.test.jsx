@@ -88,4 +88,22 @@ describe('V2KnowledgeBase', () => {
 
     expect(screen.getByText('No se encontraron temas que coincidan con tu búsqueda')).toBeTruthy();
   });
+
+  it('shows an inline dismissible status notice when clicking an unavailable article', async () => {
+    render(<V2KnowledgeBase />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Guías de Práctica Clínica')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText('Guías de Práctica Clínica'));
+    const article = await screen.findByText('GPC Hipertensión Arterial Sistémica');
+    fireEvent.click(article);
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Próximamente: GPC Hipertensión Arterial Sistémica estará disponible pronto.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });

@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useHistory, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
-import { alertError } from '../../services/AlertService';
+import { getErrorMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -37,6 +37,7 @@ const V2Signup = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const history = useHistory();
   
   // Ref to store Google callback to avoid circular deps
@@ -48,19 +49,21 @@ const V2Signup = () => {
 
   // Google Signup Handler
   const handleGoogleSignup = useCallback(() => {
+    setError('');
     if (typeof window.google === 'undefined' || !window.google.accounts) {
-      alertError('Error', 'Google Sign-In no está disponible. Por favor, intenta más tarde.');
+      setError('Google Sign-In no está disponible. Por favor, intenta más tarde.');
       return;
     }
     window.google.accounts.id.prompt((notification) => {
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-        alertError('Info', 'Por favor permite las ventanas emergentes para Google Sign-In.');
+        setError('Por favor permite las ventanas emergentes para Google Sign-In.');
       }
     });
   }, []);
 
   // Google Response Handler
   const handleGoogleResponse = useCallback(async (response) => {
+    setError('');
     setLoading(true);
     try {
       const idToken = response.credential;
@@ -89,8 +92,11 @@ const V2Signup = () => {
 
       history.replace('/onboarding');
     } catch (err) {
-      console.error('Google Signup error:', err);
-      alertError('Error', 'No se pudo registrar con Google');
+      console.error('Google Signup error', { status: err?.response?.status ?? 'network_error' });
+      const errorMsg = getErrorMessage(err, 'No se pudo registrar con Google.', {
+        unauthorizedMessage: 'No se pudo registrar con Google.'
+      });
+      setError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -99,6 +105,7 @@ const V2Signup = () => {
   // Email Signup Handler
   const handleSignup = async (e) => {
     e.preventDefault();
+    setError('');
     setLoading(true);
     try {
       const response = await UserService.createUser(formData);
@@ -112,12 +119,12 @@ const V2Signup = () => {
       });
       history.push('/onboarding');
     } catch (err) {
-      console.error(err);
+      console.error('Signup error', { status: err?.response?.status ?? 'network_error' });
       // 409 = el correo ya existe (enarmapi#146 responde sin token)
-      const errorMsg = err.response?.status === 409
+      const errorMsg = err?.response?.status === 409
         ? 'Ese correo ya está registrado'
-        : err.response?.data?.error || 'Error al registrarse';
-      alertError('Error!', errorMsg);
+        : getErrorMessage(err, 'Error al registrarse.');
+      setError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -164,6 +171,13 @@ const V2Signup = () => {
           <h1 className='v2-headline-medium v2-text-primary'>Crear Cuenta</h1>
           <p className='v2-body-large v2-opacity-70'>Únete a la comunidad de médicos de élite</p>
         </div>
+
+        {error && (
+          <div className='v2-inline-alert v2-inline-alert-error v2-mb-20' role='alert'>
+            <i className='material-icons' aria-hidden='true'>error_outline</i>
+            <span className='v2-inline-alert-content'>{error}</span>
+          </div>
+        )}
 
         {/* Social Signup Buttons */}
         <div className='v2-flex-col v2-gap-12 v2-mb-24'>

@@ -65,6 +65,8 @@ describe('V2Checkout', () => {
     );
 
     expect(await screen.findByText(/Precio:.*\$?99\.00 MXN/)).toBeTruthy();
+    expect(screen.getByText('ENARM')).toBeTruthy();
+    expect(screen.queryByText(/ENARM V2/i)).toBeNull();
     expect(screen.getAllByText('ENARM Premium Mensual').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Continuar con Stripe/i })).toBeTruthy();
     expect(screen.queryByText(/7\.84/)).toBeNull();

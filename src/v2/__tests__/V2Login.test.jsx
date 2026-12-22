@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import V2Login from '../pages/V2Login';
 import UserService from '../../services/UserService';
-import { alertError } from '../../services/AlertService';
 
 // Mock UserService
 vi.mock('../../services/UserService', () => ({
@@ -20,11 +19,6 @@ vi.mock('../../modules/Auth', () => ({
     authenticateUser: vi.fn(),
     saveUserInfo: vi.fn()
   }
-}));
-
-// Mock AlertService
-vi.mock('../../services/AlertService', () => ({
-  alertError: vi.fn()
 }));
 
 describe('V2Login', () => {
@@ -48,6 +42,7 @@ describe('V2Login', () => {
   afterEach(() => {
     delete global.window.google;
     delete global.window.FB;
+    document.querySelector('script[src*="gsi/client"]')?.remove();
   });
 
   it('renders login form correctly with social buttons', () => {
@@ -56,7 +51,8 @@ describe('V2Login', () => {
         <V2Login />
       </MemoryRouter>
     );
-    expect(screen.getByText('ENARM V2')).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'ENARM' })).toBeDefined();
+    expect(screen.queryByText('ENARM V2')).toBeNull();
     const identifierInput = screen.getByLabelText('Correo o usuario');
     expect(identifierInput).toBeDefined();
     expect(identifierInput.getAttribute('type')).toBe('text');
@@ -149,7 +145,7 @@ describe('V2Login', () => {
     fireEvent.change(identifierInput, { target: { value: '   ' } });
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'password123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-    expect(alertError).toHaveBeenCalledWith('Error!', 'Ingresa tu correo o usuario.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Ingresa tu correo o usuario.');
     expect(UserService.login).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Contraseña').getAttribute('autocomplete')).toBe('current-password');
   });
@@ -186,7 +182,7 @@ describe('V2Login', () => {
     fireEvent.change(screen.getByLabelText('Correo o usuario'), { target: { value: 'fake@example.com' } });
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'fake-secret-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Error!', 'Credenciales inválidas'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Credenciales inválidas'));
     serialized = JSON.stringify(consoleSpy.mock.calls);
     expect(serialized).not.toContain('fake-secret-password');
     expect(serialized).not.toContain('login-secret-token');
@@ -206,11 +202,9 @@ describe('V2Login', () => {
     await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
     const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
     await act(async () => { callback({ credential: googleCredential }); });
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
-      'Error',
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
       'Demasiados intentos, espera un momento e intenta de nuevo en 20 segundos.'
     ));
-    expect(alertError).not.toHaveBeenCalledWith('Error', 'No se pudo iniciar sesión con Google');
   });
 
   it('shows password toggle button', () => {
@@ -237,11 +231,32 @@ describe('V2Login', () => {
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'password123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
-      'Error!',
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
       'Demasiados intentos, espera un momento e intenta de nuevo en 15 segundos.'
     ));
-    expect(alertError).not.toHaveBeenCalledWith('Error!', 'Too Many Requests');
+    expect(screen.queryByText('Too Many Requests')).toBeNull();
+  });
+
+  it('sanitizes raw English Rails errors and Unauthorized responses into inline Spanish alerts', async () => {
+    UserService.login.mockRejectedValueOnce({
+      response: { status: 400, data: { error: 'param is missing or the value is empty: email' } }
+    });
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Correo o usuario'), { target: { value: 'test@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'password123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
+      'Faltan datos obligatorios en la solicitud. Verifica el formulario e inténtalo de nuevo.'
+    ));
+
+    UserService.login.mockRejectedValueOnce({
+      response: { status: 401, data: { error: 'Unauthorized' } }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
+      'No se pudo iniciar sesión. Verifica tu correo y contraseña.'
+    ));
   });
 
   it('has forgot password link', () => {

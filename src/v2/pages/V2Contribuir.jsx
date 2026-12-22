@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError } from '../../services/AlertService';
+import { getErrorMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -20,6 +20,7 @@ const V2Contribuir = () => {
     const [categoriesError, setCategoriesError] = useState(null);
     const [loading, setLoading] = useState(false);
     const [submitError, setSubmitError] = useState(null);
+    const [submitSuccess, setSubmitSuccess] = useState(null);
 
     const loadCategories = useCallback(async () => {
         setCategoriesLoading(true);
@@ -55,6 +56,7 @@ const V2Contribuir = () => {
         if (loading || categoriesLoading || !form.categoria || categories.length === 0) return;
         setLoading(true);
         setSubmitError(null);
+        setSubmitSuccess(null);
         try {
             const payload = {
                 name: `Caso clínico: ${form.caso.trim().slice(0, 60)}`,
@@ -72,13 +74,12 @@ const V2Contribuir = () => {
                 ],
             };
             await ExamService.saveCaso(payload);
-            alertSuccess('¡Aporte enviado!', 'Tu caso clínico fue enviado a revisión con éxito.');
+            setSubmitSuccess('¡Aporte enviado! Tu caso clínico fue enviado a revisión con éxito.');
             setForm(prev => ({ ...EMPTY_FORM, categoria: prev.categoria }));
         } catch (err) {
-            console.error('Error submitting clinical case:', err);
-            const msg = err.response?.data?.error || 'No se pudo enviar el caso clínico. Intenta de nuevo.';
+            console.error('Error submitting clinical case', { status: err?.response?.status ?? 'network_error' });
+            const msg = getErrorMessage(err, 'No se pudo enviar el caso clínico. Intenta de nuevo.');
             setSubmitError(msg);
-            alertError('Error', msg);
         } finally {
             setLoading(false);
         }
@@ -235,6 +236,13 @@ const V2Contribuir = () => {
                             />
                         </div>
                     </section>
+
+                    {submitSuccess && (
+                        <div className='v2-inline-alert v2-inline-alert-success' role='status'>
+                            <i className='material-icons' aria-hidden='true'>check_circle</i>
+                            <span className='v2-inline-alert-content'>{submitSuccess}</span>
+                        </div>
+                    )}
 
                     {submitError && (
                         <div className='v2-card-tonal v2-bg-error-container' role='alert'>

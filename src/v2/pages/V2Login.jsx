@@ -2,8 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
-import { alertError } from '../../services/AlertService';
-import { getRateLimitMessage } from '../utils/errorMessages';
+import { getErrorMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -34,6 +33,7 @@ const V2Login = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const history = useHistory();
   const location = useLocation();
   const loginMessage = typeof location?.state?.message === 'string'
@@ -45,19 +45,21 @@ const V2Login = () => {
 
   // Google Login Handler
   const handleGoogleLogin = useCallback(() => {
+    setError('');
     if (typeof window.google === 'undefined' || !window.google.accounts) {
-      alertError('Error', 'Google Sign-In no está disponible. Por favor, intenta más tarde.');
+      setError('Google Sign-In no está disponible. Por favor, intenta más tarde.');
       return;
     }
     window.google.accounts.id.prompt((notification) => {
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-        alertError('Info', 'Por favor permite las ventanas emergentes para Google Sign-In.');
+        setError('Por favor permite las ventanas emergentes para Google Sign-In.');
       }
     });
   }, []);
 
   // Google Response Handler
   const handleGoogleResponse = useCallback(async (response) => {
+    setError('');
     setLoading(true);
     try {
       const idToken = response.credential;
@@ -88,8 +90,11 @@ const V2Login = () => {
       const destination = res.data.role === 'admin' ? '/admin' : '/dashboard';
       history.replace(destination);
     } catch (err) {
-      console.error('Google Login error', err?.response?.status ?? 'sin estado');
-      alertError('Error', getRateLimitMessage(err) || 'No se pudo iniciar sesión con Google');
+      console.error('Google Login error', { status: err?.response?.status ?? 'network_error' });
+      const errorMsg = getErrorMessage(err, 'No se pudo iniciar sesión con Google.', {
+        unauthorizedMessage: 'No se pudo iniciar sesión con Google.'
+      });
+      setError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -98,8 +103,9 @@ const V2Login = () => {
   // Email or username Login Handler
   const handleLogin = async (e) => {
     e.preventDefault();
+    setError('');
     if (!identifier.trim()) {
-      alertError('Error!', 'Ingresa tu correo o usuario.');
+      setError('Ingresa tu correo o usuario.');
       return;
     }
     setLoading(true);
@@ -117,9 +123,13 @@ const V2Login = () => {
       const destination = response.data.role === 'admin' ? '/admin' : '/dashboard';
       history.push(destination);
     } catch (err) {
-      console.error('Error de inicio de sesión', err?.response?.status ?? 'sin estado');
-      const errorMsg = getRateLimitMessage(err) || err.response?.data?.error || 'Credenciales inválidas';
-      alertError('Error!', errorMsg);
+      console.error('Error de inicio de sesión', { status: err?.response?.status ?? 'network_error' });
+      const errorMsg = getErrorMessage(
+        err,
+        'No se pudo iniciar sesión. Verifica tu correo y contraseña.',
+        { unauthorizedMessage: 'No se pudo iniciar sesión. Verifica tu correo y contraseña.' }
+      );
+      setError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -163,13 +173,20 @@ const V2Login = () => {
           <div className='v2-icon-box-xl v2-icon-box-primary v2-mx-auto v2-mb-16'>
             <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>medical_services</i>
           </div>
-          <h1 className='v2-headline-medium v2-text-primary'>ENARM V2</h1>
+          <h1 className='v2-headline-medium v2-text-primary'>ENARM</h1>
           <p className='v2-body-large v2-opacity-70'>Bienvenido de nuevo, Doctor</p>
         </div>
 
         {loginMessage && (
-          <div className='v2-card v2-bg-primary-container v2-mb-24' role='status' style={{ padding: '12px 16px' }}>
+          <div className='v2-card v2-bg-primary-container v2-mb-20' role='status' style={{ padding: '12px 16px' }}>
             <p className='v2-body-medium v2-m-0'>{loginMessage}</p>
+          </div>
+        )}
+
+        {error && (
+          <div className='v2-inline-alert v2-inline-alert-error v2-mb-20' role='alert'>
+            <i className='material-icons' aria-hidden='true'>error_outline</i>
+            <span className='v2-inline-alert-content'>{error}</span>
           </div>
         )}
 

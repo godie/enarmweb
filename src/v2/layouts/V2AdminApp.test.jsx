@@ -49,6 +49,9 @@ describe('V2AdminApp', () => {
   it('renders the 9 fixed sidebar sections and the back-to-app link', () => {
     const { container } = renderLayout('/admin/casos/1');
 
+    expect(screen.getByText('ENARM')).toBeTruthy();
+    expect(screen.queryByText(/ENARM V2/i)).toBeNull();
+
     const labels = [...container.querySelectorAll('.v2-admin-nav-item .v2-label-large')].map((el) => el.textContent);
     expect(labels).toEqual([
       'Resumen', 'Casos', 'Preguntas', 'Exámenes', 'Especialidades',

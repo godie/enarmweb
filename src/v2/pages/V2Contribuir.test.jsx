@@ -2,12 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import V2Contribuir from './V2Contribuir';
 import ExamService from '../../services/ExamService';
-import * as AlertService from '../../services/AlertService';
-
-vi.mock('../../services/AlertService', () => ({
-  alertSuccess: vi.fn(),
-  alertError: vi.fn()
-}));
 
 vi.mock('../../services/ExamService', () => ({
   default: {
@@ -96,25 +90,37 @@ describe('V2Contribuir Component', () => {
         ],
       });
     });
-    expect(AlertService.alertSuccess).toHaveBeenCalledWith(
-      '¡Aporte enviado!',
-      'Tu caso clínico fue enviado a revisión con éxito.'
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '¡Aporte enviado! Tu caso clínico fue enviado a revisión con éxito.'
     );
   });
 
-  it('shows error with Reintentar when save fails and retries', async () => {
+  it('shows inline error with Reintentar when save fails and retries', async () => {
     ExamService.saveCaso.mockRejectedValueOnce({
-      response: { data: { error: 'Error del servidor' } },
+      response: { status: 422, data: { error: 'Error del servidor' } },
     });
     render(<V2Contribuir />);
     await screen.findByLabelText(/Especialidad \/ Categoría/i);
     fillForm();
     fireEvent.click(screen.getByRole('button', { name: /Enviar para Revisión/i }));
 
-    expect(await screen.findByText('Error del servidor')).toBeTruthy();
-    expect(AlertService.alertError).toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error del servidor');
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(2));
+  });
+
+  it('sanitizes English Rails errors on submit failure', async () => {
+    ExamService.saveCaso.mockRejectedValueOnce({
+      response: { status: 400, data: { error: 'param is missing or the value is empty: clinical_case' } },
+    });
+    render(<V2Contribuir />);
+    await screen.findByLabelText(/Especialidad \/ Categoría/i);
+    fillForm();
+    fireEvent.click(screen.getByRole('button', { name: /Enviar para Revisión/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Faltan datos obligatorios en la solicitud. Verifica el formulario e inténtalo de nuevo.'
+    );
   });
 
   it('shows categories error with Reintentar and retries loading', async () => {

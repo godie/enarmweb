@@ -27,6 +27,56 @@ export const getRateLimitMessage = (err) => {
   return `${RATE_LIMIT_MESSAGE} en ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}.`;
 };
 
+const ENGLISH_RAILS_PATTERNS = [
+  {
+    pattern: /param is missing/i,
+    message: 'Faltan datos obligatorios en la solicitud. Verifica el formulario e inténtalo de nuevo.',
+  },
+  {
+    pattern: /couldn't find/i,
+    message: 'No se encontró la información solicitada.',
+  },
+  {
+    pattern: /\bnot found\b/i,
+    message: 'No se encontró la información solicitada.',
+  },
+];
+
+const RAW_ENGLISH_HTTP_PATTERN = /^(unauthorized|forbidden|bad request|too many requests|internal server error|unprocessable (entity|content)|service unavailable|not acceptable|method not allowed)$/i;
+const FRAMEWORK_LEAK_PATTERN = /(ActiveRecord::|ActionController::|PG::|Mysql2::|NoMethodError|NameError|RuntimeError)/;
+
+/**
+ * Intercepta excepciones en inglés de Rails y tokens internos (como current_password)
+ * para reemplazarlos por mensajes claros en español.
+ */
+export const sanitizeErrorMessage = (rawMessage, fallback = 'No se pudo completar la solicitud. Inténtalo de nuevo.') => {
+  if (typeof rawMessage !== 'string') return fallback;
+  const trimmed = rawMessage.trim();
+  if (!trimmed) return fallback;
+
+  if (/current_password/i.test(trimmed)) {
+    if (/(invalid|incorrect|incorrecta|wrong|mismatch|no coincide)/i.test(trimmed)) {
+      return 'La contraseña actual es incorrecta.';
+    }
+    if (/(missing|required|blank|empty|obligatori|requerid)/i.test(trimmed)) {
+      return 'Ingresa tu contraseña actual para continuar.';
+    }
+    return 'Verifica tu contraseña actual e inténtalo de nuevo.';
+  }
+
+  for (const { pattern, message } of ENGLISH_RAILS_PATTERNS) {
+    if (pattern.test(trimmed)) {
+      return message;
+    }
+  }
+
+  if (RAW_ENGLISH_HTTP_PATTERN.test(trimmed) || FRAMEWORK_LEAK_PATTERN.test(trimmed)) {
+    return fallback;
+  }
+
+  return trimmed;
+};
+
 /**
  * Distingue el tipo de fallo de una request para poder explicar al usuario
  * que paso, en vez de mostrar siempre "error al cargar".
@@ -35,12 +85,12 @@ export const getRateLimitMessage = (err) => {
  * - 401/403: la sesion no es valida o no hay permisos
  * - sin respuesta: fallo de red (sin internet, servidor caido, CORS)
  */
-export const getErrorMessage = (err, fallback = 'No se pudo cargar la información.') => {
-  const status = err?.response?.status;
-
-  if (!status) {
+export const getErrorMessage = (err, fallback = 'No se pudo cargar la información.', options = {}) => {
+  if (!err?.response) {
     return 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.';
   }
+
+  const status = err.response.status;
 
   if (status === 429) {
     return getRateLimitMessage(err);
@@ -51,6 +101,9 @@ export const getErrorMessage = (err, fallback = 'No se pudo cargar la informaci�
   }
 
   if (status === 401) {
+    if (options.unauthorizedMessage) {
+      return sanitizeErrorMessage(err?.response?.data?.error, options.unauthorizedMessage);
+    }
     return 'Tu sesión expiró. Inicia sesión de nuevo.';
   }
 
@@ -62,7 +115,7 @@ export const getErrorMessage = (err, fallback = 'No se pudo cargar la informaci�
     return 'No se encontró la información solicitada.';
   }
 
-  return err?.response?.data?.error || fallback;
+  return sanitizeErrorMessage(err?.response?.data?.error, fallback);
 };
 
 /**

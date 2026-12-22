@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { alertSuccess } from '../../services/AlertService';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
 import { getErrorMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
@@ -10,6 +9,7 @@ const V2KnowledgeBase = () => {
     const [topics, setTopics] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [articleNotice, setArticleNotice] = useState('');
 
     useEffect(() => {
         loadTopics();
@@ -38,7 +38,7 @@ const V2KnowledgeBase = () => {
     );
 
     const handleArticleClick = (articleTitle) => {
-        alertSuccess('Próximamente', `${articleTitle} estará disponible pronto.`);
+        setArticleNotice(`${articleTitle} estará disponible pronto.`);
     };
 
     if (loading) {
@@ -87,6 +87,23 @@ const V2KnowledgeBase = () => {
                     onChange={(e) => setSearch(e.target.value)}
                 />
             </div>
+
+            {articleNotice && (
+                <div className='v2-inline-alert v2-inline-alert-info v2-mb-24' role='status'>
+                    <i className='material-icons' aria-hidden='true'>schedule</i>
+                    <span className='v2-inline-alert-content'>
+                        <strong>Próximamente:</strong> {articleNotice}
+                    </span>
+                    <button
+                        type='button'
+                        className='v2-inline-alert-dismiss'
+                        onClick={() => setArticleNotice('')}
+                        aria-label='Cerrar aviso'
+                    >
+                        <i className='material-icons' aria-hidden='true'>close</i>
+                    </button>
+                </div>
+            )}
 
             {/* Topics List */}
             <div className='v2-flex-col v2-gap-16'>

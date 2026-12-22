@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
 import V2UnderConstruction from '../components/V2UnderConstruction';
+import { getErrorMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
 const V2AIFlashcardGenerator = () => {
@@ -11,9 +12,11 @@ const V2AIFlashcardGenerator = () => {
     const [generating, setGenerating] = useState(false);
     const [suggestions, setSuggestions] = useState([]);
     const [notAvailable, setNotAvailable] = useState(false);
+    const [error, setError] = useState('');
 
     const handleGenerate = async (e) => {
         e.preventDefault();
+        setError('');
         setGenerating(true);
         try {
             // El backend guarda las flashcards (status "waiting_approval") y
@@ -21,12 +24,12 @@ const V2AIFlashcardGenerator = () => {
             const response = await AIService.generateFlashcards({ topic, count });
             setSuggestions(response.data || []);
         } catch (err) {
-            console.error("Error generating flashcards:", err);
+            console.error('Error generating flashcards', { status: err?.response?.status ?? 'network_error' });
             // 503 = el servicio de IA no esta configurado todavia.
             if (err.response?.status === 503) {
                 setNotAvailable(true);
             } else {
-                alert("Error al generar sugerencias. Por favor, intenta de nuevo.");
+                setError(getErrorMessage(err, 'Error al generar sugerencias. Por favor, intenta de nuevo.'));
             }
         } finally {
             setGenerating(false);
@@ -57,6 +60,12 @@ const V2AIFlashcardGenerator = () => {
                 <section>
                     <form className="v2-card" onSubmit={handleGenerate}>
                         <h2 className='v2-title-large v2-mb-16'>Configuración</h2>
+                        {error && (
+                            <div className='v2-inline-alert v2-inline-alert-error v2-mb-20' role='alert'>
+                                <i className='material-icons' aria-hidden='true'>error_outline</i>
+                                <span className='v2-inline-alert-content'>{error}</span>
+                            </div>
+                        )}
                         <div className='v2-mb-24'>
                             <label htmlFor='topic-input' className='v2-label-large v2-mb-8' style={{ display: 'block' }}>Tema o Concepto Médico</label>
                             <input

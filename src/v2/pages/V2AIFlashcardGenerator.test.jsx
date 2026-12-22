@@ -102,4 +102,28 @@ describe('V2AIFlashcardGenerator', () => {
     });
     expect(screen.getByText(/todavía no está disponible/i)).toBeTruthy();
   });
+
+  it('shows an inline Spanish error banner instead of window.alert on non-503 failures', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    AIService.generateFlashcards.mockRejectedValueOnce({
+      response: { status: 400, data: { error: 'param is missing or the value is empty: topic' } }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2AIFlashcardGenerator />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/Diabetes Mellitus/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByText('Generar Sugerencias'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Faltan datos obligatorios en la solicitud. Verifica el formulario e inténtalo de nuevo.'
+      );
+    });
+    expect(alertSpy).not.toHaveBeenCalled();
+    alertSpy.mockRestore();
+  });
 });
