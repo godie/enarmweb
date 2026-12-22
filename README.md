@@ -46,6 +46,25 @@ This will typically open the application in your default web browser at `http://
 *   **Facebook App ID:** `401225480247747`
 *   **Location:** The Facebook App ID is configured in the file `src/components/facebook/FacebookLoginContainer.js`. It is also used as a prop in the `src/components/facebook/FacebookComments.js` component.
 
+## Deployment
+
+Production deployments run via `.github/workflows/deploy.yml` on pushes to `master` using the `producto` GitHub Actions environment.
+
+### Provisioning `SSH_KNOWN_HOSTS`
+
+The deploy workflow verifies the production server's SSH host key with `-o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts` instead of running `ssh-keyscan` at deploy time. Before deploying (or whenever the production server rotates its SSH host key), generate and verify the pinned `known_hosts` entry once out of band:
+
+```bash
+# 1. Fetch the production host's public SSH key(s) on REMOTE_PORT
+ssh-keyscan -p <REMOTE_PORT> <REMOTE_HOST> > /tmp/deploy_known_hosts
+
+# 2. Print fingerprints and verify them against the server's known host key fingerprint
+#    (e.g., via hosting panel or running `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub` on the server)
+ssh-keygen -lf /tmp/deploy_known_hosts
+```
+
+Once the fingerprint matches the production server's host key, copy the contents of `/tmp/deploy_known_hosts` into the `SSH_KNOWN_HOSTS` secret in the **`producto`** GitHub Actions environment (**Settings → Environments → producto → Environment secrets**), and remove the temporary file. If `SSH_KNOWN_HOSTS` is unset or empty, the deploy job fails fast before `rsync`.
+
 ## Stitch (ENARM V2 Design)
 
 *   **Stitch Project ID:** `6526373873470249380`
