@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Switch } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import V2MockExamSetup from '../pages/V2MockExamSetup';
 import ExamService from '../../services/ExamService';
 import UserExamService from '../../services/UserExamService';
@@ -22,15 +22,17 @@ const mockExams = [
   { id: 11, name: 'Simulacro Pediatria', category_id: 2, time_limit: 20, passing_score: 50, exam_questions: [{ id: 102 }] },
 ];
 
+const SessionRouteProbe = () => {
+  const { id } = useParams();
+  return <div data-testid='session-route'>{id}</div>;
+};
+
 const renderPage = () => render(
   <MemoryRouter initialEntries={['/simulacro/setup']}>
-    <Switch>
-      <Route path='/simulacro/setup' component={V2MockExamSetup} />
-      <Route
-        path='/simulacro/sesion/:id'
-        render={({ match }) => <div data-testid='session-route'>{match.params.id}</div>}
-      />
-    </Switch>
+    <Routes>
+      <Route path='/simulacro/setup' element={<V2MockExamSetup />} />
+      <Route path='/simulacro/sesion/:id' element={<SessionRouteProbe />} />
+    </Routes>
   </MemoryRouter>
 );
 

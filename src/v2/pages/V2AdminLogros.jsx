@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import AchievementService from '../../services/AchievementService';
 import { confirmDialog } from '../../services/AlertService';
 import { retryOnce } from '../utils/retryOnce';
@@ -9,7 +9,7 @@ import '../styles/v2-theme.css';
 
 // Stitch: "Admin Achievements Management Desktop View" (generado 2026-12-15).
 const V2AdminLogros = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [logros, setLogros] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -71,14 +71,14 @@ const V2AdminLogros = () => {
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
             <header className='v2-page-header-back'>
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label='Volver al panel'>
+                <button className="v2-btn-icon" onClick={() => navigate('/admin')} aria-label='Volver al panel'>
                     <i className="material-icons">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">Gestión de Logros</h1>
             </header>
 
             <div className="v2-flex v2-gap-12 v2-mb-24">
-                <button className="v2-btn-filled" onClick={() => history.push('/admin/logros/new')}>
+                <button className="v2-btn-filled" onClick={() => navigate('/admin/logros/new')}>
                     <i className="material-icons">emoji_events</i> Agregar un nuevo logro
                 </button>
             </div>

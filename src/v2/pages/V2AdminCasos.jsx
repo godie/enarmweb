@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useHistory, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
@@ -13,7 +13,7 @@ const STATUS_LABELS = {
 };
 
 const V2AdminCasos = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const { page: pageParam } = useParams();
     const currentPage = (() => {
         const parsed = parseInt(pageParam, 10);
@@ -104,22 +104,22 @@ const V2AdminCasos = () => {
 
     const goToPage = (target) => {
         if (target < 1 || target > totalPages || target === pagination.current) return;
-        history.push(`/admin/casos/${target}`);
+        navigate(`/admin/casos/${target}`);
     };
 
     const handleSearchChange = (value) => {
         const targetPage = value.trim() ? 1 : pagination.current;
-        if (targetPage !== pagination.current) history.push(`/admin/casos/${targetPage}`);
+        if (targetPage !== pagination.current) navigate(`/admin/casos/${targetPage}`);
         setSearch(value);
     };
 
     const handlePageSizeChange = (value) => {
-        if (pagination.current !== 1) history.push('/admin/casos/1');
+        if (pagination.current !== 1) navigate('/admin/casos/1');
         setPageSize(value);
     };
 
     const applyFilter = (setter, value) => {
-        if (pagination.current !== 1) history.push('/admin/casos/1');
+        if (pagination.current !== 1) navigate('/admin/casos/1');
         setter(value);
     };
 
@@ -134,7 +134,7 @@ const V2AdminCasos = () => {
         try {
             await ExamService.deleteClinicalCase(caso.id);
             if (casos.length === 1 && pagination.current > 1) {
-                history.push(`/admin/casos/${pagination.current - 1}`);
+                navigate(`/admin/casos/${pagination.current - 1}`);
             } else {
                 setCasos((prev) => prev.filter((item) => item.id !== caso.id));
                 setPagination((prev) => ({ ...prev, total: Math.max(0, prev.total - 1) }));
@@ -158,7 +158,7 @@ const V2AdminCasos = () => {
     return (
         <div className="v2-page-container" aria-live="polite">
             <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
+                <button className="v2-btn-icon" onClick={() => navigate('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h4 className="v2-headline-small v2-m-0">Casos Clínicos ({pagination.total})</h4>

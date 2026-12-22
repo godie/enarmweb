@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useHistory, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
 import '../styles/v2-theme.css';
 
 const V2AdminFlashcardForm = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const { id } = useParams();
     const isEdit = Boolean(id);
     const [front, setFront] = useState('');
@@ -76,7 +76,7 @@ const V2AdminFlashcardForm = () => {
                     specialty_id: Number(specialtyId),
                 });
             }
-            history.push('/admin/flashcards');
+            navigate('/admin/flashcards');
         } catch (err) {
             console.error('Error saving flashcard:', err);
             const status = err.response?.status;
@@ -103,7 +103,7 @@ const V2AdminFlashcardForm = () => {
     return (
         <div className="v2-page-container" aria-live="polite">
             <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin/flashcards')} aria-label="Volver a flashcards">
+                <button className="v2-btn-icon" onClick={() => navigate('/admin/flashcards')} aria-label="Volver a flashcards">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small v2-m-0">{isEdit ? 'Editar flashcard' : 'Nueva flashcard'}</h1>
@@ -155,7 +155,7 @@ const V2AdminFlashcardForm = () => {
                     </select>
                 </div>
                 <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
-                    <button type="button" className="v2-btn-tonal" onClick={() => history.push('/admin/flashcards')} disabled={saving}>
+                    <button type="button" className="v2-btn-tonal" onClick={() => navigate('/admin/flashcards')} disabled={saving}>
                         Cancelar
                     </button>
                     <button type="submit" className="v2-btn-filled" disabled={saving || categories.length === 0}>

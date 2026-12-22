@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import ExamService from '../../services/ExamService';
 import CaseModerationService from '../../services/CaseModerationService';
 import { confirmDialog } from '../../services/AlertService';
@@ -20,7 +20,7 @@ const authorLabel = (author) => {
 };
 
 const V2AdminContribuciones = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [cases, setCases] = useState([]);
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -188,7 +188,7 @@ const V2AdminContribuciones = () => {
     return (
         <div className="v2-page-container" aria-live="polite">
             <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
+                <button className="v2-btn-icon" onClick={() => navigate('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <div>

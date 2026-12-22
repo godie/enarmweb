@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import '../styles/v2-theme.css';
 
 const V2Landing = () => {

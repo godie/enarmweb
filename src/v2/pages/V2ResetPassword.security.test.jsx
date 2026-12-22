@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter } from 'react-router';
 import axios from 'axios';
 import { GoogleTagManager, GTMRouteTracker } from '../../components/google/GoogleTagManager';
 import V2ResetPassword from './V2ResetPassword';

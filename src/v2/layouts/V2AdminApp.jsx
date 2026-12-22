@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router';
 import '../styles/v2-theme.css';
 
 const matchesPrefix = (pathname, prefixes) => prefixes.some(
@@ -139,20 +139,22 @@ const V2AdminApp = ({ children }) => {
         </div>
 
         <nav className='v2-admin-nav' aria-label='Secciones de administración'>
-          {ADMIN_SECTIONS.map((section) => (
-            <NavLink
-              key={section.to}
-              to={section.to}
-              className='v2-admin-nav-item'
-              activeClassName='active'
-              isActive={() => section.isActive(location.pathname)}
-              aria-current={section.isActive(location.pathname) ? 'page' : undefined}
-              onClick={closeMenu}
-            >
-              <i className='material-icons' aria-hidden='true'>{section.icon}</i>
-              <span className='v2-label-large'>{section.label}</span>
-            </NavLink>
-          ))}
+          {ADMIN_SECTIONS.map((section) => {
+            const sectionActive = section.isActive(location.pathname);
+            return (
+              <NavLink
+                key={section.to}
+                to={section.to}
+                end={section.to === '/admin'}
+                className={() => `v2-admin-nav-item${sectionActive ? ' active' : ''}`}
+                aria-current={sectionActive ? 'page' : undefined}
+                onClick={closeMenu}
+              >
+                <i className='material-icons' aria-hidden='true'>{section.icon}</i>
+                <span className='v2-label-large'>{section.label}</span>
+              </NavLink>
+            );
+          })}
         </nav>
 
         <div className='v2-admin-sidebar-footer'>

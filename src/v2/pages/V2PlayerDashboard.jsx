@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useHistory, Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
 
 const V2PlayerDashboard = () => {
-  const history = useHistory();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
     accuracy: 0,
@@ -132,7 +132,7 @@ const V2PlayerDashboard = () => {
               <button
                 className='v2-btn-filled'
                 style={{ backgroundColor: 'var(--md-sys-color-on-primary)', color: 'var(--md-sys-color-primary)' }}
-                onClick={() => history.push('/caso/random')}
+                onClick={() => navigate('/caso/random')}
                 aria-label='Comenzar caso aleatorio'
               >
                 Caso Aleatorio
@@ -145,7 +145,7 @@ const V2PlayerDashboard = () => {
                   color: 'var(--md-sys-color-on-primary)',
                   border: '1px solid var(--v2-on-primary-outline)'
                 }}
-                onClick={() => history.push('/simulacro/setup')}
+                onClick={() => navigate('/simulacro/setup')}
                 aria-label='Iniciar simulacro completo'
               >
                 <i className='material-icons' aria-hidden='true'>quiz</i>
@@ -216,7 +216,7 @@ const V2PlayerDashboard = () => {
                   type='button'
                   className='v2-card-tonal v2-text-left v2-cursor-pointer'
                   style={{ border: 'none' }}
-                  onClick={() => history.push(`/especialidad/${item.category_id}`)}
+                  onClick={() => navigate(`/especialidad/${item.category_id}`)}
                 >
                   <div className='v2-flex-justify-between v2-mb-8'>
                     <span className='v2-label-large'>{item.name}</span>
@@ -303,7 +303,7 @@ const V2PlayerDashboard = () => {
           <div className='v2-flex-col v2-gap-12'>
             <button 
               className='v2-btn-tonal v2-btn-full v2-btn-justify-start v2-p-16'
-              onClick={() => history.push('/flashcards/repaso')}
+              onClick={() => navigate('/flashcards/repaso')}
               aria-label='Estudiar flashcards'
             >
               <i className='material-icons' aria-hidden='true'>style</i>
@@ -312,7 +312,7 @@ const V2PlayerDashboard = () => {
             
             <button 
               className='v2-btn-tonal v2-btn-full v2-btn-justify-start v2-p-16'
-              onClick={() => history.push('/imagenes')}
+              onClick={() => navigate('/imagenes')}
               aria-label='Ver banco de imágenes'
             >
               <i className='material-icons' aria-hidden='true'>image</i>
@@ -321,7 +321,7 @@ const V2PlayerDashboard = () => {
             
             <button 
               className='v2-btn-tonal v2-btn-full v2-btn-justify-start v2-p-16'
-              onClick={() => history.push('/biblioteca')}
+              onClick={() => navigate('/biblioteca')}
               aria-label='Ver biblioteca de conocimiento'
             >
               <i className='material-icons' aria-hidden='true'>menu_book</i>

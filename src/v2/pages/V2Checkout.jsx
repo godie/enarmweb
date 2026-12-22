@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import PaymentService from '../../services/PaymentService';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
@@ -21,7 +21,7 @@ const formatPlanPrice = (plan) => {
 };
 
 const V2Checkout = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const paymentsEnabled = import.meta.env.VITE_STRIPE_ENABLED === 'true';
     const [plan, setPlan] = useState(null);
     const [plansLoading, setPlansLoading] = useState(paymentsEnabled);
@@ -89,7 +89,7 @@ const V2Checkout = () => {
                 <header className='v2-page-header-back v2-gap-16'>
                     <button
                         className='v2-btn-icon'
-                        onClick={() => history.goBack()}
+                        onClick={() => navigate(-1)}
                         aria-label='Volver'
                     >
                         <i className='material-icons' aria-hidden='true'>arrow_back</i>
@@ -105,7 +105,7 @@ const V2Checkout = () => {
                         <button type='button' className='v2-btn-primary v2-btn-h-56 v2-btn-full' disabled>
                             Continuar con Stripe
                         </button>
-                        <button type='button' className='v2-btn-tonal v2-btn-full' onClick={() => history.push('/dashboard')}>
+                        <button type='button' className='v2-btn-tonal v2-btn-full' onClick={() => navigate('/dashboard')}>
                             Volver al inicio
                         </button>
                     </div>
@@ -120,7 +120,7 @@ const V2Checkout = () => {
             <header className='v2-page-header-back v2-gap-16'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => navigate(-1)}
                     aria-label='Volver'
                 >
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>
@@ -140,7 +140,7 @@ const V2Checkout = () => {
                     title='Pagos no disponibles aún'
                     description='El pago de la suscripción Premium todavía no está disponible. Te avisaremos en cuanto esté listo.'
                 >
-                    <button className='v2-btn-tonal' onClick={() => history.push('/dashboard')}>
+                    <button className='v2-btn-tonal' onClick={() => navigate('/dashboard')}>
                         Volver al inicio
                     </button>
                 </V2UnderConstruction>

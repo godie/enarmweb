@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter, Route, Switch } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router';
 import V2MockExamSetup from '../pages/V2MockExamSetup';
 import V2FlashcardCreator from '../pages/V2FlashcardCreator';
 import V2ErrorReview from '../pages/V2ErrorReview';
@@ -46,21 +46,31 @@ const summary = {
   ],
 };
 
+const SessionRouteProbe = () => {
+  const { id } = useParams();
+  return <div data-testid='session-route'>{id}</div>;
+};
+
+const CasoRouteProbe = () => {
+  const location = useLocation();
+  return <div data-testid='caso-route'>{location.pathname}{location.search}</div>;
+};
+
 const renderMock = () => render(
   <MemoryRouter initialEntries={['/simulacro/setup']}>
-    <Switch>
-      <Route path='/simulacro/setup' component={V2MockExamSetup} />
-      <Route path='/simulacro/sesion/:id' render={({ match }) => <div data-testid='session-route'>{match.params.id}</div>} />
-    </Switch>
+    <Routes>
+      <Route path='/simulacro/setup' element={<V2MockExamSetup />} />
+      <Route path='/simulacro/sesion/:id' element={<SessionRouteProbe />} />
+    </Routes>
   </MemoryRouter>
 );
 
 const renderPractica = () => render(
   <MemoryRouter initialEntries={['/practica']}>
-    <Switch>
-      <Route path='/practica' component={V2PracticaLanding} />
-      <Route path='/caso/:identificador' render={({ location }) => <div data-testid='caso-route'>{location.pathname}{location.search}</div>} />
-    </Switch>
+    <Routes>
+      <Route path='/practica' element={<V2PracticaLanding />} />
+      <Route path='/caso/:identificador' element={<CasoRouteProbe />} />
+    </Routes>
   </MemoryRouter>
 );
 

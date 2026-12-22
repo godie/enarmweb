@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import PaymentService from '../../services/PaymentService';
 import '../styles/v2-theme.css';
 
 const V2SubscriptionManagement = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [showCancelDialog, setShowCancelDialog] = useState(false);
     const [subscription, setSubscription] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -37,7 +37,7 @@ const V2SubscriptionManagement = () => {
             <header className='v2-page-header-back v2-gap-16'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => navigate(-1)}
                     aria-label='Volver'
                 >
                     <i className="material-icons">arrow_back</i>
@@ -61,7 +61,7 @@ const V2SubscriptionManagement = () => {
                     <p className='v2-body-medium v2-opacity-70 v2-mb-20'>
                         Contrata el plan Premium para desbloquear simulacros, bancos de preguntas y análisis detallado.
                     </p>
-                    <button className='v2-btn-primary' onClick={() => history.push('/checkout')}>
+                    <button className='v2-btn-primary' onClick={() => navigate('/checkout')}>
                         Ir al checkout
                     </button>
                 </section>

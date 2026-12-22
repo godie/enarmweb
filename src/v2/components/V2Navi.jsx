@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { NavLink, Link, useLocation } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router';
 import V2NavDrawer from './V2NavDrawer';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
@@ -76,8 +76,10 @@ const V2Navi = () => {
               <NavLink
                 key={item.path}
                 to={item.path}
-                className={`v2-nav-item ${isFixed ? 'v2-nav-item-fixed' : ''}`}
-                activeClassName="active"
+                end
+                className={({ isActive }) =>
+                  `v2-nav-item ${isFixed ? 'v2-nav-item-fixed' : ''}${isActive ? ' active' : ''}`
+                }
                 aria-current={location.pathname === item.path ? 'page' : undefined}
               >
                 <div className="v2-nav-item-content">

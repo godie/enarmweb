@@ -5,17 +5,14 @@ import ExamService from '../../services/ExamService';
 import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
-const mockHistory = {
-  push: mockPush,
-  goBack: vi.fn(),
-  block: vi.fn(),
-};
+const mockUseBlocker = vi.fn();
 let mockParams = {};
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => mockHistory,
+    useNavigate: () => mockPush,
+    useBlocker: (...args) => mockUseBlocker(...args),
     useParams: () => mockParams,
   };
 });
@@ -70,8 +67,8 @@ describe('V2AdminCasoForm', () => {
     alertSuccess.mockResolvedValue({ isConfirmed: true });
     alertError.mockResolvedValue({ isConfirmed: true });
     confirmDialog.mockResolvedValue(true);
-    mockHistory.block.mockReset();
-    mockHistory.block.mockReturnValue(vi.fn());
+    mockUseBlocker.mockReset();
+    mockUseBlocker.mockReturnValue({ state: 'unblocked', proceed: vi.fn(), reset: vi.fn() });
   });
 
   const fillValidForm = () => {
@@ -299,16 +296,16 @@ describe('V2AdminCasoForm', () => {
     const cleanUnload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(cleanUnload);
     expect(cleanUnload.defaultPrevented).toBe(false);
-    expect(mockHistory.block).toHaveBeenCalledTimes(1);
-    const blockCallback = mockHistory.block.mock.calls[0][0];
-    expect(blockCallback({ pathname: '/admin/casos/1' }, 'PUSH')).toBeUndefined();
+    expect(mockUseBlocker).toHaveBeenCalled();
+    const blockCallback = mockUseBlocker.mock.calls.at(-1)[0];
+    expect(blockCallback({ currentLocation: { pathname: '/admin/new/caso' }, nextLocation: { pathname: '/admin/casos/1' }, historyAction: 'PUSH' })).toBe(false);
 
     fireEvent.change(screen.getByLabelText(/Nombre del caso/i), { target: { value: 'Borrador sin guardar' } });
 
     const dirtyUnload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(dirtyUnload);
     expect(dirtyUnload.defaultPrevented).toBe(true);
-    expect(blockCallback({ pathname: '/admin/casos/1' }, 'PUSH')).toBeTruthy();
+    expect(blockCallback({ currentLocation: { pathname: '/admin/new/caso' }, nextLocation: { pathname: '/admin/casos/1' }, historyAction: 'PUSH' })).toBe(true);
 
     confirmDialog.mockResolvedValueOnce(false);
     fireEvent.click(screen.getByRole('button', { name: /Volver/i }));
@@ -325,12 +322,12 @@ describe('V2AdminCasoForm', () => {
     await screen.findByRole('heading', { name: 'Nuevo caso clínico' });
     await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
     fillValidForm();
-    const blockCallback = mockHistory.block.mock.calls[0][0];
-    expect(blockCallback({ pathname: '/admin/casos/1' }, 'PUSH')).toBeTruthy();
+    const blockCallback = mockUseBlocker.mock.calls.at(-1)[0];
+    expect(blockCallback({ currentLocation: { pathname: '/admin/new/caso' }, nextLocation: { pathname: '/admin/casos/1' }, historyAction: 'PUSH' })).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/admin/casos/1'));
-    expect(blockCallback({ pathname: '/admin/casos/1' }, 'PUSH')).toBeUndefined();
+    expect(blockCallback({ currentLocation: { pathname: '/admin/new/caso' }, nextLocation: { pathname: '/admin/casos/1' }, historyAction: 'PUSH' })).toBe(false);
     const unload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(false);

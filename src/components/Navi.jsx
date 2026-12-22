@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router";
 import Auth from "../modules/Auth";
 import { CustomNavbar, CustomSideNav } from "./custom";
 import ThemeToggle from "./ThemeToggle";

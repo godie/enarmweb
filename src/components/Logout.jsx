@@ -1,6 +1,6 @@
 // src/components/Logout.js
 import { useEffect } from "react";
-import { Redirect } from "react-router-dom";
+import { Navigate } from "react-router";
 import Auth from "../modules/Auth";
 
 export default function Logout() {
@@ -8,12 +8,12 @@ export default function Logout() {
     Auth.deauthenticateUser();
     Auth.deauthenticatePlayer();
   }, []);
-  return <Redirect to="/" />;
+  return <Navigate to="/" replace />;
 }
 
 export function AdminLogout() {
   useEffect(() => {
     Auth.deauthenticateUser();
   }, []);
-  return <Redirect to="/" />;
+  return <Navigate to="/" replace />;
 }

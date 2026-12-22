@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import ExamService from '../../services/ExamService';
 import CategoryAdminService from '../../services/CategoryAdminService';
 import EnarmUtil from '../../modules/EnarmUtil';
@@ -10,7 +10,7 @@ import '../styles/v2-theme.css';
 
 // Stitch: "Specialty Management Admin View".
 const V2AdminEspecialidades = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [especialidades, setEspecialidades] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -84,7 +84,7 @@ const V2AdminEspecialidades = () => {
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
             <header className='v2-page-header-back'>
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label='Volver al panel'>
+                <button className="v2-btn-icon" onClick={() => navigate('/admin')} aria-label='Volver al panel'>
                     <i className="material-icons">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">Especialidades</h1>
@@ -94,7 +94,7 @@ const V2AdminEspecialidades = () => {
                 <button className="v2-btn-tonal" onClick={() => EnarmUtil.clearCategories()}>
                     <i className="material-icons">refresh</i> Limpiar caché
                 </button>
-                <button className="v2-btn-filled" onClick={() => history.push('/admin/new/especialidad')}>
+                <button className="v2-btn-filled" onClick={() => navigate('/admin/new/especialidad')}>
                     <i className="material-icons">add</i> Nueva especialidad
                 </button>
             </div>

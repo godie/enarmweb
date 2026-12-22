@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
 import { getOrderedPreferredIds, SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
@@ -207,7 +207,7 @@ const SpecialtyProgress = ({ specialty, maxCount, isMine }) => {
 };
 
 const V2ErrorReview = () => {
-  const history = useHistory();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [failedAnswers, setFailedAnswers] = useState([]);
@@ -283,7 +283,7 @@ const V2ErrorReview = () => {
   };
 
   const handlePracticeMore = () => {
-    history.push('/practica');
+    navigate('/practica');
   };
 
   if (loading) {

@@ -1,6 +1,5 @@
 import { useEffect, useCallback } from 'react';
-import { useLocation } from 'react-router-dom';
-import { createLocation } from 'history';
+import { useLocation } from 'react-router';
 
 const RESET_PASSWORD_ROUTE_PATTERN = /^\/(?:v2\/)?reset-password(?:\/|$)/i;
 
@@ -22,7 +21,12 @@ const canonicalPathname = (urlOrPath) => {
   const pathname = extractPathname(urlOrPath);
   if (!pathname) return '';
   try {
-    return createLocation(pathname).pathname;
+    const resolved = new URL(pathname, 'http://localhost').pathname;
+    try {
+      return decodeURI(resolved);
+    } catch {
+      return resolved;
+    }
   } catch {
     return pathname;
   }
@@ -68,33 +72,61 @@ export const browserNavigation = {
   reload: () => window.location.reload()
 };
 
-export const guardResetRouteNavigation = (history) => {
-  const originalPush = history.push;
-  const originalReplace = history.replace;
+const formatToHref = (to, currentPathname) => {
+  if (typeof to === 'string') {
+    return to;
+  }
+  if (to && typeof to === 'object') {
+    const pathname = to.pathname ?? currentPathname ?? '/';
+    const search = to.search
+      ? (to.search.startsWith('?') ? to.search : `?${to.search}`)
+      : '';
+    const hash = to.hash
+      ? (to.hash.startsWith('#') ? to.hash : `#${to.hash}`)
+      : '';
+    return `${pathname}${search}${hash}`;
+  }
+  return '';
+};
 
-  const resolveDestination = (to, state) => {
-    const location = createLocation(to, state, undefined, history.location);
-    const href = history.createHref(location);
+export const guardResetRouteNavigation = (router) => {
+  const originalNavigate = router.navigate;
+
+  const resolveDestination = (to) => {
+    const currentLocation = router.state?.location;
+    const currentPathname = currentLocation?.pathname || '/';
+    const rawHref = formatToHref(to, currentPathname);
+    if (!rawHref) return null;
+
+    let baseUrl;
+    try {
+      baseUrl = new URL(currentPathname, window.location.origin);
+    } catch {
+      baseUrl = window.location.href;
+    }
+
     let target;
     try {
-      target = new URL(href, window.location.href);
+      target = new URL(rawHref, baseUrl);
     } catch {
       return null;
     }
     if (target.origin !== window.location.origin) return null;
+
+    const normalizedPathname = canonicalPathname(target.pathname);
     return {
-      location,
-      href,
-      target,
-      pathname: canonicalPathname(target.pathname)
+      href: `${normalizedPathname}${target.search}${target.hash}`,
+      targetHref: `${target.origin}${normalizedPathname}${target.search}${target.hash}`,
+      pathname: normalizedPathname
     };
   };
 
-  const isolate = (method, to, state) => {
-    const destination = resolveDestination(to, state);
+  const isolate = (to, opts) => {
+    const destination = resolveDestination(to);
     if (!destination) return false;
 
-    const currentPathname = canonicalPathname(history.location?.pathname);
+    const currentLocation = router.state?.location;
+    const currentPathname = canonicalPathname(currentLocation?.pathname);
     const currentIsReset = isResetPasswordRoute(currentPathname);
     const targetIsReset = isResetPasswordRoute(destination.pathname);
     if (!currentIsReset && !targetIsReset) return false;
@@ -104,30 +136,27 @@ export const guardResetRouteNavigation = (history) => {
       targetIsReset &&
       destination.pathname === currentPathname
     ) {
-      browserNavigation.replaceState(history.location?.state, '', destination.href);
+      browserNavigation.replaceState(currentLocation?.state, '', destination.href);
       browserNavigation.reload();
       return true;
     }
 
-    if (method === 'replace') {
-      browserNavigation.replace(destination.target.href);
+    if (opts?.replace) {
+      browserNavigation.replace(destination.targetHref);
     } else {
-      browserNavigation.assign(destination.target.href);
+      browserNavigation.assign(destination.targetHref);
     }
     return true;
   };
 
-  history.push = (to, state) => {
-    if (isolate('push', to, state)) return;
-    return originalPush.call(history, to, state);
+  router.navigate = (to, opts) => {
+    if (typeof to !== 'number' && isolate(to, opts)) {
+      return Promise.resolve();
+    }
+    return originalNavigate.call(router, to, opts);
   };
 
-  history.replace = (to, state) => {
-    if (isolate('replace', to, state)) return;
-    return originalReplace.call(history, to, state);
-  };
-
-  return history;
+  return router;
 };
 
 // Componente principal de GTM

@@ -1,20 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import V2Checkout from './V2Checkout';
 import PaymentService from '../../services/PaymentService';
 
-// Mock useHistory
-const mockGoBack = vi.fn();
-const mockPush = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+// Mock useNavigate
+const mockNavigate = vi.fn();
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => ({
-      goBack: mockGoBack,
-      push: mockPush,
-    }),
+    useNavigate: () => mockNavigate,
   };
 });
 
@@ -185,7 +181,7 @@ describe('V2Checkout', () => {
 
     await screen.findByText(/Precio:.*99\.00 MXN/);
     fireEvent.click(screen.getByRole('button', { name: 'Volver', exact: true }));
-    expect(mockGoBack).toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith(-1);
   });
 
   it('navigates to dashboard from the not-available state', async () => {
@@ -200,6 +196,6 @@ describe('V2Checkout', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
     const homeButton = await screen.findByRole('button', { name: /Volver al inicio/i });
     fireEvent.click(homeButton);
-    expect(mockPush).toHaveBeenCalledWith('/dashboard');
+    expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
   });
 });

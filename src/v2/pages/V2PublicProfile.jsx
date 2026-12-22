@@ -1,5 +1,5 @@
 import { useReducer, useEffect, useCallback } from 'react';
-import { useParams, useHistory } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router';
 import UserService from '../../services/UserService';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
@@ -27,7 +27,7 @@ const isImageUrl = (value) => typeof value === 'string' && /^(https?:\/\/|\/)/.t
 
 const V2PublicProfile = () => {
     const { userId } = useParams();
-    const history = useHistory();
+    const navigate = useNavigate();
     const [state, dispatch] = useReducer(reducer, initialState);
 
     const fetchProfile = useCallback(async () => {
@@ -73,7 +73,7 @@ const V2PublicProfile = () => {
             <div className='v2-page-header-back v2-flex-justify-between'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => navigate(-1)}
                     aria-label='Volver'
                 >
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>

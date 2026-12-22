@@ -1,17 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import V2CouponCenter from './V2CouponCenter';
 import CouponService from '../../services/CouponService';
 
-const mockGoBack = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+const mockNavigate = vi.fn();
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => ({
-      goBack: mockGoBack
-    })
+    useNavigate: () => mockNavigate
   };
 });
 
@@ -159,7 +157,7 @@ describe('V2CouponCenter', () => {
       </MemoryRouter>
     );
     fireEvent.click(screen.getByLabelText('Volver'));
-    expect(mockGoBack).toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith(-1);
     await waitFor(() => {});
   });
 });

@@ -5,18 +5,15 @@ import ExamService from '../../services/ExamService';
 import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
-const mockHistory = {
-  push: mockPush,
-  goBack: vi.fn(),
-  block: vi.fn(),
-};
+const mockUseBlocker = vi.fn();
 let mockParams = {};
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => mockHistory,
+    useNavigate: () => mockPush,
+    useBlocker: (...args) => mockUseBlocker(...args),
     useParams: () => mockParams,
   };
 });
@@ -83,8 +80,8 @@ describe('V2AdminQuestionForm', () => {
     alertSuccess.mockResolvedValue({ isConfirmed: true });
     alertError.mockResolvedValue({ isConfirmed: true });
     confirmDialog.mockResolvedValue(true);
-    mockHistory.block.mockReset();
-    mockHistory.block.mockReturnValue(vi.fn());
+    mockUseBlocker.mockReset();
+    mockUseBlocker.mockReturnValue({ state: 'unblocked', proceed: vi.fn(), reset: vi.fn() });
   });
 
   it('renders the approved new question editor with four empty answers and no warning', async () => {
@@ -296,13 +293,13 @@ describe('V2AdminQuestionForm', () => {
     await screen.findByRole('heading', { name: 'Nueva pregunta' });
     await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
 
-    const blockCallback = mockHistory.block.mock.calls[0][0];
-    expect(blockCallback({ pathname: '/admin/questions' }, 'PUSH')).toBeUndefined();
+    const blockCallback = mockUseBlocker.mock.calls.at(-1)[0];
+    expect(blockCallback({ currentLocation: { pathname: '/admin/questions/new' }, nextLocation: { pathname: '/admin/questions' }, historyAction: 'PUSH' })).toBe(false);
     fireEvent.change(screen.getByLabelText(/Texto de la pregunta/i), { target: { value: 'Borrador' } });
     const unload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
-    expect(blockCallback({ pathname: '/admin/questions' }, 'PUSH')).toBeTruthy();
+    expect(blockCallback({ currentLocation: { pathname: '/admin/questions/new' }, nextLocation: { pathname: '/admin/questions' }, historyAction: 'PUSH' })).toBe(true);
 
     confirmDialog.mockResolvedValueOnce(false);
     fireEvent.click(screen.getByRole('button', { name: /Volver/i }));

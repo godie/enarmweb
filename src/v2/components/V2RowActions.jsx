@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import '../styles/v2-theme.css';
 
 export const ROW_ACTIONS_VARIANT_KEY = 'v2_row_actions_variant';

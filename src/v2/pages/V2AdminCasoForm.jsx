@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useHistory, useParams } from 'react-router-dom';
+import { useBlocker, useNavigate, useParams } from 'react-router';
 import ExamService from '../../services/ExamService';
 import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
 import V2Spinner from '../components/V2Spinner';
@@ -84,7 +84,7 @@ const ERROR_VALIDATION = 'Completa los campos obligatorios marcados con * y sele
 const ERROR_SAVE = 'No se pudo guardar el caso clínico. Intenta de nuevo.';
 
 const V2AdminCasoForm = () => {
-  const history = useHistory();
+  const navigate = useNavigate();
   const { identificador } = useParams();
   const caseId = Number(identificador);
   const isEdit = Number.isInteger(caseId) && caseId > 0;
@@ -152,16 +152,18 @@ const V2AdminCasoForm = () => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
+  const blocker = useBlocker(() => isDirtyRef.current);
+
   useEffect(() => {
-    if (typeof history?.block !== 'function') return undefined;
-    const unblock = history.block(() => {
-      if (!isDirtyRef.current) return undefined;
-      return 'Tienes cambios sin guardar. ¿Deseas salir de esta página?';
-    });
-    return () => {
-      if (typeof unblock === 'function') unblock();
-    };
-  }, [history]);
+    if (blocker.state === 'blocked') {
+      const shouldLeave = window.confirm('Tienes cambios sin guardar. ¿Deseas salir de esta página?');
+      if (shouldLeave) {
+        blocker.proceed();
+      } else {
+        blocker.reset();
+      }
+    }
+  }, [blocker]);
 
   const handleFieldChange = (event) => {
     const { name, value } = event.target;
@@ -303,7 +305,7 @@ const V2AdminCasoForm = () => {
       await ExamService.saveCaso(buildPayload());
       isDirtyRef.current = false;
       await alertSuccess('Caso Clínico', 'Se ha guardado correctamente');
-      history.push('/admin/casos/1');
+      navigate('/admin/casos/1');
     } catch (err) {
       console.error('Error saving clinical case:', err?.response?.status ?? err?.message ?? 'sin estado');
       const apiError = getApiErrorMessage(err);
@@ -323,7 +325,7 @@ const V2AdminCasoForm = () => {
       if (!confirmed) return;
     }
     isDirtyRef.current = false;
-    history.push('/admin/casos/1');
+    navigate('/admin/casos/1');
   };
 
   if (loading) {

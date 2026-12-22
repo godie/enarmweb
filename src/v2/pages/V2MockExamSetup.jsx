@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import ExamService from '../../services/ExamService';
 import UserExamService from '../../services/UserExamService';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
@@ -22,7 +22,7 @@ const V2MockExamSetup = () => {
   const [examsError, setExamsError] = useState(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(null);
-  const history = useHistory();
+  const navigate = useNavigate();
   const {
     allSpecialties,
     visibleSpecialties: categories,
@@ -116,7 +116,7 @@ const V2MockExamSetup = () => {
       const res = await UserExamService.startExam(selectedExam.id);
       const userExamId = res?.data?.id;
       if (!userExamId) throw new Error('Respuesta inválida al iniciar el simulacro');
-      history.push(`/simulacro/sesion/${userExamId}`);
+      navigate(`/simulacro/sesion/${userExamId}`);
     } catch (err) {
       console.error('Error starting mock exam:', err);
       setStartError(err.response?.data?.error || 'No se pudo iniciar el simulacro. Intenta de nuevo.');

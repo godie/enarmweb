@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import FlashcardService from '../../services/FlashcardService';
 import '../styles/v2-theme.css';
 
 // Moderación de flashcards generadas por IA (status "waiting_approval").
 const V2AdminFlashcardModeration = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [cards, setCards] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -46,7 +46,7 @@ const V2AdminFlashcardModeration = () => {
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
             <header className='v2-page-header-back'>
-                <button className="v2-btn-icon" onClick={() => history.push('/admin/flashcards')} aria-label='Volver a flashcards'>
+                <button className="v2-btn-icon" onClick={() => navigate('/admin/flashcards')} aria-label='Volver a flashcards'>
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">Moderación de Flashcards</h1>

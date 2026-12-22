@@ -1,23 +1,10 @@
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
-import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route } from 'react-router-dom';
-import AppRoutes from './AppRoutes';
+import { MemoryRouter, Outlet, RouterProvider, createMemoryRouter } from 'react-router';
+import AppRoutes, { appRoutes } from './AppRoutes';
 
 // --- Mock Control Variables ---
 var mockIsAuthenticated = true;
-
-// --- Helper function ---
-const mockRenderComponentOrElement = (ComponentOrElement, props) => {
-  if (React.isValidElement(ComponentOrElement)) {
-    return ComponentOrElement;
-  }
-  if (typeof ComponentOrElement === 'function' || (typeof ComponentOrElement === 'object' && ComponentOrElement !== null && ComponentOrElement.$$typeof === Symbol.for('react.lazy'))) {
-    return <ComponentOrElement {...props} />;
-  }
-  console.warn('Invalid component prop passed to mocked route guard:', ComponentOrElement);
-  return <div data-testid="invalid-component-prop-mock">Invalid Prop</div>;
-};
 
 // --- Mock Auth Module ---
 vi.mock('../modules/Auth', () => ({
@@ -107,23 +94,15 @@ vi.mock('../components/custom', async () => {
 
 // --- Mock Route Guards ---
 vi.mock('./PrivateRoute', () => ({
-  default: (props) => {
-    const { component, ...rest } = props;
-    if (mockIsAuthenticated) {
-      return mockRenderComponentOrElement(component, rest);
-    }
-    return <div data-testid="private-route-redirect">Redirected by PrivateRoute</div>;
-  }
+  default: () => (
+    mockIsAuthenticated ? <Outlet /> : <div data-testid="private-route-redirect">Redirected by PrivateRoute</div>
+  )
 }));
 
 vi.mock('../components/PlayerRoute', () => ({
-  default: (props) => {
-    const { component, ...rest } = props;
-    if (mockIsAuthenticated) {
-      return mockRenderComponentOrElement(component, rest);
-    }
-    return <div data-testid="player-route-redirect">Redirected by PlayerRoute</div>;
-  }
+  default: () => (
+    mockIsAuthenticated ? <Outlet /> : <div data-testid="player-route-redirect">Redirected by PlayerRoute</div>
+  )
 }));
 
 // --- Global Materialize M object mock ---
@@ -197,14 +176,9 @@ describe('AppRoutes', () => {
     ['/dashboard/logros/edit/7', '/admin/logros/edit/7'],
     ['/dashboard/logros/new', '/admin/logros/new'],
   ])('redirects %s to %s keeping params', async (from, to) => {
-    let pathname;
-    render(
-      <MemoryRouter initialEntries={[from]}>
-        <AppRoutes />
-        <Route path="*" render={({ location }) => { pathname = location.pathname; return null; }} />
-      </MemoryRouter>
-    );
-    await waitFor(() => expect(pathname).toBe(to));
+    const router = createMemoryRouter(appRoutes, { initialEntries: [from] });
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(router.state.location.pathname).toBe(to));
   });
 
   // ── Public Routes ──

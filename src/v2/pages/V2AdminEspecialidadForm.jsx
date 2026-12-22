@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useHistory, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import ExamService from '../../services/ExamService';
 import CategoryAdminService from '../../services/CategoryAdminService';
 import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
@@ -7,7 +7,7 @@ import '../styles/v2-theme.css';
 
 // saveCategory: id > 0 -> PUT, si no POST (mismo contrato V1).
 const V2AdminEspecialidadForm = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const { identificador } = useParams();
     const isEdit = Boolean(identificador && parseInt(identificador, 10) > 0);
     const [form, setForm] = useState({ id: 0, name: '', description: '' });
@@ -61,7 +61,7 @@ const V2AdminEspecialidadForm = () => {
                 await CategoryAdminService.createCategory(form, password);
             }
             setConfirmOpen(false);
-            history.push('/admin/especialidades');
+            navigate('/admin/especialidades');
         } catch (err) {
             console.error("Error saving especialidad:", err?.response?.status ?? err?.message);
             const status = err.response?.status;
@@ -80,7 +80,7 @@ const V2AdminEspecialidadForm = () => {
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
             <header className='v2-page-header-back'>
-                <button className="v2-btn-icon" onClick={() => history.push('/admin/especialidades')} aria-label='Volver a especialidades'>
+                <button className="v2-btn-icon" onClick={() => navigate('/admin/especialidades')} aria-label='Volver a especialidades'>
                     <i className="material-icons">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">{isEdit ? 'Editar especialidad' : 'Nueva especialidad'}</h1>
@@ -97,7 +97,7 @@ const V2AdminEspecialidadForm = () => {
             ) : isEdit && loadFailed ? (
                 <div className="v2-card">
                     <p className="v2-body-medium v2-mb-16">No se puede editar porque no se cargó la especialidad.</p>
-                    <button type="button" className="v2-btn-tonal v2-btn-sm" onClick={() => history.push('/admin/especialidades')}>
+                    <button type="button" className="v2-btn-tonal v2-btn-sm" onClick={() => navigate('/admin/especialidades')}>
                         Volver a especialidades
                     </button>
                 </div>
@@ -114,7 +114,7 @@ const V2AdminEspecialidadForm = () => {
                             onChange={(e) => setForm({ ...form, description: e.target.value })} />
                     </div>
                     <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
-                        <button type="button" className="v2-btn-tonal" onClick={() => history.push('/admin/especialidades')}>Cancelar</button>
+                        <button type="button" className="v2-btn-tonal" onClick={() => navigate('/admin/especialidades')}>Cancelar</button>
                         <button type="submit" className="v2-btn-filled" disabled={saving}>{saving ? 'Guardando…' : 'Guardar especialidad'}</button>
                     </div>
                 </form>

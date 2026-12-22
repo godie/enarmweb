@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useHistory, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router';
 import LeaderboardService from '../../services/LeaderboardService';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
@@ -30,7 +30,7 @@ const isValidSessionData = (data) => {
 };
 
 const V2SessionSummary = () => {
-  const history = useHistory();
+  const navigate = useNavigate();
   const location = useLocation();
   
   // Get session data from navigation state. Direct entry/reload has no session.
@@ -116,16 +116,16 @@ const V2SessionSummary = () => {
   };
 
   const handleNewSession = useCallback(() => {
-    history.push('/practica');
-  }, [history]);
+    navigate('/practica');
+  }, [navigate]);
 
   const handleGoToDashboard = useCallback(() => {
-    history.push('/dashboard');
-  }, [history]);
+    navigate('/dashboard');
+  }, [navigate]);
 
   const handleReviewMistakes = useCallback(() => {
-    history.push('/errores');
-  }, [history]);
+    navigate('/errores');
+  }, [navigate]);
 
   // Keyboard shortcuts
   useEffect(() => {

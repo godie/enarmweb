@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Router } from 'react-router-dom';
-import { createMemoryHistory } from 'history';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
 import V2MisContribuciones from './V2MisContribuciones';
 import UserService from '../../services/UserService';
 
@@ -70,12 +69,11 @@ describe('V2MisContribuciones Component', () => {
     });
 
     it('navigates to /contribuir when "Nueva Contribución" button is clicked', async () => {
-        const history = createMemoryHistory();
-        render(
-            <Router history={history}>
-                <V2MisContribuciones />
-            </Router>
-        );
+        const router = createMemoryRouter([
+            { path: '/', element: <V2MisContribuciones /> },
+            { path: '/contribuir', element: <div>Contribuir</div> },
+        ]);
+        render(<RouterProvider router={router} />);
 
         // Espera a que termine el fetch para no dejar errores sin resolver.
         await waitFor(() => {
@@ -85,24 +83,33 @@ describe('V2MisContribuciones Component', () => {
         const newBtn = screen.getByLabelText('Crear nueva contribución de caso clínico');
         fireEvent.click(newBtn);
 
-        expect(history.location.pathname).toBe('/contribuir');
+        await waitFor(() => {
+            expect(router.state.location.pathname).toBe('/contribuir');
+        });
     });
 
     it('navigates to case contribution details on card click or Enter keypress', async () => {
-        const history = createMemoryHistory();
-        render(
-            <Router history={history}>
-                <V2MisContribuciones />
-            </Router>
-        );
+        const router = createMemoryRouter([
+            { path: '/', element: <V2MisContribuciones /> },
+            { path: '/contribuir', element: <div>Contribuir</div> },
+        ]);
+        render(<RouterProvider router={router} />);
 
         const card = await screen.findByLabelText(/Ver detalles de contribución: Infarto Agudo al Miocardio/i);
         expect(card).toBeDefined();
 
         fireEvent.click(card);
-        expect(history.location.pathname + history.location.search).toBe('/contribuir?id=1');
+        await waitFor(() => {
+            expect(router.state.location.pathname + router.state.location.search).toBe('/contribuir?id=1');
+        });
 
-        fireEvent.keyDown(card, { key: 'Enter' });
-        expect(history.location.pathname + history.location.search).toBe('/contribuir?id=1');
+        await act(async () => {
+            await router.navigate('/');
+        });
+        const cardAgain = await screen.findByLabelText(/Ver detalles de contribución: Infarto Agudo al Miocardio/i);
+        fireEvent.keyDown(cardAgain, { key: 'Enter' });
+        await waitFor(() => {
+            expect(router.state.location.pathname + router.state.location.search).toBe('/contribuir?id=1');
+        });
     });
 });

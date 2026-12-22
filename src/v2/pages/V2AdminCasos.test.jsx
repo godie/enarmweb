@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Route } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import V2AdminCasos from './V2AdminCasos';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
@@ -24,9 +24,9 @@ const page1 = {
 
 const renderPage = (path = '/admin/casos/1') => render(
   <MemoryRouter initialEntries={[path]}>
-    <Route path="/admin/casos/:page">
-      <V2AdminCasos />
-    </Route>
+    <Routes>
+      <Route path="/admin/casos/:page" element={<V2AdminCasos />} />
+    </Routes>
   </MemoryRouter>
 );
 

@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import AIService from '../../services/AIService';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
 
 const V2AIFlashcardGenerator = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [topic, setTopic] = useState('');
     const [count, setCount] = useState(5);
     const [generating, setGenerating] = useState(false);
@@ -36,7 +36,7 @@ const V2AIFlashcardGenerator = () => {
     return (
         <div className="v2-page-container">
             <header className='v2-page-header-back v2-gap-16'>
-                <button className='v2-btn-icon' onClick={() => history.goBack()} aria-label='Volver'>
+                <button className='v2-btn-icon' onClick={() => navigate(-1)} aria-label='Volver'>
                     <i className="material-icons">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">Generador de Flashcards con IA</h1>
@@ -48,7 +48,7 @@ const V2AIFlashcardGenerator = () => {
                     title='Generación con IA en construcción'
                     description='El generador con inteligencia artificial todavía no está disponible. Mientras tanto puedes crear tus flashcards manualmente.'
                 >
-                    <button className='v2-btn-primary' onClick={() => history.push('/flashcards/crear')}>
+                    <button className='v2-btn-primary' onClick={() => navigate('/flashcards/crear')}>
                         Crear flashcard manualmente
                     </button>
                 </V2UnderConstruction>
@@ -106,7 +106,7 @@ const V2AIFlashcardGenerator = () => {
                         </div>
                         <button
                             className='v2-btn-primary v2-btn-full v2-mt-24'
-                            onClick={() => history.push('/flashcards/repaso')}
+                            onClick={() => navigate('/flashcards/repaso')}
                         >
                             Ir al repaso
                         </button>

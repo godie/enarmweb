@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
@@ -7,7 +7,7 @@ import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
 
 const V2AdminExamenes = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [exams, setExams] = useState([]);
     const [categories, setCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
@@ -87,7 +87,7 @@ const V2AdminExamenes = () => {
     return (
         <div className="v2-page-container" aria-live="polite">
             <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
+                <button className="v2-btn-icon" onClick={() => navigate('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small v2-m-0">Gestión de Exámenes</h1>

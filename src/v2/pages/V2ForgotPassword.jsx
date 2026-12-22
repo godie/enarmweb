@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useHistory, Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router';
 import { alertError } from '../../services/AlertService';
 import { getRateLimitMessage } from '../utils/errorMessages';
 import PasswordService from '../../services/PasswordService';
@@ -10,7 +10,7 @@ const V2ForgotPassword = () => {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const history = useHistory();
+  const navigate = useNavigate();
 
   const handleResetRequest = async (e) => {
     e.preventDefault();
@@ -77,7 +77,7 @@ const V2ForgotPassword = () => {
         ) : (
             <button
                 className='v2-btn-tonal v2-btn-full v2-btn-h-56'
-                onClick={() => history.push('/v2/login')}
+                onClick={() => navigate('/v2/login')}
             >
                 Volver al Inicio de Sesión
             </button>

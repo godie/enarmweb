@@ -1,4 +1,4 @@
-import { Route, Redirect, Switch, generatePath } from "react-router-dom";
+import { Navigate, Outlet, generatePath, useParams, useRoutes } from "react-router";
 import Auth from "../modules/Auth";
 // ScrollToTop component (to be implemented in Phase 5)
 // import { ScrollToTop } from "../components/custom";
@@ -62,153 +62,190 @@ import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
 import V2AdminCasoForm from "../v2/pages/V2AdminCasoForm";
 import V2AdminQuestionForm from "../v2/pages/V2AdminQuestionForm";
 
-// <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
-function redirectWithParams(to) {
-  return function RedirectWithParams({ match }) {
-    return <Redirect to={generatePath(to, match.params)} />;
-  };
+function RedirectWithParams({ to }) {
+  const params = useParams();
+  return <Navigate to={generatePath(to, params)} replace />;
+}
+
+function RedirectEspecialidad() {
+  const { id } = useParams();
+  return <Navigate to={`/practica?especialidad=${id}`} replace />;
+}
+
+function HomeRoute() {
+  return Auth.isPlayerAuthenticated() ? <Navigate to="/dashboard" replace /> : <V2Landing />;
+}
+
+function PlayerShellLayout() {
+  return (
+    <V2App>
+      <Outlet />
+    </V2App>
+  );
+}
+
+function AdminShellLayout() {
+  return (
+    <V2AdminApp>
+      <Outlet />
+    </V2AdminApp>
+  );
 }
 
 /* ── Main Routes ────────────────────────────────────────────────── */
 
+// eslint-disable-next-line react-refresh/only-export-components -- shared with router bootstrap and tests
+export const appRoutes = [
+  // ── Redirects from old /v2/ paths ──
+  { path: "/v2", element: <Navigate to="/dashboard" replace /> },
+  { path: "/v2/dashboard", element: <Navigate to="/dashboard" replace /> },
+  { path: "/v2/leaderboard", element: <Navigate to="/leaderboard" replace /> },
+  { path: "/v2/imagenes", element: <Navigate to="/imagenes" replace /> },
+  { path: "/v2/flashcards/repaso", element: <Navigate to="/flashcards/repaso" replace /> },
+  { path: "/v2/biblioteca", element: <Navigate to="/biblioteca" replace /> },
+  { path: "/v2/errores", element: <Navigate to="/errores" replace /> },
+  { path: "/v2/caso/:identificador", element: <RedirectWithParams to="/caso/:identificador" /> },
+  { path: "/v2/perfil", element: <Navigate to="/perfil" replace /> },
+  { path: "/v2/practica", element: <Navigate to="/practica" replace /> },
+  { path: "/v2/contribuir", element: <Navigate to="/contribuir" replace /> },
+  { path: "/v2/mis-contribuciones", element: <Navigate to="/mis-contribuciones" replace /> },
+  { path: "/v2/onboarding", element: <Navigate to="/onboarding" replace /> },
+  { path: "/v2/simulacro/setup", element: <Navigate to="/simulacro/setup" replace /> },
+  { path: "/v2/simulacro/resumen", element: <Navigate to="/simulacro/resumen" replace /> },
+  { path: "/v2/perfil/publico/:userId", element: <RedirectWithParams to="/perfil/publico/:userId" /> },
+  { path: "/v2/checkout", element: <Navigate to="/checkout" replace /> },
+  { path: "/v2/caso-estudio/:id", element: <RedirectWithParams to="/caso-estudio/:id" /> },
+  { path: "/v2/mensajes", element: <Navigate to="/mensajes" replace /> },
+  { path: "/v2/suscripcion", element: <Navigate to="/suscripcion" replace /> },
+  { path: "/v2/cupones", element: <Navigate to="/cupones" replace /> },
+  { path: "/v2/flashcards/crear", element: <Navigate to="/flashcards/crear" replace /> },
+  { path: "/v2/flashcards/generar", element: <Navigate to="/flashcards/generar" replace /> },
+  { path: "/v2/admin", element: <Navigate to="/admin" replace /> },
+  { path: "/v2/admin/usuarios", element: <Navigate to="/admin/usuarios" replace /> },
+  { path: "/v2/landing", element: <Navigate to="/" replace /> },
+  { path: "/v2/login", element: <Navigate to="/login" replace /> },
+  { path: "/v2/signup", element: <Navigate to="/signup" replace /> },
+  { path: "/v2/forgot-password", element: <Navigate to="/forgot-password" replace /> },
+  { path: "/v2/reset-password", element: <Navigate to="/reset-password" replace /> },
+
+  // ── Redirects from old V1 paths ──
+  { path: "/loginfb", element: <Navigate to="/login" replace /> },
+  { path: "/flashcards/nueva", element: <Navigate to="/flashcards/crear" replace /> },
+  { path: "/flashcards", element: <Navigate to="/flashcards/repaso" replace /> },
+  { path: "/especialidad/:id", element: <RedirectEspecialidad /> },
+
+  // ── Public Routes ──
+  { path: "/", element: <HomeRoute /> },
+  { path: "/login", element: <V2Login /> },
+  { path: "/signup", element: <V2Signup /> },
+  { path: "/forgot-password", element: <V2ForgotPassword /> },
+  { path: "/reset-password", element: <V2ResetPassword /> },
+  { path: "/logout", element: <Logout /> },
+  { path: "/admin/logout", element: <AdminLogout /> },
+  { path: "/dashboard/logout", element: <AdminLogout /> },
+
+  // ── Player Protected Routes ──
+  {
+    element: <PlayerRoute />,
+    children: [
+      {
+        element: <PlayerShellLayout />,
+        children: [
+          { path: "/dashboard", element: <V2PlayerDashboard /> },
+          { path: "/leaderboard", element: <V2NationalLeaderboard /> },
+          { path: "/imagenes", element: <V2ImageBank /> },
+          { path: "/flashcards/repaso", element: <V2FlashcardStudy /> },
+          { path: "/biblioteca", element: <V2KnowledgeBase /> },
+          { path: "/errores", element: <V2ErrorReview /> },
+          { path: "/caso/:identificador", element: <V2Examen /> },
+          { path: "/perfil", element: <V2Profile /> },
+          { path: "/practica", element: <V2PracticaLanding /> },
+          { path: "/contribuir", element: <V2Contribuir /> },
+          { path: "/mis-contribuciones", element: <V2MisContribuciones /> },
+          { path: "/onboarding", element: <V2Onboarding /> },
+          { path: "/simulacro/setup", element: <V2MockExamSetup /> },
+          { path: "/simulacro/sesion/:id", element: <V2MockExamSession /> },
+          { path: "/simulacro/resumen", element: <V2SessionSummary /> },
+          { path: "/perfil/publico/:userId", element: <V2PublicProfile /> },
+          { path: "/checkout", element: <V2Checkout /> },
+          { path: "/caso-estudio/:id", element: <V2CaseStudy /> },
+          { path: "/mensajes", element: <V2DirectMessaging /> },
+          { path: "/suscripcion", element: <V2SubscriptionManagement /> },
+          { path: "/cupones", element: <V2CouponCenter /> },
+          { path: "/flashcards/crear", element: <V2FlashcardCreator /> },
+          { path: "/flashcards/generar", element: <V2AIFlashcardGenerator /> },
+        ],
+      },
+    ],
+  },
+
+  // ── Admin Protected Routes (shell V2AdminApp) ──
+  {
+    element: <PrivateRoute />,
+    children: [
+      { path: "/admin/resumen", element: <Navigate to="/admin" replace /> },
+      { path: "/admin/players", element: <Navigate to="/admin/usuarios" replace /> },
+      { path: "/admin/players/new", element: <Navigate to="/admin/usuarios" replace /> },
+      { path: "/admin/casos", element: <Navigate to="/admin/casos/1" replace /> },
+      {
+        element: <AdminShellLayout />,
+        children: [
+          { path: "/admin", element: <V2AdminDashboard /> },
+          { path: "/admin/usuarios", element: <V2AdminUsers /> },
+          { path: "/admin/flashcards/moderacion", element: <V2AdminFlashcardModeration /> },
+          { path: "/admin/flashcards", element: <V2AdminFlashcards /> },
+          { path: "/admin/flashcards/new", element: <V2AdminFlashcardForm /> },
+          { path: "/admin/flashcards/:id/edit", element: <V2AdminFlashcardForm /> },
+          { path: "/admin/especialidades", element: <V2AdminEspecialidades /> },
+          { path: "/admin/new/especialidad", element: <V2AdminEspecialidadForm /> },
+          { path: "/admin/edit/especialidad/:identificador", element: <V2AdminEspecialidadForm /> },
+          { path: "/admin/logros/new", element: <V2AdminLogroForm /> },
+          { path: "/admin/logros/edit/:id", element: <V2AdminLogroForm /> },
+          { path: "/admin/logros", element: <V2AdminLogros /> },
+          { path: "/admin/contribuciones", element: <V2AdminContribuciones /> },
+          { path: "/admin/questions", element: <V2AdminPreguntas /> },
+          { path: "/admin/questions/new", element: <V2AdminQuestionForm /> },
+          { path: "/admin/questions/:id/edit", element: <V2AdminQuestionForm /> },
+          { path: "/admin/questions/:id", element: <V2AdminQuestionForm readOnly /> },
+          { path: "/admin/casos/:page", element: <V2AdminCasos /> },
+          { path: "/admin/edit/caso/:identificador", element: <V2AdminCasoForm /> },
+          { path: "/admin/new/caso", element: <V2AdminCasoForm /> },
+          { path: "/admin/add/caso", element: <V2AdminCasoForm /> },
+          { path: "/admin/examenes", element: <V2AdminExamenes /> },
+          { path: "/admin/new/exam", element: <V2AdminExamenForm /> },
+          { path: "/admin/edit/exam/:identificador", element: <V2AdminExamenForm /> },
+        ],
+      },
+    ],
+  },
+
+  // ── Rutas V1 viejas de admin: se redirigen al path nuevo ──
+  { path: "/dashboard/casos/:page", element: <RedirectWithParams to="/admin/casos/:page" /> },
+  { path: "/dashboard/especialidades", element: <Navigate to="/admin/especialidades" replace /> },
+  { path: "/dashboard/examenes", element: <Navigate to="/admin/examenes" replace /> },
+  { path: "/dashboard/players", element: <Navigate to="/admin/players" replace /> },
+  { path: "/dashboard/questions", element: <Navigate to="/admin/questions" replace /> },
+  { path: "/dashboard/flashcards", element: <Navigate to="/admin/flashcards" replace /> },
+  { path: "/dashboard/logros", element: <Navigate to="/admin/logros" replace /> },
+  { path: "/dashboard/edit/caso/:identificador", element: <RedirectWithParams to="/admin/edit/caso/:identificador" /> },
+  { path: "/dashboard/edit/especialidad/:identificador", element: <RedirectWithParams to="/admin/edit/especialidad/:identificador" /> },
+  { path: "/dashboard/edit/exam/:identificador", element: <RedirectWithParams to="/admin/edit/exam/:identificador" /> },
+  { path: "/dashboard/new/caso", element: <Navigate to="/admin/new/caso" replace /> },
+  { path: "/dashboard/add/caso", element: <Navigate to="/admin/add/caso" replace /> },
+  { path: "/dashboard/new/especialidad", element: <Navigate to="/admin/new/especialidad" replace /> },
+  { path: "/dashboard/new/exam", element: <Navigate to="/admin/new/exam" replace /> },
+  { path: "/dashboard/players/new", element: <Navigate to="/admin/usuarios" replace /> },
+  { path: "/dashboard/questions/new", element: <Navigate to="/admin/questions/new" replace /> },
+  { path: "/dashboard/questions/:id/edit", element: <RedirectWithParams to="/admin/questions/:id/edit" /> },
+  { path: "/dashboard/questions/:id", element: <RedirectWithParams to="/admin/questions/:id" /> },
+  { path: "/dashboard/flashcards/new", element: <Navigate to="/admin/flashcards/new" replace /> },
+  { path: "/dashboard/logros/new", element: <Navigate to="/admin/logros/new" replace /> },
+  { path: "/dashboard/logros/edit/:id", element: <RedirectWithParams to="/admin/logros/edit/:id" /> },
+
+  // ── Catch-all ──
+  { path: "*", element: <Navigate to="/" replace /> },
+];
+
 export default function AppRoutes() {
-  return (
-    <>
-    <Switch>
-      {/* ── Redirects from old /v2/ paths ── */}
-      <Route path="/v2" exact><Redirect to="/dashboard" /></Route>
-      <Route path="/v2/dashboard"><Redirect to="/dashboard" /></Route>
-      <Route path="/v2/leaderboard"><Redirect to="/leaderboard" /></Route>
-      <Route path="/v2/imagenes"><Redirect to="/imagenes" /></Route>
-      <Route path="/v2/flashcards/repaso"><Redirect to="/flashcards/repaso" /></Route>
-      <Route path="/v2/biblioteca"><Redirect to="/biblioteca" /></Route>
-      <Route path="/v2/errores"><Redirect to="/errores" /></Route>
-      <Route path="/v2/caso/:identificador" render={({ match }) => <Redirect to={`/caso/${match.params.identificador}`} />} />
-      <Route path="/v2/perfil" exact><Redirect to="/perfil" /></Route>
-      <Route path="/v2/practica"><Redirect to="/practica" /></Route>
-      <Route path="/v2/contribuir"><Redirect to="/contribuir" /></Route>
-      <Route path="/v2/mis-contribuciones"><Redirect to="/mis-contribuciones" /></Route>
-      <Route path="/v2/onboarding"><Redirect to="/onboarding" /></Route>
-      <Route path="/v2/simulacro/setup"><Redirect to="/simulacro/setup" /></Route>
-      <Route path="/v2/simulacro/resumen"><Redirect to="/simulacro/resumen" /></Route>
-      <Route path="/v2/perfil/publico/:userId" render={({ match }) => <Redirect to={`/perfil/publico/${match.params.userId}`} />} />
-      <Route path="/v2/checkout"><Redirect to="/checkout" /></Route>
-      <Route path="/v2/caso-estudio/:id" render={({ match }) => <Redirect to={`/caso-estudio/${match.params.id}`} />} />
-      <Route path="/v2/mensajes"><Redirect to="/mensajes" /></Route>
-      <Route path="/v2/suscripcion"><Redirect to="/suscripcion" /></Route>
-      <Route path="/v2/cupones"><Redirect to="/cupones" /></Route>
-      <Route path="/v2/flashcards/crear"><Redirect to="/flashcards/crear" /></Route>
-      <Route path="/v2/flashcards/generar"><Redirect to="/flashcards/generar" /></Route>
-      <Route path="/v2/admin" exact><Redirect to="/admin" /></Route>
-      <Route path="/v2/admin/usuarios"><Redirect to="/admin/usuarios" /></Route>
-      <Route path="/v2/landing"><Redirect to="/" /></Route>
-      <Route path="/v2/login"><Redirect to="/login" /></Route>
-      <Route path="/v2/signup"><Redirect to="/signup" /></Route>
-      <Route path="/v2/forgot-password"><Redirect to="/forgot-password" /></Route>
-      <Route path="/v2/reset-password"><Redirect to="/reset-password" /></Route>
-
-      {/* ── Redirects from old V1 paths ── */}
-      <Route path="/loginfb" exact><Redirect to="/login" /></Route>
-      <Route path="/flashcards/nueva" exact><Redirect to="/flashcards/crear" /></Route>
-      <Route path="/flashcards" exact><Redirect to="/flashcards/repaso" /></Route>
-      <Route path="/especialidad/:id" render={({ match }) => <Redirect to={`/practica?especialidad=${match.params.id}`} />} />
-
-      {/* ── Public Routes ── */}
-      <Route path="/" exact render={() => Auth.isPlayerAuthenticated() ? <Redirect to="/dashboard" /> : <V2Landing />} />
-      <Route path="/login" exact component={V2Login} />
-      <Route path="/signup" exact component={V2Signup} />
-      <Route path="/forgot-password" exact component={V2ForgotPassword} />
-      <Route path="/reset-password" exact component={V2ResetPassword} />
-      <Route path="/logout" exact component={Logout} />
-
-      {/* ── Player Protected Routes ── */}
-      <PlayerRoute exact path="/dashboard" component={() => (<V2App><V2PlayerDashboard /></V2App>)} />
-      <PlayerRoute path="/leaderboard" component={() => (<V2App><V2NationalLeaderboard /></V2App>)} />
-      <PlayerRoute path="/imagenes" component={() => (<V2App><V2ImageBank /></V2App>)} />
-      <PlayerRoute path="/flashcards/repaso" component={() => (<V2App><V2FlashcardStudy /></V2App>)} />
-      <PlayerRoute path="/biblioteca" component={() => (<V2App><V2KnowledgeBase /></V2App>)} />
-      <PlayerRoute path="/errores" component={() => (<V2App><V2ErrorReview /></V2App>)} />
-      <PlayerRoute path="/caso/:identificador" component={() => (<V2App><V2Examen /></V2App>)} />
-      <PlayerRoute exact path="/perfil" component={() => (<V2App><V2Profile /></V2App>)} />
-      <PlayerRoute path="/practica" component={() => (<V2App><V2PracticaLanding /></V2App>)} />
-      <PlayerRoute path="/contribuir" component={() => (<V2App><V2Contribuir /></V2App>)} />
-      <PlayerRoute path="/mis-contribuciones" component={() => (<V2App><V2MisContribuciones /></V2App>)} />
-      <PlayerRoute path="/onboarding" component={() => (<V2App><V2Onboarding /></V2App>)} />
-      <PlayerRoute path="/simulacro/setup" component={() => (<V2App><V2MockExamSetup /></V2App>)} />
-      <PlayerRoute path="/simulacro/sesion/:id" component={() => (<V2App><V2MockExamSession /></V2App>)} />
-      <PlayerRoute path="/simulacro/resumen" component={() => (<V2App><V2SessionSummary /></V2App>)} />
-      <PlayerRoute path="/perfil/publico/:userId" component={() => (<V2App><V2PublicProfile /></V2App>)} />
-      <PlayerRoute path="/checkout" component={() => (<V2App><V2Checkout /></V2App>)} />
-      <PlayerRoute path="/caso-estudio/:id" component={() => (<V2App><V2CaseStudy /></V2App>)} />
-      <PlayerRoute path="/mensajes" component={() => (<V2App><V2DirectMessaging /></V2App>)} />
-      <PlayerRoute path="/suscripcion" component={() => (<V2App><V2SubscriptionManagement /></V2App>)} />
-      <PlayerRoute path="/cupones" component={() => (<V2App><V2CouponCenter /></V2App>)} />
-      <PlayerRoute path="/flashcards/crear" component={() => (<V2App><V2FlashcardCreator /></V2App>)} />
-      <PlayerRoute path="/flashcards/generar" component={() => (<V2App><V2AIFlashcardGenerator /></V2App>)} />
-
-      {/* ── Admin Protected Routes (shell V2AdminApp) ── */}
-      <PrivateRoute path="/admin" exact component={() => (<V2AdminApp><V2AdminDashboard /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/resumen" exact component={() => <Redirect to="/admin" />} />
-      <PrivateRoute path="/admin/usuarios" exact component={() => (<V2AdminApp><V2AdminUsers /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/players" exact component={() => <Redirect to="/admin/usuarios" />} />
-      <PrivateRoute path="/admin/players/new" exact component={() => <Redirect to="/admin/usuarios" />} />
-      <PrivateRoute path="/admin/flashcards/moderacion" exact component={() => (<V2AdminApp><V2AdminFlashcardModeration /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/flashcards" exact component={() => (<V2AdminApp><V2AdminFlashcards /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/flashcards/new" exact component={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/flashcards/:id/edit" exact component={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/especialidades" exact component={() => (<V2AdminApp><V2AdminEspecialidades /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/new/especialidad" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/edit/especialidad/:identificador" component={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/logros/new" component={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/logros/edit/:id" component={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/logros" exact component={() => (<V2AdminApp><V2AdminLogros /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/contribuciones" component={() => (<V2AdminApp><V2AdminContribuciones /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions" exact component={() => (<V2AdminApp><V2AdminPreguntas /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions/new" exact component={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions/:id/edit" exact component={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions/:id" exact component={() => (<V2AdminApp><V2AdminQuestionForm readOnly /></V2AdminApp>)} />
-
-      {/* Casos y exámenes: listas y editores actuales dentro del shell V2 mientras llega su pantalla V2 */}
-      <PrivateRoute path="/admin/casos" exact component={() => <Redirect to="/admin/casos/1" />} />
-      <PrivateRoute path="/admin/casos/:page" exact component={() => (<V2AdminApp><V2AdminCasos /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/edit/caso/:identificador" component={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/new/caso" component={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/add/caso" component={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/examenes" exact component={() => (<V2AdminApp><V2AdminExamenes /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/new/exam" exact component={() => (<V2AdminApp><V2AdminExamenForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/edit/exam/:identificador" exact component={() => (<V2AdminApp><V2AdminExamenForm /></V2AdminApp>)} />
-      <Route path="/admin/logout" exact component={AdminLogout} />
-      <Route path="/dashboard/logout" exact component={AdminLogout} />
-
-      {/* Rutas V1 viejas de admin: se redirigen al path nuevo */}
-      <Route path="/dashboard/casos/:page" exact render={redirectWithParams("/admin/casos/:page")} />
-      <Route path="/dashboard/especialidades"><Redirect to="/admin/especialidades" /></Route>
-      <Route path="/dashboard/examenes"><Redirect to="/admin/examenes" /></Route>
-      <Route path="/dashboard/players" exact><Redirect to="/admin/players" /></Route>
-      <Route path="/dashboard/questions" exact><Redirect to="/admin/questions" /></Route>
-      <Route path="/dashboard/flashcards" exact><Redirect to="/admin/flashcards" /></Route>
-      <Route path="/dashboard/logros" exact><Redirect to="/admin/logros" /></Route>
-      <Route path="/dashboard/edit/caso/:identificador" render={redirectWithParams("/admin/edit/caso/:identificador")} />
-      <Route path="/dashboard/edit/especialidad/:identificador" render={redirectWithParams("/admin/edit/especialidad/:identificador")} />
-      <Route path="/dashboard/edit/exam/:identificador" render={redirectWithParams("/admin/edit/exam/:identificador")} />
-      <Route path="/dashboard/new/caso"><Redirect to="/admin/new/caso" /></Route>
-      <Route path="/dashboard/add/caso"><Redirect to="/admin/add/caso" /></Route>
-      <Route path="/dashboard/new/especialidad"><Redirect to="/admin/new/especialidad" /></Route>
-      <Route path="/dashboard/new/exam"><Redirect to="/admin/new/exam" /></Route>
-      <Route path="/dashboard/players/new"><Redirect to="/admin/usuarios" /></Route>
-      <Route path="/dashboard/questions/new"><Redirect to="/admin/questions/new" /></Route>
-      <Route path="/dashboard/questions/:id/edit" render={redirectWithParams("/admin/questions/:id/edit")} />
-      <Route path="/dashboard/questions/:id" render={redirectWithParams("/admin/questions/:id")} />
-      <Route path="/dashboard/flashcards/new"><Redirect to="/admin/flashcards/new" /></Route>
-      <Route path="/dashboard/logros/new"><Redirect to="/admin/logros/new" /></Route>
-      <Route path="/dashboard/logros/edit/:id" render={redirectWithParams("/admin/logros/edit/:id")} />
-
-      {/* ── Catch-all ── */}
-      <Route path="*">
-        <Redirect to="/" />
-      </Route>
-    </Switch>
-    {/* <ScrollToTop /> - TODO: Add back when component is ready */}
-    </>
-  );
+  return useRoutes(appRoutes);
 }

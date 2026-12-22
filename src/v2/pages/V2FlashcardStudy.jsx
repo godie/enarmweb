@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import FlashcardService from '../../services/FlashcardService';
 import '../styles/v2-theme.css';
 
@@ -252,7 +252,7 @@ const ErrorState = ({ message, onRetry }) => (
 );
 
 const V2FlashcardStudy = () => {
-  const history = useHistory();
+  const navigate = useNavigate();
   
   // State
   const [loading, setLoading] = useState(true);
@@ -360,8 +360,8 @@ const V2FlashcardStudy = () => {
 
   // Go home
   const handleGoHome = useCallback(() => {
-    history.push('/dashboard');
-  }, [history]);
+    navigate('/dashboard');
+  }, [navigate]);
 
   // Keyboard shortcuts: stable listener that reads the latest render via ref,
   // avoiding stale closures between a state update and passive effect re-binding.

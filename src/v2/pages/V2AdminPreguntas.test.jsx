@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Route } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import V2AdminPreguntas from './V2AdminPreguntas';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
@@ -14,9 +14,9 @@ vi.mock('../../services/AlertService', () => ({
 
 const renderPage = (path = '/admin/questions') => render(
   <MemoryRouter initialEntries={[path]}>
-    <Route path="/admin/questions" exact>
-      <V2AdminPreguntas />
-    </Route>
+    <Routes>
+      <Route path="/admin/questions" element={<V2AdminPreguntas />} />
+    </Routes>
   </MemoryRouter>
 );
 

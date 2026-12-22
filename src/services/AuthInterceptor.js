@@ -25,7 +25,7 @@ export const shouldHandleUnauthorized = (error) => (
   error?.response?.status === 401 && isProtectedRequest(error?.config)
 );
 
-export const installAuthInterceptor = ({ history, axiosInstance = axios } = {}) => {
+export const installAuthInterceptor = ({ router, axiosInstance = axios } = {}) => {
   const interceptorId = axiosInstance.interceptors.response.use(
     (response) => response,
     (error) => {
@@ -35,9 +35,9 @@ export const installAuthInterceptor = ({ history, axiosInstance = axios } = {}) 
         const isStaleToken = Boolean(activeToken && failedToken && failedToken !== activeToken);
         if (!isStaleToken) {
           Auth.deauthenticateUser();
-          if (history) {
-            if (history.location?.pathname !== '/login') {
-              history.push('/login');
+          if (router) {
+            if (router.state?.location?.pathname !== '/login') {
+              router.navigate('/login');
             }
           } else if (typeof window !== 'undefined' && window.location?.pathname !== '/login') {
             window.location.assign('/login');

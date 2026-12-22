@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { useHistory, useParams } from 'react-router-dom';
+import { useBlocker, useNavigate, useParams } from 'react-router';
 import ExamService from '../../services/ExamService';
 import { alertError, confirmDialog } from '../../services/AlertService';
 import V2Spinner from '../components/V2Spinner';
@@ -51,7 +51,7 @@ const getApiErrorMessage = (err) => {
 };
 
 const V2AdminExamenForm = () => {
-  const history = useHistory();
+  const navigate = useNavigate();
   const { identificador } = useParams();
   const isEdit = Boolean(identificador);
 
@@ -215,16 +215,18 @@ const V2AdminExamenForm = () => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
+  const blocker = useBlocker(() => isDirtyRef.current);
+
   useEffect(() => {
-    if (typeof history?.block !== 'function') return undefined;
-    const unblock = history.block(() => {
-      if (!isDirtyRef.current) return undefined;
-      return 'Tienes cambios sin guardar. ¿Deseas salir de esta página?';
-    });
-    return () => {
-      if (typeof unblock === 'function') unblock();
-    };
-  }, [history]);
+    if (blocker.state === 'blocked') {
+      const shouldLeave = window.confirm('Tienes cambios sin guardar. ¿Deseas salir de esta página?');
+      if (shouldLeave) {
+        blocker.proceed();
+      } else {
+        blocker.reset();
+      }
+    }
+  }, [blocker]);
 
   const loadAllCategoryQuestions = useCallback(async (categoryId) => {
     const key = categoryId || 'all';
@@ -494,7 +496,7 @@ const V2AdminExamenForm = () => {
     try {
       await ExamService.saveExam(buildPayload());
       isDirtyRef.current = false;
-      history.push('/admin/examenes');
+      navigate('/admin/examenes');
     } catch (err) {
       console.error('Error saving exam:', err?.response?.status ?? err?.message ?? 'sin estado');
       const apiError = getApiErrorMessage(err);
@@ -514,7 +516,7 @@ const V2AdminExamenForm = () => {
       if (!confirmed) return;
     }
     isDirtyRef.current = false;
-    history.push('/admin/examenes');
+    navigate('/admin/examenes');
   };
 
   const handleRetryLoad = async () => {

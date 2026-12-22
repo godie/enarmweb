@@ -1,12 +1,12 @@
 import { useCallback } from "react";
-import { useHistory } from "react-router-dom";
+import { useNavigate } from "react-router";
 import Auth from "../../modules/Auth";
 import GoogleLogin from "./GoogleLogin";
 import UserService from "../../services/UserService";
 import { alertError } from "../../services/AlertService";
 
 export default function GoogleLoginContainer() {
-    const history = useHistory();
+    const navigate = useNavigate();
 
     const handleGoogleResponse = useCallback(
         (response) => {
@@ -38,14 +38,14 @@ export default function GoogleLoginContainer() {
                         id: res.data.id,
                         role: res.data.role
                     });
-                    history.replace("/");
+                    navigate("/", { replace: true });
                 })
                 .catch((err) => {
                     console.error("Google Login error:", err);
                     alertError("Error", "No se pudo iniciar sesión con Google");
                 });
         },
-        [history]
+        [navigate]
     );
 
     return (

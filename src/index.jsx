@@ -5,25 +5,38 @@ import "@materializecss-css";
 import "@materializecss/materialize";
 import "./index.css";
 import { GoogleTagManager, GTMRouteTracker, guardResetRouteNavigation } from './components/google/GoogleTagManager';
-import AppRoutes from "./routes/AppRoutes.jsx";
-import { Router } from "react-router-dom";
-import { createBrowserHistory } from "history";
+import { appRoutes } from "./routes/AppRoutes.jsx";
+import { createBrowserRouter, Outlet, RouterProvider } from "react-router";
 import { installAuthInterceptor } from "./services/AuthInterceptor";
 
 import * as serviceWorker from "./serviceWorker";
 
-const appHistory = guardResetRouteNavigation(createBrowserHistory());
-installAuthInterceptor({ history: appHistory });
+// eslint-disable-next-line react-refresh/only-export-components -- root layout for createBrowserRouter
+function RootLayout() {
+  return (
+    <>
+      <GoogleTagManager gtmId="G-XH57C3M6CB" />
+      <GTMRouteTracker />
+      <Outlet />
+    </>
+  );
+}
+
+const router = guardResetRouteNavigation(
+  createBrowserRouter([
+    {
+      element: <RootLayout />,
+      children: appRoutes,
+    },
+  ])
+);
+installAuthInterceptor({ router });
 
 const container = document.getElementById("root");
 const root = createRoot(container);
 root.render(
   <React.StrictMode>
-    <Router history={appHistory}>
-      <GoogleTagManager gtmId="G-XH57C3M6CB" />
-      <GTMRouteTracker />
-      <AppRoutes />
-    </Router>
+    <RouterProvider router={router} />
   </React.StrictMode>
 );
 

@@ -5,17 +5,15 @@ import ExamService from '../../services/ExamService';
 import { alertError, confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
-const mockHistory = {
-  push: mockPush,
-  block: vi.fn(),
-};
+const mockUseBlocker = vi.fn();
 let mockParams = {};
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => mockHistory,
+    useNavigate: () => mockPush,
+    useBlocker: (...args) => mockUseBlocker(...args),
     useParams: () => mockParams,
   };
 });
@@ -124,8 +122,8 @@ describe('V2AdminExamenForm', () => {
     ExamService.saveExam.mockResolvedValue({ data: { id: 9 } });
     alertError.mockResolvedValue({ isConfirmed: true });
     confirmDialog.mockResolvedValue(true);
-    mockHistory.block.mockReset();
-    mockHistory.block.mockReturnValue(vi.fn());
+    mockUseBlocker.mockReset();
+    mockUseBlocker.mockReturnValue({ state: 'unblocked', proceed: vi.fn(), reset: vi.fn() });
   });
 
   it('renders the approved new exam editor with empty states and defaults off', async () => {
@@ -569,13 +567,13 @@ describe('V2AdminExamenForm', () => {
     await screen.findByRole('heading', { name: 'Nuevo examen' });
     await waitFor(() => expect(screen.getByLabelText('Especialidad *')).toHaveValue(''));
 
-    const blockCallback = mockHistory.block.mock.calls[0][0];
-    expect(blockCallback({ pathname: '/admin/examenes' }, 'PUSH')).toBeUndefined();
+    const blockCallback = mockUseBlocker.mock.calls.at(-1)[0];
+    expect(blockCallback({ currentLocation: { pathname: '/admin/new/exam' }, nextLocation: { pathname: '/admin/examenes' }, historyAction: 'PUSH' })).toBe(false);
     fireEvent.change(screen.getByLabelText('Nombre del examen *'), { target: { value: 'Borrador' } });
     const unload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(unload);
     expect(unload.defaultPrevented).toBe(true);
-    expect(blockCallback({ pathname: '/admin/examenes' }, 'PUSH')).toBeTruthy();
+    expect(blockCallback({ currentLocation: { pathname: '/admin/new/exam' }, nextLocation: { pathname: '/admin/examenes' }, historyAction: 'PUSH' })).toBe(true);
 
     confirmDialog.mockResolvedValueOnce(false);
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
@@ -593,7 +591,7 @@ describe('V2AdminExamenForm', () => {
     await screen.findByText('Preguntas seleccionadas (1)');
     fireEvent.click(screen.getByRole('button', { name: 'Crear examen' }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/admin/examenes'));
-    expect(blockCallback({ pathname: '/admin/examenes' }, 'PUSH')).toBeUndefined();
+    expect(blockCallback({ currentLocation: { pathname: '/admin/new/exam' }, nextLocation: { pathname: '/admin/examenes' }, historyAction: 'PUSH' })).toBe(false);
     const cleanUnload = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(cleanUnload);
     expect(cleanUnload.defaultPrevented).toBe(false);

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import FlashcardService from '../../services/FlashcardService';
 import { confirmDialog } from '../../services/AlertService';
 import ExamService from '../../services/ExamService';
@@ -14,7 +14,7 @@ const STATUS_LABELS = {
 };
 
 const V2AdminFlashcards = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [flashcards, setFlashcards] = useState([]);
     const [categories, setCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
@@ -94,7 +94,7 @@ const V2AdminFlashcards = () => {
     return (
         <div className="v2-page-container" aria-live="polite">
             <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
+                <button className="v2-btn-icon" onClick={() => navigate('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h4 className="v2-headline-small v2-m-0">Flashcards del Sistema ({filteredFlashcards.length})</h4>

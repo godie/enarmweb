@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link, useHistory, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
@@ -7,7 +7,7 @@ import V2RowActions from '../components/V2RowActions';
 import '../styles/v2-theme.css';
 
 const V2AdminPreguntas = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const location = useLocation();
     const queryPage = (() => {
         const parsed = parseInt(new URLSearchParams(location.search).get('page'), 10);
@@ -119,21 +119,21 @@ const V2AdminPreguntas = () => {
 
     const goToPage = (target) => {
         if (target < 1 || target > totalPages || target === pagination.current) return;
-        history.push(`/admin/questions?page=${target}`);
+        navigate(`/admin/questions?page=${target}`);
     };
 
     const handleSearchChange = (value) => {
-        if (queryPage !== 1) history.push('/admin/questions?page=1');
+        if (queryPage !== 1) navigate('/admin/questions?page=1');
         setSearch(value);
     };
 
     const handlePageSizeChange = (value) => {
-        if (queryPage !== 1) history.push('/admin/questions?page=1');
+        if (queryPage !== 1) navigate('/admin/questions?page=1');
         setPageSize(value);
     };
 
     const applyFilter = (setter, value) => {
-        if (queryPage !== 1) history.push('/admin/questions?page=1');
+        if (queryPage !== 1) navigate('/admin/questions?page=1');
         setter(value);
     };
 
@@ -181,7 +181,7 @@ const V2AdminPreguntas = () => {
     return (
         <div className="v2-page-container" aria-live="polite">
             <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
+                <button className="v2-btn-icon" onClick={() => navigate('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h4 className="v2-headline-small v2-m-0">Gestión de Preguntas ({pagination.total})</h4>

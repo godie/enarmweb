@@ -1,22 +1,13 @@
-import { Route, Redirect } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router";
 import Auth from "../modules/Auth";
 
-const PlayerRoute = ({ component: Component, ...rest }) => (
-  <Route
-    {...rest}
-    render={(props) =>
-      Auth.isPlayerAuthenticated() ? (
-        <Component {...props} />
-      ) : (
-        <Redirect
-          to={{
-            pathname: "/login",
-            state: { from: props.location },
-          }}
-        />
-      )
-    }
-  />
-);
+const PlayerRoute = () => {
+  const location = useLocation();
+  return Auth.isPlayerAuthenticated() ? (
+    <Outlet />
+  ) : (
+    <Navigate to="/login" state={{ from: location }} replace />
+  );
+};
 
 export default PlayerRoute;

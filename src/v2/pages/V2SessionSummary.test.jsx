@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter, MemoryRouter, Route, Router, Switch } from 'react-router-dom';
-import { createMemoryHistory } from 'history';
+import { BrowserRouter, MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
 import V2SessionSummary from './V2SessionSummary';
 import LeaderboardService from '../../services/LeaderboardService';
 import Auth from '../../modules/Auth';
@@ -20,13 +19,11 @@ vi.mock('../../modules/Auth', () => ({
 }));
 
 const mockHistoryPush = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => ({
-      push: mockHistoryPush
-    })
+    useNavigate: () => mockHistoryPush
   };
 });
 
@@ -191,7 +188,7 @@ describe('V2SessionSummary', () => {
 
   it('shows the same valid state again after a reload with the persisted history state', () => {
     const staleState = { totalQuestions: 10, correctAnswers: 8, xpEarned: 400, timeElapsed: 120 };
-    window.history.replaceState({ key: 'summary-key', state: staleState }, '', '/simulacro/resumen');
+    window.history.replaceState({ key: 'summary-key', usr: staleState, idx: 0 }, '', '/simulacro/resumen');
 
     const first = render(
       <BrowserRouter>
@@ -216,7 +213,7 @@ describe('V2SessionSummary', () => {
 
     // A later session after reload replaces the previous state and shows the NEW summary.
     const freshState = { totalQuestions: 5, correctAnswers: 5, xpEarned: 120, timeElapsed: 30 };
-    window.history.replaceState({ key: 'summary-new-key', state: freshState }, '', '/simulacro/resumen');
+    window.history.replaceState({ key: 'summary-new-key', usr: freshState, idx: 0 }, '', '/simulacro/resumen');
     render(
       <BrowserRouter>
         <V2SessionSummary />
@@ -228,32 +225,31 @@ describe('V2SessionSummary', () => {
     expect(screen.queryByText(/\+400/)).toBeNull();
   });
 
-  it('still shows the session summary after Back returns to its history entry', () => {
-    const history = createMemoryHistory({
-      initialEntries: [
-        { pathname: '/simulacro/resumen', state: sessionState },
-        { pathname: '/dashboard' },
+  it('still shows the session summary after Back returns to its history entry', async () => {
+    const router = createMemoryRouter(
+      [
+        { path: '/simulacro/resumen', element: <V2SessionSummary /> },
+        { path: '/dashboard', element: <div data-testid='dash'>Dashboard</div> },
       ],
-      initialIndex: 0,
-    });
-
-    render(
-      <Router history={history}>
-        <Switch>
-          <Route path='/simulacro/resumen' component={V2SessionSummary} />
-          <Route path='/dashboard' render={() => <div data-testid='dash'>Dashboard</div>} />
-        </Switch>
-      </Router>
+      {
+        initialEntries: [
+          { pathname: '/simulacro/resumen', state: sessionState },
+          { pathname: '/dashboard' },
+        ],
+        initialIndex: 0,
+      }
     );
+
+    render(<RouterProvider router={router} />);
     expect(screen.getAllByText(/80%/).length).toBeGreaterThan(0);
 
-    act(() => {
-      history.push('/dashboard');
+    await act(async () => {
+      await router.navigate('/dashboard');
     });
     expect(screen.getByTestId('dash')).toBeTruthy();
 
-    act(() => {
-      history.go(-1);
+    await act(async () => {
+      await router.navigate(-1);
     });
     expect(screen.getAllByText(/80%/).length).toBeGreaterThan(0);
     expect(screen.getByText(/\+400/)).toBeTruthy();

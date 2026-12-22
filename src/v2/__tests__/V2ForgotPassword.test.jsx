@@ -1,19 +1,17 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import V2ForgotPassword from '../pages/V2ForgotPassword';
 import PasswordService from '../../services/PasswordService';
 import { alertError } from '../../services/AlertService';
 
 const mockPush = vi.fn();
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => ({
-      push: mockPush,
-    }),
+    useNavigate: () => mockPush,
   };
 });
 

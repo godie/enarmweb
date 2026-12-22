@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import ExamService from '../../services/ExamService';
 import V2Spinner from '../components/V2Spinner';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
@@ -103,7 +103,7 @@ const CasesErrorState = ({ onRetry }) => (
 );
 
 const V2PracticaLanding = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [selectedCategoryId, setSelectedCategoryId] = useState(null);
     const [casesState, setCasesState] = useState({ loading: true, error: false, hasPublishedCases: false });
     const {
@@ -148,7 +148,7 @@ const V2PracticaLanding = () => {
     const handleStart = () => {
         const visibleSelection = categories.find((category) => String(category.id) === String(selectedCategoryId));
         const query = visibleSelection ? `?category_id=${encodeURIComponent(visibleSelection.id)}` : '';
-        history.push(`/caso/random${query}`);
+        navigate(`/caso/random${query}`);
     };
 
     const renderContent = () => {

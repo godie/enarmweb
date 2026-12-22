@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useHistory, Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import { alertError } from '../../services/AlertService';
@@ -37,7 +37,7 @@ const V2Signup = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const history = useHistory();
+  const navigate = useNavigate();
   
   // Ref to store Google callback to avoid circular deps
   const googleCallbackRef = useRef(null);
@@ -87,14 +87,14 @@ const V2Signup = () => {
         role: res.data.role
       });
 
-      history.replace('/onboarding');
+      navigate('/onboarding', { replace: true });
     } catch (err) {
       console.error('Google Signup error:', err);
       alertError('Error', 'No se pudo registrar con Google');
     } finally {
       setLoading(false);
     }
-  }, [history]);
+  }, [navigate]);
 
   // Email Signup Handler
   const handleSignup = async (e) => {
@@ -110,7 +110,7 @@ const V2Signup = () => {
         role: response.data.role,
         preferences: response.data.preferences
       });
-      history.push('/onboarding');
+      navigate('/onboarding');
     } catch (err) {
       console.error(err);
       // 409 = el correo ya existe (enarmapi#146 responde sin token)

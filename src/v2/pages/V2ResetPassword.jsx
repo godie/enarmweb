@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useHistory, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router';
 import PasswordService from '../../services/PasswordService';
 import { getRateLimitMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
@@ -16,7 +16,7 @@ const V2ResetPassword = () => {
   const [tokenValid, setTokenValid] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState(null);
-  const history = useHistory();
+  const navigate = useNavigate();
   const location = useLocation();
   const [token] = useState(() => extractResetToken(location));
 
@@ -108,7 +108,7 @@ const V2ResetPassword = () => {
           <p className='v2-body-medium v2-opacity-70 v2-mb-24'>
             Ya puedes iniciar sesión con tu nueva contraseña.
           </p>
-          <button className='v2-btn-primary' onClick={() => history.push('/login')}>
+          <button className='v2-btn-primary' onClick={() => navigate('/login')}>
             Ir al inicio de sesión
           </button>
         </div>

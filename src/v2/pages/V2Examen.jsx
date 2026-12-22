@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useHistory, useLocation } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
 import Util from '../../commons/Util';
@@ -57,7 +57,7 @@ const V2Examen = () => {
   const { identificador } = useParams();
   const location = useLocation();
   const categoryId = new URLSearchParams(location.search).get('category_id');
-  const history = useHistory();
+  const navigate = useNavigate();
   
   // Core state
   const [caso, setCaso] = useState(null);
@@ -195,8 +195,7 @@ const V2Examen = () => {
       setIsTimerRunning(true);
     } else {
       // Navigate to session summary using server-graded results.
-      history.push({
-        pathname: '/simulacro/resumen',
+      navigate('/simulacro/resumen', {
         state: {
           casoId: caso.id,
           totalQuestions: caso.questions.length,
@@ -207,15 +206,15 @@ const V2Examen = () => {
         }
       });
     }
-  }, [currentQuestionIndex, caso, gradedAnswers, totalXp, timeElapsed, user, history]);
+  }, [currentQuestionIndex, caso, gradedAnswers, totalXp, timeElapsed, user, navigate]);
 
   // Skip / Exit session
   const handleExit = useCallback(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
-    history.push('/dashboard');
-  }, [history]);
+    navigate('/dashboard');
+  }, [navigate]);
 
   // Keyboard shortcuts: listener único montado una vez; el handler siempre lee el render actual.
   // Re-suscribir el listener en cada cambio de estado dejaba una ventana sin listener.
@@ -289,7 +288,7 @@ const V2Examen = () => {
         <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }}>error_outline</i>
         <h2 className='v2-title-large'>No se pudo cargar el caso</h2>
         {error && <p className='v2-body-large v2-opacity-70'>{error}</p>}
-        <button className='v2-btn-filled' onClick={() => history.push('/dashboard')}>
+        <button className='v2-btn-filled' onClick={() => navigate('/dashboard')}>
           Volver al Inicio
         </button>
       </div>
@@ -304,7 +303,7 @@ const V2Examen = () => {
       <div className='v2-center-state v2-min-h-60vh v2-gap-16' role='alert' aria-live='assertive'>
         <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }}>error_outline</i>
         <h2 className='v2-title-large'>Este caso no tiene preguntas</h2>
-        <button className='v2-btn-filled' onClick={() => history.push('/dashboard')}>
+        <button className='v2-btn-filled' onClick={() => navigate('/dashboard')}>
           Volver al Inicio
         </button>
       </div>

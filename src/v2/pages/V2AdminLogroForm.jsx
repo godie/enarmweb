@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useHistory, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import AchievementService from '../../services/AchievementService';
 import { retryOnce } from '../utils/retryOnce';
 import '../styles/v2-theme.css';
 
 // Sin get-by-id en el service: se busca en el listado (igual que V1).
 const V2AdminLogroForm = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const { id } = useParams();
     const isEdit = Boolean(id);
     const [form, setForm] = useState({ name: '', description: '', icon_url: '', points: 0 });
@@ -59,7 +59,7 @@ const V2AdminLogroForm = () => {
             } else {
                 await AchievementService.createAchievement({ ...form, criteria: { type: 'manual' } });
             }
-            history.push('/admin/logros');
+            navigate('/admin/logros');
         } catch (err) {
             console.error('Error saving logro', err?.response?.status ?? 'sin estado');
             setError("No se pudo guardar el logro.");
@@ -77,7 +77,7 @@ const V2AdminLogroForm = () => {
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
             <header className='v2-page-header-back'>
-                <button className="v2-btn-icon" onClick={() => history.push('/admin/logros')} aria-label='Volver a logros'>
+                <button className="v2-btn-icon" onClick={() => navigate('/admin/logros')} aria-label='Volver a logros'>
                     <i className="material-icons">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">{isEdit ? 'Editar logro' : 'Agregar un nuevo logro'}</h1>
@@ -115,7 +115,7 @@ const V2AdminLogroForm = () => {
                         <input id="logro-points" className="v2-input" type="number" min="0" required {...field('points')} />
                     </div>
                     <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
-                        <button type="button" className="v2-btn-tonal" onClick={() => history.push('/admin/logros')}>Cancelar</button>
+                        <button type="button" className="v2-btn-tonal" onClick={() => navigate('/admin/logros')}>Cancelar</button>
                         <button type="submit" className="v2-btn-filled" disabled={saving}>{saving ? 'Guardando…' : 'Guardar logro'}</button>
                     </div>
                 </form>

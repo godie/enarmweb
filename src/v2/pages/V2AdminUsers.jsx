@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import { confirmDialog } from '../../services/AlertService';
@@ -38,7 +38,7 @@ const filterLocalUsers = (list, query) => {
 };
 
 const V2AdminUsers = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const modeRef = useRef('unknown');
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -276,7 +276,7 @@ const V2AdminUsers = () => {
     return (
         <div className="v2-page-container v2-page-full" aria-live="polite">
             <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
+                <button className="v2-btn-icon" onClick={() => navigate('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">Gestión de Usuarios</h1>

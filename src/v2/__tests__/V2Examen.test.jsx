@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Router } from 'react-router-dom';
-import { createMemoryHistory } from 'history';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
 import V2Examen from '../pages/V2Examen';
 import ExamService from '../../services/ExamService';
 
@@ -503,7 +502,13 @@ describe('V2Examen', () => {
   });
 
   it('sends server-graded correct answers to the session summary', async () => {
-    const history = createMemoryHistory({ initialEntries: ['/caso/22'] });
+    const router = createMemoryRouter(
+      [
+        { path: '/caso/:identificador', element: <V2Examen /> },
+        { path: '/simulacro/resumen', element: <div data-testid="summary-route" /> },
+      ],
+      { initialEntries: ['/caso/22'] }
+    );
     const twoQuestionCase = {
       id: 22,
       name: 'Caso dos preguntas',
@@ -538,11 +543,7 @@ describe('V2Examen', () => {
         },
       });
 
-    render(
-      <Router history={history}>
-        <V2Examen />
-      </Router>
-    );
+    render(<RouterProvider router={router} />);
 
     await screen.findByText('Pregunta 1');
     fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
@@ -556,8 +557,8 @@ describe('V2Examen', () => {
     await screen.findByText('Perla 2');
     fireEvent.click(screen.getByRole('button', { name: /Ver resumen de sesión/i }));
 
-    expect(history.location.pathname).toBe('/simulacro/resumen');
-    expect(history.location.state).toMatchObject({
+    await waitFor(() => expect(router.state.location.pathname).toBe('/simulacro/resumen'));
+    expect(router.state.location.state).toMatchObject({
       casoId: 22,
       totalQuestions: 2,
       correctAnswers: 1,

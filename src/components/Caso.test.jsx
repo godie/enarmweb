@@ -32,15 +32,10 @@ vi.mock('../commons/Util', () => ({
   }
 }));
 
-const mockPush = vi.fn();
+const mockNavigate = vi.fn();
 
-vi.mock('react-router-dom', () => ({
-  useHistory: () => ({
-    push: mockPush,
-    replace: vi.fn(),
-    goBack: vi.fn(),
-    location: { pathname: '/' }
-  })
+vi.mock('react-router', () => ({
+  useNavigate: () => mockNavigate
 }));
 
 const mockUser = {

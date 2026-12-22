@@ -1,20 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import V2CaseStudy from './V2CaseStudy';
 import ExamService from '../../services/ExamService';
 
-const mockGoBack = vi.fn();
-const mockPush = vi.fn();
+const mockNavigate = vi.fn();
 
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => ({
-      goBack: mockGoBack,
-      push: mockPush
-    }),
+    useNavigate: () => mockNavigate,
     useParams: () => ({ id: '1' })
   };
 });
@@ -145,9 +141,9 @@ describe('V2CaseStudy', () => {
 
     await screen.findByText('Siguiente Caso');
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    expect(mockGoBack).toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith(-1);
     fireEvent.click(screen.getByText('Siguiente Caso'));
-    expect(mockPush).toHaveBeenCalledWith('/practica');
+    expect(mockNavigate).toHaveBeenCalledWith('/practica');
   });
 
   it('shows neutral answers and a reveal note when solution fields are omitted for players', async () => {

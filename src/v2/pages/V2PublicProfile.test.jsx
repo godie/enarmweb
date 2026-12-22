@@ -1,18 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import V2PublicProfile from './V2PublicProfile';
 import UserService from '../../services/UserService';
 
-// Mock useHistory
-const mockGoBack = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
+// Mock useNavigate
+const mockNavigate = vi.fn();
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual('react-router');
   return {
     ...actual,
-    useHistory: () => ({
-      goBack: mockGoBack
-    }),
+    useNavigate: () => mockNavigate,
     useParams: () => ({
       userId: 'test-user-id'
     })
@@ -134,6 +132,6 @@ describe('V2PublicProfile', () => {
 
     expect(await screen.findByText('Dr. Test')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    expect(mockGoBack).toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith(-1);
   });
 });

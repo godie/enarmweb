@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useHistory, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import { alertError } from '../../services/AlertService';
@@ -34,7 +34,7 @@ const V2Login = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const history = useHistory();
+  const navigate = useNavigate();
   const location = useLocation();
   const loginMessage = typeof location?.state?.message === 'string'
     ? location.state.message.trim()
@@ -86,14 +86,14 @@ const V2Login = () => {
       });
 
       const destination = res.data.role === 'admin' ? '/admin' : '/dashboard';
-      history.replace(destination);
+      navigate(destination, { replace: true });
     } catch (err) {
       console.error('Google Login error', err?.response?.status ?? 'sin estado');
       alertError('Error', getRateLimitMessage(err) || 'No se pudo iniciar sesión con Google');
     } finally {
       setLoading(false);
     }
-  }, [history]);
+  }, [navigate]);
 
   // Email or username Login Handler
   const handleLogin = async (e) => {
@@ -115,7 +115,7 @@ const V2Login = () => {
       });
 
       const destination = response.data.role === 'admin' ? '/admin' : '/dashboard';
-      history.push(destination);
+      navigate(destination);
     } catch (err) {
       console.error('Error de inicio de sesión', err?.response?.status ?? 'sin estado');
       const errorMsg = getRateLimitMessage(err) || err.response?.data?.error || 'Credenciales inválidas';

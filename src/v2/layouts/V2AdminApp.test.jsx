@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
-import { MemoryRouter, Router, Route } from 'react-router-dom';
-import { createMemoryHistory } from 'history';
+import { MemoryRouter, Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 import V2AdminApp, { ADMIN_SECTIONS } from './V2AdminApp';
 import V2AdminCasos from '../pages/V2AdminCasos';
 import ExamService from '../../services/ExamService';
@@ -107,16 +106,22 @@ describe('V2AdminApp', () => {
     expect(document.body.style.overflow).toBe('');
   });
 
-  it('closes the mobile menu on Back, restores previous overflow and returns focus to the toggle', () => {
+  it('closes the mobile menu on Back, restores previous overflow and returns focus to the toggle', async () => {
     document.body.style.overflow = 'scroll';
-    const history = createMemoryHistory({ initialEntries: ['/admin', '/admin/casos/1'], initialIndex: 1 });
-    const { container } = render(
-      <Router history={history}>
-        <V2AdminApp>
-          <div data-testid="admin-child">Contenido</div>
-        </V2AdminApp>
-      </Router>
+    const router = createMemoryRouter(
+      [
+        {
+          path: '*',
+          element: (
+            <V2AdminApp>
+              <div data-testid="admin-child">Contenido</div>
+            </V2AdminApp>
+          ),
+        },
+      ],
+      { initialEntries: ['/admin', '/admin/casos/1'], initialIndex: 1 }
     );
+    const { container } = render(<RouterProvider router={router} />);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
     expect(container.querySelector('.v2-admin-sidebar').className).toContain('open');
     expect(document.body.style.overflow).toBe('hidden');
@@ -124,28 +129,34 @@ describe('V2AdminApp', () => {
     const menuLink = container.querySelector('.v2-admin-nav-item[href="/admin/logros"]');
     menuLink.focus();
     expect(document.activeElement).toBe(menuLink);
-    act(() => { history.goBack(); });
+    await act(async () => { await router.navigate(-1); });
 
-    expect(history.location.pathname).toBe('/admin');
+    expect(router.state.location.pathname).toBe('/admin');
     expect(container.querySelector('.v2-admin-sidebar').className).not.toContain('open');
     expect(document.body.style.overflow).toBe('scroll');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abrir menú de administración' }));
   });
 
-  it('closes the drawer on query-only navigation with the menu open and restores overflow', () => {
+  it('closes the drawer on query-only navigation with the menu open and restores overflow', async () => {
     document.body.style.overflow = 'auto';
-    const history = createMemoryHistory({ initialEntries: ['/admin/casos/1?status=pending'] });
-    const { container } = render(
-      <Router history={history}>
-        <V2AdminApp>
-          <div data-testid="admin-child">Contenido</div>
-        </V2AdminApp>
-      </Router>
+    const router = createMemoryRouter(
+      [
+        {
+          path: '*',
+          element: (
+            <V2AdminApp>
+              <div data-testid="admin-child">Contenido</div>
+            </V2AdminApp>
+          ),
+        },
+      ],
+      { initialEntries: ['/admin/casos/1?status=pending'] }
     );
+    const { container } = render(<RouterProvider router={router} />);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
     expect(container.querySelector('.v2-admin-sidebar').className).toContain('open');
 
-    act(() => { history.push('/admin/casos/1?status=published'); });
+    await act(async () => { await router.navigate('/admin/casos/1?status=published'); });
 
     expect(container.querySelector('.v2-admin-sidebar').className).not.toContain('open');
     expect(document.body.style.overflow).toBe('auto');
@@ -153,14 +164,22 @@ describe('V2AdminApp', () => {
   });
 
   it('keeps case filters/search/page size and avoids category refetch across route pagination', async () => {
-    const history = createMemoryHistory({ initialEntries: ['/admin/casos/1'] });
-    render(
-      <Router history={history}>
-        <V2AdminApp>
-          <Route path='/admin/casos/:page' component={V2AdminCasos} />
-        </V2AdminApp>
-      </Router>
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <V2AdminApp>
+              <Outlet />
+            </V2AdminApp>
+          ),
+          children: [
+            { path: '/admin/casos/:page', element: <V2AdminCasos /> },
+          ],
+        },
+      ],
+      { initialEntries: ['/admin/casos/1'] }
     );
+    render(<RouterProvider router={router} />);
     expect(await screen.findByText('Casos Clínicos (5)')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Buscar caso'), { target: { value: 'Caso' } });
     await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { per_page: 10, q: 'Caso' }), { timeout: 1200 });

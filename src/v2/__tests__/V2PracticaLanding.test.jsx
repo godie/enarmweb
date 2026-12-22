@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Switch } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import V2PracticaLanding from '../pages/V2PracticaLanding';
 import ExamService from '../../services/ExamService';
 
@@ -14,15 +14,17 @@ const mockCategories = [
   { id: 3, name: 'General' },
 ];
 
+const CasoRouteProbe = () => {
+  const location = useLocation();
+  return <div data-testid='caso-route'>{location.pathname}{location.search}</div>;
+};
+
 const renderPage = () => render(
   <MemoryRouter initialEntries={['/practica']}>
-    <Switch>
-      <Route path='/practica' component={V2PracticaLanding} />
-      <Route
-        path='/caso/:identificador'
-        render={({ location }) => <div data-testid='caso-route'>{location.pathname}{location.search}</div>}
-      />
-    </Switch>
+    <Routes>
+      <Route path='/practica' element={<V2PracticaLanding />} />
+      <Route path='/caso/:identificador' element={<CasoRouteProbe />} />
+    </Routes>
   </MemoryRouter>
 );
 

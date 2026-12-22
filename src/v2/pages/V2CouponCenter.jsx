@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import CouponService from '../../services/CouponService';
 import Util from '../../commons/Util';
 import V2Spinner from '../components/V2Spinner';
@@ -21,7 +21,7 @@ const formatExpiration = (value) => {
 };
 
 const V2CouponCenter = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [coupons, setCoupons] = useState(EMPTY_COUPONS);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -66,7 +66,7 @@ const V2CouponCenter = () => {
             <header className='v2-page-header-back v2-gap-16'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => navigate(-1)}
                     aria-label='Volver'
                 >
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>

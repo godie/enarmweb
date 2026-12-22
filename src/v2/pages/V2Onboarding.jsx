@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
@@ -9,7 +9,7 @@ import '../styles/v2-theme.css';
 
 const V2Onboarding = () => {
     const [step, setStep] = useState(1);
-    const history = useHistory();
+    const navigate = useNavigate();
     const [categories, setCategories] = useState([]);
     const [categoriesLoading, setCategoriesLoading] = useState(true);
     const [categoriesError, setCategoriesError] = useState(null);
@@ -72,7 +72,7 @@ const V2Onboarding = () => {
             };
             await UserService.updateUser(user.id, { preferences: updatedPreferences });
             Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
-            history.push('/dashboard');
+            navigate('/dashboard');
         } catch (err) {
             console.error('Error saving onboarding preferences:', err);
             setSubmitError('No se pudieron guardar tus preferencias. Intenta de nuevo.');

@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import UserService from '../../services/UserService';
 import '../styles/v2-theme.css';
 
 const V2MisContribuciones = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [contributions, setContributions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -44,7 +44,7 @@ const V2MisContribuciones = () => {
                 </div>
                 <button
                     className="v2-btn-filled"
-                    onClick={() => history.push('/contribuir')}
+                    onClick={() => navigate('/contribuir')}
                     aria-label="Crear nueva contribución de caso clínico"
                 >
                     Nueva Contribución
@@ -68,11 +68,11 @@ const V2MisContribuciones = () => {
                     const handleKeyDown = (e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            history.push(`/contribuir?id=${item.id}`);
+                            navigate(`/contribuir?id=${item.id}`);
                         }
                     };
                     const handleClick = () => {
-                        history.push(`/contribuir?id=${item.id}`);
+                        navigate(`/contribuir?id=${item.id}`);
                     };
                     return (
                         <article

@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
@@ -90,7 +90,7 @@ const validateNewPassword = (currentPassword, newPassword, confirmation) => {
 };
 
 const V2Profile = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const initialUser = useMemo(() => {
         try {
             return Auth.getUserInfo() || { name: 'García', email: '' };
@@ -374,8 +374,7 @@ const V2Profile = () => {
                     setPasswordSuccess('Contraseña actualizada.');
                 } else {
                     Auth.deauthenticateUser();
-                    history.push({
-                        pathname: '/login',
+                    navigate('/login', {
                         state: { message: PASSWORD_CHANGED_LOGIN_MESSAGE },
                     });
                 }
@@ -407,7 +406,7 @@ const V2Profile = () => {
 
     const handleLogout = () => {
         Auth.deauthenticateUser();
-        history.push('/login');
+        navigate('/login');
     };
 
     const toggleSpecialty = async (categoryId) => {

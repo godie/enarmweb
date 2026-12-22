@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
-import { createBrowserHistory, createMemoryHistory } from 'history';
-import { BrowserRouter, MemoryRouter, Link, Router, Route } from 'react-router-dom';
+import {
+  BrowserRouter,
+  MemoryRouter,
+  Link,
+  Outlet,
+  RouterProvider,
+  createBrowserRouter,
+  createMemoryRouter
+} from 'react-router';
 import {
   GoogleTagManager,
   GTMRouteTracker,
@@ -224,20 +231,31 @@ describe('GoogleTagManager reset-route policy', () => {
 
   it('hard-isolates an SPA transition into /reset-password with a full navigation while analytics is already running', () => {
     const assignSpy = vi.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
-    const history = guardResetRouteNavigation(
-      createMemoryHistory({ initialEntries: ['/login'] })
+    const router = guardResetRouteNavigation(
+      createMemoryRouter(
+        [
+          {
+            element: (
+              <>
+                <GoogleTagManager gtmId="G-TEST-123" />
+                <GTMRouteTracker />
+                <Link to="/reset-password#token=fixture-not-real-token">Open reset</Link>
+                <Outlet />
+              </>
+            ),
+            children: [
+              { path: '/login', element: null },
+              { path: '/reset-password', element: <div>SPA reset page</div> }
+            ]
+          }
+        ],
+        { initialEntries: ['/login'] }
+      )
     );
     const simulatedRunningTag = vi.fn();
-    const unlistenTag = history.listen(simulatedRunningTag);
+    const unlistenTag = router.subscribe(simulatedRunningTag);
 
-    const { getByText, queryByText } = render(
-      <Router history={history}>
-        <GoogleTagManager gtmId="G-TEST-123" />
-        <GTMRouteTracker />
-        <Link to="/reset-password#token=fixture-not-real-token">Open reset</Link>
-        <Route path="/reset-password" render={() => <div>SPA reset page</div>} />
-      </Router>
-    );
+    const { getByText, queryByText } = render(<RouterProvider router={router} />);
 
     expect(
       document.head.querySelector(
@@ -254,29 +272,33 @@ describe('GoogleTagManager reset-route policy', () => {
       /\/reset-password#token=fixture-not-real-token$/
     );
     expect(simulatedRunningTag).not.toHaveBeenCalled();
-    expect(history.location.pathname).toBe('/login');
+    expect(router.state.location.pathname).toBe('/login');
     expect(queryByText('SPA reset page')).toBeNull();
     expect(JSON.stringify(window.dataLayer)).toBe(dataLayerBeforeClick);
     expect(JSON.stringify(window.dataLayer)).not.toContain('fixture-not-real-token');
     unlistenTag();
+    router.dispose();
   });
 
   it('leaves /reset-password with a full navigation so reset routes never share document history with tags', () => {
     const assignSpy = vi.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
-    const history = guardResetRouteNavigation(
-      createMemoryHistory({ initialEntries: ['/reset-password'] })
+    const router = guardResetRouteNavigation(
+      createMemoryRouter(
+        [
+          { path: '/reset-password', element: <Link to="/login">Go to login</Link> },
+          { path: '/login', element: <div>Login</div> }
+        ],
+        { initialEntries: ['/reset-password'] }
+      )
     );
-    const { getByText } = render(
-      <Router history={history}>
-        <Link to="/login">Go to login</Link>
-      </Router>
-    );
+    const { getByText } = render(<RouterProvider router={router} />);
 
     fireEvent.click(getByText('Go to login'));
 
     expect(assignSpy).toHaveBeenCalledTimes(1);
     expect(assignSpy.mock.calls[0][0]).toMatch(/\/login$/);
-    expect(history.location.pathname).toBe('/reset-password');
+    expect(router.state.location.pathname).toBe('/reset-password');
+    router.dispose();
   });
 
   it('normalizes percent-encoded, object-form and alias reset targets with real browser history', () => {
@@ -292,19 +314,22 @@ describe('GoogleTagManager reset-route policy', () => {
 
     for (const [target, expectedHref] of variants) {
       window.history.replaceState(null, '', '/login');
-      const history = guardResetRouteNavigation(createBrowserHistory());
+      const router = guardResetRouteNavigation(
+        createBrowserRouter([{ path: '*', element: null }])
+      );
       const runningTagListener = vi.fn();
-      const unlisten = history.listen(runningTagListener);
+      const unlisten = router.subscribe(runningTagListener);
       assignSpy.mockClear();
 
-      history.push(target);
+      router.navigate(target);
 
       expect(assignSpy).toHaveBeenCalledTimes(1);
       expect(assignSpy.mock.calls[0][0]).toMatch(expectedHref);
       expect(runningTagListener).not.toHaveBeenCalled();
-      expect(history.location.pathname).toBe('/login');
+      expect(router.state.location.pathname).toBe('/login');
       expect(window.location.pathname).toBe('/login');
       unlisten();
+      router.dispose();
     }
   });
 
@@ -312,32 +337,37 @@ describe('GoogleTagManager reset-route policy', () => {
     const replaceSpy = vi.spyOn(browserNavigation, 'replace').mockImplementation(() => {});
     const assignSpy = vi.spyOn(browserNavigation, 'assign').mockImplementation(() => {});
     window.history.replaceState(null, '', '/login');
-    const browserHistory = guardResetRouteNavigation(createBrowserHistory());
+    const browserRouter = guardResetRouteNavigation(
+      createBrowserRouter([{ path: '*', element: null }])
+    );
     const browserListener = vi.fn();
-    const unlistenBrowser = browserHistory.listen(browserListener);
+    const unlistenBrowser = browserRouter.subscribe(browserListener);
 
-    browserHistory.replace('/v2/reset%2Dpassword#token=fixture-replace');
+    browserRouter.navigate('/v2/reset%2Dpassword#token=fixture-replace', { replace: true });
 
     expect(replaceSpy).toHaveBeenCalledTimes(1);
     expect(replaceSpy.mock.calls[0][0]).toMatch(/\/v2\/reset-password#token=fixture-replace$/);
     expect(assignSpy).not.toHaveBeenCalled();
     expect(browserListener).not.toHaveBeenCalled();
-    expect(browserHistory.location.pathname).toBe('/login');
+    expect(browserRouter.state.location.pathname).toBe('/login');
     expect(window.location.pathname).toBe('/login');
     unlistenBrowser();
+    browserRouter.dispose();
 
     const replaceStateSpy = vi
       .spyOn(browserNavigation, 'replaceState')
       .mockImplementation(() => {});
     const reloadSpy = vi.spyOn(browserNavigation, 'reload').mockImplementation(() => {});
-    const history = guardResetRouteNavigation(
-      createMemoryHistory({ initialEntries: ['/reset-password#token=fixture-old-token'] })
+    const router = guardResetRouteNavigation(
+      createMemoryRouter([{ path: '*', element: null }], {
+        initialEntries: ['/reset-password#token=fixture-old-token']
+      })
     );
     const runningTagListener = vi.fn();
-    const unlisten = history.listen(runningTagListener);
+    const unlisten = router.subscribe(runningTagListener);
     replaceSpy.mockClear();
 
-    history.push('/reset-password#token=fixture-new-token');
+    router.navigate('/reset-password#token=fixture-new-token');
 
     expect(replaceStateSpy).toHaveBeenCalledTimes(1);
     expect(replaceStateSpy.mock.calls[0][2]).toMatch(
@@ -347,8 +377,9 @@ describe('GoogleTagManager reset-route policy', () => {
     expect(replaceSpy).not.toHaveBeenCalled();
     expect(assignSpy).not.toHaveBeenCalled();
     expect(runningTagListener).not.toHaveBeenCalled();
-    expect(history.location.hash).toBe('#token=fixture-old-token');
+    expect(router.state.location.hash).toBe('#token=fixture-old-token');
     unlisten();
+    router.dispose();
   });
 
   it('suppresses manual page views when either page_path or page_location targets a reset route', () => {

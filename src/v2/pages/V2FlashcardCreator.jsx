@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import FlashcardService from '../../services/FlashcardService';
 import AIService from '../../services/AIService';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
@@ -66,7 +66,7 @@ const SuccessState = ({ onCreateAnother, onGoToStudy }) => (
 );
 
 const V2FlashcardCreator = () => {
-  const history = useHistory();
+  const navigate = useNavigate();
   
   // Form state
   const [front, setFront] = useState('');
@@ -190,12 +190,12 @@ const V2FlashcardCreator = () => {
 
   // Handle go to study
   const handleGoToStudy = () => {
-    history.push('/flashcards/repaso');
+    navigate('/flashcards/repaso');
   };
 
   // Handle back navigation
   const handleBack = () => {
-    history.goBack();
+    navigate(-1);
   };
 
   // Toggle preview

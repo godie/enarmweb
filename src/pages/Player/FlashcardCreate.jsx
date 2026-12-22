@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { useHistory } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { CustomButton, CustomCard, CustomTextInput, CustomTextarea } from "../../components/custom";
 import { alertError, alertSuccess } from "../../services/AlertService";
 import UserFlashcardDraftService from "../../services/UserFlashcardDraftService";
 
 export default function FlashcardCreate() {
-  const history = useHistory();
+  const navigate = useNavigate();
   const [form, setForm] = useState({
     question: "",
     answer: "",
@@ -34,7 +34,7 @@ export default function FlashcardCreate() {
     });
 
     await alertSuccess("Flashcards", "Flashcard creada. Ya aparece en tu repaso.");
-    history.push("/flashcards");
+    navigate("/flashcards");
   };
 
   return (
@@ -75,7 +75,7 @@ export default function FlashcardCreate() {
             />
 
             <div className="right-align" style={{ marginTop: "1rem" }}>
-              <CustomButton flat className="green-text" onClick={() => history.push("/flashcards")}>
+              <CustomButton flat className="green-text" onClick={() => navigate("/flashcards")}>
                 Cancelar
               </CustomButton>
               <CustomButton type="submit" className="green" style={{ marginLeft: "0.5rem" }}>

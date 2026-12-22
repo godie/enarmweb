@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import MessageService from '../../services/MessageService';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
@@ -238,7 +238,7 @@ const UserSearchPanel = ({ onClose, onSelectUser }) => {
 
 // Main component
 const V2DirectMessaging = () => {
-  const history = useHistory();
+  const navigate = useNavigate();
   const messagesEndRef = useRef(null);
   const pollRef = useRef(null);
   const inputRef = useRef(null);
@@ -513,7 +513,7 @@ const V2DirectMessaging = () => {
               </div>
               <button
                 className='v2-btn-icon'
-                onClick={() => history.push(`/perfil/publico/${selectedConversation.participant.id}`)}
+                onClick={() => navigate(`/perfil/publico/${selectedConversation.participant.id}`)}
                 aria-label='Ver perfil'
               >
                 <i className='material-icons'>person</i>

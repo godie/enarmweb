@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams, useHistory } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router';
 import UserExamService from '../../services/UserExamService';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
@@ -12,7 +12,7 @@ const formatTime = (seconds) => {
 
 const V2MockExamSession = () => {
   const { id } = useParams();
-  const history = useHistory();
+  const navigate = useNavigate();
   const [userExam, setUserExam] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -73,8 +73,7 @@ const V2MockExamSession = () => {
       const maxScore = examQuestions.reduce((sum, eq) => sum + (Number(eq.points) || 1), 0);
       const score = res?.data?.score ?? res?.data?.user_exam?.score ?? 0;
       const user = Auth.getUserInfo();
-      history.push({
-        pathname: '/simulacro/resumen',
+      navigate('/simulacro/resumen', {
         state: {
           examName: exam?.name || 'Simulacro',
           totalQuestions: examQuestions.length,
@@ -109,7 +108,7 @@ const V2MockExamSession = () => {
         <p className='v2-body-large v2-opacity-70'>{error}</p>
         <div className='v2-flex v2-gap-12'>
           <button className='v2-btn-filled' onClick={loadUserExam}>Reintentar</button>
-          <button className='v2-btn-tonal' onClick={() => history.push('/dashboard')}>Volver al Inicio</button>
+          <button className='v2-btn-tonal' onClick={() => navigate('/dashboard')}>Volver al Inicio</button>
         </div>
       </div>
     );
@@ -120,7 +119,7 @@ const V2MockExamSession = () => {
       <div className='v2-center-state v2-min-h-60vh v2-gap-16' role='status'>
         <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }} aria-hidden='true'>check_circle</i>
         <h2 className='v2-title-large'>Este simulacro ya fue completado</h2>
-        <button className='v2-btn-filled' onClick={() => history.push('/dashboard')}>Volver al Inicio</button>
+        <button className='v2-btn-filled' onClick={() => navigate('/dashboard')}>Volver al Inicio</button>
       </div>
     );
   }
@@ -130,7 +129,7 @@ const V2MockExamSession = () => {
       <div className='v2-center-state v2-min-h-60vh v2-gap-16' role='alert'>
         <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }} aria-hidden='true'>error_outline</i>
         <h2 className='v2-title-large'>Este simulacro no tiene preguntas. Próximamente.</h2>
-        <button className='v2-btn-filled' onClick={() => history.push('/dashboard')}>Volver al Inicio</button>
+        <button className='v2-btn-filled' onClick={() => navigate('/dashboard')}>Volver al Inicio</button>
       </div>
     );
   }
@@ -163,7 +162,7 @@ const V2MockExamSession = () => {
           <button
             className='v2-btn-tonal'
             style={{ padding: '8px 16px' }}
-            onClick={() => history.push('/dashboard')}
+            onClick={() => navigate('/dashboard')}
           >
             <i className='material-icons' aria-hidden='true'>close</i>
             Salir

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Switch } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import V2MockExamSession from '../pages/V2MockExamSession';
 import UserExamService from '../../services/UserExamService';
 
@@ -25,15 +25,17 @@ const mockUserExam = {
   },
 };
 
+const SummaryRoute = () => {
+  const location = useLocation();
+  return <div data-testid='summary-route'>{JSON.stringify(location.state)}</div>;
+};
+
 const renderPage = () => render(
   <MemoryRouter initialEntries={['/simulacro/sesion/55']}>
-    <Switch>
-      <Route path='/simulacro/sesion/:id' component={V2MockExamSession} />
-      <Route
-        path='/simulacro/resumen'
-        render={({ location }) => <div data-testid='summary-route'>{JSON.stringify(location.state)}</div>}
-      />
-    </Switch>
+    <Routes>
+      <Route path='/simulacro/sesion/:id' element={<V2MockExamSession />} />
+      <Route path='/simulacro/resumen' element={<SummaryRoute />} />
+    </Routes>
   </MemoryRouter>
 );
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import V2AdminContribuciones from './V2AdminContribuciones';
 import ExamService from '../../services/ExamService';
 import CaseModerationService from '../../services/CaseModerationService';

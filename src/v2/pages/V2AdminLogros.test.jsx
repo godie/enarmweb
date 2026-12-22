@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Route } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import V2AdminLogros from './V2AdminLogros';
 import V2AdminLogroForm from './V2AdminLogroForm';
 import AchievementService from '../../services/AchievementService';
@@ -146,7 +146,9 @@ describe('V2AdminLogros', () => {
     AchievementService.updateAchievement.mockResolvedValue({ data: { id: 7 } });
     render(
       <MemoryRouter initialEntries={['/admin/logros/edit/7']}>
-        <Route path="/admin/logros/edit/:id"><V2AdminLogroForm /></Route>
+        <Routes>
+          <Route path="/admin/logros/edit/:id" element={<V2AdminLogroForm />} />
+        </Routes>
       </MemoryRouter>
     );
     await waitFor(() => expect(screen.getByLabelText(/Nombre/i).value).toBe('Logro real'));
@@ -164,7 +166,9 @@ describe('V2AdminLogros', () => {
     AchievementService.updateAchievement.mockResolvedValue({ data: { id: 7 } });
     render(
       <MemoryRouter initialEntries={['/admin/logros/edit/7']}>
-        <Route path="/admin/logros/edit/:id"><V2AdminLogroForm /></Route>
+        <Routes>
+          <Route path="/admin/logros/edit/:id" element={<V2AdminLogroForm />} />
+        </Routes>
       </MemoryRouter>
     );
 

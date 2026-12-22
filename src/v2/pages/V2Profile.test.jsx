@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter, Route, Switch } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import V2Profile from './V2Profile';
 import Auth from '../../modules/Auth';
 import Util from '../../commons/Util';
@@ -26,6 +26,11 @@ const mockCategories = [
   { id: 2, name: 'Pediatria' },
   { id: 3, name: 'General' },
 ];
+
+const LoginRouteProbe = () => {
+  const location = useLocation();
+  return <div data-testid='login-route'>{location.state?.message || ''}</div>;
+};
 
 const renderPage = () => render(
   <MemoryRouter>
@@ -288,15 +293,10 @@ describe('V2Profile', () => {
     UserService.changePassword.mockResolvedValueOnce({ data: { message: 'Contrasena actualizada' } });
     const view = render(
       <MemoryRouter initialEntries={['/perfil']}>
-        <Switch>
-          <Route exact path='/perfil' component={V2Profile} />
-          <Route
-            path='/login'
-            render={({ location }) => (
-              <div data-testid='login-route'>{location.state?.message || ''}</div>
-            )}
-          />
-        </Switch>
+        <Routes>
+          <Route path='/perfil' element={<V2Profile />} />
+          <Route path='/login' element={<LoginRouteProbe />} />
+        </Routes>
       </MemoryRouter>
     );
 
@@ -317,15 +317,10 @@ describe('V2Profile', () => {
     UserService.changePassword.mockResolvedValueOnce({ data: { token: '   ' } });
     render(
       <MemoryRouter initialEntries={['/perfil']}>
-        <Switch>
-          <Route exact path='/perfil' component={V2Profile} />
-          <Route
-            path='/login'
-            render={({ location }) => (
-              <div data-testid='login-route'>{location.state?.message || ''}</div>
-            )}
-          />
-        </Switch>
+        <Routes>
+          <Route path='/perfil' element={<V2Profile />} />
+          <Route path='/login' element={<LoginRouteProbe />} />
+        </Routes>
       </MemoryRouter>
     );
     await screen.findByText('Urgencias');

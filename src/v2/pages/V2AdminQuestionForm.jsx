@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { useHistory, useParams } from 'react-router-dom';
+import { useBlocker, useNavigate, useParams } from 'react-router';
 import ExamService from '../../services/ExamService';
 import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
 import V2Spinner from '../components/V2Spinner';
@@ -81,7 +81,7 @@ const ERROR_INVALID_KEY = 'Elige una sola respuesta correcta antes de guardar.';
 const ERROR_SAVE = 'No se pudo guardar la pregunta. Intenta de nuevo.';
 
 const V2AdminQuestionForm = ({ readOnly = false }) => {
-  const history = useHistory();
+  const navigate = useNavigate();
   const { id: idParam } = useParams();
   const questionId = Number(idParam);
   const isEdit = Number.isInteger(questionId) && questionId > 0;
@@ -192,16 +192,18 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
+  const blocker = useBlocker(() => isDirtyRef.current);
+
   useEffect(() => {
-    if (typeof history?.block !== 'function') return undefined;
-    const unblock = history.block(() => {
-      if (!isDirtyRef.current) return undefined;
-      return 'Tienes cambios sin guardar. ¿Deseas salir de esta página?';
-    });
-    return () => {
-      if (typeof unblock === 'function') unblock();
-    };
-  }, [history]);
+    if (blocker.state === 'blocked') {
+      const shouldLeave = window.confirm('Tienes cambios sin guardar. ¿Deseas salir de esta página?');
+      if (shouldLeave) {
+        blocker.proceed();
+      } else {
+        blocker.reset();
+      }
+    }
+  }, [blocker]);
 
   const categoryMap = useMemo(
     () => new Map(categories.map((category) => [String(category.id), category.name])),
@@ -371,7 +373,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
         'Preguntas',
         isEdit ? 'Pregunta actualizada correctamente.' : 'Pregunta creada correctamente.'
       );
-      history.push(isEdit ? `/admin/questions/${form.id}` : '/admin/questions');
+      navigate(isEdit ? `/admin/questions/${form.id}` : '/admin/questions');
     } catch (err) {
       console.error('Error saving question:', err?.response?.status ?? err?.message ?? 'sin estado');
       const apiError = getApiErrorMessage(err);
@@ -391,7 +393,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       if (!confirmed) return;
     }
     isDirtyRef.current = false;
-    history.push('/admin/questions');
+    navigate('/admin/questions');
   };
 
   const handleRetryLoad = async () => {
@@ -704,7 +706,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
             <button
               type='button'
               className='v2-btn-filled'
-              onClick={() => history.push(`/admin/questions/${form.id}/edit`)}
+              onClick={() => navigate(`/admin/questions/${form.id}/edit`)}
             >
               <i className='material-icons' aria-hidden='true'>edit</i>
               Editar pregunta

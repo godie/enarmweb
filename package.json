@@ -6,11 +6,10 @@
   "dependencies": {
     "@materializecss/materialize": "^2.2.2",
     "axios": "^1.13.2",
-    "history": "^4.10.1",
     "passive-events-support": "^1.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router-dom": "^5.1.2",
+    "react-router": "^7.18.8",
     "setimmediate": "^1.0.5",
     "sweetalert2": "^11.22.0"
   },

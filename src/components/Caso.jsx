@@ -3,14 +3,14 @@ import { useState, useEffect } from "react";
 import ExamService from "../services/ExamService";
 import Pregunta from "./Pregunta";
 import Auth from "../modules/Auth";
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { alertError } from "../services/AlertService";
 import Util from "../commons/Util";
 import { CustomButton, CustomPreloader } from "./custom";
 
 const Caso = (props) => {
   const { clinicCaseId } = props;
-  const history = useHistory();
+  const navigate = useNavigate();
 
   const [state, setState] = useState({
     next: 2,
@@ -52,7 +52,7 @@ const Caso = (props) => {
     e.preventDefault();
     if (goNext) {
       setState(prev => ({ ...prev, goNext: false, showAnswers: false }));
-      history.push("/caso/" + next);
+      navigate("/caso/" + next);
       return;
     } else {
       let shouldGoNext = true;

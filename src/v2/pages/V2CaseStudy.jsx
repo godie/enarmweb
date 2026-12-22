@@ -1,5 +1,5 @@
 import { useReducer, useEffect, useCallback } from 'react';
-import { useParams, useHistory } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router';
 import ExamService from '../../services/ExamService';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
@@ -25,7 +25,7 @@ function reducer(state, action) {
 
 const V2CaseStudy = () => {
     const { id } = useParams();
-    const history = useHistory();
+    const navigate = useNavigate();
     const [state, dispatch] = useReducer(reducer, initialState);
 
     const fetchCase = useCallback(async () => {
@@ -74,7 +74,7 @@ const V2CaseStudy = () => {
             <header className='v2-page-header-back v2-gap-16'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => navigate(-1)}
                     aria-label='Volver'
                 >
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>
@@ -183,7 +183,7 @@ const V2CaseStudy = () => {
                         </button>
                     </section>
 
-                    <button className='v2-btn-primary v2-btn-h-56' onClick={() => history.push('/practica')}>
+                    <button className='v2-btn-primary v2-btn-h-56' onClick={() => navigate('/practica')}>
                         Siguiente Caso
                     </button>
                 </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import UserService from '../../services/UserService';
 import { ADMIN_SECTIONS } from '../layouts/V2AdminApp';
 import V2Spinner from '../components/V2Spinner';
@@ -41,7 +41,7 @@ const ServiceStatus = ({ label, online }) => {
 };
 
 const V2AdminDashboard = () => {
-    const history = useHistory();
+    const navigate = useNavigate();
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -114,7 +114,7 @@ const V2AdminDashboard = () => {
                                 key={section.to}
                                 type="button"
                                 className="v2-btn-tonal v2-btn-justify-start"
-                                onClick={() => history.push(section.to)}
+                                onClick={() => navigate(section.to)}
                             >
                                 <i className="material-icons" style={{ marginRight: '12px' }} aria-hidden="true">{section.icon}</i>
                                 <span>{section.label}</span>
