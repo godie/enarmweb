@@ -71,6 +71,12 @@ export const ADMIN_SECTIONS = [
     to: '/admin/contribuciones',
     isActive: (pathname) => matchesPrefix(pathname, ['/admin/contribuciones']),
   },
+  {
+    label: 'Inteligencia artificial',
+    icon: 'auto_awesome',
+    to: '/admin/ia',
+    isActive: (pathname) => matchesPrefix(pathname, ['/admin/ia']),
+  },
 ];
 
 const V2AdminApp = ({ children }) => {
