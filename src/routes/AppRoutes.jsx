@@ -62,24 +62,11 @@ import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
 import V2AdminCasoForm from "../v2/pages/V2AdminCasoForm";
 import V2AdminQuestionForm from "../v2/pages/V2AdminQuestionForm";
 
-// V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
-import UserForm from "../components/admin/UserForm";
-
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
 function redirectWithParams(to) {
   return function RedirectWithParams({ match }) {
     return <Redirect to={generatePath(to, match.params)} />;
   };
-}
-
-/* ── Admin shell helpers ─────────────────────────────────────────── */
-
-function AdminLegacy({ children }) {
-  return (
-    <V2AdminApp>
-      <div className="v2-admin-legacy">{children}</div>
-    </V2AdminApp>
-  );
 }
 
 /* ── Main Routes ────────────────────────────────────────────────── */
@@ -164,7 +151,7 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/resumen" exact component={() => <Redirect to="/admin" />} />
       <PrivateRoute path="/admin/usuarios" exact component={() => (<V2AdminApp><V2AdminUsers /></V2AdminApp>)} />
       <PrivateRoute path="/admin/players" exact component={() => <Redirect to="/admin/usuarios" />} />
-      <PrivateRoute path="/admin/players/new" component={(props) => (<AdminLegacy><UserForm {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/players/new" exact component={() => <Redirect to="/admin/usuarios" />} />
       <PrivateRoute path="/admin/flashcards/moderacion" exact component={() => (<V2AdminApp><V2AdminFlashcardModeration /></V2AdminApp>)} />
       <PrivateRoute path="/admin/flashcards" exact component={() => (<V2AdminApp><V2AdminFlashcards /></V2AdminApp>)} />
       <PrivateRoute path="/admin/flashcards/new" exact component={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
@@ -208,7 +195,7 @@ export default function AppRoutes() {
       <Route path="/dashboard/add/caso"><Redirect to="/admin/add/caso" /></Route>
       <Route path="/dashboard/new/especialidad"><Redirect to="/admin/new/especialidad" /></Route>
       <Route path="/dashboard/new/exam"><Redirect to="/admin/new/exam" /></Route>
-      <Route path="/dashboard/players/new"><Redirect to="/admin/players/new" /></Route>
+      <Route path="/dashboard/players/new"><Redirect to="/admin/usuarios" /></Route>
       <Route path="/dashboard/questions/new"><Redirect to="/admin/questions/new" /></Route>
       <Route path="/dashboard/questions/:id/edit" render={redirectWithParams("/admin/questions/:id/edit")} />
       <Route path="/dashboard/questions/:id" render={redirectWithParams("/admin/questions/:id")} />

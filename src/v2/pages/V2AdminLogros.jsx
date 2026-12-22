@@ -7,7 +7,6 @@ import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
 import '../styles/v2-theme.css';
 
-// V2 reemplazo de components/admin/AchievementTable.jsx.
 // Stitch: "Admin Achievements Management Desktop View" (generado 2026-12-15).
 const V2AdminLogros = () => {
     const history = useHistory();

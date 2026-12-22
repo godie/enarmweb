@@ -89,17 +89,6 @@ vi.mock('../v2/pages/V2AdminQuestionForm', () => ({ default: ({ readOnly }) => <
 vi.mock('../v2/layouts/V2App', () => ({ default: ({ children }) => <div data-testid="v2-app-mock">{children}</div> }));
 vi.mock('../v2/layouts/V2AdminApp', () => ({ default: ({ children }) => <div data-testid="v2-admin-app-mock">{children}</div> }));
 
-// --- Mock V1 Admin Components (still used by /dashboard routes) ---
-vi.mock('../components/admin/CasoTable', () => ({ default: () => <div data-testid="casotable-mock">CasoTable</div> }));
-vi.mock('../components/admin/CasoContainer', () => ({ default: () => <div data-testid="casocontainer-mock">CasoContainer</div> }));
-vi.mock('../components/admin/Especialidades', () => ({ default: () => <div data-testid="especialidades-mock">Especialidades</div> }));
-vi.mock('../components/admin/EspecialidadForm', () => ({ default: () => <div data-testid="especialidadform-mock">EspecialidadForm</div> }));
-vi.mock('../components/admin/Summary', () => ({ default: () => <div data-testid="summary-mock">Summary</div> }));
-vi.mock('../components/admin/ExamenTable', () => ({ default: () => <div data-testid="examtable-mock">ExamenTable</div> }));
-vi.mock('../components/admin/ExamenForm', () => ({ default: () => <div data-testid="examform-mock">ExamenForm</div> }));
-vi.mock('../components/admin/UserForm', () => ({ default: () => <div data-testid="userform-mock">UserForm</div> }));
-vi.mock('../components/admin/QuestionTable', () => ({ default: () => <div data-testid="questiontable-mock">QuestionTable</div> }));
-vi.mock('../components/admin/FlashcardTable', () => ({ default: () => <div data-testid="flashcardtable-mock">FlashcardTable</div> }));
 
 // --- Mock Other Components ---
 vi.mock('../components/Logout', () => ({
@@ -347,6 +336,16 @@ describe('AppRoutes', () => {
 
     it('redirects /admin/players to /admin/usuarios', async () => {
       renderWithRouter(['/admin/players']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-users-mock')).toBeInTheDocument());
+    });
+
+    it('redirects /admin/players/new to /admin/usuarios', async () => {
+      renderWithRouter(['/admin/players/new']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-users-mock')).toBeInTheDocument());
+    });
+
+    it('redirects /dashboard/players/new to /admin/usuarios', async () => {
+      renderWithRouter(['/dashboard/players/new']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-users-mock')).toBeInTheDocument());
     });
 
