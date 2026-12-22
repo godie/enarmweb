@@ -71,7 +71,10 @@ const V2AdminExamenForm = () => {
     time_limit: '',
   });
   const [selected, setSelected] = useState([]);
+  const selectedRef = useRef([]);
   const [removedIds, setRemovedIds] = useState([]);
+  const questionsRequestSeqRef = useRef(0);
+  const casesRequestSeqRef = useRef(0);
 
   const [questionSearch, setQuestionSearch] = useState('');
   const [questionCategory, setQuestionCategory] = useState('');
@@ -102,6 +105,12 @@ const V2AdminExamenForm = () => {
   const isDirtyRef = useRef(false);
   const markDirty = useCallback(() => {
     isDirtyRef.current = true;
+  }, []);
+  const updateSelected = useCallback((updater) => {
+    const next = updater(selectedRef.current);
+    selectedRef.current = next;
+    setSelected(next);
+    return next;
   }, []);
 
   const categoryMap = useMemo(
@@ -147,7 +156,7 @@ const V2AdminExamenForm = () => {
       const examQuestions = Array.isArray(exam.exam_questions)
         ? [...exam.exam_questions].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
         : [];
-      setSelected(examQuestions.map((eq) => ({
+      const loadedSelected = examQuestions.map((eq) => ({
         key: `exam-${eq.id}`,
         examQuestionId: eq.id,
         questionId: eq.question_id,
@@ -156,7 +165,9 @@ const V2AdminExamenForm = () => {
         categoryId: eq.question?.category_id ?? eq.question?.category?.id ?? null,
         points: eq.points != null ? eq.points : 1,
         needsReview: hasUnconfirmedKey(eq.question),
-      })));
+      }));
+      selectedRef.current = loadedSelected;
+      setSelected(loadedSelected);
       setRemovedIds([]);
       setFormError(null);
       setLoadError(null);
@@ -230,6 +241,9 @@ const V2AdminExamenForm = () => {
   }, []);
 
   const loadQuestions = useCallback(async (page, search, categoryId) => {
+    questionsRequestSeqRef.current += 1;
+    const requestId = questionsRequestSeqRef.current;
+    const isCurrent = () => questionsRequestSeqRef.current === requestId;
     setQuestionsLoading(true);
     setQuestionsError(null);
     try {
@@ -238,6 +252,7 @@ const V2AdminExamenForm = () => {
       if (term) params.q = search.trim();
       if (categoryId) params.category_id = categoryId;
       const response = await ExamService.getAllQuestions(params);
+      if (!isCurrent()) return;
       const data = response.data || {};
       const list = Array.isArray(data.questions) ? data.questions : [];
       const total = Number(data.total_entries) || list.length;
@@ -248,6 +263,7 @@ const V2AdminExamenForm = () => {
       // se cargan todas las páginas de la especialidad y se filtra/pagina local.
       if (term && list.length > 0 && !list.every(matches)) {
         const all = await loadAllCategoryQuestions(categoryId);
+        if (!isCurrent()) return;
         const filtered = all.filter(matches);
         const totalPages = Math.max(1, Math.ceil(filtered.length / QUESTION_PAGE_SIZE));
         const localPage = Math.min(Math.max(1, page), totalPages);
@@ -264,20 +280,25 @@ const V2AdminExamenForm = () => {
         });
       }
     } catch (err) {
+      if (!isCurrent()) return;
       console.error('Error loading questions for exam:', err?.response?.status ?? err?.message ?? 'sin estado');
       setQuestions([]);
       setQuestionsError('No se pudieron cargar las preguntas.');
     } finally {
-      setQuestionsLoading(false);
+      if (isCurrent()) setQuestionsLoading(false);
     }
   }, [loadAllCategoryQuestions]);
 
   const loadCases = useCallback(async (page, search) => {
+    casesRequestSeqRef.current += 1;
+    const requestId = casesRequestSeqRef.current;
+    const isCurrent = () => casesRequestSeqRef.current === requestId;
     setCasesLoading(true);
     setCasesError(null);
     try {
       const q = search.trim();
       const response = await ExamService.getClinicalCases(page, q ? { q } : {});
+      if (!isCurrent()) return;
       const data = response.data || {};
       const list = Array.isArray(data.clinical_cases) ? data.clinical_cases : [];
       const total = Number(data.total_entries) || list.length;
@@ -286,11 +307,12 @@ const V2AdminExamenForm = () => {
       setCases(list);
       setCasePagination({ current, perPage, total, totalPages: Math.max(1, Math.ceil(total / (perPage || 1))) });
     } catch (err) {
+      if (!isCurrent()) return;
       console.error('Error loading cases for exam:', err?.response?.status ?? err?.message ?? 'sin estado');
       setCases([]);
       setCasesError('No se pudieron cargar los casos clínicos.');
     } finally {
-      setCasesLoading(false);
+      if (isCurrent()) setCasesLoading(false);
     }
   }, []);
 
@@ -324,7 +346,7 @@ const V2AdminExamenForm = () => {
 
   const addQuestion = (question) => {
     markDirty();
-    setSelected((prev) => {
+    updateSelected((prev) => {
       if (prev.some((item) => item.questionId === question.id)) return prev;
       return [...prev, {
         key: createClientKey('question'),
@@ -346,7 +368,7 @@ const V2AdminExamenForm = () => {
       setRemovedIds((prev) => (prev.includes(item.examQuestionId) ? prev : [...prev, item.examQuestionId]));
     }
     markDirty();
-    setSelected((prev) => prev.filter((_, idx) => idx !== index));
+    updateSelected((prev) => prev.filter((_, idx) => idx !== index));
     setFormError(null);
   };
 
@@ -354,7 +376,7 @@ const V2AdminExamenForm = () => {
     const target = index + delta;
     if (target < 0 || target >= selected.length) return;
     markDirty();
-    setSelected((prev) => {
+    updateSelected((prev) => {
       const next = [...prev];
       [next[index], next[target]] = [next[target], next[index]];
       return next;
@@ -364,7 +386,7 @@ const V2AdminExamenForm = () => {
 
   const changePoints = (index, value) => {
     markDirty();
-    setSelected((prev) => prev.map((item, idx) => (idx === index ? { ...item, points: value } : item)));
+    updateSelected((prev) => prev.map((item, idx) => (idx === index ? { ...item, points: value } : item)));
     setFormError(null);
   };
 
@@ -388,25 +410,28 @@ const V2AdminExamenForm = () => {
         setCaseNotice('El caso no tiene preguntas.');
         return;
       }
-      const existing = new Set(selected.map((item) => item.questionId));
-      const additions = caseQuestions
-        .filter((question) => !existing.has(question.id))
-        .map((question) => ({
-          key: createClientKey('case-question'),
-          examQuestionId: null,
-          questionId: question.id,
-          text: question.text || `Pregunta #${question.id}`,
-          categoryName: question.category?.name || categoryMap.get(String(question.category_id ?? caso.category_id)) || '',
-          categoryId: question.category_id ?? caso.category_id ?? null,
-          points: 1,
-          needsReview: hasUnconfirmedKey(question),
-        }));
+      const candidates = caseQuestions.map((question) => ({
+        key: createClientKey('case-question'),
+        examQuestionId: null,
+        questionId: question.id,
+        text: question.text || `Pregunta #${question.id}`,
+        categoryName: question.category?.name || categoryMap.get(String(question.category_id ?? caso.category_id)) || '',
+        categoryId: question.category_id ?? caso.category_id ?? null,
+        points: 1,
+        needsReview: hasUnconfirmedKey(question),
+      }));
+      const existingAfterAwait = new Set(selectedRef.current.map((item) => item.questionId));
+      const additions = candidates.filter((item) => !existingAfterAwait.has(item.questionId));
       if (additions.length === 0) {
         setCaseNotice('Las preguntas de este caso ya estaban agregadas.');
         return;
       }
       markDirty();
-      setSelected((prev) => [...prev, ...additions]);
+      updateSelected((prev) => {
+        const existingInPrev = new Set(prev.map((item) => item.questionId));
+        const fresh = candidates.filter((item) => !existingInPrev.has(item.questionId));
+        return fresh.length ? [...prev, ...fresh] : prev;
+      });
       setFormError(null);
       setCaseNotice(`Se agregaron ${additions.length} pregunta(s) del caso.`);
     } catch (err) {

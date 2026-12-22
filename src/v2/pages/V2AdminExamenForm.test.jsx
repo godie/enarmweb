@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import V2AdminExamenForm from './V2AdminExamenForm';
 import ExamService from '../../services/ExamService';
 import { alertError, confirmDialog } from '../../services/AlertService';
@@ -343,6 +343,127 @@ describe('V2AdminExamenForm', () => {
         ],
       }));
     });
+  });
+
+  it('does not duplicate questions added while a case request is still in flight', async () => {
+    let resolveCaso;
+    ExamService.getCaso.mockReturnValueOnce(new Promise((resolve) => {
+      resolveCaso = resolve;
+    }));
+    ExamService.getAllQuestions.mockResolvedValue({
+      data: { current_page: 1, per_page: 10, total_entries: 1, questions: [q1] },
+    });
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo examen' });
+    await waitFor(() => expect(screen.getByLabelText('Especialidad *')).toHaveValue(''));
+    await screen.findByText('¿Trauma grave?');
+    await screen.findByText('Caso E2E');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar sus preguntas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+    expect(await screen.findByText('Preguntas seleccionadas (1)')).toBeTruthy();
+
+    await act(async () => {
+      resolveCaso({
+        data: {
+          id: 55,
+          name: 'Caso E2E',
+          category_id: 1,
+          questions: [
+            { id: 101, text: '¿Trauma grave?', category_id: 1, needs_review: false, answers: [{ id: 1, is_correct: true }] },
+            { id: 201, text: 'Pregunta nueva de caso', category_id: 1, needs_review: false, answers: [{ id: 2, is_correct: true }] },
+          ],
+        },
+      });
+    });
+
+    expect(await screen.findByText('Preguntas seleccionadas (2)')).toBeTruthy();
+    expect(screen.getByText('Se agregaron 1 pregunta(s) del caso.')).toBeTruthy();
+    const selectedList = screen.getByRole('list', { name: 'Preguntas seleccionadas' });
+    expect(selectedList.textContent.match(/¿Trauma grave\?/g)).toHaveLength(1);
+    expect(selectedList.textContent).toContain('Pregunta nueva de caso');
+  });
+
+  it('keeps the newest question search result when an older request resolves later', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo examen' });
+    await screen.findByText('¿Trauma grave?');
+    let resolveSlow;
+    let resolveFast;
+    ExamService.getAllQuestions.mockImplementation((params = {}) => {
+      if (params.q === 'slow') return new Promise((resolve) => { resolveSlow = resolve; });
+      if (params.q === 'fast') return new Promise((resolve) => { resolveFast = resolve; });
+      return Promise.resolve({ data: { current_page: 1, per_page: 10, total_entries: 1, questions: [q1] } });
+    });
+
+    const input = screen.getByLabelText('Buscar pregunta');
+    fireEvent.change(input, { target: { value: 'slow' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar preguntas' }));
+    expect(await screen.findByText('Cargando preguntas…')).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'fast' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar preguntas' }));
+
+    await act(async () => {
+      resolveFast({
+        data: {
+          current_page: 1,
+          per_page: 10,
+          total_entries: 1,
+          questions: [{ id: 901, text: 'Resultado fast', category_id: 1, needs_review: false, answers: [{ id: 91, is_correct: true }] }],
+        },
+      });
+    });
+    expect(await screen.findByText('Resultado fast')).toBeTruthy();
+    expect(screen.queryByText('Cargando preguntas…')).toBeNull();
+
+    await act(async () => {
+      resolveSlow({
+        data: {
+          current_page: 1,
+          per_page: 10,
+          total_entries: 1,
+          questions: [{ id: 902, text: 'Resultado slow', category_id: 1, needs_review: false, answers: [{ id: 92, is_correct: true }] }],
+        },
+      });
+    });
+    expect(screen.queryByText('Resultado slow')).toBeNull();
+    expect(screen.getByText('Resultado fast')).toBeTruthy();
+  });
+
+  it('keeps the newest case search result when an older request resolves later', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo examen' });
+    await screen.findAllByText('Caso E2E');
+    let resolveSlow;
+    let resolveFast;
+    ExamService.getClinicalCases.mockImplementation((page, params = {}) => {
+      if (params.q === 'slow') return new Promise((resolve) => { resolveSlow = resolve; });
+      if (params.q === 'fast') return new Promise((resolve) => { resolveFast = resolve; });
+      return Promise.resolve({ data: { current_page: 1, per_page: 10, total_entries: 1, clinical_cases: [{ id: 55, name: 'Caso E2E', category_id: 1 }] } });
+    });
+
+    const input = screen.getByLabelText('Buscar caso clínico');
+    fireEvent.change(input, { target: { value: 'slow' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar casos' }));
+    expect(await screen.findByText('Cargando casos…')).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'fast' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar casos' }));
+
+    await act(async () => {
+      resolveFast({
+        data: { current_page: 1, per_page: 10, total_entries: 1, clinical_cases: [{ id: 56, name: 'Caso rápido', category_id: 1 }] },
+      });
+    });
+    expect(await screen.findByText('Caso rápido')).toBeTruthy();
+    expect(screen.queryByText('Cargando casos…')).toBeNull();
+
+    await act(async () => {
+      resolveSlow({
+        data: { current_page: 1, per_page: 10, total_entries: 1, clinical_cases: [{ id: 57, name: 'Caso lento', category_id: 1 }] },
+      });
+    });
+    expect(screen.queryByText('Caso lento')).toBeNull();
+    expect(screen.getByText('Caso rápido')).toBeTruthy();
   });
 
   it('shows API 422 errors clearly before the generic fallback', async () => {
