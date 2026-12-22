@@ -119,6 +119,7 @@ describe('V2AdminAISettings', () => {
     fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'anthropic_compatible' } });
     expect(screen.getByLabelText('URL base')).toHaveAttribute('placeholder', 'https://api.anthropic.com');
     expect(screen.getByLabelText('Modelo')).toHaveAttribute('placeholder', 'claude-3-5-haiku-latest');
+    expect(screen.getByText('Para Anthropic usa https://api.anthropic.com.')).toBeTruthy();
   });
 
   it('saves the typed API key, clears the field after success and never leaks it', async () => {
@@ -250,6 +251,30 @@ describe('V2AdminAISettings', () => {
     expect(screen.getByText('Sin clave')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Quitar clave/i })).toBeDisabled();
     expect(screen.getByLabelText('Reemplazar clave')).toHaveValue('');
+  });
+
+  it('clearing the key keeps unsaved form edits and does not persist them', async () => {
+    await loadPage();
+    const blockCallback = mockHistory.block.mock.calls[0][0];
+    fireEvent.change(screen.getByLabelText('Modelo'), { target: { value: 'modelo-sin-guardar' } });
+    AIService.updateAdminAISettings.mockResolvedValueOnce({
+      data: { ...baseSettings, api_key_configured: false },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Quitar clave/i }));
+
+    await waitFor(() => expect(AIService.updateAdminAISettings).toHaveBeenCalledWith({
+      provider: 'openai_compatible',
+      base_url: 'https://openrouter.ai/api/v1',
+      model: 'openai/gpt-4o-mini',
+      clear_api_key: true,
+    }));
+    expect(await screen.findByText('Clave de API eliminada.')).toBeTruthy();
+    expect(screen.getByLabelText('Modelo')).toHaveValue('modelo-sin-guardar');
+    expect(blockCallback({ pathname: '/admin' }, 'PUSH')).toBeTruthy();
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
   });
 
   it('guards unsaved changes on beforeunload, Volver and Cancelar, and clears after save', async () => {

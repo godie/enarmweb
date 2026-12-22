@@ -189,8 +189,9 @@ const V2AdminAISettings = () => {
         'Cambios sin guardar',
         '¿Deseas salir sin guardar los cambios de la configuración de IA?'
       );
-      if (!confirmed) return;
+      if (!isMountedRef.current || !confirmed) return;
     }
+    if (!isMountedRef.current) return;
     isDirtyRef.current = false;
     history.push('/admin');
   };
@@ -245,21 +246,24 @@ const V2AdminAISettings = () => {
       'Quitar clave de API',
       '¿Deseas quitar la clave de API configurada? La IA dejará de estar disponible hasta que configures otra.'
     );
-    if (!confirmed) return;
+    if (!isMountedRef.current || !confirmed) return;
     setClearingKey(true);
     clearMessages();
     try {
       const response = await AIService.updateAdminAISettings({
-        provider: form.provider,
-        base_url: form.base_url.trim(),
-        model: form.model.trim(),
+        provider: settings.provider,
+        base_url: settings.base_url,
+        model: settings.model,
         clear_api_key: true,
       });
       if (!isMountedRef.current) return;
       const next = normalizeSettings(response?.data || {});
+      const hadUnsavedChanges = isDirtyRef.current;
       setSettings(next);
-      setForm({ provider: next.provider, base_url: next.base_url, model: next.model });
-      isDirtyRef.current = false;
+      if (!hadUnsavedChanges) {
+        setForm({ provider: next.provider, base_url: next.base_url, model: next.model });
+        isDirtyRef.current = false;
+      }
       setNotice(next.api_key_configured
         ? 'Clave de base de datos eliminada; sigue activa la configuración de entorno.'
         : 'Clave de API eliminada.');
@@ -313,7 +317,7 @@ const V2AdminAISettings = () => {
         type='button'
         className='v2-btn-tonal v2-case-editor-back'
         onClick={goBack}
-        disabled={saving}
+        disabled={busy}
       >
         <i className='material-icons' aria-hidden='true'>arrow_back</i>
         Volver
@@ -424,7 +428,9 @@ const V2AdminAISettings = () => {
               <p className='v2-body-small v2-opacity-70 v2-mt-8 v2-mb-0'>
                 {form.provider === 'google'
                   ? 'Google usa el SDK de Gemini; la URL base no aplica.'
-                  : 'Para OpenRouter usa https://openrouter.ai/api/v1.'}
+                  : form.provider === 'anthropic_compatible'
+                    ? 'Para Anthropic usa https://api.anthropic.com.'
+                    : 'Para OpenRouter usa https://openrouter.ai/api/v1.'}
               </p>
             </div>
             <div className='v2-form-group'>
