@@ -102,4 +102,34 @@ describe('V2AIFlashcardGenerator', () => {
     });
     expect(screen.getByText(/todavía no está disponible/i)).toBeTruthy();
   });
+
+  it('shows inline error banner with retry on non-503 failure without calling window.alert', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    AIService.generateFlashcards.mockRejectedValueOnce({
+      response: { status: 500, data: { error: 'Raw English stack error' } }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2AIFlashcardGenerator />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/Diabetes Mellitus/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByText('Generar Sugerencias'));
+
+    const alertBanner = await screen.findByRole('alert');
+    expect(alertBanner).toHaveTextContent(/servidor tuvo un problema/i);
+    expect(alertSpy).not.toHaveBeenCalled();
+
+    AIService.generateFlashcards.mockResolvedValueOnce({
+      data: [{ front: 'Retry Q', back: 'Retry A' }]
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Q: Retry Q')).toBeTruthy();
+    });
+    alertSpy.mockRestore();
+  });
 });

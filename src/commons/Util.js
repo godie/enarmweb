@@ -1,4 +1,8 @@
 
+import { showSnackbar } from '../v2/services/feedbackBus';
+
+const stripHtmlTags = (value) => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
 class Util {
 
   static isEmpty(obj) {
@@ -24,8 +28,9 @@ class Util {
   }
 
   static showToast(message) {
-    if (typeof M !== 'undefined') {
-      M.toast({ html: message });
+    const cleanMessage = stripHtmlTags(message);
+    if (cleanMessage) {
+      showSnackbar(cleanMessage);
     }
   }
 

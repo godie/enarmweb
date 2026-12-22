@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Signup from '../pages/V2Signup';
 import UserService from '../../services/UserService';
-import { alertError } from '../../services/AlertService';
 
 // Mock UserService
 vi.mock('../../services/UserService', () => ({
@@ -21,10 +20,6 @@ vi.mock('../../modules/Auth', () => ({
   }
 }));
 
-// Mock AlertService
-vi.mock('../../services/AlertService', () => ({
-  alertError: vi.fn()
-}));
 
 describe('V2Signup', () => {
   beforeEach(() => {
@@ -173,7 +168,7 @@ describe('V2Signup', () => {
     const submitButton = screen.getAllByRole('button', { name: /Registrarse/i }).find(btn => btn.type === 'submit');
     fireEvent.click(submitButton);
     await waitFor(() => {
-      expect(alertError).toHaveBeenCalledWith('Error!', 'Ese correo ya está registrado');
+      expect(screen.getByRole('alert')).toHaveTextContent('Ese correo ya está registrado');
     });
   });
 
