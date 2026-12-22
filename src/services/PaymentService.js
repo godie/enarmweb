@@ -16,6 +16,11 @@ class PaymentService extends BaseService {
     const headers = this.getHeaders();
     return axios.get(BaseService.getURL("v2/payments/subscription"), headers);
   }
+
+  static cancelSubscription() {
+    const headers = this.getHeaders();
+    return axios.post(BaseService.getURL("v2/payments/subscription/cancel"), {}, headers);
+  }
 }
 
 export default PaymentService;
