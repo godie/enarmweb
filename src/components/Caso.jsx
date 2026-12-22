@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import PropTypes from "prop-types";
 //import FacebookProvider, { Comments } from 'react-facebook';
 import ExamService from "../services/ExamService";
 import Pregunta from "./Pregunta";
@@ -249,11 +248,6 @@ const Caso = (props) => {
       </div>
     </div>
   );
-};
-
-Caso.propTypes = {
-  clinicCaseId: PropTypes.number,
-  history: PropTypes.object, // history is passed by withRouter
 };
 
 export default Caso;

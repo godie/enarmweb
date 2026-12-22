@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import PropTypes from 'prop-types';
 import { FormSelect } from "@materializecss/materialize";
 
 const DEFAULT_OPTIONS = {};
@@ -141,28 +140,6 @@ const CustomSelect = ({
       {helperText && <span className="helper-text">{helperText}</span>}
     </div>
   );
-};
-
-CustomSelect.propTypes = {
-  id: PropTypes.string, // Not strictly required if label is not used, but good for forms
-  label: PropTypes.string,
-  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.array]),
-  onChange: PropTypes.func,
-  children: PropTypes.node, // <option> elements
-  disabled: PropTypes.bool,
-  multiple: PropTypes.bool,
-  className: PropTypes.string, // For the wrapper div
-  selectClassName: PropTypes.string, // For the <select> element
-  s: PropTypes.number,
-  m: PropTypes.number,
-  l: PropTypes.number,
-  xl: PropTypes.number,
-  icon: PropTypes.string,
-  iconClassName: PropTypes.string,
-  options: PropTypes.oneOfType([PropTypes.object, PropTypes.array]), // Materialize options or array of option items
-  placeholder: PropTypes.string,
-  offset: PropTypes.string,
-  helperText: PropTypes.string,
 };
 
 export default CustomSelect;

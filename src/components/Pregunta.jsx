@@ -1,6 +1,3 @@
-
-import PropTypes from "prop-types";
-
 const EMPTY_ANSWERS = [];
 
 const Pregunta = ({
@@ -113,22 +110,6 @@ const Pregunta = ({
       </ul>
     </div>
   );
-};
-
-// Default props defined via default parameters in function signature.
-Pregunta.defaultProps = {
-  showCorrectAnswer: false, // This is now handled by default param
-  answers: EMPTY_ANSWERS, // Added for safety, though also handled by default param
-  description: "Pregunta" // Added for safety, also handled by default param
-};
-
-Pregunta.propTypes = {
-  answers: PropTypes.array,
-  index: PropTypes.number.isRequired, // Make index required as it's crucial for callbacks
-  description: PropTypes.string,
-  handleSelectOption: PropTypes.func.isRequired, // Make handler required
-  selectedAnswer: PropTypes.object, // Can be null or undefined if no answer selected yet
-  showCorrectAnswer: PropTypes.bool,
 };
 
 export default Pregunta;

@@ -1,5 +1,4 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 import { Link, useLocation } from "react-router-dom";
 
 const CustomNavbar = ({
@@ -79,17 +78,6 @@ const CustomNavbar = ({
   }
 
   return mainNav;
-};
-
-CustomNavbar.propTypes = {
-  brand: PropTypes.node,
-  brandClassName: PropTypes.string,
-  alignLinks: PropTypes.oneOf(['left', 'right']),
-  children: PropTypes.node, // Expect <li> elements
-  className: PropTypes.string, // For the <nav> element itself (e.g., color)
-  fixed: PropTypes.bool,
-  sidenavTriggerId: PropTypes.string,
-  centerLogo: PropTypes.bool,
 };
 
 const Brand = ({ brand, brandLogoClasses }) => {

@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import { CustomButton, CustomSelect } from '../custom';
 
 const UserRow = ({ user, onRoleChange, onDelete }) => {
@@ -30,18 +29,6 @@ const UserRow = ({ user, onRoleChange, onDelete }) => {
             </td>
         </tr>
     );
-};
-
-UserRow.propTypes = {
-    user: PropTypes.shape({
-        id: PropTypes.number.isRequired,
-        name: PropTypes.string,
-        email: PropTypes.string,
-        username: PropTypes.string,
-        role: PropTypes.string,
-    }).isRequired,
-    onRoleChange: PropTypes.func.isRequired,
-    onDelete: PropTypes.func.isRequired,
 };
 
 export default UserRow;

@@ -1,6 +1,3 @@
-
-import PropTypes from 'prop-types';
-
 const CustomTable = ({
   children,
   className = '',
@@ -52,15 +49,6 @@ const CustomTable = ({
       {children}
     </table>
   );
-};
-
-CustomTable.propTypes = {
-  children: PropTypes.node,
-  className: PropTypes.string,
-  hoverable: PropTypes.bool,
-  striped: PropTypes.bool,
-  centered: PropTypes.bool,
-  responsive: PropTypes.bool,
 };
 
 export default CustomTable;

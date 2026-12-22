@@ -1,6 +1,3 @@
-
-import PropTypes from 'prop-types';
-
 const CustomPreloader = ({
   size = '', // 'big', 'small', or default (medium)
   active = true,
@@ -118,14 +115,6 @@ const CustomPreloader = ({
       </div>
     </div>
   );
-};
-
-CustomPreloader.propTypes = {
-  size: PropTypes.oneOf(['big', 'small', 'medium', '']),
-  active: PropTypes.bool,
-  color: PropTypes.string, // e.g. 'red', 'blue'. If provided, makes it single color.
-  flashing: PropTypes.bool, // For multi-color preloader, react-materialize had this. Standard CSS doesn't use 'flashing' class.
-  className: PropTypes.string,
 };
 
 export default CustomPreloader;

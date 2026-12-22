@@ -1,5 +1,4 @@
 import { useEffect, useRef, Children } from 'react';
-import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { Tooltip, FloatingActionButton } from '@materializecss/materialize';
 import CustomPreloader from './CustomPreloader';
@@ -216,77 +215,6 @@ const CustomButton = ({
       {content}
     </Component>
   );
-};
-
-CustomButton.propTypes = {
-  children: PropTypes.node,
-  className: PropTypes.string,
-  disabled: PropTypes.bool,
-  node: PropTypes.oneOf(['button', 'a']),
-  href: PropTypes.string,
-  to: PropTypes.string,
-  tooltip: PropTypes.oneOfType([
-    PropTypes.string,
-    PropTypes.shape({
-      html: PropTypes.string,
-      position: PropTypes.oneOf(['top', 'right', 'bottom', 'left']),
-      delay: PropTypes.number,
-      exitDelay: PropTypes.number,
-      enterDelay: PropTypes.number,
-      margin: PropTypes.number,
-      inDuration: PropTypes.number,
-      outDuration: PropTypes.number,
-      transitionMovement: PropTypes.number
-    })
-  ]),
-  waves: PropTypes.oneOf([
-    'light',
-    'red',
-    'yellow',
-    'orange',
-    'purple',
-    'green',
-    'teal'
-  ]),
-  type: PropTypes.string,
-  icon: PropTypes.string,
-  iconPosition: PropTypes.oneOf(['left', 'right']),
-  onClick: PropTypes.func,
-  floating: PropTypes.bool,
-  large: PropTypes.bool,
-  small: PropTypes.bool,
-  medium: PropTypes.bool,
-  flat: PropTypes.bool,
-  isPending: PropTypes.bool,
-  isPendingText: PropTypes.string,
-  pendingColor: PropTypes.string,
-  /**
-   * Fixed action button
-   * If enabled, any children button will be rendered as actions
-   * @default false
-   * @default options {
-   *  direction: 'top',
-   *  hoverEnabled: true,
-   *  toolbarEnabled: false,
-   * }
-   */
-  fab: PropTypes.oneOfType([
-    PropTypes.bool,
-    PropTypes.shape({
-      direction: PropTypes.oneOf(['top', 'right', 'bottom', 'left']),
-      hoverEnabled: PropTypes.bool,
-      toolbarEnabled: PropTypes.bool
-    })
-  ]),
-};
-
-CustomButton.defaultProps = {
-  node: 'button',
-  waves: 'light',
-  type: 'button',
-  iconPosition: 'left',
-  className: '',
-  disabled: false,
 };
 
 export default CustomButton;

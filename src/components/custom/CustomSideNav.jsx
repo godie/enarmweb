@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import PropTypes from 'prop-types';
 import { Sidenav } from "@materializecss/materialize";
 
 const DEFAULT_OPTIONS = {};
@@ -32,13 +31,6 @@ const CustomSideNav = ({
       {children}
     </ul>
   );
-};
-
-CustomSideNav.propTypes = {
-  id: PropTypes.string.isRequired,
-  children: PropTypes.node,
-  className: PropTypes.string,
-  options: PropTypes.object,
 };
 
 export default CustomSideNav;

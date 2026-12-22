@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import PropTypes from "prop-types";
 
 export default function GoogleLogin({ onGoogleResponse, clientId, useCustomButton = false }) {
   const containerRef = useRef(null);
@@ -78,9 +77,3 @@ export default function GoogleLogin({ onGoogleResponse, clientId, useCustomButto
     </div>
   );
 }
-
-GoogleLogin.propTypes = {
-  clientId: PropTypes.string.isRequired,
-  onGoogleResponse: PropTypes.func.isRequired,
-  useCustomButton: PropTypes.bool,
-};

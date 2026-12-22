@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import PropTypes from 'prop-types';
 import { Forms, CharacterCounter } from '@materializecss/materialize';
 
 const CustomTextInput = ({
@@ -151,32 +150,6 @@ const CustomTextInput = ({
       {helperText && <span className="helper-text">{helperText}</span>}
     </div>
   );
-};
-
-CustomTextInput.propTypes = {
-  id: PropTypes.string.isRequired,
-  label: PropTypes.string,
-  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  onChange: PropTypes.func,
-  disabled: PropTypes.bool,
-  className: PropTypes.string,
-  inputClassName: PropTypes.string,
-  icon: PropTypes.string,
-  iconClassName: PropTypes.string,
-  type: PropTypes.string,
-  validate: PropTypes.bool,
-  autocomplete: PropTypes.string,
-  maxLength: PropTypes.number,
-  'data-length': PropTypes.number,
-  placeholder: PropTypes.string,
-  passwordToggle: PropTypes.bool,
-  passwordToggleClassName: PropTypes.string,
-  s: PropTypes.number,
-  m: PropTypes.number,
-  l: PropTypes.number,
-  xl: PropTypes.number,
-  offset: PropTypes.string,
-  helperText: PropTypes.string,
 };
 
 export default CustomTextInput;

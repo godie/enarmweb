@@ -1,5 +1,4 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 
 const CustomCollection = ({
   children,
@@ -29,13 +28,6 @@ const CustomCollection = ({
       {children}
     </ul>
   );
-};
-
-CustomCollection.propTypes = {
-  children: PropTypes.node,
-  className: PropTypes.string,
-  header: PropTypes.oneOfType([PropTypes.string, PropTypes.node]),
-  headerTag: PropTypes.string, // e.g., 'h1', 'h2', 'h4'
 };
 
 export default CustomCollection;

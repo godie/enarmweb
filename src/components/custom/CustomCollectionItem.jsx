@@ -1,6 +1,3 @@
-
-import PropTypes from 'prop-types';
-
 const CustomCollectionItem = ({
   children,
   className = '',
@@ -41,14 +38,6 @@ const CustomCollectionItem = ({
       {children}
     </li>
   );
-};
-
-CustomCollectionItem.propTypes = {
-  children: PropTypes.node,
-  className: PropTypes.string,
-  active: PropTypes.bool,
-  href: PropTypes.string,
-  onClick: PropTypes.func,
 };
 
 export default CustomCollectionItem;

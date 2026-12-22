@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import { CustomButton } from './custom';
 
 const ContributionTypeSelector = ({ contributionType, setContributionType }) => {
@@ -24,11 +23,6 @@ const ContributionTypeSelector = ({ contributionType, setContributionType }) => 
             </CustomButton>
         </div>
     );
-};
-
-ContributionTypeSelector.propTypes = {
-    contributionType: PropTypes.string.isRequired,
-    setContributionType: PropTypes.func.isRequired,
 };
 
 export default ContributionTypeSelector;
