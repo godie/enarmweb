@@ -474,6 +474,280 @@ test.describe('E2E tanda4: admin solo lectura', () => {
     expectCleanFlow(flowLog);
   });
 
+  test('E2E admin examen editor: crear con preguntas y caso, validar activo sin preguntas y guardar (mocks, desktop y mobile)', async ({ page, flowLog }) => {
+    const categories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+    ];
+    const questions = [
+      {
+        id: 101,
+        text: '¿Trauma grave?',
+        category_id: 1,
+        category: { id: 1, name: 'Urgencias' },
+        clinical_case_id: null,
+        clinical_case: null,
+        needs_review: false,
+        answers: [
+          { id: 1, text: 'Sí', is_correct: true },
+          { id: 2, text: 'No', is_correct: false },
+        ],
+      },
+      {
+        id: 102,
+        text: '¿Otra pregunta?',
+        category_id: 2,
+        category: { id: 2, name: 'Pediatría' },
+        clinical_case_id: 55,
+        clinical_case: { id: 55, name: 'Caso E2E' },
+        needs_review: false,
+        answers: [
+          { id: 3, text: 'Sí', is_correct: false },
+          { id: 4, text: 'No', is_correct: true },
+        ],
+      },
+    ];
+    const savedPayloads = [];
+    await page.route((url) => url.pathname === '/categories', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(categories),
+    }));
+    await page.route((url) => url.pathname === '/questions', (route) => {
+      const q = new URL(route.request().url()).searchParams.get('q') || '';
+      const list = q ? questions.filter((question) => question.text.toLowerCase().includes(q.toLowerCase())) : questions;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ current_page: 1, per_page: 10, total_entries: list.length, questions: list }),
+      });
+    });
+    await page.route((url) => url.pathname === '/clinical_cases', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        current_page: 1,
+        per_page: 10,
+        total_entries: 1,
+        clinical_cases: [{ id: 55, name: 'Caso E2E', category_id: 1 }],
+      }),
+    }));
+    await page.route((url) => url.pathname === '/clinical_cases/55', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 55,
+        name: 'Caso E2E',
+        category_id: 1,
+        questions: [
+          { id: 201, text: 'Pregunta de caso 1', category_id: 1, needs_review: false, answers: [{ id: 21, is_correct: true }] },
+          { id: 202, text: 'Pregunta de caso 2', category_id: 1, needs_review: false, answers: [{ id: 22, is_correct: true }] },
+        ],
+      }),
+    }));
+    await page.route((url) => url.pathname === '/exams', (route) => {
+      const method = route.request().method();
+      if (method === 'POST') {
+        const payload = route.request().postDataJSON();
+        savedPayloads.push(payload);
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: 99, ...payload.exam }),
+        });
+      }
+      if (method === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+      }
+      return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ error: 'Método no esperado en mock' }) });
+    });
+
+    for (const viewport of [
+      { name: 'desktop', width: 1440, height: 900 },
+      { name: 'mobile', width: 390, height: 844 },
+    ]) {
+      await test.step(viewport.name, async () => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto('/admin/new/exam', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Nuevo examen' })).toBeVisible();
+        await expect(page.locator('#exam-category option[value="1"]')).toHaveCount(1);
+        await expect(page.getByText('Preguntas seleccionadas (0)')).toBeVisible();
+        await expect(page.locator('#exam-active')).not.toBeChecked();
+        await expectNoHorizontalOverflow(page);
+
+        await page.locator('#exam-name').fill('Examen E2E mock');
+        await page.locator('#exam-category').selectOption('1');
+
+        if (viewport.name === 'mobile') {
+          const payloadsBeforeValidation = savedPayloads.length;
+          await page.locator('#exam-active').check();
+          await page.getByRole('button', { name: 'Crear examen' }).click();
+          await expect(page.locator('.v2-case-editor-error[role="alert"]')).toContainText('Un examen activo necesita al menos una pregunta. Agrega preguntas o desactívalo antes de guardar.');
+          expect(savedPayloads).toHaveLength(payloadsBeforeValidation);
+        }
+
+        await page.locator('#exam-description').fill('Descripción examen mock');
+        await page.locator('#exam-passing-score').fill('60');
+        await page.locator('#exam-time-limit').fill('30');
+
+        await page.locator('#exam-question-search').fill('trauma');
+        await page.getByRole('button', { name: 'Buscar preguntas' }).click();
+        const questionRow = page.locator('section', { has: page.getByRole('heading', { name: 'Agregar preguntas', exact: true }) })
+          .locator('tbody tr')
+          .filter({ has: page.getByRole('cell', { name: '¿Trauma grave?', exact: true }) });
+        await expect(questionRow).toBeVisible();
+        await questionRow.getByRole('button', { name: 'Agregar', exact: true }).click();
+        await expect(page.getByText('Preguntas seleccionadas (1)')).toBeVisible();
+        await page.getByLabel('Puntos de pregunta 1').fill('2');
+
+        const caseRow = page.locator('section', { has: page.getByRole('heading', { name: 'Agregar por caso clínico', exact: true }) })
+          .locator('tbody tr')
+          .filter({ has: page.getByRole('cell', { name: 'Caso E2E', exact: true }) });
+        await expect(caseRow).toBeVisible();
+        await caseRow.getByRole('button', { name: 'Agregar sus preguntas', exact: true }).click();
+        await expect(page.getByText('Preguntas seleccionadas (3)')).toBeVisible();
+        await expect(page.getByText('Se agregaron 2 pregunta(s) del caso.')).toBeVisible();
+        await page.getByLabel('Quitar pregunta 3').click();
+        await expect(page.getByText('Preguntas seleccionadas (2)')).toBeVisible();
+
+        await page.locator('#exam-active').check();
+        await page.getByRole('button', { name: 'Crear examen' }).click();
+        await expect(page).toHaveURL(/\/admin\/examenes$/, { timeout: 20000 });
+
+        const sent = savedPayloads[savedPayloads.length - 1].exam;
+        expect(sent).toMatchObject({
+          name: 'Examen E2E mock',
+          description: 'Descripción examen mock',
+          category_id: 1,
+          active: true,
+          passing_score: 60,
+          time_limit: 30,
+        });
+        expect(sent.exam_questions_attributes).toEqual([
+          { question_id: 101, points: 2, position: 1 },
+          { question_id: 201, points: 1, position: 2 },
+        ]);
+      });
+    }
+    expect(savedPayloads).toHaveLength(2);
+    expectCleanFlow(flowLog);
+  });
+
+  test('E2E admin examen editor: editar con 422, guardia de cambios y _destroy: true al quitar pregunta (mocks)', async ({ page, flowLog }) => {
+    const categories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+    ];
+    const detail = {
+      id: 7,
+      name: 'Examen viejo',
+      description: 'Descripción vieja',
+      category_id: 1,
+      active: false,
+      passing_score: 60,
+      time_limit: 45,
+      exam_questions: [
+        { id: 71, question_id: 101, points: 2, position: 1, question: { id: 101, text: '¿Trauma grave?', category_id: 1, needs_review: false } },
+        { id: 72, question_id: 102, points: 1, position: 2, question: { id: 102, text: '¿Otra pregunta?', category_id: 2, needs_review: false } },
+      ],
+    };
+    let failNextPut = true;
+    let savedPayload = null;
+    await page.route((url) => url.pathname === '/categories', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(categories),
+    }));
+    await page.route((url) => url.pathname === '/questions', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ current_page: 1, per_page: 10, total_entries: 0, questions: [] }),
+    }));
+    await page.route((url) => url.pathname === '/clinical_cases', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ current_page: 1, per_page: 10, total_entries: 0, clinical_cases: [] }),
+    }));
+    await page.route((url) => url.pathname === '/exams', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([]),
+    }));
+    await page.route((url) => url.pathname === '/exams/7', (route) => {
+      const method = route.request().method();
+      if (method === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) });
+      }
+      if (method === 'PUT') {
+        const payload = route.request().postDataJSON();
+        if (failNextPut) {
+          failNextPut = false;
+          return route.fulfill({
+            status: 422,
+            contentType: 'application/json',
+            body: JSON.stringify({ active: ['no se puede activar con preguntas sin clave confirmada'] }),
+          });
+        }
+        savedPayload = payload;
+        detail.description = payload.exam.description;
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) });
+      }
+      return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ error: 'Método no esperado en mock' }) });
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/admin/edit/exam/7', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Editar examen' })).toBeVisible();
+    await expect(page.locator('#exam-name')).toHaveValue('Examen viejo');
+    await expect(page.locator('#exam-description')).toHaveValue('Descripción vieja');
+    await expect(page.locator('#exam-category')).toHaveValue('1');
+    await expect(page.locator('#exam-active')).not.toBeChecked();
+    await expect(page.locator('.v2-exam-editor-count')).toHaveText('Preguntas seleccionadas (2)');
+    await expect(page.locator('.v2-exam-editor-selected-text')).toHaveText(['¿Trauma grave?', '¿Otra pregunta?']);
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByLabel('Quitar pregunta 2').click();
+    await expect(page.locator('.v2-exam-editor-count')).toHaveText('Preguntas seleccionadas (1)');
+    await page.locator('#exam-description').fill('Descripción editada');
+
+    await page.getByRole('button', { name: 'Volver', exact: true }).click();
+    await expect(page.locator('.swal2-popup')).toContainText('Cambios sin guardar');
+    await page.locator('.swal2-cancel').click();
+    await expect(page).toHaveURL(/\/admin\/edit\/exam\/7$/);
+
+    await page.getByRole('button', { name: 'Actualizar examen' }).click();
+    await expect(page.locator('.v2-case-editor-error[role="alert"]')).toContainText('No se pudo guardar el examen: no se puede activar con preguntas sin clave confirmada');
+    await expect(page.locator('.swal2-popup')).toContainText('no se puede activar con preguntas sin clave confirmada');
+    await page.locator('.swal2-confirm').click();
+    await expect(page).toHaveURL(/\/admin\/edit\/exam\/7$/);
+
+    await page.getByRole('button', { name: 'Actualizar examen' }).click();
+    await expect(page).toHaveURL(/\/admin\/examenes$/, { timeout: 20000 });
+    await expectNoHorizontalOverflow(page);
+
+    expect(savedPayload).toBeTruthy();
+    expect(savedPayload.exam).toMatchObject({
+      id: 7,
+      name: 'Examen viejo',
+      description: 'Descripción editada',
+      category_id: 1,
+      active: false,
+      passing_score: 60,
+      time_limit: 45,
+      exam_questions_attributes: [
+        { id: 71, question_id: 101, points: 2, position: 1 },
+        { id: 72, _destroy: true },
+      ],
+    });
+    expect(flowLog.pageErrors, `pageErrors: ${JSON.stringify(flowLog.pageErrors)}`).toEqual([]);
+    const unexpectedConsoleErrors = flowLog.consoleErrors.filter((entry) => !entry.text.includes('422'));
+    expect(unexpectedConsoleErrors, `consoleErrors: ${JSON.stringify(unexpectedConsoleErrors)}`).toEqual([]);
+    const unexpectedApiErrors = flowLog.apiResponsesAtLeast400.filter((r) => !(
+      r.method === 'PUT' && r.status === 422 && r.url.startsWith(`${API_HOST}/exams/7`)
+    ));
+    expect(unexpectedApiErrors, `API>=400: ${JSON.stringify(unexpectedApiErrors)}`).toEqual([]);
+  });
+
   test('E2E tanda4 admin: enlace editar de examenes abre formulario con datos reales (solo abrir)', async ({ page, flowLog }) => {
     await page.goto('/admin/examenes', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Gestión de Exámenes' })).toBeVisible();
@@ -487,13 +761,13 @@ test.describe('E2E tanda4: admin solo lectura', () => {
 
     await editLink.click();
     await expect(page).toHaveURL(new RegExp(`/admin/edit/exam/${id}$`));
-    await expect(page.getByText('Editar Examen')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Editar examen' })).toBeVisible();
     await expect(page.locator('input[name="name"]')).toHaveValue(detail.data.name);
     await expect(page.locator('input[name="description"]')).toHaveValue(detail.data.description || '');
     if (detail.data.category_id != null) {
       await expect(page.locator('select[name="category_id"]')).toHaveValue(String(detail.data.category_id));
     }
-    await expect(page.getByRole('button', { name: /Actualizar Examen/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Actualizar examen/i })).toBeVisible();
     expectCleanFlow(flowLog);
     await expectNoHorizontalOverflow(page);
   });

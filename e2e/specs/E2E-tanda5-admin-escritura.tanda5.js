@@ -378,7 +378,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     await page.goto('/admin/examenes', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Gestión de Exámenes' })).toBeVisible({ timeout: 25000 });
     await page.getByRole('link', { name: /Nuevo examen/i }).click();
-    await expect(page.getByRole('heading', { name: 'Nuevo Examen' })).toBeVisible({ timeout: 25000 });
+    await expect(page.getByRole('heading', { name: 'Nuevo examen' })).toBeVisible({ timeout: 25000 });
 
     await page.locator('#exam-name').fill(name);
     await page.locator('#exam-description').fill(description);
@@ -388,8 +388,8 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     if (await page.locator('#exam-active').isChecked()) await page.locator('#exam-active').uncheck();
 
     const selectedCount = async () => {
-      const heading = await page.locator('h2', { hasText: /^Preguntas seleccionadas \(/ }).innerText();
-      return Number(heading.match(/\((\d+)\)/)?.[1] || 0);
+      const countLabel = await page.locator('.v2-exam-editor-count').innerText();
+      return Number(countLabel.match(/\((\d+)\)/)?.[1] || 0);
     };
 
     const questionsResponse = page.waitForResponse((response) => {
@@ -430,10 +430,10 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     await caseRow.getByRole('button', { name: 'Agregar sus preguntas', exact: true }).click();
     await expect.poll(selectedCount, { timeout: 15000 }).toBe(2);
     const selectedSection = page.locator('section', {
-      has: page.getByRole('heading', { name: /^Preguntas seleccionadas \(/ }),
+      has: page.locator('.v2-exam-editor-count', { hasText: /^Preguntas seleccionadas \(/ }),
     });
-    await expect(selectedSection.locator('tbody tr')).toHaveCount(2);
-    const selectedQuestionTexts = await selectedSection.locator('tbody tr td:nth-child(2)').allInnerTexts();
+    await expect(selectedSection.locator('.v2-exam-editor-selected-item')).toHaveCount(2);
+    const selectedQuestionTexts = await selectedSection.locator('.v2-exam-editor-selected-text').allInnerTexts();
     expect(selectedQuestionTexts).toEqual([caseQuestion1, caseQuestion2]);
     const totalSelected = await selectedCount();
 
@@ -442,7 +442,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       marker: name,
       pathname: '/exams',
       expectedQuestionIds: caseQuestionIds,
-      action: () => page.getByRole('button', { name: 'Crear Examen', exact: true }).click(),
+      action: () => page.getByRole('button', { name: 'Crear examen', exact: true }).click(),
     });
     await expect(page).toHaveURL(/\/admin\/examenes$/, { timeout: 25000 });
 
@@ -463,11 +463,11 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
     await page.getByLabel('Buscar examen').fill(name);
     await expect(rowWithText(page, name)).toBeVisible({ timeout: 20000 });
     await page.getByRole('link', { name: `Editar examen ${name}` }).click();
-    await expect(page.getByRole('heading', { name: 'Editar Examen' })).toBeVisible({ timeout: 25000 });
+    await expect(page.getByRole('heading', { name: 'Editar examen' })).toBeVisible({ timeout: 25000 });
     await expect(page.locator('#exam-name')).toHaveValue(name);
     await expect(page.locator('#exam-description')).toHaveValue(description);
     await expect(page.locator('#exam-active')).not.toBeChecked();
-    await expect(page.locator('h2', { hasText: /^Preguntas seleccionadas \(/ })).toHaveText(`Preguntas seleccionadas (${totalSelected})`);
+    await expect(page.locator('.v2-exam-editor-count')).toHaveText(`Preguntas seleccionadas (${totalSelected})`);
     await page.locator('#exam-description').fill(editedDescription);
     await mutateViaUi(page, registry, {
       type: 'exam',
@@ -475,7 +475,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       marker: name,
       method: 'PUT',
       pathname: `/exams/${createdExam.id}`,
-      action: () => page.getByRole('button', { name: 'Actualizar Examen', exact: true }).click(),
+      action: () => page.getByRole('button', { name: 'Actualizar examen', exact: true }).click(),
     });
     await expect(page).toHaveURL(/\/admin\/examenes$/, { timeout: 25000 });
 
