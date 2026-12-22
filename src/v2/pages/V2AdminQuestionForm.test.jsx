@@ -1,0 +1,333 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import V2AdminQuestionForm from './V2AdminQuestionForm';
+import ExamService from '../../services/ExamService';
+import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
+
+const mockPush = vi.fn();
+const mockHistory = {
+  push: mockPush,
+  goBack: vi.fn(),
+  block: vi.fn(),
+};
+let mockParams = {};
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom');
+  return {
+    ...actual,
+    useHistory: () => mockHistory,
+    useParams: () => mockParams,
+  };
+});
+
+vi.mock('../../services/ExamService');
+vi.mock('../../services/AlertService', () => ({
+  alertSuccess: vi.fn(),
+  alertError: vi.fn(),
+  confirmDialog: vi.fn(),
+}));
+
+const categories = [
+  { id: 1, name: 'Urgencias' },
+  { id: 2, name: 'Pediatría' },
+  { id: 3, name: 'Medicina Interna' },
+];
+
+const loadedQuestion = {
+  id: 9,
+  text: '¿Cuál es el diagnóstico más probable?',
+  category_id: null,
+  clinical_case_id: 55,
+  clinical_case: { id: 55, name: 'Caso clínico mock', category_id: 2 },
+  answers: [
+    { id: 101, text: 'Respuesta A', description: 'Explicación A', is_correct: true },
+    { id: 102, text: 'Respuesta B', description: '', is_correct: false },
+  ],
+};
+
+const loadedDirectQuestion = {
+  id: 10,
+  text: '¿Pregunta suelta?',
+  category_id: 2,
+  clinical_case_id: null,
+  clinical_case: null,
+  answers: [
+    { id: 201, text: 'Opción A', description: '', is_correct: false },
+    { id: 202, text: 'Opción B', description: 'Justificación B', is_correct: true },
+  ],
+};
+
+const renderPage = (props = {}) => render(<V2AdminQuestionForm {...props} />);
+
+const fillValidQuestion = () => {
+  fireEvent.change(screen.getByLabelText(/Texto de la pregunta/i), { target: { value: '  ¿Pregunta nueva?  ' } });
+  fireEvent.change(screen.getByLabelText(/Especialidad/i), { target: { value: '1' } });
+  const texts = screen.getAllByLabelText(/^Respuesta \d+ \*$/);
+  texts.forEach((input, index) => fireEvent.change(input, { target: { value: `  Opción ${index + 1}  ` } }));
+  const explanations = screen.getAllByLabelText('Explicación académica');
+  fireEvent.change(explanations[0], { target: { value: '  Justificación GPC  ' } });
+  fireEvent.click(screen.getAllByLabelText('¿Es la respuesta correcta?')[0]);
+};
+
+describe('V2AdminQuestionForm', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockParams = {};
+    ExamService.loadCategories.mockResolvedValue({ data: categories });
+    ExamService.getQuestion.mockResolvedValue({ data: loadedQuestion });
+    ExamService.getClinicalCases.mockResolvedValue({
+      data: { clinical_cases: [{ id: 55, name: 'Caso clínico mock', category_id: 2 }] },
+    });
+    ExamService.saveQuestion.mockResolvedValue({ data: { id: 9 } });
+    alertSuccess.mockResolvedValue({ isConfirmed: true });
+    alertError.mockResolvedValue({ isConfirmed: true });
+    confirmDialog.mockResolvedValue(true);
+    mockHistory.block.mockReset();
+    mockHistory.block.mockReturnValue(vi.fn());
+  });
+
+  it('renders the approved new question editor with four empty answers and no warning', async () => {
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Nueva pregunta' })).toBeTruthy();
+    expect(screen.getByText('Contenido de la pregunta')).toBeTruthy();
+    expect(screen.getByText('Respuestas')).toBeTruthy();
+    expect(screen.getByText('Marca una sola respuesta correcta.')).toBeTruthy();
+    expect(screen.getByText('0 / 1000 caracteres')).toBeTruthy();
+    expect(screen.getByText(/Redacta un enunciado clínico claro y directo/i)).toBeTruthy();
+    expect(screen.getByLabelText(/Texto de la pregunta/i)).toBeTruthy();
+    await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+    expect(screen.getByRole('option', { name: 'Urgencias' })).toBeTruthy();
+    expect(screen.getByLabelText(/Caso clínico asociado/i)).toBeTruthy();
+    expect(screen.getByText(/Escribe 2 o más letras para buscar/i)).toBeTruthy();
+    expect(screen.getAllByLabelText(/^Respuesta \d+ \*$/)).toHaveLength(4);
+    expect(screen.getAllByLabelText('¿Es la respuesta correcta?')).toHaveLength(4);
+    expect(screen.getAllByLabelText('Explicación académica')).toHaveLength(4);
+    expect(screen.queryByText(/Esta pregunta tiene/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Agregar respuesta/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Guardar pregunta/i })).toBeTruthy();
+    expect(ExamService.getQuestion).not.toHaveBeenCalled();
+  });
+
+  it('shows the approved validation message and does not save an incomplete new question', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Completa los campos obligatorios marcados con * y selecciona una respuesta correcta antes de guardar.');
+    expect(ExamService.saveQuestion).not.toHaveBeenCalled();
+  });
+
+  it('creates a question with trimmed text, category and answers_attributes', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+    await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+    fillValidQuestion();
+    fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
+
+    await waitFor(() => expect(ExamService.saveQuestion).toHaveBeenCalledTimes(1));
+    const payload = ExamService.saveQuestion.mock.calls[0][0];
+    expect(payload).toEqual({
+      id: 0,
+      text: '¿Pregunta nueva?',
+      clinical_case_id: null,
+      category_id: 1,
+      answers_attributes: [
+        { text: 'Opción 1', description: 'Justificación GPC', is_correct: true },
+        { text: 'Opción 2', description: '', is_correct: false },
+        { text: 'Opción 3', description: '', is_correct: false },
+        { text: 'Opción 4', description: '', is_correct: false },
+      ],
+    });
+    await waitFor(() => expect(alertSuccess).toHaveBeenCalledWith('Preguntas', 'Pregunta creada correctamente.'));
+    expect(mockPush).toHaveBeenCalledWith('/admin/questions');
+  });
+
+  it('associates a clinical case from search, inherits specialty and can clear association', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+    const search = screen.getByLabelText(/Caso clínico asociado/i);
+    fireEvent.change(search, { target: { value: 'Caso clínico' } });
+
+    const option = await screen.findByRole('button', { name: /Caso clínico mock/i }, { timeout: 3000 });
+    expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { q: 'Caso clínico' });
+    fireEvent.click(option);
+
+    expect(screen.getByText(/Especialidad heredada: Pediatría/i)).toBeTruthy();
+    expect(screen.getByLabelText(/Especialidad/i)).toBeDisabled();
+    expect(screen.getByLabelText(/Especialidad/i)).toHaveValue('2');
+    const clear = screen.getByRole('button', { name: /Quitar asociación/i });
+    expect(clear).toBeTruthy();
+
+    fireEvent.click(clear);
+    expect(screen.queryByText(/Especialidad heredada/i)).toBeNull();
+    expect(screen.getByLabelText(/Especialidad/i)).toBeEnabled();
+    expect(screen.getByLabelText(/Caso clínico asociado/i)).toHaveValue('');
+  });
+
+  it('saves a new question associated to a clinical case with category_id null', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+    await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+    fireEvent.change(screen.getByLabelText(/Texto de la pregunta/i), { target: { value: '¿Pregunta asociada?' } });
+    fireEvent.change(screen.getByLabelText(/Caso clínico asociado/i), { target: { value: 'Caso clínico' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Caso clínico mock/i }, { timeout: 3000 }));
+    const answers = screen.getAllByLabelText(/^Respuesta \d+ \*$/);
+    answers.forEach((input, index) => fireEvent.change(input, { target: { value: `Respuesta ${index + 1}` } }));
+    fireEvent.click(screen.getAllByLabelText('¿Es la respuesta correcta?')[1]);
+    fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
+
+    await waitFor(() => expect(ExamService.saveQuestion).toHaveBeenCalledTimes(1));
+    expect(ExamService.saveQuestion.mock.calls[0][0]).toMatchObject({
+      text: '¿Pregunta asociada?',
+      clinical_case_id: 55,
+      category_id: null,
+    });
+  });
+
+  it('loads an existing case-associated question, inherits specialty and sends _destroy for removed answers', async () => {
+    mockParams = { id: '9' };
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Editar pregunta' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue('¿Cuál es el diagnóstico más probable?'));
+    expect(screen.getByText('Caso clínico mock')).toBeTruthy();
+    expect(screen.getByLabelText(/Especialidad/i)).toBeDisabled();
+    expect(screen.getByLabelText(/Especialidad/i)).toHaveValue('2');
+    expect(screen.getByText(/Especialidad heredada: Pediatría/i)).toBeTruthy();
+    expect(screen.getAllByLabelText(/^Respuesta \d+ \*$/)).toHaveLength(2);
+    expect(ExamService.getQuestion).toHaveBeenCalledWith('9');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar respuesta 2' }));
+    fireEvent.change(screen.getByLabelText(/Texto de la pregunta/i), { target: { value: 'Pregunta editada' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
+
+    await waitFor(() => expect(ExamService.saveQuestion).toHaveBeenCalledTimes(1));
+    expect(ExamService.saveQuestion.mock.calls[0][0]).toEqual({
+      id: 9,
+      text: 'Pregunta editada',
+      clinical_case_id: 55,
+      category_id: null,
+      answers_attributes: [
+        { id: 101, text: 'Respuesta A', description: 'Explicación A', is_correct: true },
+        { id: 102, _destroy: true },
+      ],
+    });
+    await waitFor(() => expect(alertSuccess).toHaveBeenCalledWith('Preguntas', 'Pregunta actualizada correctamente.'));
+    expect(mockPush).toHaveBeenCalledWith('/admin/questions/9');
+  });
+
+  it.each([
+    ['2 correctas', [
+      { id: 101, text: 'A', description: 'JA', is_correct: true },
+      { id: 102, text: 'B', description: 'JB', is_correct: true },
+    ], 'Esta pregunta tiene 2 respuestas correctas; elige una antes de guardar'],
+    ['0 correctas', [
+      { id: 101, text: 'A', description: '', is_correct: false },
+      { id: 102, text: 'B', description: '', is_correct: false },
+    ], 'Esta pregunta tiene 0 respuestas correctas; elige una antes de guardar'],
+  ])('preserves loaded flags with %s, warns and blocks save until admin picks one', async (_label, answers, warningText) => {
+    mockParams = { id: '10' };
+    ExamService.getQuestion.mockResolvedValueOnce({
+      data: { ...loadedDirectQuestion, answers },
+    });
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Editar pregunta' })).toBeTruthy();
+    expect(await screen.findByText(warningText)).toBeTruthy();
+    const radios = screen.getAllByLabelText('¿Es la respuesta correcta?');
+    expect(radios.filter((radio) => radio.checked)).toHaveLength(answers.filter((a) => a.is_correct).length);
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
+    expect(await screen.findByText('Elige una sola respuesta correcta antes de guardar.')).toBeTruthy();
+    expect(ExamService.saveQuestion).not.toHaveBeenCalled();
+
+    fireEvent.click(radios[0]);
+    await waitFor(() => expect(screen.queryByText(warningText)).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
+    await waitFor(() => expect(ExamService.saveQuestion).toHaveBeenCalledTimes(1));
+    expect(ExamService.saveQuestion.mock.calls[0][0].answers_attributes).toEqual([
+      { id: 101, text: 'A', description: answers[0].description, is_correct: true },
+      { id: 102, text: 'B', description: answers[1].description, is_correct: false },
+    ]);
+  });
+
+  it('shows API 422 error message before the generic save error', async () => {
+    mockParams = { id: '10' };
+    ExamService.getQuestion.mockResolvedValueOnce({ data: loadedDirectQuestion });
+    renderPage();
+    await screen.findByRole('heading', { name: 'Editar pregunta' });
+    await waitFor(() => expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue('¿Pregunta suelta?'));
+    ExamService.saveQuestion.mockRejectedValueOnce({
+      response: { status: 422, data: { errors: ['La respuesta correcta ya fue confirmada', 'No se puede cambiar la clave'] } },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
+
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Preguntas', 'La respuesta correcta ya fue confirmada No se puede cambiar la clave'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('La respuesta correcta ya fue confirmada No se puede cambiar la clave');
+    expect(alert).not.toHaveTextContent('No se pudo guardar la pregunta. Intenta de nuevo.');
+  });
+
+  it('guards dirty changes on beforeunload, Volver and Cancelar and clears after save', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+    await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+
+    const blockCallback = mockHistory.block.mock.calls[0][0];
+    expect(blockCallback({ pathname: '/admin/questions' }, 'PUSH')).toBeUndefined();
+    fireEvent.change(screen.getByLabelText(/Texto de la pregunta/i), { target: { value: 'Borrador' } });
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    expect(blockCallback({ pathname: '/admin/questions' }, 'PUSH')).toBeTruthy();
+
+    confirmDialog.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: /Volver/i }));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(mockPush).not.toHaveBeenCalled();
+    confirmDialog.mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/admin/questions'));
+  });
+
+  it('supports read-only view mode with Editar pregunta action', async () => {
+    mockParams = { id: '9' };
+    renderPage({ readOnly: true });
+
+    expect(await screen.findByRole('heading', { name: 'Ver pregunta #9' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue('¿Cuál es el diagnóstico más probable?'));
+    expect(screen.getByLabelText(/Texto de la pregunta/i)).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Guardar pregunta/i })).toBeNull();
+    const editButton = screen.getByRole('button', { name: /Editar pregunta/i });
+    expect(editButton).toBeTruthy();
+    fireEvent.click(editButton);
+    expect(mockPush).toHaveBeenCalledWith('/admin/questions/9/edit');
+  });
+
+  it('shows a load error with retry when the question fails to load', async () => {
+    mockParams = { id: '9' };
+    ExamService.getQuestion.mockRejectedValueOnce(new Error('network'));
+    renderPage();
+
+    expect(await screen.findByText('No se pudo cargar la pregunta.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    expect(await screen.findByRole('heading', { name: 'Editar pregunta' })).toBeTruthy();
+    expect(await screen.findByDisplayValue('¿Cuál es el diagnóstico más probable?')).toBeTruthy();
+  });
+
+  it('adds and removes answers with stable keys', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+    await waitFor(() => expect(screen.getAllByLabelText(/^Respuesta \d+ \*$/)).toHaveLength(4));
+
+    fireEvent.click(screen.getByRole('button', { name: /Agregar respuesta/i }));
+    expect(screen.getAllByLabelText(/^Respuesta \d+ \*$/)).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar respuesta 5' }));
+    expect(screen.getAllByLabelText(/^Respuesta \d+ \*$/)).toHaveLength(4);
+  });
+});

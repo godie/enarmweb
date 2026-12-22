@@ -60,10 +60,10 @@ import V2AdminExamenes from "../v2/pages/V2AdminExamenes";
 import V2AdminExamenForm from "../v2/pages/V2AdminExamenForm";
 import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
 import V2AdminCasoForm from "../v2/pages/V2AdminCasoForm";
+import V2AdminQuestionForm from "../v2/pages/V2AdminQuestionForm";
 
 // V1 Admin (temporal: pantallas que aún no tienen reemplazo V2)
 import UserForm from "../components/admin/UserForm";
-import QuestionDetail from "../components/admin/QuestionDetail";
 
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
 function redirectWithParams(to) {
@@ -177,9 +177,9 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/logros" exact component={() => (<V2AdminApp><V2AdminLogros /></V2AdminApp>)} />
       <PrivateRoute path="/admin/contribuciones" component={() => (<V2AdminApp><V2AdminContribuciones /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions" exact component={() => (<V2AdminApp><V2AdminPreguntas /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions/new" exact component={(props) => (<AdminLegacy><QuestionDetail mode="create" {...props} /></AdminLegacy>)} />
-      <PrivateRoute path="/admin/questions/:id/edit" exact component={(props) => (<AdminLegacy><QuestionDetail mode="edit" {...props} /></AdminLegacy>)} />
-      <PrivateRoute path="/admin/questions/:id" exact component={(props) => (<AdminLegacy><QuestionDetail mode="view" {...props} /></AdminLegacy>)} />
+      <PrivateRoute path="/admin/questions/new" exact component={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/questions/:id/edit" exact component={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/questions/:id" exact component={() => (<V2AdminApp><V2AdminQuestionForm readOnly /></V2AdminApp>)} />
 
       {/* Casos y exámenes: listas y editores actuales dentro del shell V2 mientras llega su pantalla V2 */}
       <PrivateRoute path="/admin/casos" exact component={() => <Redirect to="/admin/casos/1" />} />
