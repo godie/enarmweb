@@ -103,6 +103,7 @@ const V2AdminExamenForm = () => {
   const [caseNotice, setCaseNotice] = useState(null);
 
   const isDirtyRef = useRef(false);
+  const isMountedRef = useRef(true);
   const markDirty = useCallback(() => {
     isDirtyRef.current = true;
   }, []);
@@ -177,6 +178,15 @@ const V2AdminExamenForm = () => {
       setLoadError('No se pudo cargar el examen.');
     }
   }, [identificador, isEdit]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      questionsRequestSeqRef.current += 1;
+      casesRequestSeqRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -405,6 +415,7 @@ const V2AdminExamenForm = () => {
     setCaseNotice(null);
     try {
       const res = await ExamService.getCaso(caso.id);
+      if (!isMountedRef.current) return;
       const caseQuestions = Array.isArray(res.data?.questions) ? res.data.questions : [];
       if (caseQuestions.length === 0) {
         setCaseNotice('El caso no tiene preguntas.');
@@ -436,9 +447,11 @@ const V2AdminExamenForm = () => {
       setCaseNotice(`Se agregaron ${additions.length} pregunta(s) del caso.`);
     } catch (err) {
       console.error('Error adding case questions:', err?.response?.status ?? err?.message ?? 'sin estado');
-      setCaseNotice('No se pudieron agregar las preguntas del caso.');
+      if (isMountedRef.current) {
+        setCaseNotice('No se pudieron agregar las preguntas del caso.');
+      }
     } finally {
-      setAddingCaseId(null);
+      if (isMountedRef.current) setAddingCaseId(null);
     }
   };
 

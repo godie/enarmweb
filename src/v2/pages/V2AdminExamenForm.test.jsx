@@ -466,6 +466,66 @@ describe('V2AdminExamenForm', () => {
     expect(screen.getByText('Caso rápido')).toBeTruthy();
   });
 
+  it('ignores late question and case search responses after unmount', async () => {
+    let resolveQuestions;
+    let resolveCases;
+    ExamService.getAllQuestions.mockReturnValueOnce(new Promise((resolve) => {
+      resolveQuestions = resolve;
+    }));
+    ExamService.getClinicalCases.mockReturnValueOnce(new Promise((resolve) => {
+      resolveCases = resolve;
+    }));
+    const { unmount } = renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo examen' });
+    expect(typeof resolveQuestions).toBe('function');
+    expect(typeof resolveCases).toBe('function');
+
+    unmount();
+    await act(async () => {
+      resolveQuestions({ data: { current_page: 1, per_page: 10, total_entries: 1, questions: [q1] } });
+      resolveCases({
+        data: {
+          current_page: 1,
+          per_page: 10,
+          total_entries: 1,
+          clinical_cases: [{ id: 55, name: 'Caso E2E', category_id: 1 }],
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('ignores a case question fetch that resolves after unmount', async () => {
+    let resolveCaso;
+    ExamService.getCaso.mockReturnValueOnce(new Promise((resolve) => {
+      resolveCaso = resolve;
+    }));
+    const { unmount } = renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo examen' });
+    const addCaseQuestionsButton = await screen.findByRole('button', { name: 'Agregar sus preguntas' });
+    fireEvent.click(addCaseQuestionsButton);
+    expect(typeof resolveCaso).toBe('function');
+
+    unmount();
+    await act(async () => {
+      resolveCaso({
+        data: {
+          id: 55,
+          name: 'Caso E2E',
+          category_id: 1,
+          questions: [
+            { id: 201, text: 'Pregunta tardía', category_id: 1, needs_review: false, answers: [{ id: 21, is_correct: true }] },
+          ],
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   it('shows API 422 errors clearly before the generic fallback', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Nuevo examen' });
