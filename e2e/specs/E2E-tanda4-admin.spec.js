@@ -474,6 +474,209 @@ test.describe('E2E tanda4: admin solo lectura', () => {
     expectCleanFlow(flowLog);
   });
 
+  test('E2E admin pregunta editor: crear con caso clínico, validar y guardar (mocks, desktop y mobile)', async ({ page, flowLog }) => {
+    const categories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+    ];
+    const savedPayloads = [];
+    await page.route((url) => url.pathname === '/categories', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(categories),
+    }));
+    await page.route((url) => url.pathname === '/clinical_cases', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        current_page: 1,
+        per_page: 10,
+        total_entries: 1,
+        clinical_cases: [{ id: 55, name: 'Caso clínico mock', category_id: 2 }],
+      }),
+    }));
+    await page.route((url) => url.pathname === '/questions', (route) => {
+      const method = route.request().method();
+      if (method === 'POST') {
+        const payload = route.request().postDataJSON();
+        savedPayloads.push(payload);
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: 99, ...payload.question }),
+        });
+      }
+      if (method === 'GET') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ current_page: 1, per_page: 10, total_entries: 0, questions: [] }),
+        });
+      }
+      return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ error: 'Método no esperado en mock' }) });
+    });
+
+    for (const viewport of [
+      { name: 'desktop', width: 1440, height: 900 },
+      { name: 'mobile', width: 390, height: 844 },
+    ]) {
+      await test.step(viewport.name, async () => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto('/admin/questions/new', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Nueva pregunta' })).toBeVisible();
+        await expect(page.locator('#question-category option[value="1"]')).toHaveCount(1);
+        await expect(page.locator('input[id^="answer-text-"]')).toHaveCount(4);
+        await expectNoHorizontalOverflow(page);
+
+        if (viewport.name === 'mobile') {
+          const payloadsBeforeValidation = savedPayloads.length;
+          await page.getByRole('button', { name: /Guardar pregunta/i }).click();
+          await expect(page.locator('.v2-case-editor-error[role="alert"]')).toContainText('Completa los campos obligatorios marcados con * y selecciona una respuesta correcta antes de guardar.');
+          expect(savedPayloads).toHaveLength(payloadsBeforeValidation);
+        }
+
+        await page.locator('#question-text').fill('¿Pregunta mock?');
+        await expect(page.getByText('15 / 1000 caracteres')).toBeVisible();
+        await page.locator('#question-case-search').fill('Caso clínico');
+        await page.getByRole('option', { name: 'Caso clínico mock' }).click();
+        await expect(page.locator('.v2-case-editor-case-name')).toHaveText('Caso clínico mock');
+        await expect(page.locator('#question-category')).toHaveValue('2');
+        await expect(page.locator('#question-category')).toBeDisabled();
+        await expect(page.getByText('Especialidad heredada: Pediatría')).toBeVisible();
+
+        for (let i = 0; i < 4; i += 1) {
+          await page.locator('input[id^="answer-text-"]').nth(i).fill(`Respuesta mock ${i + 1}`);
+        }
+        await page.locator('input[id^="answer-correct-"]').nth(0).check();
+        await page.locator('textarea[id^="answer-description-"]').nth(0).fill('Explicación mock');
+        await page.getByRole('button', { name: /Guardar pregunta/i }).click();
+        const popup = page.locator('.swal2-popup');
+        await expect(popup).toContainText('Pregunta creada correctamente.');
+        await popup.locator('.swal2-confirm').click();
+        await expect(page).toHaveURL(/\/admin\/questions$/, { timeout: 20000 });
+
+        const sent = savedPayloads[savedPayloads.length - 1].question;
+        expect(sent).toMatchObject({
+          id: 0,
+          text: '¿Pregunta mock?',
+          clinical_case_id: 55,
+          category_id: null,
+        });
+        expect(sent.answers_attributes).toHaveLength(4);
+        expect(sent.answers_attributes[0]).toEqual({
+          text: 'Respuesta mock 1',
+          description: 'Explicación mock',
+          is_correct: true,
+        });
+        expect(sent.answers_attributes[1].is_correct).toBe(false);
+      });
+    }
+    expect(savedPayloads).toHaveLength(2);
+    expectCleanFlow(flowLog);
+  });
+
+  test('E2E admin pregunta editor: editar con 422, guardias de cambios y _destroy: true al quitar respuesta (mocks)', async ({ page, flowLog }) => {
+    const categories = [
+      { id: 1, name: 'Urgencias' },
+      { id: 2, name: 'Pediatría' },
+    ];
+    const detail = {
+      id: 9,
+      text: '¿Pregunta original?',
+      category_id: null,
+      clinical_case_id: 55,
+      clinical_case: { id: 55, name: 'Caso clínico mock', category_id: 2 },
+      answers: [
+        { id: 101, text: 'Respuesta A', description: 'Explicación A', is_correct: true },
+        { id: 102, text: 'Respuesta B', description: '', is_correct: false },
+        { id: 103, text: 'Respuesta C', description: '', is_correct: false },
+      ],
+    };
+    let failNextPut = true;
+    let savedPayload = null;
+    await page.route((url) => url.pathname === '/categories', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(categories),
+    }));
+    await page.route((url) => url.pathname === '/questions/9', (route) => {
+      const method = route.request().method();
+      if (method === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) });
+      }
+      if (method === 'PUT') {
+        const payload = route.request().postDataJSON();
+        if (failNextPut) {
+          failNextPut = false;
+          return route.fulfill({
+            status: 422,
+            contentType: 'application/json',
+            body: JSON.stringify({ errors: ['La respuesta correcta ya fue confirmada', 'No se puede cambiar la clave'] }),
+          });
+        }
+        savedPayload = payload;
+        detail.text = payload.question.text;
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) });
+      }
+      return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ error: 'Método no esperado en mock' }) });
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/admin/questions/9/edit', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Editar pregunta' })).toBeVisible();
+    await expect(page.locator('#question-text')).toHaveValue('¿Pregunta original?');
+    await expect(page.locator('#question-category')).toHaveValue('2');
+    await expect(page.locator('#question-category')).toBeDisabled();
+    await expect(page.locator('.v2-case-editor-case-name')).toHaveText('Caso clínico mock');
+    await expect(page.locator('input[id^="answer-text-"]')).toHaveCount(3);
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole('button', { name: 'Eliminar respuesta 3' }).click();
+    await expect(page.locator('input[id^="answer-text-"]')).toHaveCount(2);
+    await page.locator('#question-text').fill('¿Pregunta editada?');
+
+    await page.getByRole('button', { name: 'Volver', exact: true }).click();
+    await expect(page.locator('.swal2-popup')).toContainText('Cambios sin guardar');
+    await page.locator('.swal2-cancel').click();
+    await expect(page).toHaveURL(/\/admin\/questions\/9\/edit$/);
+
+    await page.getByRole('button', { name: /Guardar pregunta/i }).click();
+    await expect(page.locator('.v2-case-editor-error[role="alert"]')).toContainText('La respuesta correcta ya fue confirmada No se puede cambiar la clave');
+    await expect(page.locator('.swal2-popup')).toContainText('La respuesta correcta ya fue confirmada No se puede cambiar la clave');
+    await page.locator('.swal2-confirm').click();
+
+    await page.getByRole('button', { name: /Guardar pregunta/i }).click();
+    const successPopup = page.locator('.swal2-popup');
+    await expect(successPopup).toContainText('Pregunta actualizada correctamente.');
+    await successPopup.locator('.swal2-confirm').click();
+    await expect(page).toHaveURL(/\/admin\/questions\/9$/, { timeout: 20000 });
+    await expect(page.getByRole('heading', { name: 'Ver pregunta #9' })).toBeVisible();
+    await expect(page.locator('#question-text')).toHaveValue('¿Pregunta editada?');
+    await expect(page.locator('#question-text')).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Editar pregunta/i })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    expect(savedPayload).toBeTruthy();
+    expect(savedPayload.question).toMatchObject({
+      id: 9,
+      text: '¿Pregunta editada?',
+      clinical_case_id: 55,
+      category_id: null,
+      answers_attributes: [
+        { id: 101, text: 'Respuesta A', description: 'Explicación A', is_correct: true },
+        { id: 102, text: 'Respuesta B', description: '', is_correct: false },
+        { id: 103, _destroy: true },
+      ],
+    });
+    expect(flowLog.pageErrors, `pageErrors: ${JSON.stringify(flowLog.pageErrors)}`).toEqual([]);
+    const unexpectedConsoleErrors = flowLog.consoleErrors.filter((entry) => !entry.text.includes('422'));
+    expect(unexpectedConsoleErrors, `consoleErrors: ${JSON.stringify(unexpectedConsoleErrors)}`).toEqual([]);
+    const unexpectedApiErrors = flowLog.apiResponsesAtLeast400.filter((r) => !(
+      r.method === 'PUT' && r.status === 422 && r.url.startsWith(`${API_HOST}/questions/9`)
+    ));
+    expect(unexpectedApiErrors, `API>=400: ${JSON.stringify(unexpectedApiErrors)}`).toEqual([]);
+  });
+
   test('E2E admin examen editor: crear con preguntas y caso, validar activo sin preguntas y guardar (mocks, desktop y mobile)', async ({ page, flowLog }) => {
     const categories = [
       { id: 1, name: 'Urgencias' },

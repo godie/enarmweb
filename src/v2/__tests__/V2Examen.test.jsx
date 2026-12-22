@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2Examen from '../pages/V2Examen';
 import ExamService from '../../services/ExamService';
 
@@ -164,7 +165,7 @@ describe('V2Examen', () => {
 
     // Check feedback appears
     await waitFor(() => {
-      expect(screen.getByText('+50 XP')).toBeDefined();
+      expect(screen.getAllByText('+50 XP').length).toBeGreaterThan(0);
     });
   });
 
@@ -188,7 +189,7 @@ describe('V2Examen', () => {
     
     // Check feedback appears - XP indicator should show
     await waitFor(() => {
-      expect(screen.getByText('+50 XP')).toBeDefined();
+      expect(screen.getAllByText('+50 XP').length).toBeGreaterThan(0);
     });
     
     // Medical pearl should also appear
@@ -330,5 +331,237 @@ describe('V2Examen', () => {
     fireEvent.click(copyBtn);
 
     expect(mockClipboard.writeText).toHaveBeenCalledWith(mockCaso.questions[0].answers[0].description);
+  });
+
+  it('grades and shows feedback from the server response when case answers omit is_correct and description', async () => {
+    const serverGradedCase = {
+      id: 2,
+      name: 'Caso sin solución previa',
+      description: 'Descripción del caso.',
+      questions: [
+        {
+          id: 21,
+          text: '¿Pregunta sin claves?',
+          answers: [
+            { id: 201, text: 'Opción correcta' },
+            { id: 202, text: 'Opción incorrecta' },
+          ],
+        },
+      ],
+    };
+    ExamService.getCaso.mockResolvedValue({ data: serverGradedCase });
+    ExamService.sendAnswers.mockResolvedValue({
+      data: {
+        results: [
+          {
+            question_id: 21,
+            answer_id: 201,
+            is_correct: true,
+            explanation: 'Explicación de la respuesta elegida',
+            correct_answer: { id: 201, text: 'Opción correcta', explanation: 'Perla desde el servidor' },
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/caso/2']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('¿Pregunta sin claves?');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+    expect(await screen.findByText('Perla desde el servidor')).toBeTruthy();
+    expect(screen.getByText('Correcto')).toBeTruthy();
+    expect(screen.getByText('Respuesta correcta:')).toBeTruthy();
+    expect(screen.getAllByText('+50 XP').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Opción A.*- Correcta/ })).toBeTruthy();
+  });
+
+  it('marks a wrong answer and shows the server correct answer and pearl', async () => {
+    const serverGradedCase = {
+      id: 3,
+      name: 'Caso incorrecto',
+      description: 'Descripción del caso.',
+      questions: [
+        {
+          id: 31,
+          text: '¿Cuál es correcta?',
+          answers: [
+            { id: 301, text: 'Respuesta correcta servidor' },
+            { id: 302, text: 'Respuesta elegida' },
+          ],
+        },
+      ],
+    };
+    ExamService.getCaso.mockResolvedValue({ data: serverGradedCase });
+    ExamService.sendAnswers.mockResolvedValue({
+      data: {
+        results: [
+          {
+            question_id: 31,
+            answer_id: 302,
+            is_correct: false,
+            explanation: 'La opción elegida no es la correcta',
+            correct_answer: { id: 301, text: 'Respuesta correcta servidor', explanation: 'Perla correcta del servidor' },
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/caso/3']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('¿Cuál es correcta?');
+    fireEvent.click(screen.getByRole('button', { name: /Opción B/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+    expect(await screen.findByText('Perla correcta del servidor')).toBeTruthy();
+    expect(screen.getByText('Incorrecto')).toBeTruthy();
+    expect(screen.getAllByText('+10 XP').length).toBeGreaterThan(0);
+    expect(screen.getByText('Respuesta correcta:')).toBeTruthy();
+    expect(screen.getByText(/La opción elegida no es la correcta/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Opción A.*- Correcta/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Opción B.*- Incorrecta/ })).toBeTruthy();
+  });
+
+  it('keeps using is_correct from the case payload when the response has no results', async () => {
+    render(
+      <MemoryRouter initialEntries={['/caso/1']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('ECG');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+    expect(await screen.findByText('El ECG es fundamental en el dolor torácico.')).toBeTruthy();
+    expect(screen.getAllByText('+50 XP').length).toBeGreaterThan(0);
+  });
+
+  it('does not grade or add XP when sending the answer fails, then retries successfully', async () => {
+    const serverGradedCase = {
+      id: 4,
+      name: 'Caso con reintento',
+      description: 'Descripción del caso.',
+      questions: [
+        {
+          id: 41,
+          text: '¿Pregunta con reintento?',
+          answers: [
+            { id: 411, text: 'A' },
+            { id: 412, text: 'B' },
+          ],
+        },
+      ],
+    };
+    ExamService.getCaso.mockResolvedValue({ data: serverGradedCase });
+    ExamService.sendAnswers
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({
+        data: {
+          results: [
+            {
+              question_id: 41,
+              answer_id: 411,
+              is_correct: true,
+              explanation: '',
+              correct_answer: { id: 411, text: 'A', explanation: 'Perla tras reintento' },
+            },
+          ],
+        },
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/caso/4']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('¿Pregunta con reintento?');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+    expect(await screen.findByText(/No se pudo registrar tu respuesta/)).toBeTruthy();
+    expect(screen.queryByText('Correcto')).toBeNull();
+    expect(screen.queryByText('Perla tras reintento')).toBeNull();
+    expect(screen.queryByText('+50 XP')).toBeNull();
+    expect(screen.getByText('Reintentar')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Perla tras reintento')).toBeTruthy();
+    expect(screen.getByText('Correcto')).toBeTruthy();
+    expect(screen.queryByText(/No se pudo registrar tu respuesta/)).toBeNull();
+    expect(ExamService.sendAnswers).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends server-graded correct answers to the session summary', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/22'] });
+    const twoQuestionCase = {
+      id: 22,
+      name: 'Caso dos preguntas',
+      description: 'Descripción.',
+      questions: [
+        {
+          id: 31,
+          text: 'Pregunta 1',
+          answers: [{ id: 311, text: 'A1' }, { id: 312, text: 'B1' }],
+        },
+        {
+          id: 32,
+          text: 'Pregunta 2',
+          answers: [{ id: 321, text: 'A2' }, { id: 322, text: 'B2' }],
+        },
+      ],
+    };
+    ExamService.getCaso.mockResolvedValue({ data: twoQuestionCase });
+    ExamService.sendAnswers
+      .mockResolvedValueOnce({
+        data: {
+          results: [
+            { question_id: 31, answer_id: 311, is_correct: true, explanation: '', correct_answer: { id: 311, text: 'A1', explanation: 'Perla 1' } },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          results: [
+            { question_id: 32, answer_id: 321, is_correct: false, explanation: 'fallo', correct_answer: { id: 322, text: 'B2', explanation: 'Perla 2' } },
+          ],
+        },
+      });
+
+    render(
+      <Router history={history}>
+        <V2Examen />
+      </Router>
+    );
+
+    await screen.findByText('Pregunta 1');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+    await screen.findByText('Perla 1');
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente pregunta/i }));
+
+    await screen.findByText('Pregunta 2');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+    await screen.findByText('Perla 2');
+    fireEvent.click(screen.getByRole('button', { name: /Ver resumen de sesión/i }));
+
+    expect(history.location.pathname).toBe('/simulacro/resumen');
+    expect(history.location.state).toMatchObject({
+      casoId: 22,
+      totalQuestions: 2,
+      correctAnswers: 1,
+      xpEarned: 60,
+    });
   });
 });

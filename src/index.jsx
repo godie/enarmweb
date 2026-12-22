@@ -8,10 +8,12 @@ import { GoogleTagManager, GTMRouteTracker, guardResetRouteNavigation } from './
 import AppRoutes from "./routes/AppRoutes.jsx";
 import { Router } from "react-router-dom";
 import { createBrowserHistory } from "history";
+import { installAuthInterceptor } from "./services/AuthInterceptor";
 
 import * as serviceWorker from "./serviceWorker";
 
 const appHistory = guardResetRouteNavigation(createBrowserHistory());
+installAuthInterceptor({ history: appHistory });
 
 const container = document.getElementById("root");
 const root = createRoot(container);

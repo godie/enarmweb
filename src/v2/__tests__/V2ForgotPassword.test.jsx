@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import V2ForgotPassword from '../pages/V2ForgotPassword';
 import PasswordService from '../../services/PasswordService';
+import { alertError } from '../../services/AlertService';
 
 const mockPush = vi.fn();
 
@@ -63,5 +64,34 @@ describe('V2ForgotPassword', () => {
     const backBtn = screen.getByRole('button', { name: /Volver al Inicio de Sesión/i });
     fireEvent.click(backBtn);
     expect(mockPush).toHaveBeenCalledWith('/v2/login');
+  });
+
+  it('shows a friendly rate limit message with and without Retry-After seconds on 429', async () => {
+    render(
+      <MemoryRouter>
+        <V2ForgotPassword />
+      </MemoryRouter>
+    );
+    const emailInput = screen.getByLabelText(/Correo Electrónico/i);
+    fireEvent.change(emailInput, { target: { value: 'user@example.com' } });
+
+    PasswordService.requestReset.mockRejectedValueOnce({
+      response: { status: 429, data: { error: 'Too Many Requests' } },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar Instrucciones/i }));
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
+      'Error',
+      'Demasiados intentos, espera un momento e intenta de nuevo'
+    ));
+
+    PasswordService.requestReset.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'retry-after': '1' }, data: { error: 'Too Many Requests' } },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar Instrucciones/i }));
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
+      'Error',
+      'Demasiados intentos, espera un momento e intenta de nuevo en 1 segundo.'
+    ));
+    expect(alertError).not.toHaveBeenCalledWith('Error', 'No pudimos procesar tu solicitud. Intenta más tarde.');
   });
 });
