@@ -2605,16 +2605,6 @@ button:focus-visible,
   min-width: 0;
 }
 
-.v2-admin-legacy {
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.v2-admin-legacy .row {
-  margin-left: 0;
-  margin-right: 0;
-}
-
 .v2-admin-backdrop {
   display: none;
 }
