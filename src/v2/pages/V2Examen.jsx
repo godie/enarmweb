@@ -5,6 +5,54 @@ import Auth from '../../modules/Auth';
 import Util from '../../commons/Util';
 import '../styles/v2-theme.css';
 
+const buildAnswerFeedback = (response, currentQuestion, selected) => {
+  const results = response?.data?.results;
+  const result = Array.isArray(results)
+    ? (results.find((item) => item?.question_id === currentQuestion.id && item?.answer_id === selected?.id)
+      ?? results.find((item) => item?.question_id === currentQuestion.id))
+    : null;
+  const fallbackCorrect = Array.isArray(currentQuestion.answers)
+    ? currentQuestion.answers.find((answer) => answer.is_correct)
+    : null;
+
+  if (result) {
+    const isCorrect = typeof result.is_correct === 'boolean'
+      ? result.is_correct
+      : (typeof selected?.is_correct === 'boolean' ? selected.is_correct : null);
+    if (isCorrect === null) return null;
+    const correctAnswer = result.correct_answer || result.correctAnswer || null;
+    const chosenExplanation = typeof result.explanation === 'string' ? result.explanation : '';
+    const correctExplanation = typeof correctAnswer?.explanation === 'string' ? correctAnswer.explanation : '';
+    return {
+      questionId: currentQuestion.id,
+      answerId: selected?.id,
+      isCorrect,
+      explanation: chosenExplanation,
+      correctAnswerId: correctAnswer?.id ?? fallbackCorrect?.id ?? null,
+      correctAnswerText: correctAnswer?.text ?? fallbackCorrect?.text ?? '',
+      pearlText: correctExplanation || (isCorrect ? chosenExplanation : '') || fallbackCorrect?.description || '',
+      xpGain: isCorrect ? 50 : 10,
+    };
+  }
+
+  if (typeof selected?.is_correct === 'boolean') {
+    const isCorrect = selected.is_correct;
+    const chosenExplanation = typeof selected?.description === 'string' ? selected.description : '';
+    return {
+      questionId: currentQuestion.id,
+      answerId: selected?.id,
+      isCorrect,
+      explanation: chosenExplanation,
+      correctAnswerId: fallbackCorrect?.id ?? null,
+      correctAnswerText: fallbackCorrect?.text ?? '',
+      pearlText: fallbackCorrect?.description || (isCorrect ? chosenExplanation : ''),
+      xpGain: isCorrect ? 50 : 10,
+    };
+  }
+
+  return null;
+};
+
 const V2Examen = () => {
   const { identificador } = useParams();
   const location = useLocation();
@@ -19,6 +67,10 @@ const V2Examen = () => {
   // Session state
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [showFeedback, setShowFeedback] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const [gradedAnswers, setGradedAnswers] = useState({});
+  const [submittingAnswer, setSubmittingAnswer] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [xpEarned, setXpEarned] = useState(0);
   const [totalXp, setTotalXp] = useState(0);
@@ -27,6 +79,7 @@ const V2Examen = () => {
   const [timeElapsed, setTimeElapsed] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const timerRef = useRef(null);
+  const submittingRef = useRef(false);
   
   // User info for future features (user id used in session summary navigation)
   const user = Auth.getUserInfo();
@@ -88,65 +141,73 @@ const V2Examen = () => {
 
   // Handle answer selection
   const handleSelectAnswer = useCallback((questionIndex, answerIndex) => {
-    if (showFeedback) return;
-    
+    if (showFeedback || submittingAnswer) return;
+
     setSelectedAnswers(prev => ({
       ...prev,
       [questionIndex]: answerIndex
     }));
-  }, [showFeedback]);
+    setSubmitError(null);
+  }, [showFeedback, submittingAnswer]);
 
-  // Handle answer submission
+  // Handle answer submission: grade and show feedback from the server response.
   const handleSubmitAnswer = useCallback(async () => {
     const selectedAnswer = selectedAnswers[currentQuestionIndex];
-    if (selectedAnswer === undefined || !caso) return;
+    if (selectedAnswer === undefined || !caso || submittingRef.current) return;
 
     const currentQuestion = caso.questions[currentQuestionIndex];
-    const selected = currentQuestion.answers[selectedAnswer];
-    const isCorrect = Boolean(selected?.is_correct);
+    const selected = currentQuestion?.answers?.[selectedAnswer];
+    if (!currentQuestion || !selected) return;
 
-    // Calculate XP
-    const xpGain = isCorrect ? 50 : 10;
-    setXpEarned(prev => prev + xpGain);
-    setTotalXp(prev => prev + xpGain);
-
-    // Send answer to backend (POST /user_answers espera { user_answers: [{ question_id, answer_id }] })
+    submittingRef.current = true;
+    setSubmittingAnswer(true);
+    setSubmitError(null);
     try {
-      await ExamService.sendAnswers({
+      const response = await ExamService.sendAnswers({
         user_answers: [{ question_id: currentQuestion.id, answer_id: selected.id }],
       });
+      const nextFeedback = buildAnswerFeedback(response, currentQuestion, selected);
+      if (!nextFeedback) {
+        throw new Error('La respuesta no incluye resultado de calificación.');
+      }
+      setFeedback(nextFeedback);
+      setGradedAnswers(prev => ({ ...prev, [currentQuestion.id]: nextFeedback }));
+      setXpEarned(prev => prev + nextFeedback.xpGain);
+      setTotalXp(prev => prev + nextFeedback.xpGain);
+      setShowFeedback(true);
+      setIsTimerRunning(false);
     } catch (err) {
       console.error('Error sending answer:', err);
+      setSubmitError('No se pudo registrar tu respuesta. Revisa tu conexión e intenta de nuevo.');
+    } finally {
+      submittingRef.current = false;
+      setSubmittingAnswer(false);
     }
-
-    setShowFeedback(true);
-    setIsTimerRunning(false);
-  }, [selectedAnswers, currentQuestionIndex, caso, timeElapsed]);
+  }, [selectedAnswers, currentQuestionIndex, caso]);
 
   // Handle next question / finish
   const handleNext = useCallback(() => {
     if (currentQuestionIndex < caso.questions.length - 1) {
       setCurrentQuestionIndex(prev => prev + 1);
       setShowFeedback(false);
+      setFeedback(null);
+      setSubmitError(null);
       setIsTimerRunning(true);
     } else {
-      // Navigate to session summary
+      // Navigate to session summary using server-graded results.
       history.push({
         pathname: '/simulacro/resumen',
         state: {
           casoId: caso.id,
           totalQuestions: caso.questions.length,
-          correctAnswers: Object.entries(selectedAnswers).filter(([qIdx, ansIdx]) => {
-            const question = caso.questions[qIdx];
-            return question?.answers[ansIdx]?.is_correct;
-          }).length,
+          correctAnswers: Object.values(gradedAnswers).filter((item) => item?.isCorrect).length,
           xpEarned: totalXp,
           timeElapsed,
           userId: user?.id
         }
       });
     }
-  }, [currentQuestionIndex, caso, selectedAnswers, totalXp, timeElapsed, user, history]);
+  }, [currentQuestionIndex, caso, gradedAnswers, totalXp, timeElapsed, user, history]);
 
   // Skip / Exit session
   const handleExit = useCallback(() => {
@@ -169,7 +230,7 @@ const V2Examen = () => {
     const key = e.key.toLowerCase();
 
     // Select answer options (1-4 or A-D)
-    if (!showFeedback) {
+    if (!showFeedback && !submittingAnswer) {
       const optionKeys = ['1', '2', '3', '4'];
       const alphaKeys = ['a', 'b', 'c', 'd'];
 
@@ -251,9 +312,9 @@ const V2Examen = () => {
   }
   
   const selectedAnswer = selectedAnswers[currentQuestionIndex];
-  const isCurrentCorrect = currentQuestion?.answers[selectedAnswer]?.is_correct;
-  const correctAnswer = currentQuestion.answers.find((answer) => answer.is_correct);
-  const pearlText = correctAnswer?.description || '';
+  const isCurrentCorrect = Boolean(feedback?.isCorrect);
+  const correctAnswerId = feedback?.correctAnswerId ?? null;
+  const pearlText = feedback?.pearlText || '';
 
   return (
     <div className='v2-page-container'>
@@ -322,6 +383,8 @@ const V2Examen = () => {
           {showFeedback && (
             <div 
               className='v2-card-tonal' 
+              role='status'
+              aria-live='polite'
               style={{ 
                 padding: '8px 16px',
                 display: 'flex',
@@ -340,6 +403,9 @@ const V2Examen = () => {
                 {isCurrentCorrect ? 'check_circle' : 'cancel'}
               </i>
               <span className='v2-label-large'>
+                {isCurrentCorrect ? 'Correcto' : 'Incorrecto'}
+              </span>
+              <span className='v2-label-large'>
                 {isCurrentCorrect ? '+50 XP' : '+10 XP'}
               </span>
             </div>
@@ -350,7 +416,9 @@ const V2Examen = () => {
         <div className='v2-flex-col v2-gap-12'>
           {currentQuestion.answers.map((resp, rIdx) => {
             const isSelected = selectedAnswer === rIdx;
-            const isCorrectAnswer = resp.is_correct;
+            const isCorrectAnswer = correctAnswerId != null
+              ? resp.id === correctAnswerId
+              : Boolean(resp.is_correct);
             
             let borderColor = 'var(--md-sys-color-outline-variant)';
             let bgColor = 'transparent';
@@ -386,8 +454,8 @@ const V2Examen = () => {
             return (
               <button
                 key={rIdx}
-                onClick={() => !showFeedback && handleSelectAnswer(currentQuestionIndex, rIdx)}
-                disabled={showFeedback}
+                onClick={() => !showFeedback && !submittingAnswer && handleSelectAnswer(currentQuestionIndex, rIdx)}
+                disabled={showFeedback || submittingAnswer}
                 className='v2-card-outlined'
                 aria-label={`Opción ${String.fromCharCode(65 + rIdx)} (atajo: ${shortcut}): ${resp.text}${showFeedback ? (isCorrectAnswer ? ' - Correcta' : (isSelected ? ' - Incorrecta' : '')) : ''}`}
                 title={`Atajo: ${shortcut} o ${String.fromCharCode(65 + rIdx)}`}
@@ -435,15 +503,36 @@ const V2Examen = () => {
         <div className='v2-mt-40'>
           {!showFeedback ? (
             <div className='v2-text-right'>
+              {submitError && (
+                <div
+                  className='v2-card-outlined v2-bg-error-container v2-mb-16'
+                  role='alert'
+                  style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', textAlign: 'left' }}
+                >
+                  <i className='material-icons v2-text-error' aria-hidden='true'>error_outline</i>
+                  <span className='v2-body-medium v2-flex-1'>{submitError}</span>
+                  <button
+                    type='button'
+                    className='v2-btn-filled v2-btn-sm'
+                    onClick={handleSubmitAnswer}
+                    disabled={submittingAnswer || selectedAnswer === undefined}
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              )}
               <button
                 className='v2-btn-filled v2-btn-h-56'
                 style={{ padding: '0 40px' }}
                 onClick={handleSubmitAnswer}
-                disabled={selectedAnswer === undefined}
+                disabled={selectedAnswer === undefined || submittingAnswer}
                 aria-label='Confirmar respuesta (atajo: Enter)'
                 title='Atajo: Enter'
               >
-                Confirmar Respuesta <span className='v2-opacity-50' style={{ fontSize: '0.8em', marginLeft: '4px' }}>[Enter]</span>
+                {submittingAnswer ? 'Enviando respuesta…' : 'Confirmar Respuesta'}{' '}
+                {!submittingAnswer && (
+                  <span className='v2-opacity-50' style={{ fontSize: '0.8em', marginLeft: '4px' }}>[Enter]</span>
+                )}
                 <i className='material-icons' aria-hidden='true'>check_circle</i>
               </button>
               {selectedAnswer === undefined && (
@@ -476,6 +565,16 @@ const V2Examen = () => {
                     </button>
                   )}
                 </div>
+                {feedback?.correctAnswerText && (
+                  <p className='v2-body-large v2-mb-12'>
+                    <strong>Respuesta correcta:</strong> {feedback.correctAnswerText}
+                  </p>
+                )}
+                {!feedback?.isCorrect && feedback?.explanation && (
+                  <p className='v2-body-medium v2-opacity-80 v2-mb-12'>
+                    <strong>Tu respuesta:</strong> {feedback.explanation}
+                  </p>
+                )}
                 <p className='v2-body-large v2-line-height-relaxed'>
                   {pearlText || 'Próximamente'}
                 </p>

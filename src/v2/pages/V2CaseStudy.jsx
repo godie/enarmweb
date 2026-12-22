@@ -60,6 +60,13 @@ const V2CaseStudy = () => {
     if (!caseData) return null;
 
     const questions = Array.isArray(caseData.questions) ? caseData.questions : [];
+    const hasRevealedSolution = questions.some((question) => (
+        Array.isArray(question.answers)
+        && question.answers.some((answer) => (
+            typeof answer.is_correct === 'boolean'
+            || (typeof answer.description === 'string' && answer.description !== '')
+        ))
+    ));
 
     return (
         <div className='v2-page-container'>
@@ -90,6 +97,11 @@ const V2CaseStudy = () => {
 
                     <section>
                         <h2 className='v2-title-large v2-mb-16'>Revisión de Preguntas</h2>
+                        {questions.length > 0 && !hasRevealedSolution && (
+                            <p className='v2-body-medium v2-opacity-70 v2-mb-16'>
+                                Las respuestas correctas y explicaciones se revelan después de responder cada pregunta en práctica o simulacro.
+                            </p>
+                        )}
                         {questions.length === 0 ? (
                             <div className='v2-card v2-text-center'>
                                 <p className='v2-body-medium v2-opacity-70 v2-m-0'>Este caso aún no tiene preguntas.</p>
@@ -107,33 +119,36 @@ const V2CaseStudy = () => {
                                                 <p className='v2-body-medium v2-opacity-70 v2-m-0'>Sin respuestas registradas.</p>
                                             ) : (
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                                    {answers.map((answer) => (
-                                                        <div
-                                                            key={answer.id}
-                                                            style={{
-                                                                padding: '8px 12px',
-                                                                borderRadius: '8px',
-                                                                backgroundColor: answer.is_correct ? 'var(--v2-primary-tint)' : 'transparent',
-                                                                border: '1px solid var(--md-sys-color-outline-variant)'
-                                                            }}
-                                                        >
-                                                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
-                                                                <span className="v2-body-medium">{answer.text}</span>
-                                                                {answer.is_correct && (
-                                                                    <span className="v2-label-small v2-text-primary v2-flex-align-center v2-gap-4">
-                                                                        <i className="material-icons" style={{ fontSize: '18px' }} aria-hidden='true'>check_circle</i>
-                                                                        Respuesta correcta
-                                                                    </span>
+                                                    {answers.map((answer) => {
+                                                        const isRevealedCorrect = answer.is_correct === true;
+                                                        return (
+                                                            <div
+                                                                key={answer.id}
+                                                                style={{
+                                                                    padding: '8px 12px',
+                                                                    borderRadius: '8px',
+                                                                    backgroundColor: isRevealedCorrect ? 'var(--v2-primary-tint)' : 'transparent',
+                                                                    border: '1px solid var(--md-sys-color-outline-variant)'
+                                                                }}
+                                                            >
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
+                                                                    <span className="v2-body-medium">{answer.text}</span>
+                                                                    {isRevealedCorrect && (
+                                                                        <span className="v2-label-small v2-text-primary v2-flex-align-center v2-gap-4">
+                                                                            <i className="material-icons" style={{ fontSize: '18px' }} aria-hidden='true'>check_circle</i>
+                                                                            Respuesta correcta
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                {isRevealedCorrect && answer.description && (
+                                                                    <div className="v2-card" style={{ backgroundColor: 'var(--md-sys-color-surface-variant)', padding: '12px', marginTop: '8px' }}>
+                                                                        <div className="v2-label-small" style={{ marginBottom: '4px', fontWeight: 'bold' }}>EXPLICACIÓN</div>
+                                                                        <p className="v2-body-small" style={{ margin: 0 }}>{answer.description}</p>
+                                                                    </div>
                                                                 )}
                                                             </div>
-                                                            {answer.is_correct && answer.description && (
-                                                                <div className="v2-card" style={{ backgroundColor: 'var(--md-sys-color-surface-variant)', padding: '12px', marginTop: '8px' }}>
-                                                                    <div className="v2-label-small" style={{ marginBottom: '4px', fontWeight: 'bold' }}>EXPLICACIÓN</div>
-                                                                    <p className="v2-body-small" style={{ margin: 0 }}>{answer.description}</p>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </div>
                                             )}
                                         </div>
