@@ -1,6 +1,3 @@
-
-import PropTypes from 'prop-types';
-
 const CustomIcon = ({
   children, // Icon name e.g., 'add', 'menu'
   className = '',
@@ -30,14 +27,6 @@ const CustomIcon = ({
       {children}
     </i>
   );
-};
-
-CustomIcon.propTypes = {
-  children: PropTypes.string.isRequired, // Icon name
-  className: PropTypes.string,
-  size: PropTypes.oneOf(['tiny', 'small', 'medium', 'large']),
-  left: PropTypes.bool,
-  right: PropTypes.bool,
 };
 
 export default CustomIcon;

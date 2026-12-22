@@ -1,5 +1,4 @@
 import { useEffect, useCallback } from 'react';
-import PropTypes from 'prop-types';
 import { useLocation } from 'react-router-dom';
 import { createLocation } from 'history';
 
@@ -184,11 +183,6 @@ const GoogleTagManager = ({ gtmId }) => {
   }, [gtmId, isResetRoute]);
 
   return null;
-};
-
-
-GoogleTagManager.propTypes = {
-  gtmId: PropTypes.string.isRequired
 };
 
 // Hook para enviar eventos a GTM

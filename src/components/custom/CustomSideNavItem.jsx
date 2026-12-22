@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import PropTypes from 'prop-types';
 
 const CustomSideNavItem = ({
   children,
@@ -46,17 +45,6 @@ const CustomSideNavItem = ({
       )}
     </li>
   );
-};
-
-CustomSideNavItem.propTypes = {
-  children: PropTypes.node,
-  href: PropTypes.string,
-  to: PropTypes.string,
-  className: PropTypes.string,
-  divider: PropTypes.bool,
-  subheader: PropTypes.bool,
-  onClick: PropTypes.func,
-  icon: PropTypes.string
 };
 
 export default CustomSideNavItem;

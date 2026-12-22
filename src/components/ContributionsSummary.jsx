@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import { CustomTable, CustomPreloader, CustomButton } from './custom';
 
 const STATUS_LABELS = {
@@ -54,13 +53,6 @@ const ContributionsSummary = ({ loading, contributions, especialidadesMap, onVie
             )}
         </div>
     );
-};
-
-ContributionsSummary.propTypes = {
-    loading: PropTypes.bool.isRequired,
-    contributions: PropTypes.array.isRequired,
-    especialidadesMap: PropTypes.instanceOf(Map).isRequired,
-    onViewAll: PropTypes.func.isRequired,
 };
 
 export default ContributionsSummary;

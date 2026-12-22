@@ -1,6 +1,3 @@
-
-import PropTypes from 'prop-types';
-
 const CustomPagination = ({
   items, // Total number of pages
   activePage = 1,
@@ -124,17 +121,6 @@ const PageNumbers = ({ items, activePage, maxButtons, onSelect }) => {
     );
   }
   return pageNumbers;
-};
-
-
-CustomPagination.propTypes = {
-  items: PropTypes.number.isRequired, // Total number of pages
-  activePage: PropTypes.number,
-  onSelect: PropTypes.func,
-  maxButtons: PropTypes.number,
-  className: PropTypes.string,
-  leftBtn: PropTypes.node,
-  rightBtn: PropTypes.node,
 };
 
 export default CustomPagination;

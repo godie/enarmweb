@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import PropTypes from 'prop-types';
 
 const CustomCheckbox = ({
   id,
@@ -104,26 +103,6 @@ const CustomCheckbox = ({
   }
 
   return checkboxContent;
-};
-
-CustomCheckbox.propTypes = {
-  id: PropTypes.string.isRequired,
-  label: PropTypes.string.isRequired,
-  checked: PropTypes.bool,
-  onChange: PropTypes.func,
-  disabled: PropTypes.bool,
-  className: PropTypes.string, // For the input element
-  labelClassName: PropTypes.string, // For the label element
-  indeterminate: PropTypes.bool,
-  value: PropTypes.string, // HTML value attribute for the checkbox
-  s: PropTypes.number,
-  m: PropTypes.number,
-  l: PropTypes.number,
-  xl: PropTypes.number,
-  offset: PropTypes.string,
-  required: PropTypes.bool,
-  helperText: PropTypes.string,
-  wrapperClassName: PropTypes.string,
 };
 
 export default CustomCheckbox;

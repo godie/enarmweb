@@ -1,5 +1,3 @@
-import PropTypes from 'prop-types';
-
 /**
  * CustomProgressBar component
  *
@@ -40,16 +38,6 @@ const CustomProgressBar = ({
       ></div>
     </div>
   );
-};
-
-CustomProgressBar.propTypes = {
-  progress: PropTypes.number,
-  color: PropTypes.string,
-  wrapperColor: PropTypes.string,
-  className: PropTypes.string,
-  style: PropTypes.object,
-  height: PropTypes.string,
-  'aria-label': PropTypes.string,
 };
 
 export default CustomProgressBar;

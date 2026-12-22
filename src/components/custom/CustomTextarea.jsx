@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import PropTypes from 'prop-types';
 import { Forms, CharacterCounter } from '@materializecss/materialize';
 
 const TEXTAREA_STYLE = {
@@ -119,24 +118,6 @@ const CustomTextarea = ({
       {helperText && <span className="helper-text">{helperText}</span>}
     </div>
   );
-};
-
-CustomTextarea.propTypes = {
-  id: PropTypes.string.isRequired,
-  label: PropTypes.string,
-  value: PropTypes.string,
-  onChange: PropTypes.func,
-  disabled: PropTypes.bool,
-  className: PropTypes.string,
-  textareaClassName: PropTypes.string,
-  icon: PropTypes.string,
-  iconClassName: PropTypes.string,
-  s: PropTypes.number,
-  m: PropTypes.number,
-  l: PropTypes.number,
-  xl: PropTypes.number,
-  offset: PropTypes.string,
-  helperText: PropTypes.string,
 };
 
 export default CustomTextarea;

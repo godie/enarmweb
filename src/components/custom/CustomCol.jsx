@@ -1,5 +1,3 @@
-import PropTypes from 'prop-types';
-
 const CustomCol = ({
   children,
   className = '',
@@ -56,18 +54,6 @@ const CustomCol = ({
       {children}
     </div>
   );
-};
-
-CustomCol.propTypes = {
-  children: PropTypes.node,
-  className: PropTypes.string,
-  s: PropTypes.number,
-  m: PropTypes.number,
-  l: PropTypes.number,
-  xl: PropTypes.number,
-  offset: PropTypes.string, // e.g., "s2", "s2 m3"
-  push: PropTypes.string,
-  pull: PropTypes.string,
 };
 
 export default CustomCol;

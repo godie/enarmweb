@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import PropTypes from 'prop-types';
 
 /**
  * Component to render Facebook Comments plugin
@@ -15,9 +14,9 @@ import PropTypes from 'prop-types';
 export default function FacebookComments({
   appId,
   href,
-  numPosts,
-  width,
-  locale,
+  numPosts = 5,
+  width = '',
+  locale = 'es_LA',
   version = 'v23.0'
 }) {
   useEffect(() => {
@@ -64,19 +63,3 @@ export default function FacebookComments({
     </div>
   );
 }
-
-FacebookComments.propTypes = {
-  appId: PropTypes.string.isRequired,
-  href: PropTypes.string.isRequired,
-  numPosts: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  width: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  locale: PropTypes.string,
-  version: PropTypes.string
-};
-
-FacebookComments.defaultProps = {
-  numPosts: 5,
-  width: '',
-  locale: 'es_LA',
-  version: 'v23.0'
-};
