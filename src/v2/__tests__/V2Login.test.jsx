@@ -67,6 +67,16 @@ describe('V2Login', () => {
     expect(screen.queryByRole('button', { name: /Iniciar sesión con Facebook/i })).toBeNull();
   });
 
+  it('shows the message passed in route state after password change', () => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { message: 'Contraseña actualizada, inicia sesión de nuevo' } }]}>
+        <V2Login />
+      </MemoryRouter>
+    );
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Contraseña actualizada, inicia sesión de nuevo');
+  });
+
   it('shows divider between social and email login', () => {
     render(
       <MemoryRouter>
@@ -185,6 +195,24 @@ describe('V2Login', () => {
     consoleSpy.mockRestore();
   });
 
+  it('shows a friendly rate limit message when Google login returns 429', async () => {
+    const googleCredential = 'header.eyJzdWIiOiJmYWtlLWdvb2dsZS1pZCIsImVtYWlsIjoiZmFrZUBleGFtcGxlLmNvbSIsIm5hbWUiOiJGYWtlIn0=.sig';
+    UserService.googleLogin.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'Retry-After': '20' }, data: { error: 'Too Many Requests' } }
+    });
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+    await act(async () => { callback({ credential: googleCredential }); });
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
+      'Error',
+      'Demasiados intentos, espera un momento e intenta de nuevo en 20 segundos.'
+    ));
+    expect(alertError).not.toHaveBeenCalledWith('Error', 'No se pudo iniciar sesión con Google');
+  });
+
   it('shows password toggle button', () => {
     render(
       <MemoryRouter>
@@ -198,6 +226,22 @@ describe('V2Login', () => {
     fireEvent.click(toggleButton);
     const hideButton = screen.getByRole('button', { name: /Ocultar contraseña/i });
     expect(hideButton).toBeDefined();
+  });
+
+  it('shows a friendly rate limit message with retry seconds on 429', async () => {
+    UserService.login.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'Retry-After': '15' }, data: { error: 'Too Many Requests' } }
+    });
+    render(<MemoryRouter><V2Login /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText('Correo o usuario'), { target: { value: 'test@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'password123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
+      'Error!',
+      'Demasiados intentos, espera un momento e intenta de nuevo en 15 segundos.'
+    ));
+    expect(alertError).not.toHaveBeenCalledWith('Error!', 'Too Many Requests');
   });
 
   it('has forgot password link', () => {

@@ -5,6 +5,7 @@ import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import Util from '../../commons/Util';
 import { normalizePreferences } from '../utils/preferences';
+import { getRateLimitMessage } from '../utils/errorMessages';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
@@ -16,6 +17,8 @@ const formatDate = (value) => {
 };
 
 const extractApiError = (err, fallback) => {
+    const rateLimitMessage = getRateLimitMessage(err);
+    if (rateLimitMessage) return rateLimitMessage;
     const stringsOf = (value) => (Array.isArray(value) ? value : [value])
         .filter((item) => typeof item === 'string' && item.trim())
         .map((item) => item.trim().slice(0, 200));
@@ -65,6 +68,7 @@ const isSessionCurrent = (session) => {
 };
 
 const SESSION_CHANGED_MESSAGE = 'Tu sesión cambió. Recarga la página antes de continuar.';
+const PASSWORD_CHANGED_LOGIN_MESSAGE = 'Contraseña actualizada, inicia sesión de nuevo';
 
 const validateNewPassword = (currentPassword, newPassword, confirmation) => {
     if (!currentPassword || !newPassword || !confirmation) {
@@ -95,7 +99,7 @@ const V2Profile = () => {
         }
     }, []);
     const [user, setUser] = useState(initialUser);
-    const [viewSession] = useState(() => ({ id: initialUser?.id, token: readToken() }));
+    const [viewSession, setViewSession] = useState(() => ({ id: initialUser?.id, token: readToken() }));
     const [preferences, setPreferences] = useState(() => normalizePreferences(initialUser.preferences));
     const [categories, setCategories] = useState([]);
     const [categoriesError, setCategoriesError] = useState(null);
@@ -355,13 +359,26 @@ const V2Profile = () => {
         setPasswordError(null);
         setPasswordSuccess(null);
         try {
-            await UserService.changePassword({
+            const response = await UserService.changePassword({
                 current_password: currentPassword,
                 password: newPassword,
                 password_confirmation: confirmPassword,
             });
             if (mountedRef.current && isSessionCurrent(session)) {
-                setPasswordSuccess('Contraseña actualizada.');
+                const newToken = typeof response?.data?.token === 'string'
+                    ? response.data.token.trim()
+                    : '';
+                if (newToken) {
+                    Auth.authenticateUser(newToken);
+                    setViewSession({ id: session.id, token: newToken });
+                    setPasswordSuccess('Contraseña actualizada.');
+                } else {
+                    Auth.deauthenticateUser();
+                    history.push({
+                        pathname: '/login',
+                        state: { message: PASSWORD_CHANGED_LOGIN_MESSAGE },
+                    });
+                }
             }
         } catch (err) {
             if (mountedRef.current && isSessionCurrent(session)) {

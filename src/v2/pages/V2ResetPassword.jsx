@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useHistory, useLocation, Link } from 'react-router-dom';
 import PasswordService from '../../services/PasswordService';
+import { getRateLimitMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -69,7 +70,7 @@ const V2ResetPassword = () => {
       setDone(true);
     } catch (err) {
       console.error('Error resetting password', { status: err?.response?.status ?? 'network_error' });
-      setError(err.response?.data?.error || 'No pudimos restablecer tu contraseña. Intenta más tarde.');
+      setError(getRateLimitMessage(err) || err.response?.data?.error || 'No pudimos restablecer tu contraseña. Intenta más tarde.');
     } finally {
       setLoading(false);
     }

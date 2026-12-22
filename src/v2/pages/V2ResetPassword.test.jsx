@@ -89,6 +89,24 @@ describe('V2ResetPassword', () => {
     expect(await screen.findByText(/Contraseña actualizada/i)).toBeTruthy();
   });
 
+  it('shows a friendly rate limit message with retry seconds on 429', async () => {
+    PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
+    PasswordService.resetPassword.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'retry-after': '30' }, data: { error: 'Too Many Requests' } },
+    });
+
+    renderAt();
+    await waitFor(() => screen.getByLabelText(/Nueva contraseña/i));
+    fireEvent.change(screen.getByLabelText(/Nueva contraseña/i), { target: { value: 'nueva123' } });
+    fireEvent.change(screen.getByLabelText(/Confirma tu contraseña/i), { target: { value: 'nueva123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar contraseña/i }));
+
+    expect(await screen.findByText(
+      'Demasiados intentos, espera un momento e intenta de nuevo en 30 segundos.'
+    )).toBeTruthy();
+    expect(screen.queryByText('Too Many Requests')).toBeNull();
+  });
+
   it('reads the token from the URL fragment and clears browser history on mount', async () => {
     PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
