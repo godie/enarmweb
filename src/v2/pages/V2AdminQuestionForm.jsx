@@ -90,6 +90,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
   const [caseSearch, setCaseSearch] = useState('');
   const [caseSuggestions, setCaseSuggestions] = useState([]);
   const [searchingCases, setSearchingCases] = useState(false);
+  const [caseSearchCompleted, setCaseSearchCompleted] = useState(false);
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState(null);
@@ -126,6 +127,8 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       setFormError(null);
       setCaseSearch('');
       setCaseSuggestions([]);
+      setSearchingCases(false);
+      setCaseSearchCompleted(false);
       isDirtyRef.current = false;
     } catch (err) {
       console.error('Error loading question:', err?.response?.status ?? err?.message ?? 'sin estado');
@@ -156,15 +159,18 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     let cancelled = false;
     const timeoutId = setTimeout(async () => {
       if (cancelled) return;
-      setSearchingCases(true);
       try {
         const response = await ExamService.getClinicalCases(1, { q: term });
         if (cancelled) return;
         const cases = Array.isArray(response?.data?.clinical_cases) ? response.data.clinical_cases : [];
         setCaseSuggestions(cases.slice(0, 8));
+        setCaseSearchCompleted(true);
       } catch (err) {
         console.error('Error searching clinical cases:', err?.response?.status ?? err?.message ?? 'sin estado');
-        if (!cancelled) setCaseSuggestions([]);
+        if (!cancelled) {
+          setCaseSuggestions([]);
+          setCaseSearchCompleted(false);
+        }
       } finally {
         if (!cancelled) setSearchingCases(false);
       }
@@ -237,7 +243,8 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     const value = event.target.value;
     setCaseSearch(value);
     setCaseSuggestions([]);
-    if (value.trim().length < 2) setSearchingCases(false);
+    setCaseSearchCompleted(false);
+    setSearchingCases(value.trim().length >= 2);
     setFormError(null);
   };
 
@@ -254,6 +261,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     setCaseSearch('');
     setCaseSuggestions([]);
     setSearchingCases(false);
+    setCaseSearchCompleted(false);
     setFormError(null);
   };
 
@@ -268,6 +276,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     setCaseSearch('');
     setCaseSuggestions([]);
     setSearchingCases(false);
+    setCaseSearchCompleted(false);
     setFormError(null);
   };
 
@@ -426,6 +435,8 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     : (isEdit ? 'Editar pregunta' : 'Nueva pregunta');
   const correctCount = getCorrectCount(form);
   const hasInvalidLoadedKey = form.id > 0 && correctCount !== 1;
+  const hasCaseSearchTerm = !hasClinicalCase && caseSearch.trim().length >= 2;
+  const showCaseEmptyState = hasCaseSearchTerm && !searchingCases && caseSearchCompleted && caseSuggestions.length === 0;
 
   return (
     <div className='v2-page-container v2-page-wide v2-case-editor'>
@@ -543,27 +554,43 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
                     disabled={readOnly}
                     placeholder='Buscar caso por nombre'
                     autoComplete='off'
+                    aria-autocomplete='list'
+                    aria-controls='question-case-suggestions'
+                    aria-expanded={Boolean(!readOnly && (searchingCases || caseSuggestions.length > 0 || showCaseEmptyState))}
                   />
                   <p className='v2-body-small v2-opacity-70 v2-mt-8 v2-mb-0'>
                     Escribe 2 o más letras para buscar un caso clínico.
                   </p>
-                  {!readOnly && (searchingCases || caseSuggestions.length > 0) && (
-                    <div className='v2-case-editor-case-suggestions'>
-                      {searchingCases ? (
-                        <p className='v2-body-small v2-opacity-70 v2-p-12 v2-m-0'>Buscando casos…</p>
-                      ) : (
-                        caseSuggestions.map((clinicalCase) => (
+                  {!readOnly && hasCaseSearchTerm && (searchingCases || showCaseEmptyState) && (
+                    <p
+                      id='question-case-status'
+                      className='v2-body-small v2-opacity-70 v2-mt-8 v2-mb-0'
+                      role='status'
+                      aria-live='polite'
+                    >
+                      {searchingCases ? 'Buscando casos…' : 'No se encontraron casos clínicos.'}
+                    </p>
+                  )}
+                  {!readOnly && !searchingCases && caseSuggestions.length > 0 && (
+                    <ul
+                      id='question-case-suggestions'
+                      className='v2-case-editor-case-suggestions'
+                      role='listbox'
+                      aria-label='Casos clínicos encontrados'
+                    >
+                      {caseSuggestions.map((clinicalCase) => (
+                        <li key={clinicalCase.id} role='none'>
                           <button
-                            key={clinicalCase.id}
                             type='button'
+                            role='option'
                             className='v2-case-editor-case-option'
                             onClick={() => selectClinicalCase(clinicalCase)}
                           >
                             {clinicalCase.name}
                           </button>
-                        ))
-                      )}
-                    </div>
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </>
               )}
@@ -607,7 +634,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
                       name={hasInvalidLoadedKey ? `question-correct-${answerIndex}` : 'question-correct'}
                       checked={Boolean(answer.is_correct)}
                       onChange={() => setCorrectAnswer(answerIndex)}
-                      onClick={hasInvalidLoadedKey ? () => setCorrectAnswer(answerIndex) : undefined}
+                      onClick={hasInvalidLoadedKey && answer.is_correct ? () => setCorrectAnswer(answerIndex) : undefined}
                       disabled={readOnly}
                     />
                     <span>¿Es la respuesta correcta?</span>

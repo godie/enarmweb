@@ -3423,7 +3423,9 @@ button:focus-visible,
 .v2-case-editor-case-suggestions {
   display: flex;
   flex-direction: column;
-  margin-top: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
   border-radius: var(--md-sys-shape-corner-medium);
   background-color: var(--md-sys-color-surface);
   box-shadow: var(--v2-shadow-1);

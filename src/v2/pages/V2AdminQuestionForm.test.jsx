@@ -153,8 +153,10 @@ describe('V2AdminQuestionForm', () => {
     const search = screen.getByLabelText(/Caso clínico asociado/i);
     fireEvent.change(search, { target: { value: 'Caso clínico' } });
 
-    const option = await screen.findByRole('button', { name: /Caso clínico mock/i }, { timeout: 3000 });
+    const listbox = await screen.findByRole('listbox', { name: 'Casos clínicos encontrados' }, { timeout: 3000 });
+    const option = await screen.findByRole('option', { name: /Caso clínico mock/i });
     expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { q: 'Caso clínico' });
+    expect(listbox).toBeTruthy();
     fireEvent.click(option);
 
     expect(screen.getByText(/Especialidad heredada: Pediatría/i)).toBeTruthy();
@@ -169,13 +171,29 @@ describe('V2AdminQuestionForm', () => {
     expect(screen.getByLabelText(/Caso clínico asociado/i)).toHaveValue('');
   });
 
+  it('shows an honest empty state after case search returns no results', async () => {
+    ExamService.getClinicalCases.mockResolvedValueOnce({ data: { clinical_cases: [] } });
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+    const search = screen.getByLabelText(/Caso clínico asociado/i);
+    fireEvent.change(search, { target: { value: 'zz' } });
+
+    const emptyStatus = await screen.findByText('No se encontraron casos clínicos.');
+    expect(emptyStatus.getAttribute('role')).toBe('status');
+    expect(emptyStatus.getAttribute('aria-live')).toBe('polite');
+    expect(screen.queryByRole('listbox')).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'z' } });
+    expect(screen.queryByText('No se encontraron casos clínicos.')).toBeNull();
+  });
+
   it('saves a new question associated to a clinical case with category_id null', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Nueva pregunta' });
     await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
     fireEvent.change(screen.getByLabelText(/Texto de la pregunta/i), { target: { value: '¿Pregunta asociada?' } });
     fireEvent.change(screen.getByLabelText(/Caso clínico asociado/i), { target: { value: 'Caso clínico' } });
-    fireEvent.click(await screen.findByRole('button', { name: /Caso clínico mock/i }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole('option', { name: /Caso clínico mock/i }, { timeout: 3000 }));
     const answers = screen.getAllByLabelText(/^Respuesta \d+ \*$/);
     answers.forEach((input, index) => fireEvent.change(input, { target: { value: `Respuesta ${index + 1}` } }));
     fireEvent.click(screen.getAllByLabelText('¿Es la respuesta correcta?')[1]);

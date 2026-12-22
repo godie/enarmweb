@@ -538,7 +538,7 @@ test.describe('E2E tanda4: admin solo lectura', () => {
         await page.locator('#question-text').fill('¿Pregunta mock?');
         await expect(page.getByText('15 / 1000 caracteres')).toBeVisible();
         await page.locator('#question-case-search').fill('Caso clínico');
-        await page.getByRole('button', { name: 'Caso clínico mock' }).click();
+        await page.getByRole('option', { name: 'Caso clínico mock' }).click();
         await expect(page.locator('.v2-case-editor-case-name')).toHaveText('Caso clínico mock');
         await expect(page.locator('#question-category')).toHaveValue('2');
         await expect(page.locator('#question-category')).toBeDisabled();
