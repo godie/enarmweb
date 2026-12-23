@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ClinicalReviewService from '../../services/ClinicalReviewService';
+import Auth from '../../modules/Auth';
 import V2AdminDialog from '../components/V2AdminDialog';
 import '../styles/v2-theme.css';
 import '../styles/v2-admin-revision-clinica.css';
 
-const DRAFT_KEY = 'enarm_revision_clinica_draft_v1';
+const DRAFT_KEY_PREFIX = 'enarm_revision_clinica_draft_v1';
 const EMPTY_COUNTS = { pending: 0, published: 0, rejected: 0 };
 const STATUS_OPTIONS = [
     { status: 'pending', label: 'Pendientes' },
@@ -17,9 +18,15 @@ const STATUS_LABELS = {
     rejected: 'Rechazado',
 };
 
+const draftStorageKey = () => {
+    const user = Auth.getUserInfo();
+    const scope = user?.id ?? user?.username ?? 'anon';
+    return `${DRAFT_KEY_PREFIX}:${scope}`;
+};
+
 const loadDrafts = () => {
     try {
-        const parsed = JSON.parse(window.localStorage.getItem(DRAFT_KEY) || '{}');
+        const parsed = JSON.parse(window.localStorage.getItem(draftStorageKey()) || '{}');
         return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     } catch {
         return {};
@@ -62,7 +69,7 @@ const V2AdminRevisionClinica = () => {
 
     useEffect(() => {
         try {
-            window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draftsByCase));
+            window.localStorage.setItem(draftStorageKey(), JSON.stringify(draftsByCase));
         } catch {
             // El borrador local es una ayuda; si el navegador lo bloquea, la revisión sigue funcionando.
         }
@@ -211,6 +218,9 @@ const V2AdminRevisionClinica = () => {
         const handleKeyDown = (event) => {
             if (!event.altKey || event.metaKey || event.ctrlKey) return;
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            const target = event.target;
+            const tagName = target?.tagName;
+            if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName)) return;
             if (rejectOpen || actionBusy) return;
             const targetIndex = selectedIndex + (event.key === 'ArrowRight' ? 1 : -1);
             if (selectedIndex < 0 || targetIndex < 0 || targetIndex >= filteredCases.length) return;
@@ -285,16 +295,36 @@ const V2AdminRevisionClinica = () => {
         setRejectError(null);
     };
 
+    const refreshAfterAlreadyModerated = (caseItem) => {
+        clearDraft(caseItem.id);
+        setQueueCases((previous) => previous.filter((item) => item.id !== caseItem.id));
+        setSelectedCase(null);
+        setOpenQuestionId(null);
+        setRejectOpen(false);
+        setRejectReason('');
+        setRejectError(null);
+        setFeedback({
+            tone: 'neutral',
+            message: 'Este caso ya fue revisado por otra persona. Actualizamos la cola.',
+        });
+        refreshCounts();
+        loadQueue(statusFilter);
+    };
+
     const handlePublish = async () => {
         if (!selectedCase || !canPublish) return;
         setActionBusy('publish');
         setFeedback(null);
+        let answersSaved = false;
         try {
             await ClinicalReviewService.saveCorrectAnswers(selectedCase.id, questions, selections);
+            answersSaved = true;
             await ClinicalReviewService.approveCase(selectedCase.id);
             finishModeration(selectedCase, 'published');
         } catch (error) {
-            if (is422(error)) {
+            if (error?.response?.status === 404) {
+                refreshAfterAlreadyModerated(selectedCase);
+            } else if (is422(error)) {
                 setFeedback({
                     tone: 'neutral',
                     message: 'Aún no se puede publicar este caso. Revisa que cada pregunta tenga exactamente una respuesta correcta.',
@@ -302,7 +332,9 @@ const V2AdminRevisionClinica = () => {
             } else {
                 setFeedback({
                     tone: 'error',
-                    message: 'No se pudo publicar el caso. Inténtalo de nuevo.',
+                    message: answersSaved
+                        ? 'Las respuestas correctas se guardaron, pero no se pudo publicar el caso. Inténtalo de nuevo.'
+                        : 'No se pudo guardar la selección de respuestas. Inténtalo de nuevo.',
                 });
             }
         } finally {
@@ -338,7 +370,9 @@ const V2AdminRevisionClinica = () => {
             await ClinicalReviewService.rejectCase(selectedCase.id, reason);
             finishModeration(selectedCase, 'rejected');
         } catch (error) {
-            if (is422(error)) {
+            if (error?.response?.status === 404) {
+                refreshAfterAlreadyModerated(selectedCase);
+            } else if (is422(error)) {
                 setRejectError('No se pudo rechazar el caso. Revisa el motivo e inténtalo de nuevo.');
             } else {
                 setRejectError('No se pudo rechazar el caso. Inténtalo de nuevo.');
@@ -786,7 +820,7 @@ const V2AdminRevisionClinica = () => {
     };
 
     return (
-        <div className="v2-page-full v2-rc-page" aria-live="polite">
+        <div className="v2-page-full v2-rc-page">
             <header className="v2-rc-page-header">
                 <div>
                     <p className="v2-label-medium v2-opacity-70 v2-m-0">Contenido / Revisión clínica</p>
