@@ -3,21 +3,20 @@ import axios from "axios";
 import UserService from "./UserService";
 import BaseService from "./BaseService";
 
-// Mock BaseService and axios
-vi.mock("./BaseService");
+// Mock axios
 vi.mock("axios");
 
-describe("UserService", () => {
-  afterEach(() => {
-    // Clear all mocks after each test
-    vi.clearAllMocks();
-  });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
 
+describe("UserService", () => {
   describe("login", () => {
     it("should call axios.post with correct URL and user data", async () => {
       const user = { email: "test@example.com", password: "password123" };
       const expectedUrl = "http://api.example.com/users/login";
-      vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
+      vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
       vi.mocked(axios.post).mockResolvedValue({ data: { token: "fake_token" } });
 
       await UserService.login(user);
@@ -32,7 +31,7 @@ describe("UserService", () => {
     it("should return the response from axios.post", async () => {
       const user = { email: "test@example.com", password: "password123" };
       const responseData = { data: { token: "fake_token" } };
-      vi.mocked(BaseService.getURL).mockReturnValue("http://api.example.com/users/login");
+      vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/users/login");
       vi.mocked(axios.post).mockResolvedValue(responseData);
 
       const result = await UserService.login(user);
@@ -46,7 +45,7 @@ describe("UserService", () => {
       localStorage.removeItem('token');
       const params = { name: "Test Player", score: 100 };
       const expectedUrl = "http://api.example.com/users";
-      vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
+      vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
       vi.mocked(axios.post).mockResolvedValue({ data: { id: 1, ...params } });
 
       await UserService.createPlayer(params);
@@ -59,7 +58,7 @@ describe("UserService", () => {
       localStorage.setItem('token', 'admin-token');
       const params = { name: "Admin Created", email: "admin-created@test.com", role: "admin" };
       const expectedUrl = "http://api.example.com/users";
-      vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
+      vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
       vi.mocked(axios.post).mockResolvedValue({ data: { id: 2, ...params } });
 
       await UserService.createUser(params);
@@ -72,8 +71,8 @@ describe("UserService", () => {
 
     it("passes pagination/search params to getUsers", async () => {
       const expectedUrl = "http://api.example.com/users";
-      vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
-      vi.mocked(UserService.getHeaders).mockReturnValue({ headers: { Authorization: "bearer t" }, params: {} });
+      vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
+      vi.spyOn(BaseService, "getHeaders").mockReturnValue({ headers: { Authorization: "bearer t" }, params: {} });
       vi.mocked(axios.get).mockResolvedValue({ data: { users: [], current_page: 2, per_page: 20, total_entries: 0 } });
 
       await UserService.getUsers({ page: 2, per_page: 20, q: "ana" });
@@ -87,7 +86,7 @@ describe("UserService", () => {
     it("should return the response from axios.post", async () => {
       const params = { name: "Test Player", score: 100 };
       const responseData = { data: { id: 1, ...params } };
-      vi.mocked(BaseService.getURL).mockReturnValue("http://api.example.com/users");
+      vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/users");
       vi.mocked(axios.post).mockResolvedValue(responseData);
 
       const result = await UserService.createPlayer(params);
@@ -103,8 +102,8 @@ describe("UserService", () => {
       const expectedUrl = "http://api.example.com/v2/users/user123/public-profile";
       const headers = { headers: { Authorization: "bearer token" } };
 
-      vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
-      vi.mocked(UserService.getHeaders).mockReturnValue(headers);
+      vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
+      vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
       vi.mocked(axios.get).mockResolvedValue({ data: { user: {} } });
 
       await UserService.getPublicProfile(userId);
@@ -117,8 +116,8 @@ describe("UserService", () => {
 describe("profile credentials", () => {
   it("gets own profile by id", async () => {
     const headers = { headers: { Authorization: "bearer t" }, params: {} };
-    vi.mocked(BaseService.getURL).mockReturnValue("http://api.example.com/users/7");
-    vi.mocked(UserService.getHeaders).mockReturnValue(headers);
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/users/7");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
     vi.mocked(axios.get).mockResolvedValue({ data: { id: 7, username: "doc" } });
     await UserService.getUser(7);
     expect(BaseService.getURL).toHaveBeenCalledWith("users/7");
@@ -128,8 +127,8 @@ describe("profile credentials", () => {
   it("posts password change with top-level fields", async () => {
     const headers = { headers: { Authorization: "bearer t" }, params: {} };
     const body = { current_password: "Actual1!", password: "Nueva123!", password_confirmation: "Nueva123!" };
-    vi.mocked(BaseService.getURL).mockReturnValue("http://api.example.com/users/me/password");
-    vi.mocked(UserService.getHeaders).mockReturnValue(headers);
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/users/me/password");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
     vi.mocked(axios.post).mockResolvedValue({ data: { message: "Contrasena actualizada" } });
     await UserService.changePassword(body);
     expect(BaseService.getURL).toHaveBeenCalledWith("users/me/password");
@@ -138,8 +137,8 @@ describe("profile credentials", () => {
 
   it("patches username with top-level username", async () => {
     const headers = { headers: { Authorization: "bearer t" }, params: {} };
-    vi.mocked(BaseService.getURL).mockReturnValue("http://api.example.com/users/me/username");
-    vi.mocked(UserService.getHeaders).mockReturnValue(headers);
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/users/me/username");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
     vi.mocked(axios.patch).mockResolvedValue({ data: { username: "doctor_nuevo" } });
     await UserService.changeUsername("doctor_nuevo");
     expect(BaseService.getURL).toHaveBeenCalledWith("users/me/username");
