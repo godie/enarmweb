@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { alertSuccess } from '../../services/AlertService';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
 import { getErrorMessage } from '../utils/errorMessages';
+import { useFeedback } from '../components/V2FeedbackProvider';
 import '../styles/v2-theme.css';
 
 const V2KnowledgeBase = () => {
@@ -10,6 +10,7 @@ const V2KnowledgeBase = () => {
     const [topics, setTopics] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const { showSnackbar } = useFeedback();
 
     useEffect(() => {
         loadTopics();
@@ -38,7 +39,7 @@ const V2KnowledgeBase = () => {
     );
 
     const handleArticleClick = (articleTitle) => {
-        alertSuccess('Próximamente', `${articleTitle} estará disponible pronto.`);
+        showSnackbar(`Próximamente: ${articleTitle} estará disponible pronto.`, { variant: 'info' });
     };
 
     if (loading) {
@@ -149,8 +150,14 @@ const V2KnowledgeBase = () => {
 
             {filteredTopics.length === 0 && (
                 <div className='v2-text-center v2-opacity-50' style={{ marginTop: '64px' }}>
-                    <i className="material-icons" aria-hidden="true" style={{ fontSize: '64px' }}>find_in_page</i>
-                    <p className="v2-body-large">No se encontraron temas que coincidan con tu búsqueda</p>
+                    <i className="material-icons" aria-hidden="true" style={{ fontSize: '64px' }}>
+                        {topics.length === 0 ? 'menu_book' : 'find_in_page'}
+                    </i>
+                    <p className="v2-body-large">
+                        {topics.length === 0
+                            ? 'Aún no hay guías disponibles'
+                            : 'No se encontraron temas que coincidan con tu búsqueda'}
+                    </p>
                 </div>
             )}
         </div>

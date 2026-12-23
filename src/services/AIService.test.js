@@ -1,25 +1,21 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import axios from 'axios';
+import BaseService from './BaseService';
 import AIService from './AIService';
 
 vi.mock('axios');
-vi.mock('./BaseService', () => ({
-  default: class {
-    static getURL(url) {
-      return `http://api.example.com/${url}`;
-    }
-
-    static getHeaders() {
-      return { headers: { Authorization: 'bearer test-token' }, params: {} };
-    }
-  },
-}));
 
 const HEADERS = { headers: { Authorization: 'bearer test-token' }, params: {} };
 
 describe('AIService admin AI settings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(BaseService, 'getURL').mockImplementation((url) => `http://api.example.com/${url}`);
+    vi.spyOn(BaseService, 'getHeaders').mockReturnValue(HEADERS);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('gets admin AI settings with the admin auth header', async () => {

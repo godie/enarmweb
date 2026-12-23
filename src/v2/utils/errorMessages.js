@@ -27,13 +27,35 @@ export const getRateLimitMessage = (err) => {
   return `${RATE_LIMIT_MESSAGE} en ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}.`;
 };
 
+export const ERROR_CODE_MESSAGES = {
+  parameter_missing: 'Faltan datos requeridos para completar la solicitud.',
+  record_not_found: 'No se encontró la información solicitada.',
+  internal_error: 'El servidor tuvo un problema al procesar la solicitud. Inténtalo de nuevo en un momento.',
+  service_unavailable: 'El servicio no está disponible temporalmente. Inténtalo de nuevo más tarde.',
+  unauthorized: 'Tu sesión expiró. Inicia sesión de nuevo.',
+  forbidden: 'No tienes permisos para realizar esta acción.',
+  rate_limited: RATE_LIMIT_MESSAGE,
+  invalid_credentials: 'Correo o contraseña incorrectos. Revisa tus datos e intenta de nuevo.',
+  email_taken: 'Ese correo ya está registrado.',
+  current_password_required: 'Debes confirmar tu contraseña actual.',
+  current_password_invalid: 'La contraseña actual no tiene un formato válido.',
+  current_password_incorrect: 'La contraseña actual es incorrecta.',
+  category_in_use: 'La especialidad tiene contenido asociado y no se puede eliminar.',
+  google_token_required: 'No se pudo completar el inicio de sesión con Google.',
+  google_token_invalid: 'No se pudo validar tu sesión con Google. Inténtalo de nuevo.',
+  facebook_token_required: 'No se pudo completar el inicio de sesión con Facebook.',
+  facebook_token_invalid: 'No se pudo validar tu sesión con Facebook. Inténtalo de nuevo.',
+  validation_failed: 'Revisa los datos ingresados e inténtalo de nuevo.',
+  invalid_answers: 'Las respuestas enviadas no son válidas. Inténtalo de nuevo.',
+  duplicate_answer: 'Ya registraste una respuesta para una de las preguntas de este examen.',
+};
+
 /**
  * Distingue el tipo de fallo de una request para poder explicar al usuario
  * que paso, en vez de mostrar siempre "error al cargar".
  *
- * - 5xx: problema del servidor (puede ser temporal, conviene reintentar)
- * - 401/403: la sesion no es valida o no hay permisos
- * - sin respuesta: fallo de red (sin internet, servidor caido, CORS)
+ * Prioriza códigos estructurados (`error_code`) del backend y nunca expone
+ * cadenas crudas o técnicas de `err.response.data.error` a la interfaz.
  */
 export const getErrorMessage = (err, fallback = 'No se pudo cargar la información.') => {
   const status = err?.response?.status;
@@ -44,6 +66,11 @@ export const getErrorMessage = (err, fallback = 'No se pudo cargar la informaci�
 
   if (status === 429) {
     return getRateLimitMessage(err);
+  }
+
+  const errorCode = err?.response?.data?.error_code;
+  if (typeof errorCode === 'string' && Object.prototype.hasOwnProperty.call(ERROR_CODE_MESSAGES, errorCode)) {
+    return ERROR_CODE_MESSAGES[errorCode];
   }
 
   if (status >= 500) {
@@ -62,7 +89,11 @@ export const getErrorMessage = (err, fallback = 'No se pudo cargar la informaci�
     return 'No se encontró la información solicitada.';
   }
 
-  return err?.response?.data?.error || fallback;
+  if (status === 409) {
+    return 'No se pudo completar la acción por un conflicto con los datos existentes.';
+  }
+
+  return fallback;
 };
 
 /**

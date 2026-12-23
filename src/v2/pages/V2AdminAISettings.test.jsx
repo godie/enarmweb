@@ -77,7 +77,9 @@ describe('V2AdminAISettings', () => {
     expect(document.body.textContent).not.toContain('Admin Real');
     expect(screen.getByRole('button', { name: /Quitar clave/i })).not.toBeDisabled();
     expect(within(configSection()).getByRole('button', { name: /Probar conexión/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Guardar configuración/i })).toBeTruthy();
+    const saveButton = screen.getByRole('button', { name: /Guardar configuración/i });
+    expect(saveButton).toBeTruthy();
+    expect(saveButton.closest('.v2-case-editor-actions').style.position).toBe('static');
   });
 
   it.each([

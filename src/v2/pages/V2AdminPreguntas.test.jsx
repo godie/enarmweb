@@ -81,6 +81,7 @@ describe('V2AdminPreguntas', () => {
     const { container } = renderPage();
 
     expect(await screen.findByText('Gestión de Preguntas (5)')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Gestión de Preguntas (5)' })).toBeTruthy();
     expect(ExamService.getAllQuestions).toHaveBeenCalledWith({ page: 1, per_page: 10 });
     const rows = container.querySelectorAll('table tbody tr');
     expect(rows.length).toBe(2);

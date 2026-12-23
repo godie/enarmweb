@@ -13,7 +13,7 @@ const V2Landing = () => {
           </div>
 
           <h1 className='v2-display-large v2-text-bold' style={{ lineHeight: '1.1' }}>
-            Domina el ENARM con <span className="v2-text-primary">Tecnología MD3</span>
+            Domina el ENARM con <span className="v2-text-primary">Práctica Inteligente</span>
           </h1>
 
           <p className='v2-headline-medium v2-opacity-80' style={{ fontWeight: '400' }}>
@@ -94,7 +94,7 @@ const V2Landing = () => {
           <div style={{ maxWidth: '400px' }}>
             <div className='v2-flex-align-center v2-gap-12 v2-mb-24'>
               <i className="material-icons" style={{ color: 'var(--md-sys-color-primary)', fontSize: '32px' }}>medical_services</i>
-              <span className="v2-headline-medium" style={{ color: 'var(--md-sys-color-background)', fontWeight: 'bold' }}>ENARM V2</span>
+              <span className="v2-headline-medium" style={{ color: 'var(--md-sys-color-background)', fontWeight: 'bold' }}>ENARM</span>
             </div>
             <p className='v2-body-large v2-opacity-60'>
               La evolución en educación médica continua. Desarrollada por y para médicos especialistas.

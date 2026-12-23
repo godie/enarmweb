@@ -1,21 +1,31 @@
 import { Route, Redirect } from "react-router-dom";
 import Auth from "../modules/Auth"; // ajusta la ruta si tu Auth está en otro sitio
 
-const PrivateRoute = ({ component: Component, ...rest }) => (
+const PrivateRoute = ({ component: Component, render, children, ...rest }) => (
   <Route
     {...rest}
-    render={(props) =>
-      Auth.isUserAuthenticated() && Auth.isAdmin() ? (
-        <Component {...props} />
-      ) : (
-        <Redirect
-          to={{
-            pathname: "/login",
-            state: { from: props.location },
-          }}
-        />
-      )
-    }
+    render={(props) => {
+      if (!(Auth.isUserAuthenticated() && Auth.isAdmin())) {
+        return (
+          <Redirect
+            to={{
+              pathname: "/login",
+              state: { from: props.location },
+            }}
+          />
+        );
+      }
+      if (typeof render === "function") {
+        return render(props);
+      }
+      if (typeof children === "function") {
+        return children(props);
+      }
+      if (children) {
+        return children;
+      }
+      return Component ? <Component {...props} /> : null;
+    }}
   />
 );
 

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError } from '../../services/AlertService';
+import { getErrorMessage } from '../utils/errorMessages';
+import { useFeedback } from '../components/V2FeedbackProvider';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -20,6 +22,7 @@ const V2Contribuir = () => {
     const [categoriesError, setCategoriesError] = useState(null);
     const [loading, setLoading] = useState(false);
     const [submitError, setSubmitError] = useState(null);
+    const { showSnackbar } = useFeedback();
 
     const loadCategories = useCallback(async () => {
         setCategoriesLoading(true);
@@ -72,13 +75,12 @@ const V2Contribuir = () => {
                 ],
             };
             await ExamService.saveCaso(payload);
-            alertSuccess('¡Aporte enviado!', 'Tu caso clínico fue enviado a revisión con éxito.');
+            showSnackbar('¡Aporte enviado! Tu caso clínico fue enviado a revisión con éxito.', { variant: 'success' });
             setForm(prev => ({ ...EMPTY_FORM, categoria: prev.categoria }));
         } catch (err) {
-            console.error('Error submitting clinical case:', err);
-            const msg = err.response?.data?.error || 'No se pudo enviar el caso clínico. Intenta de nuevo.';
+            console.error('Error submitting clinical case:', err?.response?.status ?? 'sin estado');
+            const msg = getErrorMessage(err, 'No se pudo enviar el caso clínico. Intenta de nuevo.');
             setSubmitError(msg);
-            alertError('Error', msg);
         } finally {
             setLoading(false);
         }
@@ -237,10 +239,12 @@ const V2Contribuir = () => {
                     </section>
 
                     {submitError && (
-                        <div className='v2-card-tonal v2-bg-error-container' role='alert'>
-                            <p className='v2-body-medium v2-mb-8'>{submitError}</p>
-                            <button type='button' className='v2-btn-tonal' onClick={submitContribution}>Reintentar</button>
-                        </div>
+                        <V2AlertBanner
+                            variant='error'
+                            message={submitError}
+                            onRetry={submitContribution}
+                            onDismiss={() => setSubmitError(null)}
+                        />
                     )}
 
                     <button
