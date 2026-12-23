@@ -1,19 +1,15 @@
-import axios from "axios";
 import BaseService from "./BaseService";
 
 export default class MessageService extends BaseService {
   static getConversations() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("messages"), headers);
+    return this.get("messages");
   }
 
   static getConversation(userId) {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL(`messages/${userId}`), headers);
+    return this.get(`messages/${userId}`);
   }
 
   static sendMessage(message) {
-    const headers = this.getHeaders();
-    return axios.post(BaseService.getURL("messages"), { message }, headers);
+    return this.post("messages", { message });
   }
 }
