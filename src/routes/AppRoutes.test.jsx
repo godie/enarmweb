@@ -57,6 +57,7 @@ vi.mock('../v2/pages/V2SessionSummary', () => ({ default: () => <div data-testid
 vi.mock('../v2/pages/V2NationalLeaderboard', () => ({ default: () => <div data-testid="v2-leaderboard-mock">V2NationalLeaderboard</div> }));
 vi.mock('../v2/pages/V2ImageBank', () => ({ default: () => <div data-testid="v2-imagenes-mock">V2ImageBank</div> }));
 vi.mock('../v2/pages/V2FlashcardStudy', () => ({ default: () => <div data-testid="v2-flashcards-repaso-mock">V2FlashcardStudy</div> }));
+vi.mock('../v2/pages/V2FlashcardsHub', () => ({ default: () => <div data-testid="v2-flashcards-hub-mock">V2FlashcardsHub</div> }));
 vi.mock('../v2/pages/V2KnowledgeBase', () => ({ default: () => <div data-testid="v2-biblioteca-mock">V2KnowledgeBase</div> }));
 vi.mock('../v2/pages/V2ErrorReview', () => ({ default: () => <div data-testid="v2-errores-mock">V2ErrorReview</div> }));
 vi.mock('../v2/pages/V2PublicProfile', () => ({ default: () => <div data-testid="v2-public-profile-mock">V2PublicProfile</div> }));
@@ -277,6 +278,13 @@ describe('AppRoutes', () => {
       mockIsAuthenticated = true;
       renderWithRouter(['/practica']);
       await waitFor(() => expect(screen.getByTestId('v2-practica-mock')).toBeInTheDocument());
+    });
+
+    it('renders V2FlashcardsHub for /flashcards without redirecting to /flashcards/repaso', async () => {
+      mockIsAuthenticated = true;
+      renderWithRouter(['/flashcards']);
+      await waitFor(() => expect(screen.getByTestId('v2-flashcards-hub-mock')).toBeInTheDocument());
+      expect(screen.queryByTestId('v2-flashcards-repaso-mock')).not.toBeInTheDocument();
     });
   });
 

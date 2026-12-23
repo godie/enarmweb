@@ -1,48 +1,15 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
+import {
+  enqueuePendingReview,
+  flushPendingReviews,
+  getErrorStatus,
+  isDiscardableReviewError,
+  loadPendingReviews,
+  removePendingReview,
+} from '../utils/flashcardReviewQueue';
 import '../styles/v2-theme.css';
-
-// SM-2 Spaced Repetition Algorithm (for future implementation)
-// const calculateNextReview = (card, quality) => {
-//   const now = new Date();
-//   
-//   // Default values
-//   let { ease_factor = 2.5, interval = 0, repetitions = 0 } = card.srs_data || {};
-//   
-//   // SM-2 algorithm
-//   if (quality < 3) {
-//     // Failed - reset
-//     repetitions = 0;
-//     interval = 1;
-//   } else {
-//     // Passed
-//     if (repetitions === 0) {
-//       interval = 1;
-//     } else if (repetitions === 1) {
-//       interval = 6;
-//     } else {
-//       interval = Math.round(interval * ease_factor);
-//     }
-//     repetitions++;
-//   }
-//   
-//   // Update ease factor (minimum 1.3)
-//   ease_factor = ease_factor + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
-//   ease_factor = Math.max(1.3, ease_factor);
-//   
-//   // Calculate next review date
-//   const nextReview = new Date(now);
-//   nextReview.setDate(nextReview.getDate() + interval);
-//   
-//   return {
-//     ease_factor: Math.round(ease_factor * 100) / 100,
-//     interval,
-//     repetitions,
-//     next_review: nextReview.toISOString(),
-//     last_reviewed: now.toISOString()
-//   };
-// };
 
 // Loading skeleton
 const LoadingSkeleton = () => (
@@ -58,9 +25,86 @@ const LoadingSkeleton = () => (
   </div>
 );
 
+// Inline pending review sync banner
+const SyncQueueBanner = ({
+  pendingCount,
+  isSyncing,
+  syncNotice,
+  onSync,
+  onDismissNotice,
+  buttonLabel = 'Reintentar',
+}) => {
+  if (pendingCount === 0 && !syncNotice) return null;
+
+  return (
+    <div className='v2-flashcard-sync-stack'>
+      {pendingCount > 0 && (
+        <div className='v2-flashcard-sync-banner' role='alert'>
+          <div className='v2-flashcard-sync-banner-text'>
+            <i className='material-icons v2-text-error' aria-hidden='true'>
+              sync_problem
+            </i>
+            <span className='v2-label-large'>
+              {pendingCount === 1
+                ? '1 repaso pendiente de sincronizar'
+                : `${pendingCount} repasos pendientes de sincronizar`}
+            </span>
+          </div>
+          <button
+            type='button'
+            className='v2-flashcard-sync-retry-btn'
+            onClick={onSync}
+            disabled={isSyncing}
+          >
+            {isSyncing ? 'Sincronizando...' : buttonLabel}
+          </button>
+        </div>
+      )}
+
+      {syncNotice && (
+        <div className='v2-flashcard-sync-notice' role='status'>
+          <div className='v2-flashcard-sync-banner-text'>
+            <i className='material-icons v2-text-primary' aria-hidden='true'>
+              info
+            </i>
+            <span className='v2-label-large'>{syncNotice}</span>
+          </div>
+          {onDismissNotice && (
+            <button
+              type='button'
+              className='v2-btn-icon'
+              onClick={onDismissNotice}
+              aria-label='Cerrar aviso de sincronización'
+            >
+              <i className='material-icons' aria-hidden='true'>close</i>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Empty state - no cards due
-const EmptyState = ({ onGoBack }) => (
+const EmptyState = ({
+  onGoBack,
+  pendingCount,
+  isSyncing,
+  syncNotice,
+  onSyncPending,
+  onDismissNotice,
+}) => (
   <div className='v2-center-state v2-min-h-60vh'>
+    <div className='v2-w-full' style={{ maxWidth: '520px' }}>
+      <SyncQueueBanner
+        pendingCount={pendingCount}
+        isSyncing={isSyncing}
+        syncNotice={syncNotice}
+        onSync={onSyncPending}
+        onDismissNotice={onDismissNotice}
+        buttonLabel='Sincronizar pendientes'
+      />
+    </div>
     <div className='v2-icon-box-4xl v2-icon-box-primary'>
       <i className='material-icons' style={{ fontSize: '64px' }} aria-hidden='true'>
         check_circle
@@ -70,12 +114,20 @@ const EmptyState = ({ onGoBack }) => (
     <p className='v2-body-large v2-opacity-70' style={{ maxWidth: '400px' }}>
       No tienes flashcards pendientes para hoy. ¡Vuelve mañana para más repasos!
     </p>
-    <div className='v2-flex v2-gap-12 v2-mt-16'>
+    <div className='v2-flex v2-flex-wrap v2-flex-justify-center v2-gap-12 v2-mt-16'>
       <Link to='/flashcards' className='v2-btn-tonal v2-text-decoration-none'>
         <i className='material-icons' aria-hidden='true'>style</i>
         Ver Todas
       </Link>
-      <button className='v2-btn-filled' onClick={onGoBack}>
+      <Link to='/flashcards/crear' className='v2-btn-tonal v2-text-decoration-none'>
+        <i className='material-icons' aria-hidden='true'>add</i>
+        Crear flashcard
+      </Link>
+      <Link to='/flashcards/generar' className='v2-btn-tonal v2-text-decoration-none'>
+        <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+        Generar con IA
+      </Link>
+      <button type='button' className='v2-btn-filled' onClick={onGoBack}>
         <i className='material-icons' aria-hidden='true'>home</i>
         Volver al Inicio
       </button>
@@ -84,21 +136,41 @@ const EmptyState = ({ onGoBack }) => (
 );
 
 // Session complete state
-const SessionComplete = ({ stats, onStudyMore, onGoHome }) => (
+const SessionComplete = ({
+  stats,
+  pendingCount,
+  isSyncing,
+  syncNotice,
+  onSyncPending,
+  onDismissNotice,
+  onStudyMore,
+  onGoHome,
+}) => (
   <div className='v2-center-state v2-min-h-60vh' style={{ gap: '24px' }}>
     <div className='v2-icon-box-3xl v2-icon-box-primary v2-pulse-animation'>
       <i className='material-icons' style={{ fontSize: '56px' }} aria-hidden='true'>
         emoji_events
       </i>
     </div>
-    
+
     <div>
       <h2 className='v2-headline-medium'>¡Sesión Completada!</h2>
       <p className='v2-body-large v2-opacity-70 v2-mt-8'>
         Excelente trabajo en tu sesión de estudio
       </p>
     </div>
-    
+
+    <div className='v2-w-full' style={{ maxWidth: '520px' }}>
+      <SyncQueueBanner
+        pendingCount={pendingCount}
+        isSyncing={isSyncing}
+        syncNotice={syncNotice}
+        onSync={onSyncPending}
+        onDismissNotice={onDismissNotice}
+        buttonLabel='Sincronizar pendientes'
+      />
+    </div>
+
     {/* Stats grid */}
     <div className='v2-grid-2 v2-gap-16 v2-mt-16'>
       <div className='v2-card v2-p-20 v2-text-center'>
@@ -126,13 +198,17 @@ const SessionComplete = ({ stats, onStudyMore, onGoHome }) => (
         <div className='v2-label-large v2-opacity-70'>Tasa de acierto</div>
       </div>
     </div>
-    
-    <div className='v2-flex v2-gap-12 v2-mt-16'>
-      <button className='v2-btn-tonal' onClick={onStudyMore}>
+
+    <div className='v2-flex v2-flex-wrap v2-flex-justify-center v2-gap-12 v2-mt-16'>
+      <Link to='/flashcards' className='v2-btn-tonal v2-text-decoration-none'>
+        <i className='material-icons' aria-hidden='true'>style</i>
+        Ver Todas
+      </Link>
+      <button type='button' className='v2-btn-tonal' onClick={onStudyMore}>
         <i className='material-icons' aria-hidden='true'>refresh</i>
         Repasar Más
       </button>
-      <button className='v2-btn-filled' onClick={onGoHome}>
+      <button type='button' className='v2-btn-filled' onClick={onGoHome}>
         <i className='material-icons' aria-hidden='true'>home</i>
         Volver al Inicio
       </button>
@@ -140,56 +216,47 @@ const SessionComplete = ({ stats, onStudyMore, onGoHome }) => (
   </div>
 );
 
-// Flashcard component with flip animation
+// Responsive, scrollable flashcard component without clipped absolute faces
 const Flashcard = ({ card, isFlipped, onFlip }) => (
-  <div 
-    className='flashcard-container v2-cursor-pointer v2-w-full'
-    style={{ minHeight: '300px' }}
-    onClick={onFlip}
-    role='button'
-    tabIndex={0}
+  <div
+    className={`v2-card v2-card-elevated v2-flashcard-study-card ${isFlipped ? 'is-flipped' : ''}`}
+    onClick={!isFlipped ? onFlip : undefined}
+    role={isFlipped ? 'region' : 'button'}
+    tabIndex={isFlipped ? undefined : 0}
     aria-label={isFlipped ? 'Tarjeta volteada, respuesta visible' : 'Toca para ver la respuesta'}
-    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onFlip(); } }}
+    onKeyDown={!isFlipped ? (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onFlip();
+      }
+    } : undefined}
   >
-    <div className='v2-position-relative v2-w-full' style={{
-      minHeight: '300px',
-      transformStyle: 'preserve-3d',
-      transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
-      transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)'
-    }}>
-      {/* Front */}
-      <div className='v2-position-absolute v2-w-full v2-flex-col v2-flex-center v2-p-32 v2-text-center' style={{
-        minHeight: '300px',
-        backfaceVisibility: 'hidden'
-      }}>
-        {card.category && (
-          <span className='v2-label-large v2-badge-primary v2-mb-24'>
-            {card.category}
+    <div className='v2-flashcard-study-scroll'>
+      {!isFlipped ? (
+        <div className='v2-flashcard-face v2-flashcard-face-front'>
+          <span className='v2-label-small v2-text-primary v2-text-uppercase v2-flashcard-face-kicker'>
+            Pregunta
           </span>
-        )}
-        <h2 className='v2-title-large' style={{ fontSize: '24px', lineHeight: '1.4' }}>
-          {card.front}
-        </h2>
-        {!isFlipped && (
-          <p className='v2-label-large v2-flex-align-center v2-gap-8 v2-mt-40 v2-opacity-50'>
+          <h2 className='v2-title-large v2-flashcard-question-text'>
+            {card.front}
+          </h2>
+          <p className='v2-label-large v2-flex-align-center v2-gap-8 v2-mt-24 v2-opacity-60 v2-mb-0'>
             <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>touch_app</i>
             Toca para ver la respuesta
           </p>
-        )}
-      </div>
-      
-      {/* Back */}
-      <div className='v2-position-absolute v2-w-full v2-flex-col v2-flex-center v2-p-32 v2-text-center' style={{
-        minHeight: '300px',
-        backfaceVisibility: 'hidden',
-        transform: 'rotateY(180deg)'
-      }}>
-        <div className='v2-bg-primary-container v2-p-24' style={{ borderRadius: '16px' }}>
-          <p className='v2-body-large v2-text-semibold v2-whitespace-preline v2-line-height-relaxed'>
-            {card.back}
-          </p>
         </div>
-      </div>
+      ) : (
+        <div className='v2-flashcard-face v2-flashcard-face-back'>
+          <span className='v2-label-small v2-text-primary v2-text-uppercase v2-flashcard-face-kicker'>
+            Respuesta clínica
+          </span>
+          <div className='v2-flashcard-answer-panel'>
+            <p className='v2-body-large v2-whitespace-preline v2-line-height-relaxed v2-m-0'>
+              {card.back}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   </div>
 );
@@ -197,40 +264,41 @@ const Flashcard = ({ card, isFlipped, onFlip }) => (
 // Quality rating buttons (SM-2 mapped to UI)
 const QualityButtons = ({ onRate, disabled }) => {
   const buttons = [
-    { quality: 1, label: 'Otra vez', shortcut: '1', sublabel: '< 1 día', color: 'var(--v2-rating-again)', icon: 'replay' },
-    { quality: 3, label: 'Difícil', shortcut: '2', sublabel: '2-3 días', color: 'var(--v2-rating-hard)', icon: 'sentiment_dissatisfied' },
-    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', sublabel: '4-6 días', color: 'var(--v2-rating-good)', icon: 'sentiment_satisfied' },
-    { quality: 5, label: 'Fácil', shortcut: '4', sublabel: '7+ días', color: 'var(--v2-rating-easy)', icon: 'sentiment_very_satisfied' }
+    { quality: 1, label: 'Otra vez', shortcut: '1', sublabel: '< 1 día', variant: 'again', color: 'var(--v2-rating-again)', icon: 'replay' },
+    { quality: 3, label: 'Difícil', shortcut: '2', sublabel: '2-3 días', variant: 'hard', color: 'var(--v2-rating-hard)', icon: 'schedule' },
+    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', sublabel: '4-6 días', variant: 'good', color: 'var(--v2-rating-good)', icon: 'check_circle' },
+    { quality: 5, label: 'Fácil', shortcut: '4', sublabel: '7+ días', variant: 'easy', color: 'var(--v2-rating-easy)', icon: 'bolt' },
   ];
-  
+
   return (
-    <div className='v2-mt-32 v2-rating-grid'>
-      {buttons.map(btn => (
+    <section aria-label='Calificar repaso' className='v2-rating-grid v2-flashcard-quality-grid'>
+      {buttons.map((btn) => (
         <button
           key={btn.quality}
-          className='v2-card v2-flex-col v2-flex-center v2-gap-4 v2-p-16'
+          type='button'
+          className={`v2-card v2-flashcard-quality-btn v2-flashcard-quality-btn--${btn.variant}`}
           onClick={() => onRate(btn.quality)}
           disabled={disabled}
-          style={{
-            cursor: disabled ? 'not-allowed' : 'pointer',
-            opacity: disabled ? 0.5 : 1,
-            border: 'none'
-          }}
           aria-label={`Calificar como ${btn.label} (atajo: tecla ${btn.shortcut})`}
           title={`Atajo: ${btn.shortcut}`}
         >
-          <i className='material-icons' style={{ fontSize: '28px', color: btn.color }} aria-hidden='true'>
-            {btn.icon}
-          </i>
-          <span className='v2-label-large v2-text-semibold' style={{ color: btn.color }}>
-            {btn.label} <span className='v2-opacity-50' style={{ fontSize: '0.8em' }}>[{btn.shortcut}]</span>
+          <span className='v2-flashcard-quality-icon'>
+            <i className='material-icons' style={{ color: btn.color }} aria-hidden='true'>
+              {btn.icon}
+            </i>
           </span>
-          <span className='v2-label-small v2-opacity-70'>
-            {btn.sublabel}
+          <span className='v2-flashcard-quality-meta'>
+            <span className='v2-label-large v2-text-semibold v2-flashcard-quality-label'>
+              {btn.label}
+              <span className='v2-flashcard-quality-shortcut'> [{btn.shortcut}]</span>
+            </span>
+            <span className='v2-label-small v2-opacity-70'>
+              {btn.sublabel}
+            </span>
           </span>
         </button>
       ))}
-    </div>
+    </section>
   );
 };
 
@@ -244,7 +312,7 @@ const ErrorState = ({ message, onRetry }) => (
     </div>
     <h2 className='v2-title-large'>No se pudieron cargar las flashcards</h2>
     <p className='v2-body-large v2-opacity-70'>{message}</p>
-    <button className='v2-btn-filled' onClick={onRetry}>
+    <button type='button' className='v2-btn-filled' onClick={onRetry}>
       <i className='material-icons' aria-hidden='true'>refresh</i>
       Reintentar
     </button>
@@ -253,7 +321,7 @@ const ErrorState = ({ message, onRetry }) => (
 
 const V2FlashcardStudy = () => {
   const history = useHistory();
-  
+
   // State
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -262,30 +330,95 @@ const V2FlashcardStudy = () => {
   const [isFlipped, setIsFlipped] = useState(false);
   const [isSessionComplete, setIsSessionComplete] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
+
+  // Resilient review queue state
+  const [pendingReviews, setPendingReviews] = useState(() => loadPendingReviews());
+  const [isSyncingQueue, setIsSyncingQueue] = useState(false);
+  const [syncNotice, setSyncNotice] = useState(null);
+
+  const isFlushingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   // Session stats
   const [sessionStats, setSessionStats] = useState({
     total: 0,
     good: 0,
-    again: 0
+    again: 0,
   });
-  
+
   // Current card
   const currentCard = useMemo(() => {
     return flashcards[currentIndex] || null;
   }, [flashcards, currentIndex]);
-  
+
   // Progress percentage
   const progress = useMemo(() => {
     if (flashcards.length === 0) return 0;
-    return ((currentIndex) / flashcards.length) * 100;
+    return (currentIndex / flashcards.length) * 100;
   }, [currentIndex, flashcards.length]);
-  
+
+  // Sync queued reviews against backend
+  const syncPendingReviews = useCallback(async (options = {}) => {
+    if (isFlushingRef.current) return;
+    if (loadPendingReviews().length === 0) {
+      if (isMountedRef.current) setPendingReviews([]);
+      return;
+    }
+
+    isFlushingRef.current = true;
+    if (isMountedRef.current) setIsSyncingQueue(true);
+
+    try {
+      const result = await flushPendingReviews(
+        (flashcardId, quality) => FlashcardService.reviewFlashcard(flashcardId, quality),
+        options
+      );
+
+      if (!isMountedRef.current) return;
+      setPendingReviews(result.remaining);
+
+      if (result.discardedCount > 0) {
+        setSyncNotice(
+          result.discardedCount === 1
+            ? 'Se descartó 1 repaso porque la flashcard ya no está disponible.'
+            : `Se descartaron ${result.discardedCount} repasos porque esas flashcards ya no están disponibles.`
+        );
+      } else if (result.syncedCount > 0 && result.remaining.length === 0 && options.announceSuccess) {
+        setSyncNotice(
+          result.syncedCount === 1
+            ? 'Se sincronizó 1 repaso pendiente.'
+            : `Se sincronizaron ${result.syncedCount} repasos pendientes.`
+        );
+      }
+    } finally {
+      isFlushingRef.current = false;
+      if (isMountedRef.current) setIsSyncingQueue(false);
+    }
+  }, []);
+
+  // Auto-flush queued reviews when browser reconnects
+  useEffect(() => {
+    const handleOnline = () => {
+      if (loadPendingReviews().length > 0) {
+        syncPendingReviews();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [syncPendingReviews]);
+
   // Fetch due flashcards
   const fetchDueFlashcards = useCallback(async () => {
     setLoading(true);
     setError(null);
-    
+
     try {
       const res = await FlashcardService.getDueFlashcards();
       const data = Array.isArray(res.data) ? res.data : [];
@@ -298,16 +431,18 @@ const V2FlashcardStudy = () => {
           category: card?.category || 'General',
         };
       });
+      if (!isMountedRef.current) return;
       setFlashcards(cards);
     } catch (err) {
-      console.error('Error fetching flashcards:', err);
+      console.error('Error fetching flashcards:', { status: getErrorStatus(err) });
+      if (!isMountedRef.current) return;
       setFlashcards([]);
       setError('No se pudieron cargar las flashcards. Inténtalo de nuevo.');
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
   }, []);
-  
+
   // Initial fetch
   useEffect(() => {
     fetchDueFlashcards();
@@ -317,37 +452,61 @@ const V2FlashcardStudy = () => {
   const handleFlip = useCallback(() => {
     setIsFlipped((prev) => (prev ? prev : true));
   }, []);
-  
+
   // Handle quality rating
-  const handleRate = useCallback(async (quality) => {
+  const handleRate = useCallback((quality) => {
     if (isSubmitting || !currentCard) return;
-    
+
+    const ratedCardId = currentCard.id;
     setIsSubmitting(true);
-    
+
     try {
-      // Send to API (fire and forget - don't block UI)
-      FlashcardService.reviewFlashcard(currentCard.id, quality).catch(() => {
-        // Silently fail - card progress is updated locally anyway
-      });
-      
+      // Send review request; on failure, persist in local queue for retry
+      FlashcardService.reviewFlashcard(ratedCardId, quality)
+        .then(() => {
+          if (!isMountedRef.current) return;
+          if (loadPendingReviews().length > 0) {
+            syncPendingReviews({ excludeFlashcardId: ratedCardId });
+          }
+        })
+        .catch((err) => {
+          console.error('Error submitting flashcard review:', { status: getErrorStatus(err) });
+          if (isDiscardableReviewError(err)) {
+            const updatedQueue = removePendingReview(ratedCardId);
+            if (!isMountedRef.current) return;
+            setPendingReviews(updatedQueue);
+            return;
+          }
+          const updatedQueue = enqueuePendingReview(ratedCardId, quality);
+          if (!isMountedRef.current) return;
+          setPendingReviews(updatedQueue);
+        });
+
       // Update session stats
-      setSessionStats(prev => ({
+      setSessionStats((prev) => ({
         total: prev.total + 1,
         good: quality >= 4 ? prev.good + 1 : prev.good,
-        again: quality < 3 ? prev.again + 1 : prev.again
+        again: quality < 3 ? prev.again + 1 : prev.again,
       }));
-      
-      // Move to next card
+
+      // Move to next card cleanly (Flashcard is keyed by card id/index so it remounts unflipped)
       if (currentIndex < flashcards.length - 1) {
-        setCurrentIndex(prev => prev + 1);
         setIsFlipped(false);
+        setCurrentIndex((prev) => prev + 1);
       } else {
+        setIsFlipped(false);
         setIsSessionComplete(true);
       }
     } finally {
       setIsSubmitting(false);
     }
-  }, [currentCard, currentIndex, flashcards.length, isSubmitting]);
+  }, [currentCard, currentIndex, flashcards.length, isSubmitting, syncPendingReviews]);
+
+  // Manual retry handler
+  const handleManualSync = useCallback(() => {
+    setSyncNotice(null);
+    syncPendingReviews({ announceSuccess: true });
+  }, [syncPendingReviews]);
 
   // Restart session
   const handleRestartSession = useCallback(() => {
@@ -396,7 +555,7 @@ const V2FlashcardStudy = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
-  
+
   // Loading state
   if (loading) {
     return (
@@ -405,7 +564,7 @@ const V2FlashcardStudy = () => {
       </div>
     );
   }
-  
+
   // Error state
   if (error && flashcards.length === 0) {
     return (
@@ -414,82 +573,130 @@ const V2FlashcardStudy = () => {
       </div>
     );
   }
-  
+
   // Empty state (no cards due)
   if (flashcards.length === 0) {
     return (
       <div className='v2-flashcard-study-container'>
-        <EmptyState onGoBack={handleGoHome} />
+        <EmptyState
+          onGoBack={handleGoHome}
+          pendingCount={pendingReviews.length}
+          isSyncing={isSyncingQueue}
+          syncNotice={syncNotice}
+          onSyncPending={handleManualSync}
+          onDismissNotice={() => setSyncNotice(null)}
+        />
       </div>
     );
   }
-  
+
   // Session complete state
   if (isSessionComplete) {
     return (
       <div className='v2-flashcard-study-container'>
-        <SessionComplete 
+        <SessionComplete
           stats={sessionStats}
+          pendingCount={pendingReviews.length}
+          isSyncing={isSyncingQueue}
+          syncNotice={syncNotice}
+          onSyncPending={handleManualSync}
+          onDismissNotice={() => setSyncNotice(null)}
           onStudyMore={handleRestartSession}
           onGoHome={handleGoHome}
         />
       </div>
     );
   }
-  
+
   return (
     <div className='v2-flashcard-study-container'>
       {/* Header */}
-      <header className='v2-flex-justify-between v2-flex-align-center v2-flex-wrap v2-gap-16 v2-mb-24'>
-        <div>
-          <h1 className='v2-headline-medium'>Repaso Flashcards</h1>
-          <div className='v2-flex-align-center v2-gap-8 v2-mt-8'>
-            <span className='v2-label-large v2-text-primary'>
-              {currentCard?.category || 'General'}
-            </span>
+      <header className='v2-flashcard-study-header'>
+        <div className='v2-flashcard-study-header-top'>
+          <div>
+            <h1 className='v2-headline-medium v2-m-0'>Repaso Flashcards</h1>
+            <div className='v2-flex-align-center v2-gap-8 v2-mt-8'>
+              <span className='v2-badge v2-badge-primary'>
+                {currentCard?.category || 'General'}
+              </span>
+            </div>
+          </div>
+
+          <div className='v2-flashcard-study-header-right'>
+            <Link
+              to='/flashcards'
+              className='v2-flashcard-pill-link v2-text-decoration-none'
+            >
+              <i className='material-icons' aria-hidden='true'>style</i>
+              <span>Ver Todas</span>
+            </Link>
+            <div className='v2-flashcard-counter-pill'>
+              <span className='v2-label-large v2-text-semibold'>
+                {currentIndex + 1} / {flashcards.length}
+              </span>
+            </div>
           </div>
         </div>
-        <div className='v2-card v2-flex-align-center v2-gap-8' style={{ padding: '8px 16px' }}>
-          <i className='material-icons v2-text-primary' style={{ fontSize: '20px' }} aria-hidden='true'>
-            style
-          </i>
-          <span className='v2-label-large v2-text-semibold'>
-            {currentIndex + 1} / {flashcards.length}
-          </span>
-        </div>
+
+        <nav className='v2-flashcard-header-links' aria-label='Acciones de flashcards'>
+          <Link
+            to='/flashcards/crear'
+            className='v2-flashcard-pill-link v2-text-decoration-none'
+          >
+            <i className='material-icons' aria-hidden='true'>add</i>
+            <span>Crear flashcard</span>
+          </Link>
+          <Link
+            to='/flashcards/generar'
+            className='v2-flashcard-pill-link v2-flashcard-pill-link--secondary v2-text-decoration-none'
+          >
+            <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+            <span>Generar con IA</span>
+          </Link>
+        </nav>
       </header>
 
       {/* Progress bar */}
-      <div className='v2-linear-progress v2-mb-32'>
-        <div 
-          className='v2-linear-progress-bar' 
+      <div className='v2-linear-progress v2-mb-16'>
+        <div
+          className='v2-linear-progress-bar'
           style={{ width: `${progress}%` }}
         />
       </div>
 
+      {/* Inline sync queue banner */}
+      <SyncQueueBanner
+        pendingCount={pendingReviews.length}
+        isSyncing={isSyncingQueue}
+        syncNotice={syncNotice}
+        onSync={handleManualSync}
+        onDismissNotice={() => setSyncNotice(null)}
+        buttonLabel='Reintentar'
+      />
+
       {/* Flashcard */}
       {currentCard && (
         <>
-          <div className='v2-card v2-card-elevated v2-overflow-hidden' style={{ minHeight: '350px', padding: 0 }}>
-            <Flashcard 
-              card={currentCard}
-              isFlipped={isFlipped}
-              onFlip={handleFlip}
-            />
-          </div>
-          
+          <Flashcard
+            key={currentCard.id ?? currentIndex}
+            card={currentCard}
+            isFlipped={isFlipped}
+            onFlip={handleFlip}
+          />
+
           {/* Quality rating buttons (shown after flip) */}
           {isFlipped && (
-            <QualityButtons 
+            <QualityButtons
               onRate={handleRate}
               disabled={isSubmitting}
             />
           )}
-          
+
           {/* Show flip hint when not flipped */}
           {!isFlipped && (
             <div className='v2-flex-justify-center v2-mt-24'>
-              <button 
+              <button
+                type='button'
                 className='v2-btn-tonal'
                 onClick={handleFlip}
                 aria-label='Mostrar Respuesta (atajo: Espacio)'
@@ -502,9 +709,9 @@ const V2FlashcardStudy = () => {
           )}
         </>
       )}
-      
+
       {/* Quick stats during session */}
-      <div className='v2-flex-justify-center v2-gap-24 v2-mt-32'>
+      <div className='v2-flex-justify-center v2-gap-24 v2-mt-24'>
         <div className='v2-flex-align-center v2-gap-8'>
           <i className='material-icons v2-text-primary' style={{ fontSize: '16px' }} aria-hidden='true'>check_circle</i>
           <span className='v2-label-large v2-opacity-70'>

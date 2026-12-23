@@ -41,6 +41,7 @@ const mockDueFlashcards = [
 describe('V2FlashcardStudy', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     // Default: API returns flashcards
     FlashcardService.getDueFlashcards.mockResolvedValue({
       data: mockDueFlashcards
@@ -308,5 +309,195 @@ describe('V2FlashcardStudy', () => {
     await waitFor(() => {
       expect(screen.getByText('¡Sesión Completada!')).toBeDefined();
     });
+  });
+
+  it('queues failed review on 500/network error, shows sync banner, and retries successfully', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.reviewFlashcard
+      .mockRejectedValueOnce({ response: { status: 500 } })
+      .mockResolvedValueOnce({ data: { success: true } });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    fireEvent.click(await screen.findByText('Bien'));
+
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+    const retryBtn = screen.getByRole('button', { name: 'Reintentar' });
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText('1 repaso pendiente de sincronizar')).not.toBeInTheDocument();
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(1, 1, 4);
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(2, 1, 4);
+    errorSpy.mockRestore();
+  });
+
+  it('auto-flushes queued reviews on browser online event and removes 404 entries with notice', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.reviewFlashcard
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockRejectedValueOnce({ response: { status: 404 } });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    fireEvent.click(await screen.findByText('Difícil'));
+
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+
+    fireEvent(window, new Event('online'));
+
+    expect(await screen.findByText('Se descartó 1 repaso porque la flashcard ya no está disponible.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('1 repaso pendiente de sincronizar')).not.toBeInTheDocument();
+    });
+    errorSpy.mockRestore();
+  });
+
+  it('shows unsynced warning and Sincronizar pendientes button on SessionComplete', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[0]],
+    });
+    FlashcardService.reviewFlashcard
+      .mockRejectedValueOnce({ response: { status: 500 } })
+      .mockResolvedValueOnce({ data: { success: true } });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    fireEvent.click(await screen.findByText('Bien'));
+
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+
+    const syncBtn = screen.getByRole('button', { name: 'Sincronizar pendientes' });
+    fireEvent.click(syncBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText('1 repaso pendiente de sincronizar')).not.toBeInTheDocument();
+    });
+    errorSpy.mockRestore();
+  });
+
+  it.each([400, 403, 404, 422])('does not queue a review rejected with HTTP %i', async (status) => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({ data: [mockDueFlashcards[0]] });
+    FlashcardService.reviewFlashcard.mockRejectedValueOnce({ response: { status } });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    fireEvent.click(await screen.findByText('Bien'));
+
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledWith(1, 4);
+    });
+    expect(screen.queryByText(/repaso pendiente de sincronizar/)).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous')).toBeNull();
+    errorSpy.mockRestore();
+  });
+
+  it('renders long clinical answers in scrollable container without clipping or exposing next card back face', async () => {
+    const longAnswer = Array.from({ length: 160 }, (_, idx) => `criterio${idx + 1}`).join(' ');
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [
+        {
+          id: 10,
+          flashcard_id: 1,
+          flashcard: {
+            id: 1,
+            front: 'Pregunta clínica extensa',
+            back: longAnswer,
+            category: 'Cardiología',
+          },
+        },
+        mockDueFlashcards[1],
+      ],
+    });
+
+    const { container } = render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Pregunta clínica extensa');
+    expect(screen.queryByText(/criterio160/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    expect(await screen.findByText(/criterio160/)).toBeInTheDocument();
+    expect(container.querySelector('.v2-flashcard-study-scroll')).toBeInTheDocument();
+    expect(container.querySelector('.v2-overflow-hidden')).not.toBeInTheDocument();
+    expect(container.querySelector('.v2-flashcard-quality-grid')).toBeInTheDocument();
+
+    // Advance to next card: next card's back face must NOT be visible before flipping
+    fireEvent.click(screen.getByText('Bien'));
+    await screen.findByText('Agente causal de epiglotitis');
+    expect(screen.queryByText(/Haemophilus influenzae tipo b/)).not.toBeInTheDocument();
+  });
+
+  it('queues failed review on 401 and auto-flushes it on subsequent rating', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.reviewFlashcard
+      .mockRejectedValueOnce({ response: { status: 401 } }) // Card 1 fails
+      .mockResolvedValueOnce({ data: { success: true } }) // Card 2 succeeds
+      .mockResolvedValueOnce({ data: { success: true } }); // Card 1 flushed automatically
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Rate card 1 -> fails with 401 and queues
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    fireEvent.click(await screen.findByText('Bien'));
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+
+    // Rate card 2 -> succeeds and auto-flushes card 1
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    fireEvent.click(await screen.findByText('Fácil'));
+
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(3);
+      expect(screen.queryByText('1 repaso pendiente de sincronizar')).not.toBeInTheDocument();
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(1, 1, 4);
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(2, 2, 5);
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(3, 1, 4);
+    errorSpy.mockRestore();
+  });
+
+  it('renders header links to /flashcards, /flashcards/crear, and /flashcards/generar', async () => {
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Repaso Flashcards');
+    expect(screen.getByRole('link', { name: /Ver Todas/i })).toHaveAttribute('href', '/flashcards');
+    expect(screen.getByRole('link', { name: /Crear flashcard/i })).toHaveAttribute('href', '/flashcards/crear');
+    expect(screen.getByRole('link', { name: /Generar con IA/i })).toHaveAttribute('href', '/flashcards/generar');
   });
 });

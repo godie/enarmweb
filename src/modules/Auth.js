@@ -1,3 +1,5 @@
+import { clearPendingReviews } from '../v2/utils/flashcardReviewQueue';
+
 class Auth {
 
   static TOKEN_KEY = 'token';
@@ -33,6 +35,7 @@ class Auth {
   static deauthenticateUser() {
     localStorage.removeItem(Auth.TOKEN_KEY);
     localStorage.removeItem(Auth.USER_INFO_KEY);
+    clearPendingReviews();
   }
 
   /**
