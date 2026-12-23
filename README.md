@@ -1,122 +1,98 @@
 # ENARM Web Application
 
-## Project Description
+Aplicación web para la preparación del ENARM (V2, Material Design 3): práctica de casos clínicos, simulacros, flashcards con repetición espaciada, mensajería directa, biblioteca clínica, ranking nacional, suscripción y panel de administración.
 
-This project is a web application designed to help users prepare for the ENARM exam. It includes features such as user authentication, exam simulations, case studies, and progress tracking.
+## Requisitos
 
-## Installation
+- **Node.js 22.x** (recomendado; CI y deploy usan Node 22). Vite 7 requiere Node `20.19+` o `22.12+`.
+- **npm** (gestor único del proyecto; no usar yarn/pnpm).
+- Navegador moderno para la app y Chromium de Playwright para E2E.
 
-To install the project dependencies, navigate to the project directory in your terminal and run:
-
-```bash
-npm install
-```
-
-Alternatively, if you are using Yarn:
+## Instalación y ejecución local
 
 ```bash
-yarn install
-```
-
-## Running the Project
-
-To start the development server and run the project locally, use the following command:
-
-```bash
+npm install --legacy-peer-deps
 npm start
 ```
 
-Or, if you are using Yarn:
+La app queda disponible en `http://localhost:5173` (Vite). Para apuntar a otra API, copia `.env.example` a `.env.local` y define `VITE_API_BASE_URL` (por defecto en localhost se usa `http://localhost:3000`). Las variables `VITE_*` se revisan en `.env.example`; nunca subas `.env`/`.env.local` reales ni credenciales al repositorio.
+
+Build de producción y verificación local:
 
 ```bash
-yarn start
+npm run build
+npm run lint
 ```
 
-This will typically open the application in your default web browser at `http://localhost:3000`.
+## Pruebas
 
-## Configuration
-
-### Google Analytics
-
-*   **GA ID:** `UA-2989088-15`
-*   **Location:** The Google Analytics ID is configured in the file `src/components/AnalyticsTracker.js`.
-
-### Facebook Integration
-
-*   **Facebook App ID:** `401225480247747`
-*   **Location:** The Facebook App ID is configured in the file `src/components/facebook/FacebookLoginContainer.js`. It is also used as a prop in the `src/components/facebook/FacebookComments.js` component.
-
-## Deployment
-
-Production deployments run via `.github/workflows/deploy.yml` on pushes to `master` using the `producto` GitHub Actions environment.
-
-### Provisioning `SSH_KNOWN_HOSTS`
-
-The deploy workflow verifies the production server's SSH host key with `-o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts` instead of running `ssh-keyscan` at deploy time. Before deploying (or whenever the production server rotates its SSH host key), generate and verify the pinned `known_hosts` entry once out of band:
+### Unitarias e integración (Vitest)
 
 ```bash
-# 1. Fetch the production host's public SSH key(s) on REMOTE_PORT
-ssh-keyscan -p <REMOTE_PORT> <REMOTE_HOST> > /tmp/deploy_known_hosts
-
-# 2. Print fingerprints and verify them against the server's known host key fingerprint
-#    (e.g., via hosting panel or running `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub` on the server)
-ssh-keygen -lf /tmp/deploy_known_hosts
+npm test
 ```
 
-Once the fingerprint matches the production server's host key, copy the contents of `/tmp/deploy_known_hosts` into the `SSH_KNOWN_HOSTS` secret in the **`producto`** GitHub Actions environment (**Settings → Environments → producto → Environment secrets**), and remove the temporary file. If `SSH_KNOWN_HOSTS` is unset or empty, the deploy job fails fast before `rsync`.
-
-## Stitch (ENARM V2 Design)
-
-*   **Stitch Project ID:** `6526373873470249380`
-*   **Canvas:** [Open in Stitch Canvas](https://stitch.google.com/projects/6526373873470249380)
-*   **Device type:** Mobile (Material Design 3, dark, Lexend)
-
-### Setup
-
-The repo is bound to the project above via `.stitch.json` in the repo root
-(only the project ID — never commit credentials from `~/.stitch/`).
+- Runner: Vitest + jsdom + Testing Library (`setupFiles: ./src/test/setupTests.js`).
+- Los tests viven junto al código (`*.test.jsx` / `*.test.js`) en `src/`.
+- El setup intercepta warnings de consola bloqueantes (`act`, inputs controlados, props inválidas, keys, etc.) y el workflow de CI revisa la salida de tests para evitar regresiones.
+- Para correr un archivo o patrón:
 
 ```bash
-# 1. Install the Stitch CLI (see the official Stitch CLI docs) and sign in
-stitch login
-
-# 2. Verify auth + Canvas access
-stitch status --json
-stitch status --flow=design --json   # flow state, next action, bound project
-
-# 3. Bind this repo to the ENARM V2 project (writes ./.stitch.json)
-stitch config set project 6526373873470249380
-stitch config get project            # -> { "project": "6526373873470249380" }
-
-# 4. Inspect the design
-stitch url project 6526373873470249380
-stitch get project 6526373873470249380 --json
-stitch find screens --project 6526373873470249380 --fields id,title --format json --limit 100
+npx vitest run src/v2/__tests__/V2DirectMessaging.test.jsx
 ```
 
-Notes:
+### E2E (Playwright)
 
-*   `stitch status --flow=design` currently reports `NEEDS_DESIGN_MD`:
-    the next setup step is authoring a `DESIGN.md` and uploading it with
-    `stitch upload design DESIGN.md`.
-*   Screens in Stitch are the design source for V2 pages in `src/v2/pages/`;
-    not every Stitch screen is implemented yet (mostly admin screens).
+```bash
+npm run test:e2e
+```
 
-## ENARM V2 Progress
+- Configuración: `e2e/playwright.config.js`; specs `e2e/specs/E2E-*.spec.js`; setup de sesión `e2e/setup/auth.setup.js`.
+- Los tests corren contra el entorno configurado en `e2e/playwright.config.js` y usan credenciales de runtime desde `~/.config/enarm-e2e.env` (no se versionan credenciales ni valores reales).
+- El guard de escritura de `e2e/helpers/fixtures.js` bloquea mutaciones a la API de producción; solo permite lecturas y login. No definas `E2E_ALLOW_PROD_WRITES=1` salvo para una prueba explícita de escritura autorizada.
+- Hay pruebas adicionales de CSP/headers en `npm run test:csp` (`e2e/playwright.csp.config.js`).
+- No guardes credenciales, tokens ni valores escritos en capturas, logs, trazas o reportes; las capturas de login deben evitar valores sensibles.
 
-We are currently upgrading the platform to V2 using Material Design 3.
-- [x] Core MD3 Theme
-- [x] V2 Dashboard
-- [x] V2 Exam & Session Summary
-- [x] V2 Profile & Onboarding
-- [x] V2 Contribution Flow
-- [x] V2 National Leaderboard
-- [x] V2 Case Study (New)
-- [x] V2 Messaging (New)
-- [x] V2 Subscription Management (New)
-- [x] V2 Image Bank (New)
-- [x] V2 Flashcard Study (New)
-- [x] V2 Knowledge Base (New)
-- [x] V2 Error Review (New)
+## Estructura V2
 
-Check `planv2.md` for the full implementation strategy and `backend_tasks.md` for API requirements.
+```
+src/
+  index.jsx                 Bootstrap: Router, error boundary, FeedbackProvider, AuthInterceptor
+  routes/
+    AppRoutes.jsx           Rutas públicas, jugador y admin (V2)
+    PrivateRoute.jsx        Guard de administrador
+  components/
+    PlayerRoute.jsx         Guard de jugador autenticado
+  modules/Auth.js           Token, userInfo y sesión en localStorage
+  services/                 Servicios API compartidos (BaseService, AuthInterceptor, etc.)
+  v2/
+    layouts/
+      V2App.jsx             Shell de jugador + navegación
+      V2AdminApp.jsx        Shell de administración + sidebar responsive
+    pages/                  Pantallas V2 (jugador y admin) y sus tests
+    components/             Componentes V2 reutilizables (feedback, diálogos, nav, etc.)
+    hooks/                  Hooks V2 (p. ej. useMySpecialties)
+    services/feedbackBus.js Bus de snackbars/confirmaciones (FeedbackProvider)
+    styles/v2-theme.css     Tokens MD3, componentes V2 y responsive
+    utils/                  Utilidades V2 (errores, preferencias, cola de repaso, etc.)
+  test/setupTests.js        Setup global de Vitest
+```
+
+- **Rutas:** `/dashboard`, `/practica`, `/simulacro/*`, `/leaderboard`, `/flashcards`, `/mensajes`, `/biblioteca`, `/perfil`, `/suscripcion`, etc.; admin en `/admin/*` (incluye `/admin/ia`).
+- **Autenticación/sesión:** `AuthInterceptor` limpia sesión y redirige a `/login` ante un 401 de una petición protegida; el feedback de UI se centraliza en `V2FeedbackProvider`/`feedbackBus` y `V2ErrorBoundary` captura errores de render.
+- **Estilos:** usa los tokens `--md-sys-color-*`, radios y sombras de `src/v2/styles/v2-theme.css`; no agregar frameworks CSS legacy.
+
+## Despliegue automático
+
+- **CI de tests:** `.github/workflows/node.js.yml` corre en pull requests y pushes a `master` con Node 22 (`npm ci --legacy-peer-deps`, `npm test` y chequeo de warnings de consola).
+- **Deploy a producción (Apache):** `.github/workflows/deploy.yml` se dispara con cada push a `master`: corre tests, construye `dist/` con las variables del environment `producto` y lo publica por `rsync`/SSH en el servidor Apache, incluyendo `public/.htaccess` (fallback SPA a `index.html` y headers de seguridad/CSP).
+- Los secretos de despliegue viven únicamente en los secrets/variables de GitHub Actions del environment `producto`; no se documentan ni se copian valores al repo.
+- El `.htaccess` debe llegar al servidor: el workflow verifica su existencia y permisos tras el deploy.
+
+## Convenciones de diseño (Stitch primero)
+
+- Todo diseño nuevo o rediseño relevante se pide primero en **Stitch** y se aprueba antes de implementar en código (regla Stitch-first).
+- Proyecto Stitch: `6526373873470249380` (enlazado en `.stitch.json`; el archivo solo contiene el ID de proyecto).
+- Usar el lenguaje V2/MD3 aprobado: fondo mint claro, superficies con radio grande/sombra suave, tipografía Lexend, iconos Material, botones pill, foco visible y contraste AA; validar desktop (~1440) y móvil (~390).
+- Guardar las referencias aprobadas (PNG/HTML) para la pantalla y sus estados (vacío, carga, error) antes de abrir la implementación; no incluir credenciales ni tokens de Stitch en el repo.
+- Cualquier pantalla nueva debe incluir tests de comportamiento y, cuando aplique, evidencia visual/E2E de los estados implementados.
