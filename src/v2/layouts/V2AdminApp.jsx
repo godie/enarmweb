@@ -131,7 +131,7 @@ const V2AdminApp = ({ children }) => {
             <i className='material-icons'>admin_panel_settings</i>
           </div>
           <div>
-            <div className='v2-label-large'>ENARM V2</div>
+            <div className='v2-label-large'>ENARM</div>
             <div className='v2-label-small v2-opacity-70'>Administración</div>
           </div>
           <button

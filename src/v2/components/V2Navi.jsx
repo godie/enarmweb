@@ -132,6 +132,7 @@ const V2Navi = () => {
               to={item.path}
               className="v2-nav-item"
               activeClassName="active"
+              aria-label={item.label}
               aria-current={location.pathname === item.path ? 'page' : undefined}
               onClick={() => setIsDrawerOpen(false)}
             >

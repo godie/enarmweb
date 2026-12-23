@@ -184,7 +184,7 @@ const V2AdminPreguntas = () => {
                 <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
-                <h4 className="v2-headline-small v2-m-0">Gestión de Preguntas ({pagination.total})</h4>
+                <h1 className="v2-headline-small v2-m-0">Gestión de Preguntas ({pagination.total})</h1>
                 <Link to="/admin/questions/new" className="v2-btn-filled" style={{ marginLeft: 'auto' }}>
                     <i className="material-icons" aria-hidden="true">add</i>
                     Nueva pregunta

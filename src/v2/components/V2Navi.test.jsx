@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Navi from './V2Navi';
@@ -74,6 +75,25 @@ describe('V2Navi', () => {
 
     const practicaLink = screen.getByRole('link', { name: 'Práctica' });
     expect(practicaLink.querySelector('i')?.textContent).toBe('medical_services');
+  });
+
+  it('gives every rail navigation link an accessible name', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    const { container } = render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const links = [...container.querySelectorAll('.v2-nav-items-container a.v2-nav-item')];
+    expect(links.map((link) => link.getAttribute('aria-label'))).toEqual([
+      'Inicio', 'Práctica', 'Simulacro', 'Repaso', 'Errores',
+    ]);
+  });
+
+  it('declares the Spanish-Mexico document language', () => {
+    const html = fs.readFileSync('index.html', 'utf8');
+    expect(html).toContain('<html lang="es-MX">');
   });
 
   it('keeps the closed drawer out of the DOM and accessibility tree', () => {

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useHistory } from 'react-router-dom';
 import CouponService from '../../services/CouponService';
-import Util from '../../commons/Util';
+import { showSnackbar } from '../services/feedbackBus';
 import V2Spinner from '../components/V2Spinner';
 import { getErrorMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
@@ -51,7 +51,7 @@ const V2CouponCenter = () => {
 
     const copyToClipboard = (code) => {
         navigator.clipboard.writeText(code);
-        Util.showToast('Código copiado al portapapeles');
+        showSnackbar('Código copiado al portapapeles', { variant: 'success' });
     };
 
     const sections = [
