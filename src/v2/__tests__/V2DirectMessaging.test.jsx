@@ -630,4 +630,51 @@ describe('V2DirectMessaging', () => {
     expect(screen.queryByText('Respuesta obsoleta de García')).toBeNull();
     expect(screen.getByText('Mensaje de Dr. López')).toBeDefined();
   });
+
+  it('pre-selects an existing conversation when ?userId= matches a contact', async () => {
+    render(
+      <MemoryRouter initialEntries={['/mensajes?userId=10']}>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('¡Hola! Bienvenido a la comunidad ENARM V2.')).toBeDefined();
+    expect(MessageService.getConversation).toHaveBeenCalledWith(10, { page: 1, per_page: 50 });
+    expect(UserService.getPublicProfile).not.toHaveBeenCalled();
+  });
+
+  it('opens a new draft conversation from public profile when ?userId= is not in conversations', async () => {
+    UserService.getPublicProfile.mockResolvedValue({
+      data: {
+        id: 42,
+        name: 'Dra. Camila Morales',
+        nickname: 'cmorales',
+        specialty: 'Medicina Interna',
+        avatar: null,
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mensajes?userId=42']}>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(UserService.getPublicProfile).toHaveBeenCalledWith('42'));
+    expect(await screen.findByRole('heading', { name: 'Dra. Camila Morales' })).toBeDefined();
+    expect(screen.getByText('@cmorales · Medicina Interna')).toBeDefined();
+    expect(screen.getByPlaceholderText('Escribe un mensaje...')).toBeDefined();
+  });
+
+  it('ignores ?userId= when it matches the current authenticated user', async () => {
+    render(
+      <MemoryRouter initialEntries={['/mensajes?userId=1']}>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Dra. García');
+    expect(screen.getByText('Selecciona una conversación')).toBeDefined();
+    expect(UserService.getPublicProfile).not.toHaveBeenCalled();
+  });
 });
