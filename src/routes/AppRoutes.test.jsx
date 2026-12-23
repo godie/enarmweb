@@ -6,7 +6,7 @@ import { createMemoryHistory } from 'history';
 import AppRoutes from './AppRoutes';
 
 // --- Mock Control Variables ---
-var mockIsAuthenticated = true;
+let mockIsAuthenticated = true;
 
 // --- Helper function ---
 const mockRenderComponentOrElement = (ComponentOrElement, props) => {
