@@ -1,6 +1,7 @@
 import BaseService from "./BaseService";
 
 export default class ExamService extends BaseService {
+  static NO_CLINICAL_CASES_MESSAGE = 'No clinical cases available';
   static getExams(page, categoryId) {
     const params = categoryId ? { page, category_id: categoryId } : { page };
     return this.get("exams", { params });
@@ -126,7 +127,7 @@ export default class ExamService extends BaseService {
     const res = await this.get("clinical_cases", { params });
     const cases = res.data?.clinical_cases || [];
     if (cases.length === 0) {
-      throw new Error('No clinical cases available');
+      throw new Error(ExamService.NO_CLINICAL_CASES_MESSAGE);
     }
     const randomIndex = Math.floor(Math.random() * Math.min(cases.length, 10));
     const randomCase = cases[randomIndex];

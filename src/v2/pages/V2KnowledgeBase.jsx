@@ -150,8 +150,14 @@ const V2KnowledgeBase = () => {
 
             {filteredTopics.length === 0 && (
                 <div className='v2-text-center v2-opacity-50' style={{ marginTop: '64px' }}>
-                    <i className="material-icons" aria-hidden="true" style={{ fontSize: '64px' }}>find_in_page</i>
-                    <p className="v2-body-large">No se encontraron temas que coincidan con tu búsqueda</p>
+                    <i className="material-icons" aria-hidden="true" style={{ fontSize: '64px' }}>
+                        {topics.length === 0 ? 'menu_book' : 'find_in_page'}
+                    </i>
+                    <p className="v2-body-large">
+                        {topics.length === 0
+                            ? 'Aún no hay guías disponibles'
+                            : 'No se encontraron temas que coincidan con tu búsqueda'}
+                    </p>
                 </div>
             )}
         </div>
