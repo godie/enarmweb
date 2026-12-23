@@ -5,7 +5,9 @@ import {
   enqueuePendingReview,
   flushPendingReviews,
   getErrorStatus,
+  isDiscardableReviewError,
   loadPendingReviews,
+  removePendingReview,
 } from '../utils/flashcardReviewQueue';
 import '../styles/v2-theme.css';
 
@@ -469,6 +471,12 @@ const V2FlashcardStudy = () => {
         })
         .catch((err) => {
           console.error('Error submitting flashcard review:', { status: getErrorStatus(err) });
+          if (isDiscardableReviewError(err)) {
+            const updatedQueue = removePendingReview(ratedCardId);
+            if (!isMountedRef.current) return;
+            setPendingReviews(updatedQueue);
+            return;
+          }
           const updatedQueue = enqueuePendingReview(ratedCardId, quality);
           if (!isMountedRef.current) return;
           setPendingReviews(updatedQueue);

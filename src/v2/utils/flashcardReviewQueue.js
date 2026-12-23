@@ -1,4 +1,33 @@
-export const PENDING_REVIEWS_STORAGE_KEY = 'enarm_pending_flashcard_reviews_v1';
+export const PENDING_REVIEWS_STORAGE_KEY_PREFIX = 'enarm_pending_flashcard_reviews_v1';
+
+const DISCARD_REVIEW_STATUSES = new Set([400, 403, 404, 422]);
+
+const getStorage = () => {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+const getCurrentUserId = () => {
+  const storage = getStorage();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem('userInfo');
+    if (!raw) return null;
+    const info = JSON.parse(raw);
+    const id = info?.id;
+    return id === undefined || id === null || String(id).trim() === '' ? null : String(id);
+  } catch {
+    return null;
+  }
+};
+
+export const getPendingReviewsStorageKey = (userId = getCurrentUserId()) => (
+  `${PENDING_REVIEWS_STORAGE_KEY_PREFIX}:${userId ?? 'anonymous'}`
+);
 
 const isValidEntry = (entry) => {
   if (!entry || typeof entry !== 'object') return false;
@@ -13,10 +42,26 @@ const normalizeEntry = (entry) => ({
   queuedAt: typeof entry.queuedAt === 'string' ? entry.queuedAt : new Date().toISOString(),
 });
 
-export const loadPendingReviews = () => {
+export const clearPendingReviews = () => {
+  const storage = getStorage();
+  if (!storage) return;
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return [];
-    const raw = window.localStorage.getItem(PENDING_REVIEWS_STORAGE_KEY);
+    const keys = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key && key.startsWith(`${PENDING_REVIEWS_STORAGE_KEY_PREFIX}:`)) keys.push(key);
+    }
+    keys.forEach((key) => storage.removeItem(key));
+  } catch {
+    // Ignore storage access errors
+  }
+};
+
+export const loadPendingReviews = () => {
+  const storage = getStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(getPendingReviewsStorageKey());
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -27,15 +72,17 @@ export const loadPendingReviews = () => {
 };
 
 export const savePendingReviews = (entries) => {
+  const storage = getStorage();
+  if (!storage) return;
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    const key = getPendingReviewsStorageKey();
     const sanitized = Array.isArray(entries)
       ? entries.filter(isValidEntry).map(normalizeEntry)
       : [];
     if (sanitized.length === 0) {
-      window.localStorage.removeItem(PENDING_REVIEWS_STORAGE_KEY);
+      storage.removeItem(key);
     } else {
-      window.localStorage.setItem(PENDING_REVIEWS_STORAGE_KEY, JSON.stringify(sanitized));
+      storage.setItem(key, JSON.stringify(sanitized));
     }
   } catch {
     // Ignore storage quota or private-mode errors
@@ -67,6 +114,8 @@ export const getErrorStatus = (err) => {
   return typeof status === 'number' ? status : 'network_error';
 };
 
+export const isDiscardableReviewError = (err) => DISCARD_REVIEW_STATUSES.has(getErrorStatus(err));
+
 export const flushPendingReviews = async (reviewFn, options = {}) => {
   const { excludeFlashcardId = null } = options;
   const current = loadPendingReviews();
@@ -95,7 +144,7 @@ export const flushPendingReviews = async (reviewFn, options = {}) => {
     } catch (err) {
       const status = getErrorStatus(err);
       console.error('Error syncing queued flashcard review:', { status });
-      if (status === 404) {
+      if (isDiscardableReviewError(err)) {
         removePendingReview(item.flashcardId);
         discardedCount += 1;
       } else {

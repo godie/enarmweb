@@ -1,3 +1,4 @@
+import { PENDING_REVIEWS_STORAGE_KEY_PREFIX } from '../v2/utils/flashcardReviewQueue';
 import Auth from './Auth';
 import { describe, beforeEach, it, expect } from 'vitest';
 
@@ -52,6 +53,20 @@ describe('Auth', () => {
       Auth.deauthenticateUser();
       expect(localStorage.getItem('token')).toBeNull();
       expect(localStorage.getItem('userInfo')).toBeNull();
+    });
+
+    it('should clear scoped pending flashcard reviews without touching unrelated keys', () => {
+      localStorage.setItem('token', 'test-token');
+      localStorage.setItem('userInfo', JSON.stringify({ id: 7, name: 'Test' }));
+      localStorage.setItem(`${PENDING_REVIEWS_STORAGE_KEY_PREFIX}:7`, JSON.stringify([{ flashcardId: 1, quality: 4 }]));
+      localStorage.setItem(`${PENDING_REVIEWS_STORAGE_KEY_PREFIX}:8`, JSON.stringify([{ flashcardId: 2, quality: 5 }]));
+      localStorage.setItem('unrelated_key', 'keep');
+
+      Auth.deauthenticateUser();
+
+      expect(localStorage.getItem(`${PENDING_REVIEWS_STORAGE_KEY_PREFIX}:7`)).toBeNull();
+      expect(localStorage.getItem(`${PENDING_REVIEWS_STORAGE_KEY_PREFIX}:8`)).toBeNull();
+      expect(localStorage.getItem('unrelated_key')).toBe('keep');
     });
   });
 

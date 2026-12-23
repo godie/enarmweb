@@ -363,7 +363,7 @@ describe('V2FlashcardStudy', () => {
       data: [mockDueFlashcards[0]],
     });
     FlashcardService.reviewFlashcard
-      .mockRejectedValueOnce({ response: { status: 422 } })
+      .mockRejectedValueOnce({ response: { status: 500 } })
       .mockResolvedValueOnce({ data: { success: true } });
 
     render(
@@ -384,6 +384,29 @@ describe('V2FlashcardStudy', () => {
     await waitFor(() => {
       expect(screen.queryByText('1 repaso pendiente de sincronizar')).not.toBeInTheDocument();
     });
+    errorSpy.mockRestore();
+  });
+
+  it.each([400, 403, 404, 422])('does not queue a review rejected with HTTP %i', async (status) => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({ data: [mockDueFlashcards[0]] });
+    FlashcardService.reviewFlashcard.mockRejectedValueOnce({ response: { status } });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    fireEvent.click(await screen.findByText('Bien'));
+
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledWith(1, 4);
+    });
+    expect(screen.queryByText(/repaso pendiente de sincronizar/)).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous')).toBeNull();
     errorSpy.mockRestore();
   });
 
