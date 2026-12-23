@@ -175,4 +175,11 @@ describe('V2KnowledgeBase', () => {
 
     expect(screen.getByText('No se encontraron temas que coincidan con tu búsqueda')).toBeTruthy();
   });
+  it('shows the empty catalog message when no topics are published', async () => {
+    KnowledgeBaseService.getTopics.mockResolvedValueOnce({ data: { topics: [] } });
+    render(<V2KnowledgeBase />);
+
+    expect(await screen.findByText('Aún no hay guías disponibles')).toBeTruthy();
+    expect(screen.queryByText('No se encontraron temas que coincidan con tu búsqueda')).toBeNull();
+  });
 });
