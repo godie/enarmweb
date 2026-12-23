@@ -3,23 +3,31 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2PublicProfile from './V2PublicProfile';
 import UserService from '../../services/UserService';
+import Auth from '../../modules/Auth';
 
 // Mock useHistory
 const mockGoBack = vi.fn();
+const mockPush = vi.fn();
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useHistory: () => ({
-      goBack: mockGoBack
+      goBack: mockGoBack,
+      push: mockPush
     }),
     useParams: () => ({
-      userId: 'test-user-id'
+      userId: '7'
     })
   };
 });
 
 vi.mock('../../services/UserService');
+vi.mock('../../modules/Auth', () => ({
+  default: {
+    getUserInfo: vi.fn(() => ({ id: 99, name: 'Current Viewer' }))
+  }
+}));
 
 describe('V2PublicProfile', () => {
   const mockProfile = {
@@ -43,6 +51,7 @@ describe('V2PublicProfile', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    Auth.getUserInfo.mockReturnValue({ id: 99, name: 'Current Viewer' });
     UserService.getPublicProfile.mockResolvedValue({ data: mockProfile });
   });
 
@@ -60,7 +69,7 @@ describe('V2PublicProfile', () => {
     expect(screen.getByText('90%')).toBeTruthy();
     expect(screen.getByText('Test Achievement')).toBeTruthy();
     expect(screen.getByText('Descripción del logro')).toBeTruthy();
-    expect(screen.getByText('10 pts')).toBeTruthy();
+    expect(screen.getByText(/10 pts/)).toBeTruthy();
   });
 
   it('shows empty achievements and neutral avatar/specialty for null fields', async () => {
@@ -109,7 +118,7 @@ describe('V2PublicProfile', () => {
     expect(UserService.getPublicProfile).toHaveBeenCalledTimes(2);
   });
 
-  it('shows unavailable social actions as disabled with honest labels', async () => {
+  it('renders active Enviar mensaje button without disabled Próximamente buttons and routes to /mensajes?userId=', async () => {
     render(
       <MemoryRouter>
         <V2PublicProfile />
@@ -117,12 +126,44 @@ describe('V2PublicProfile', () => {
     );
 
     expect(await screen.findByText('Dr. Test')).toBeTruthy();
-    const follow = screen.getByRole('button', { name: /Seguir.*Próximamente/i });
-    expect(follow.disabled).toBe(true);
-    expect(follow.textContent).toMatch(/Próximamente/i);
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Seguir/i })).toBeNull();
+
+    const messageBtn = screen.getByRole('button', { name: /Enviar mensaje/i });
+    expect(messageBtn.disabled).toBe(false);
+
+    fireEvent.click(messageBtn);
+    expect(mockPush).toHaveBeenCalledWith('/mensajes?userId=7');
+  });
+
+  it('hides Enviar mensaje button when viewing own profile', async () => {
+    Auth.getUserInfo.mockReturnValue({ id: 7, name: 'Dr. Test' });
+
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Enviar mensaje/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Más opciones/i })).toBeNull();
-    expect(screen.queryByText('Actividad')).toBeNull();
+  });
+
+  it('falls back to initials badge when avatar image fails to load', async () => {
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    const img = await screen.findByRole('img', { name: 'Dr. Test' });
+    expect(img.tagName).toBe('IMG');
+
+    fireEvent.error(img);
+
+    const fallback = screen.getByRole('img', { name: 'Dr. Test' });
+    expect(fallback.tagName).toBe('DIV');
+    expect(fallback.textContent).toBe('TE');
   });
 
   it('navigates back when back button is clicked', async () => {

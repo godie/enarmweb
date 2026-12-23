@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import V2NationalLeaderboard from './V2NationalLeaderboard';
 import LeaderboardService from '../../services/LeaderboardService';
 
@@ -12,10 +13,16 @@ vi.mock('../../services/LeaderboardService', () => ({
 const mockLeaderboard = {
   currentUser: { rank: 7, points: 0, nickname: 'e2e_player', avatar: 'https://via.placeholder.com/150' },
   topPlayers: [
-    { rank: 1, points: 120, nickname: 'doctora_real', avatar: 'https://via.placeholder.com/150' },
-    { rank: 2, points: 80, nickname: 'otorrino_real', avatar: null },
+    { id: 101, rank: 1, points: 120, nickname: 'doctora_real', avatar: 'https://via.placeholder.com/150' },
+    { id: 202, rank: 2, points: 80, nickname: 'otorrino_real', avatar: null },
   ],
 };
+
+const renderLeaderboard = () => render(
+  <MemoryRouter>
+    <V2NationalLeaderboard />
+  </MemoryRouter>
+);
 
 describe('V2NationalLeaderboard', () => {
   beforeEach(() => {
@@ -25,12 +32,12 @@ describe('V2NationalLeaderboard', () => {
 
   it('shows loading state while fetching', () => {
     LeaderboardService.getNationalLeaderboard.mockReturnValue(new Promise(() => {}));
-    render(<V2NationalLeaderboard />);
+    renderLeaderboard();
     expect(screen.getByText('Cargando ranking…')).toBeTruthy();
   });
 
-  it('renders current user and top players from the real API', async () => {
-    render(<V2NationalLeaderboard />);
+  it('renders current user and clickable top player links from the real API', async () => {
+    renderLeaderboard();
 
     expect(await screen.findByText('e2e_player')).toBeTruthy();
     const currentAvatar = screen.getByText('e2e_player')
@@ -38,8 +45,12 @@ describe('V2NationalLeaderboard', () => {
       .querySelector('.v2-icon-box-md');
     expect(currentAvatar.className).toContain('v2-icon-box');
     expect(currentAvatar.textContent).toBe('E');
-    expect(screen.getByText('doctora_real')).toBeTruthy();
-    expect(screen.getByText('otorrino_real')).toBeTruthy();
+
+    const firstLink = screen.getByRole('link', { name: 'Ver perfil público de doctora_real' });
+    expect(firstLink.getAttribute('href')).toBe('/perfil/publico/101');
+    const secondLink = screen.getByRole('link', { name: 'Ver perfil público de otorrino_real' });
+    expect(secondLink.getAttribute('href')).toBe('/perfil/publico/202');
+
     expect(screen.getByText('120 XP')).toBeTruthy();
     expect(screen.getByText('80 XP')).toBeTruthy();
     expect(screen.queryByText('Dr. House')).toBeNull();
@@ -49,7 +60,7 @@ describe('V2NationalLeaderboard', () => {
 
   it('shows an empty state when there are no players', async () => {
     LeaderboardService.getNationalLeaderboard.mockResolvedValueOnce({ data: { currentUser: null, topPlayers: [] } });
-    render(<V2NationalLeaderboard />);
+    renderLeaderboard();
 
     expect(await screen.findByText('Aún no hay participantes en el ranking')).toBeTruthy();
     expect(screen.getByText('Próximamente habrá posiciones disponibles.')).toBeTruthy();
@@ -57,7 +68,7 @@ describe('V2NationalLeaderboard', () => {
 
   it('shows error state on API failure and retries without mock data', async () => {
     LeaderboardService.getNationalLeaderboard.mockRejectedValueOnce(new Error('Network error'));
-    render(<V2NationalLeaderboard />);
+    renderLeaderboard();
 
     expect(await screen.findByText('No se pudo cargar el ranking')).toBeTruthy();
     expect(screen.queryByText('Dr. House')).toBeNull();
@@ -67,20 +78,13 @@ describe('V2NationalLeaderboard', () => {
     await waitFor(() => expect(LeaderboardService.getNationalLeaderboard).toHaveBeenCalledTimes(2));
   });
 
-  it('disables weekly/monthly with Próximamente and keeps Histórico active', async () => {
-    render(<V2NationalLeaderboard />);
+  it('does not render disabled Semanal or Mensual Próximamente tabs', async () => {
+    renderLeaderboard();
     await screen.findByText('e2e_player');
 
-    const weekly = screen.getByRole('button', { name: /Semanal/ });
-    const monthly = screen.getByRole('button', { name: /Mensual/ });
-    const historico = screen.getByRole('button', { name: 'Histórico' });
-
-    expect(weekly).toBeDisabled();
-    expect(monthly).toBeDisabled();
-    expect(weekly.textContent).toContain('Próximamente');
-    expect(monthly.textContent).toContain('Próximamente');
-    expect(historico).not.toBeDisabled();
-    expect(historico.className).toContain('v2-btn-filled');
+    expect(screen.queryByRole('button', { name: /Semanal/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mensual/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Próximamente/i })).toBeNull();
     expect(LeaderboardService.getNationalLeaderboard).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import MessageService from '../../services/MessageService';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
@@ -423,12 +423,14 @@ const UserSearchPanel = ({ onClose, onSelectUser }) => {
 // Main component
 const V2DirectMessaging = () => {
   const history = useHistory();
+  const location = useLocation();
   const messagesEndRef = useRef(null);
   const pollRef = useRef(null);
   const inputRef = useRef(null);
   const consecutivePollFailuresRef = useRef(0);
   const selectedParticipantIdRef = useRef(null);
   const messagesRequestIdRef = useRef(0);
+  const handledQueryUserIdRef = useRef(null);
 
   // State
   const [conversations, setConversations] = useState([]);
@@ -695,7 +697,9 @@ const V2DirectMessaging = () => {
         last_message_time: null,
         unread_count: 0
       };
-      setConversations((prev) => [newConv, ...prev]);
+      setConversations((prev) => (
+        prev.some((c) => String(c.participant.id) === String(user.id)) ? prev : [newConv, ...prev]
+      ));
       setSelectedConversation(newConv);
       setMessages([]);
       setSyncWarning(false);
@@ -703,6 +707,68 @@ const V2DirectMessaging = () => {
     }
     setShowSearch(false);
   }, [conversations, handleSelectConversation]);
+
+  // Pre-select existing thread or open draft conversation from ?userId= query parameter
+  const queryTargetUserId = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    const raw = params.get('userId');
+    return raw ? raw.trim() : null;
+  }, [location.search]);
+
+  useEffect(() => {
+    if (!queryTargetUserId || loadingConversations) return undefined;
+    if (String(queryTargetUserId) === String(currentUser.id)) return undefined;
+    if (handledQueryUserIdRef.current === queryTargetUserId) return undefined;
+
+    handledQueryUserIdRef.current = queryTargetUserId;
+    let cancelled = false;
+
+    const openTargetThread = async () => {
+      const existingConv = conversations.find(
+        (c) => String(c.participant.id) === String(queryTargetUserId)
+      );
+      if (existingConv) {
+        if (!cancelled) handleSelectConversation(existingConv);
+        return;
+      }
+
+      try {
+        const res = await UserService.getPublicProfile(queryTargetUserId);
+        if (cancelled || !res?.data) return;
+        const profile = res.data;
+        const resolvedId = profile.id ?? queryTargetUserId;
+        const resolvedName = profile.name || profile.nickname || 'Usuario';
+        const resolvedUsername = profile.nickname && profile.nickname !== profile.name
+          ? profile.nickname
+          : '';
+        handleStartConversation({
+          id: resolvedId,
+          name: resolvedName,
+          username: resolvedUsername,
+          specialty: profile.specialty || '',
+          avatar: profile.avatar || 'person',
+        });
+      } catch (err) {
+        if (cancelled) return;
+        console.error('Error loading user profile for messaging:', {
+          status: err?.response?.status ?? 'network_error',
+        });
+      }
+    };
+
+    openTargetThread();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    queryTargetUserId,
+    loadingConversations,
+    currentUser.id,
+    conversations,
+    handleSelectConversation,
+    handleStartConversation,
+  ]);
 
   // Handle retry
   const handleRetry = useCallback(() => {

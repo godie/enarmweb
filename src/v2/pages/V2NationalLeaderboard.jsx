@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import LeaderboardService from '../../services/LeaderboardService';
 import '../styles/v2-theme.css';
 
@@ -78,35 +79,6 @@ const V2NationalLeaderboard = () => {
         <p className='v2-body-large v2-opacity-70'>Compite con médicos de todo el país</p>
       </header>
 
-      <div className='v2-flex v2-flex-justify-center v2-flex-wrap v2-gap-8 v2-mb-32'>
-        <button
-          type='button'
-          className='v2-btn-tonal'
-          disabled
-          title='Próximamente'
-          style={{ padding: '8px 16px', fontSize: '14px' }}
-        >
-          Semanal · Próximamente
-        </button>
-        <button
-          type='button'
-          className='v2-btn-tonal'
-          disabled
-          title='Próximamente'
-          style={{ padding: '8px 16px', fontSize: '14px' }}
-        >
-          Mensual · Próximamente
-        </button>
-        <button
-          type='button'
-          className='v2-btn-filled'
-          aria-pressed='true'
-          style={{ padding: '8px 16px', fontSize: '14px' }}
-        >
-          Histórico
-        </button>
-      </div>
-
       {loading && (
         <div className='v2-card v2-text-center' role='status' aria-live='polite'>
           <p className='v2-body-large v2-opacity-70'>Cargando ranking…</p>
@@ -151,34 +123,57 @@ const V2NationalLeaderboard = () => {
 
       {!loading && !error && topPlayers.length > 0 && (
         <section className='v2-card' style={{ padding: '8px' }}>
-          {topPlayers.map((player, index) => (
-            <div
-              key={player.rank}
-              className='v2-flex-align-center v2-gap-16 v2-p-16'
-              style={{
-                borderBottom: index === topPlayers.length - 1 ? 'none' : '1px solid var(--md-sys-color-outline-variant)',
-              }}
-            >
-              <div style={{ width: '40px' }} className='v2-flex v2-flex-justify-center'>
-                {player.rank <= 3 ? (
-                  <i
-                    className='material-icons'
-                    aria-hidden='true'
-                    style={{
-                      color: player.rank === 1 ? '#ffd700' : player.rank === 2 ? '#c0c0c0' : '#cd7f32',
-                    }}
-                  >
-                    emoji_events
-                  </i>
-                ) : (
-                  <span className='v2-label-large'>{player.rank}</span>
-                )}
+          {topPlayers.map((player, index) => {
+            const rowStyle = {
+              borderBottom: index === topPlayers.length - 1 ? 'none' : '1px solid var(--md-sys-color-outline-variant)',
+            };
+            const rowContent = (
+              <>
+                <div style={{ width: '40px' }} className='v2-flex v2-flex-justify-center'>
+                  {player.rank <= 3 ? (
+                    <i
+                      className='material-icons'
+                      aria-hidden='true'
+                      style={{
+                        color: player.rank === 1 ? '#ffd700' : player.rank === 2 ? '#c0c0c0' : '#cd7f32',
+                      }}
+                    >
+                      emoji_events
+                    </i>
+                  ) : (
+                    <span className='v2-label-large'>{player.rank}</span>
+                  )}
+                </div>
+                <PlayerAvatar player={player} size={40} />
+                <div className='v2-flex-1 v2-body-large'>{player.nickname}</div>
+                <div className='v2-label-large v2-text-bold'>{player.points} XP</div>
+              </>
+            );
+
+            if (player.id != null) {
+              return (
+                <Link
+                  key={player.id}
+                  to={`/perfil/publico/${player.id}`}
+                  className='v2-leaderboard-row-link'
+                  style={rowStyle}
+                  aria-label={`Ver perfil público de ${player.nickname}`}
+                >
+                  {rowContent}
+                </Link>
+              );
+            }
+
+            return (
+              <div
+                key={player.rank}
+                className='v2-flex-align-center v2-gap-16 v2-p-16'
+                style={rowStyle}
+              >
+                {rowContent}
               </div>
-              <PlayerAvatar player={player} size={40} />
-              <div className='v2-flex-1 v2-body-large'>{player.nickname}</div>
-              <div className='v2-label-large v2-text-bold'>{player.points} XP</div>
-            </div>
-          ))}
+            );
+          })}
         </section>
       )}
     </div>
