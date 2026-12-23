@@ -109,7 +109,8 @@ describe('V2AdminEspecialidadForm', () => {
     fireEvent.change(screen.getByLabelText('Contraseña de administrador'), { target: { value: 'super-secret-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
 
-    expect(await screen.findByText('Datos inválidos')).toBeTruthy();
+    expect(await screen.findByText('No se pudo completar la acción por un conflicto con los datos existentes.')).toBeTruthy();
+    expect(screen.queryByText('Datos inválidos')).toBeNull();
     const serialized = JSON.stringify(consoleSpy.mock.calls);
     expect(serialized).not.toContain('super-secret-password');
     expect(serialized).not.toContain('secret-token-value');
@@ -126,7 +127,8 @@ describe('V2AdminEspecialidadForm', () => {
     fireEvent.change(screen.getByLabelText('Contraseña de administrador'), { target: { value: 'secret123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
 
-    expect(await screen.findByText('Datos inválidos')).toBeTruthy();
+    expect(await screen.findByText('Ocurrió un error al guardar la especialidad.')).toBeTruthy();
+    expect(screen.queryByText('Datos inválidos')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

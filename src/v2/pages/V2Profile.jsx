@@ -5,7 +5,8 @@ import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import { showSnackbar } from '../services/feedbackBus';
 import { normalizePreferences } from '../utils/preferences';
-import { getRateLimitMessage } from '../utils/errorMessages';
+import { getErrorMessage } from '../utils/errorMessages';
+import V2AlertBanner from '../components/V2AlertBanner';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
@@ -14,34 +15,6 @@ const formatDate = (value) => {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return null;
     return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
-};
-
-const extractApiError = (err, fallback) => {
-    const rateLimitMessage = getRateLimitMessage(err);
-    if (rateLimitMessage) return rateLimitMessage;
-    const stringsOf = (value) => (Array.isArray(value) ? value : [value])
-        .filter((item) => typeof item === 'string' && item.trim())
-        .map((item) => item.trim().slice(0, 200));
-    const data = err?.response?.data;
-    if (typeof data?.error === 'string' && data.error.trim()) return data.error.trim().slice(0, 200);
-    if (Array.isArray(data?.errors)) {
-        const messages = stringsOf(data.errors);
-        return messages.length > 0 ? messages.join(' ') : fallback;
-    }
-    if (data?.errors && typeof data.errors === 'object') {
-        const entries = Object.entries(data.errors);
-        if (entries.length > 0) {
-            const [field, value] = entries[0];
-            const messages = stringsOf(value);
-            if (messages.length > 0) {
-                if (field === 'username') return `Usuario: ${messages.join(', ')}`;
-                if (field === 'password_confirmation') return `La confirmación de contraseña ${messages.join(', ')}.`;
-                if (field === 'password') return `Contraseña: ${messages.join(' ')}`;
-                return messages.join(' ');
-            }
-        }
-    }
-    return fallback;
 };
 
 const readSession = () => {
@@ -84,7 +57,7 @@ const validateNewPassword = (currentPassword, newPassword, confirmation) => {
         return 'La nueva contraseña debe tener al menos 6 caracteres.';
     }
     if (new TextEncoder().encode(newPassword).length > 72) {
-        return 'La nueva contraseña no puede superar 72 bytes.';
+        return 'La nueva contraseña es demasiado larga. Usa menos caracteres.';
     }
     return null;
 };
@@ -186,7 +159,7 @@ const V2Profile = () => {
         } catch (err) {
             console.error('Error loading categories:', err?.response?.status ?? 'sin estado');
             setCategories([]);
-            setCategoriesError('No se pudieron cargar las especialidades.');
+            setCategoriesError(getErrorMessage(err, 'No se pudieron cargar las especialidades.'));
         }
     }, []);
 
@@ -221,7 +194,7 @@ const V2Profile = () => {
             .catch((err) => {
                 if (!active || !mountedRef.current || !isSessionCurrent(session)) return;
                 console.error('Error loading profile:', err?.response?.status ?? 'sin estado');
-                setProfileError('No se pudo cargar tu usuario actual.');
+                setProfileError(getErrorMessage(err, 'No se pudo cargar tu usuario actual.'));
                 setProfileLoading(false);
             });
         return () => { active = false; };
@@ -260,7 +233,7 @@ const V2Profile = () => {
             }
         } catch (err) {
             if (mountedRef.current && isSessionCurrent(session)) {
-                setNameError(extractApiError(err, 'No se pudo actualizar el nombre.'));
+                setNameError(getErrorMessage(err, 'No se pudo actualizar el nombre.'));
             }
         } finally {
             if (mountedRef.current) setSavingName(false);
@@ -319,7 +292,7 @@ const V2Profile = () => {
                 if (typeof nextChange === 'string' && nextChange) {
                     commitSessionFields(session, { username_changeable_at: nextChange });
                 }
-                setUsernameError(extractApiError(err, 'No se pudo cambiar el nombre de usuario.'));
+                setUsernameError(getErrorMessage(err, 'No se pudo cambiar el nombre de usuario.'));
             }
         } finally {
             if (mountedRef.current) setSavingUsername(false);
@@ -407,7 +380,7 @@ const V2Profile = () => {
                 } else if (err?.response?.status === 401) {
                     setPasswordError('Tu sesión expiró. Inicia sesión de nuevo.');
                 } else {
-                    setPasswordError(extractApiError(err, 'No se pudo cambiar la contraseña.'));
+                    setPasswordError(getErrorMessage(err, 'No se pudo cambiar la contraseña.'));
                 }
             }
         } finally {
@@ -466,7 +439,7 @@ const V2Profile = () => {
             console.error('Error saving preferences:', err?.response?.status ?? 'sin estado');
             if (mountedRef.current && isSessionCurrent(session)) {
                 setPreferences(previous);
-                setSaveError('No se pudieron guardar las preferencias. Intenta de nuevo.');
+                setSaveError(getErrorMessage(err, 'No se pudieron guardar las preferencias. Intenta de nuevo.'));
             }
         } finally {
             if (mountedRef.current) setSaving(false);
@@ -524,15 +497,19 @@ const V2Profile = () => {
                             Selecciona las áreas en las que deseas enfocarte. Adaptaremos tus simulacros a estas elecciones.
                         </p>
                         {saveError && (
-                            <div className='v2-card-tonal v2-bg-error-container v2-mb-16' role='alert'>
-                                <p className='v2-body-medium'>{saveError}</p>
-                            </div>
+                            <V2AlertBanner
+                                variant='error'
+                                message={saveError}
+                                onDismiss={() => setSaveError(null)}
+                                className='v2-mb-16'
+                            />
                         )}
                         {categoriesError ? (
-                            <div className='v2-card-tonal v2-flex-align-center v2-gap-12' role='alert'>
-                                <span className='v2-body-medium v2-flex-1'>{categoriesError}</span>
-                                <button className='v2-btn-tonal' onClick={loadCategories}>Reintentar</button>
-                            </div>
+                            <V2AlertBanner
+                                variant='error'
+                                message={categoriesError}
+                                onRetry={loadCategories}
+                            />
                         ) : categories.length === 0 ? (
                             <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles.</p>
                         ) : (
@@ -594,9 +571,12 @@ const V2Profile = () => {
                                 El correo electrónico no se puede cambiar desde este perfil.
                             </p>
                             {nameError && (
-                                <div className='v2-card-tonal v2-bg-error-container v2-mb-16' role='alert'>
-                                    <p className='v2-body-medium v2-m-0'>{nameError}</p>
-                                </div>
+                                <V2AlertBanner
+                                    variant='error'
+                                    message={nameError}
+                                    onDismiss={() => setNameError(null)}
+                                    className='v2-mb-16'
+                                />
                             )}
                             {nameSuccess && (
                                 <p className='v2-body-medium v2-text-primary v2-mb-16' role='status'>{nameSuccess}</p>
@@ -625,12 +605,12 @@ const V2Profile = () => {
                                         : (profileError ? 'No disponible' : <strong>No asignado</strong>)}
                             </p>
                             {profileError && (
-                                <div className='v2-card-tonal v2-bg-error-container v2-flex-align-center v2-gap-12 v2-mb-16' role='alert'>
-                                    <span className='v2-body-medium v2-flex-1'>{profileError}</span>
-                                    <button type='button' className='v2-btn-tonal v2-btn-sm' onClick={handleRetryProfileLoad}>
-                                        Reintentar
-                                    </button>
-                                </div>
+                                <V2AlertBanner
+                                    variant='error'
+                                    message={profileError}
+                                    onRetry={handleRetryProfileLoad}
+                                    className='v2-mb-16'
+                                />
                             )}
                             {formatDate(user.username_changed_at) && (
                                 <p className='v2-body-medium v2-opacity-70 v2-m-0 v2-mb-8'>
@@ -656,9 +636,12 @@ const V2Profile = () => {
                                 />
                             </div>
                             {usernameError && (
-                                <div className='v2-card-tonal v2-bg-error-container v2-mb-16' role='alert'>
-                                    <p className='v2-body-medium v2-m-0'>{usernameError}</p>
-                                </div>
+                                <V2AlertBanner
+                                    variant='error'
+                                    message={usernameError}
+                                    onDismiss={() => setUsernameError(null)}
+                                    className='v2-mb-16'
+                                />
                             )}
                             {usernameSuccess && (
                                 <p className='v2-body-medium v2-text-primary v2-mb-16' role='status'>{usernameSuccess}</p>
@@ -714,9 +697,12 @@ const V2Profile = () => {
                                 />
                             </div>
                             {passwordError && (
-                                <div className='v2-card-tonal v2-bg-error-container v2-mb-16' role='alert'>
-                                    <p className='v2-body-medium v2-m-0'>{passwordError}</p>
-                                </div>
+                                <V2AlertBanner
+                                    variant='error'
+                                    message={passwordError}
+                                    onDismiss={() => setPasswordError(null)}
+                                    className='v2-mb-16'
+                                />
                             )}
                             {passwordSuccess && (
                                 <p className='v2-body-medium v2-text-primary v2-mb-16' role='status'>{passwordSuccess}</p>

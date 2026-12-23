@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
 import { confirmDialog } from '../../services/AlertService';
-import { getRateLimitMessage } from '../utils/errorMessages';
+import { getErrorMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -72,29 +72,13 @@ const formatUpdatedAt = (value) => {
   });
 };
 
-const stringsOf = (value) => (Array.isArray(value) ? value : [value])
-  .filter((item) => typeof item === 'string' && item.trim())
-  .map((item) => item.trim().slice(0, 300));
-
-const extractApiError = (err, fallback) => {
-  const rateLimitMessage = getRateLimitMessage(err);
-  if (rateLimitMessage) return rateLimitMessage;
+const getAISettingsError = (err, fallback) => {
   const status = err?.response?.status;
   if (status === 503) return SERVICE_UNAVAILABLE_MESSAGE;
-  if (status === 401) return 'Tu sesión expiró. Inicia sesión de nuevo.';
-  if (status === 403) return 'No tienes permisos para administrar la configuración de IA.';
-  const data = err?.response?.data;
-  if (typeof data?.error === 'string' && data.error.trim()) return data.error.trim().slice(0, 300);
-  if (typeof data?.errors === 'string' && data.errors.trim()) return data.errors.trim().slice(0, 300);
-  if (Array.isArray(data?.errors)) {
-    const messages = stringsOf(data.errors);
-    if (messages.length > 0) return messages.join(' ');
+  if (status === 403 && !err?.response?.data?.error_code) {
+    return 'No tienes permisos para administrar la configuración de IA.';
   }
-  if (data?.errors && typeof data.errors === 'object') {
-    const messages = Object.values(data.errors).flatMap(stringsOf);
-    if (messages.length > 0) return messages.join(' ');
-  }
-  return fallback;
+  return getErrorMessage(err, fallback);
 };
 
 const V2AdminAISettings = () => {
@@ -173,7 +157,7 @@ const V2AdminAISettings = () => {
     } catch (err) {
       if (!isMountedRef.current || loadSeqRef.current !== requestId) return;
       console.error('Error loading AI settings:', err?.response?.status ?? 'sin estado');
-      setLoadError(extractApiError(err, LOAD_ERROR_FALLBACK));
+      setLoadError(getAISettingsError(err, LOAD_ERROR_FALLBACK));
     } finally {
       if (isMountedRef.current && loadSeqRef.current === requestId) setLoading(false);
     }
@@ -231,7 +215,7 @@ const V2AdminAISettings = () => {
     } catch (err) {
       if (!isMountedRef.current) return;
       console.error('Error saving AI settings:', err?.response?.status ?? 'sin estado');
-      setFormError(extractApiError(err, SAVE_ERROR_FALLBACK));
+      setFormError(getAISettingsError(err, SAVE_ERROR_FALLBACK));
     } finally {
       if (isMountedRef.current) {
         setApiKey('');
@@ -271,7 +255,7 @@ const V2AdminAISettings = () => {
     } catch (err) {
       if (!isMountedRef.current) return;
       console.error('Error clearing AI API key:', err?.response?.status ?? 'sin estado');
-      setFormError(extractApiError(err, 'No se pudo quitar la clave de API. Intenta de nuevo.'));
+      setFormError(getAISettingsError(err, 'No se pudo quitar la clave de API. Intenta de nuevo.'));
     } finally {
       if (isMountedRef.current) {
         setApiKey('');
@@ -298,7 +282,7 @@ const V2AdminAISettings = () => {
     } catch (err) {
       if (!isMountedRef.current) return;
       console.error('Error testing AI connection:', err?.response?.status ?? 'sin estado');
-      setTestResult({ ok: false, message: extractApiError(err, TEST_ERROR_FALLBACK) });
+      setTestResult({ ok: false, message: getAISettingsError(err, TEST_ERROR_FALLBACK) });
     } finally {
       if (isMountedRef.current) setTesting(false);
     }

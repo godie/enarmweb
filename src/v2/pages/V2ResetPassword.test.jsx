@@ -169,7 +169,7 @@ describe('V2ResetPassword', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
     const sensitiveError = {
-      response: { status: 422, data: { error: 'Token expirado' } },
+      response: { status: 422, data: { error_code: 'expired_reset_token', error: 'Raw backend token error' } },
       config: {
         data: JSON.stringify({
           token: 'secret-submit-token',
@@ -195,8 +195,9 @@ describe('V2ResetPassword', () => {
     fireEvent.click(screen.getByRole('button', { name: /Guardar contraseña/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Token expirado/i)).toBeTruthy();
+      expect(screen.getByText(/El enlace de recuperación ha expirado/i)).toBeTruthy();
     });
+    expect(screen.queryByText(/Raw backend token error/i)).toBeNull();
 
     expect(errorSpy).toHaveBeenCalledWith('Error resetting password', { status: 422 });
     const logged = JSON.stringify(errorSpy.mock.calls);

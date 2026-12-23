@@ -90,15 +90,15 @@ const V2ForgotPassword = () => {
         ) : (
             <button
                 className='v2-btn-tonal v2-btn-full v2-btn-h-56'
-                onClick={() => history.push('/v2/login')}
+                onClick={() => history.push('/login')}
             >
-                Volver al Inicio de Sesión
+                Volver al inicio de sesión
             </button>
         )}
 
         <div className='v2-mt-32 v2-border-top v2-pt-24'>
-          <Link to='/v2/login' className='v2-text-primary v2-text-decoration-none v2-text-bold'>
-            Regresar al Login
+          <Link to='/login' className='v2-text-primary v2-text-decoration-none v2-text-bold'>
+            Volver al inicio de sesión
           </Link>
         </div>
       </div>

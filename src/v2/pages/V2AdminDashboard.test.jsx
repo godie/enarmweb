@@ -34,8 +34,11 @@ describe('V2AdminDashboard', () => {
     expect(screen.getByText('+2')).toBeTruthy();
     expect(screen.getByText('Ingresos Hoy (estimado)')).toBeTruthy();
     expect(screen.getByText(/\$198\.50/)).toBeTruthy();
-    expect(screen.getAllByText('Online')).toHaveLength(2);
-    expect(screen.getByText('Offline')).toBeTruthy();
+    expect(screen.getByText('Servidor principal')).toBeTruthy();
+    expect(screen.getByText('Servicio de IA')).toBeTruthy();
+    expect(screen.getByText('Pagos (Stripe)')).toBeTruthy();
+    expect(screen.getAllByText('En línea')).toHaveLength(2);
+    expect(screen.getByText('Sin conexión')).toBeTruthy();
   });
 
   it('shows Sin dato for both services when services payload is missing', async () => {
@@ -59,7 +62,7 @@ describe('V2AdminDashboard', () => {
     expect(screen.getByText(/\$0\.00/)).toBeTruthy();
   });
 
-  it('shows Online for IA and Stripe when services are true', async () => {
+  it('shows En línea for IA and Stripe when services are true', async () => {
     UserService.getAdminStats.mockResolvedValue({
       data: {
         totalUsers: 1,
@@ -77,7 +80,7 @@ describe('V2AdminDashboard', () => {
     );
 
     expect(await screen.findByText(/\$99\.00/)).toBeTruthy();
-    expect(screen.getAllByText('Online')).toHaveLength(3);
+    expect(screen.getAllByText('En línea')).toHaveLength(3);
   });
 
   it('renders quick actions from ADMIN_SECTIONS in sidebar order', async () => {

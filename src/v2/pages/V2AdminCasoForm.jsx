@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
+import { getErrorMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -65,20 +66,6 @@ const mapLoadedCase = (data) => ({
     };
   }),
 });
-
-const getApiErrorMessage = (err) => {
-  const data = err?.response?.data;
-  if (Array.isArray(data?.errors)) {
-    const joined = data.errors
-      .map((item) => (typeof item === 'string' ? item.trim() : ''))
-      .filter(Boolean)
-      .join(' ');
-    if (joined) return joined;
-  }
-  if (typeof data?.errors === 'string' && data.errors.trim()) return data.errors.trim();
-  if (typeof data?.error === 'string' && data.error.trim()) return data.error.trim();
-  return null;
-};
 
 const ERROR_VALIDATION = 'Completa los campos obligatorios marcados con * y selecciona una respuesta correcta antes de guardar.';
 const ERROR_SAVE = 'No se pudo guardar el caso clínico. Intenta de nuevo.';
@@ -306,9 +293,9 @@ const V2AdminCasoForm = () => {
       history.push('/admin/casos/1');
     } catch (err) {
       console.error('Error saving clinical case:', err?.response?.status ?? err?.message ?? 'sin estado');
-      const apiError = getApiErrorMessage(err);
-      alertError('Caso Clínico', apiError || 'Ha ocurrido un error, no se pudo guardar');
-      setFormError(apiError || ERROR_SAVE);
+      const apiError = getErrorMessage(err, ERROR_SAVE);
+      alertError('Caso Clínico', apiError);
+      setFormError(apiError);
     } finally {
       setSaving(false);
     }

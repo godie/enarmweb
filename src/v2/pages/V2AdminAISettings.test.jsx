@@ -191,15 +191,16 @@ describe('V2AdminAISettings', () => {
 
   it('shows 422 errors inside the main card, clears the key and never echoes it', async () => {
     AIService.updateAdminAISettings.mockRejectedValueOnce({
-      response: { status: 422, data: { error: 'Configuración de IA inválida' } },
+      response: { status: 422, data: { error_code: 'ai_settings_invalid', error: 'Raw backend AI error' } },
     });
     await loadPage();
     fireEvent.change(screen.getByLabelText('Reemplazar clave'), { target: { value: 'sk-secret-422' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar configuración/i }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Configuración de IA inválida');
-    expect(within(configSection()).getByText('Configuración de IA inválida')).toBeTruthy();
+    expect(alert).toHaveTextContent('La configuración de IA no es válida. Revisa los datos e inténtalo de nuevo.');
+    expect(within(configSection()).getByText('La configuración de IA no es válida. Revisa los datos e inténtalo de nuevo.')).toBeTruthy();
+    expect(alert).not.toHaveTextContent('Raw backend AI error');
     expect(screen.getByLabelText('Reemplazar clave')).toHaveValue('');
     expect(document.body.textContent).not.toContain('sk-secret-422');
     expect(JSON.stringify(console.error.mock.calls)).not.toContain('sk-secret-422');

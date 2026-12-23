@@ -48,6 +48,20 @@ export const ERROR_CODE_MESSAGES = {
   validation_failed: 'Revisa los datos ingresados e inténtalo de nuevo.',
   invalid_answers: 'Las respuestas enviadas no son válidas. Inténtalo de nuevo.',
   duplicate_answer: 'Ya registraste una respuesta para una de las preguntas de este examen.',
+  username_taken: 'Ese nombre de usuario ya está en uso.',
+  username_cooldown: 'Aún no puedes cambiar tu nombre de usuario. Inténtalo más tarde.',
+  username_invalid: 'El nombre de usuario no tiene un formato válido.',
+  password_too_short: 'La contraseña debe tener al menos 6 caracteres.',
+  password_too_long: 'La contraseña es demasiado larga. Usa menos caracteres.',
+  password_mismatch: 'La confirmación de contraseña no coincide.',
+  invalid_reset_token: 'El enlace de recuperación es inválido o ha expirado. Solicita uno nuevo.',
+  expired_reset_token: 'El enlace de recuperación ha expirado. Solicita uno nuevo.',
+  exam_already_completed: 'Este simulacro ya fue completado.',
+  exam_unavailable: 'Este simulacro no está disponible en este momento.',
+  exam_empty: 'Este simulacro no tiene preguntas disponibles.',
+  invalid_key: 'Cada pregunta debe tener una sola respuesta correcta confirmada.',
+  ai_api_key_required_on_endpoint_change: 'Debes ingresar una clave de API al cambiar el proveedor o la URL base.',
+  ai_settings_invalid: 'La configuración de IA no es válida. Revisa los datos e inténtalo de nuevo.',
 };
 
 /**
