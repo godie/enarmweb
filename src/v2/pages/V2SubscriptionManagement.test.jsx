@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2SubscriptionManagement from './V2SubscriptionManagement';
 import PaymentService from '../../services/PaymentService';
@@ -19,6 +19,7 @@ describe('V2SubscriptionManagement', () => {
           id: 1,
           plan: 'premium_monthly',
           status: 'active',
+          cancel_at_period_end: false,
           current_period_end: '2027-04-15T00:00:00Z'
         }
       }
@@ -54,8 +55,21 @@ describe('V2SubscriptionManagement', () => {
     expect(screen.getByText('Ir al checkout')).toBeTruthy();
   });
 
-  it('shows an error message when the request fails', async () => {
-    PaymentService.getSubscription.mockRejectedValue(new Error('boom'));
+  it('shows an error message with a Reintentar button that reloads on click', async () => {
+    PaymentService.getSubscription
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({
+        data: {
+          has_subscription: true,
+          subscription: {
+            id: 1,
+            plan: 'premium_monthly',
+            status: 'active',
+            cancel_at_period_end: false,
+            current_period_end: '2027-04-15T00:00:00Z'
+          }
+        }
+      });
 
     render(
       <MemoryRouter>
@@ -66,5 +80,232 @@ describe('V2SubscriptionManagement', () => {
     await waitFor(() => {
       expect(screen.getByText(/No se pudo cargar tu suscripción/i)).toBeTruthy();
     });
+
+    const retryButton = screen.getByRole('button', { name: /Reintentar/i });
+    expect(retryButton.className).toContain('v2-btn-primary');
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(screen.getByText('premium_monthly')).toBeTruthy();
+    });
+    expect(PaymentService.getSubscription).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels subscription via API and shows scheduled cancellation banner with end date', async () => {
+    PaymentService.getSubscription.mockResolvedValue({
+      data: {
+        has_subscription: true,
+        subscription: {
+          id: 1,
+          plan: 'premium_monthly',
+          status: 'active',
+          cancel_at_period_end: false,
+          current_period_end: '2027-04-15T12:00:00Z'
+        }
+      }
+    });
+    PaymentService.cancelSubscription.mockResolvedValue({
+      data: {
+        has_subscription: true,
+        subscription: {
+          id: 1,
+          plan: 'premium_monthly',
+          status: 'active',
+          cancel_at_period_end: true,
+          current_period_end: '2027-04-15T12:00:00Z'
+        }
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Cancelar Suscripción/i })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancelar Suscripción/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Sí, cancelar/i }));
+
+    await waitFor(() => {
+      expect(PaymentService.cancelSubscription).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.queryByRole('button', { name: /Cancelar Suscripción/i })).toBeNull();
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getByText(/Mantendrás acceso Premium hasta el/i)).toBeTruthy();
+    expect(screen.getByText(/Acceso disponible hasta/i)).toBeTruthy();
+  });
+
+  it('traps focus inside the cancel dialog, closes with Escape and restores focus to the trigger', async () => {
+    PaymentService.getSubscription.mockResolvedValue({
+      data: {
+        has_subscription: true,
+        subscription: {
+          id: 1,
+          plan: 'premium_monthly',
+          status: 'active',
+          cancel_at_period_end: false,
+          current_period_end: '2027-04-15T12:00:00Z'
+        }
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    const trigger = await screen.findByRole('button', { name: /Cancelar Suscripción/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const maintain = screen.getByRole('button', { name: 'Mantener' });
+    const confirm = screen.getByRole('button', { name: /Sí, cancelar/i });
+    expect(maintain).toHaveFocus();
+
+    // Shift+Tab on the first focusable wraps to the last one inside the dialog.
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(confirm).toHaveFocus();
+
+    // Tab on the last focusable wraps to the first one inside the dialog.
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(maintain).toHaveFocus();
+
+    // If focus escapes to the background, Tab pulls it back into the dialog.
+    trigger.focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(maintain).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('returns focus to the trigger when Mantener closes the dialog', async () => {
+    PaymentService.getSubscription.mockResolvedValue({
+      data: {
+        has_subscription: true,
+        subscription: {
+          id: 1,
+          plan: 'premium_monthly',
+          status: 'active',
+          cancel_at_period_end: false,
+          current_period_end: '2027-04-15T12:00:00Z'
+        }
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    const trigger = await screen.findByRole('button', { name: /Cancelar Suscripción/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Mantener' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('disables both dialog actions and makes a single API call on double click while cancelling', async () => {
+    PaymentService.getSubscription.mockResolvedValue({
+      data: {
+        has_subscription: true,
+        subscription: {
+          id: 1,
+          plan: 'premium_monthly',
+          status: 'active',
+          cancel_at_period_end: false,
+          current_period_end: '2027-04-15T12:00:00Z'
+        }
+      }
+    });
+    let resolveCancel;
+    PaymentService.cancelSubscription.mockReturnValue(new Promise((resolve) => {
+      resolveCancel = resolve;
+    }));
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Cancelar Suscripción/i }));
+    const maintain = screen.getByRole('button', { name: 'Mantener' });
+    const confirm = screen.getByRole('button', { name: /Sí, cancelar/i });
+
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+
+    expect(PaymentService.cancelSubscription).toHaveBeenCalledTimes(1);
+    expect(confirm).toBeDisabled();
+    expect(maintain).toBeDisabled();
+
+    await act(async () => {
+      resolveCancel({
+        data: {
+          has_subscription: true,
+          subscription: {
+            id: 1,
+            plan: 'premium_monthly',
+            status: 'active',
+            cancel_at_period_end: true,
+            current_period_end: '2027-04-15T12:00:00Z'
+          }
+        }
+      });
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('shows an inline error inside the dialog when cancellation fails', async () => {
+    PaymentService.getSubscription.mockResolvedValue({
+      data: {
+        has_subscription: true,
+        subscription: {
+          id: 1,
+          plan: 'premium_monthly',
+          status: 'active',
+          cancel_at_period_end: false,
+          current_period_end: '2027-04-15T12:00:00Z'
+        }
+      }
+    });
+    PaymentService.cancelSubscription.mockRejectedValue({
+      response: { status: 422, data: { error: 'No se pudo cancelar la suscripción' } }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Cancelar Suscripción/i })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancelar Suscripción/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sí, cancelar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /No se pudo cancelar tu suscripción\. Intenta de nuevo\./i
+      );
+    });
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

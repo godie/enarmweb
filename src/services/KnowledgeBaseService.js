@@ -10,4 +10,8 @@ export default class KnowledgeBaseService extends BaseService {
       params: { search }
     });
   }
+
+  static getArticle(articleId) {
+    return this.get(`v2/knowledge-base/articles/${encodeURIComponent(articleId)}`);
+  }
 }

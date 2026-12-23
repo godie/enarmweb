@@ -38,4 +38,25 @@ describe('PaymentService', () => {
     );
     expect(response.data.plans[0].id).toBe('premium_monthly');
   });
+
+  it('calls cancelSubscription on v2/payments/subscription/cancel with auth header', async () => {
+    Auth.getToken.mockReturnValue('test-token');
+    axios.post.mockResolvedValue({
+      data: {
+        has_subscription: true,
+        subscription: { id: 1, status: 'active', cancel_at_period_end: true }
+      }
+    });
+
+    const response = await PaymentService.cancelSubscription();
+
+    expect(axios.post).toHaveBeenCalledWith(
+      expect.stringContaining('v2/payments/subscription/cancel'),
+      {},
+      expect.objectContaining({
+        headers: { Authorization: 'bearer test-token' }
+      })
+    );
+    expect(response.data.subscription.cancel_at_period_end).toBe(true);
+  });
 });
