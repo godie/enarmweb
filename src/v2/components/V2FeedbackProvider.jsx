@@ -5,15 +5,7 @@ import {
   subscribeConfirm,
   subscribeSnackbar,
 } from '../services/feedbackBus';
-
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
+import useModalFocusTrap from '../hooks/useModalFocusTrap';
 
 const FeedbackContext = createContext({
   showSnackbar: emitSnackbar,
@@ -89,46 +81,13 @@ export const V2FeedbackProvider = ({ children }) => {
     setDialog(null);
   }, []);
 
-  useEffect(() => {
-    if (!dialog) return undefined;
-    const previousFocus = document.activeElement;
-    cancelBtnRef.current?.focus();
-    const getFocusable = () => Array.from(dialogRef.current?.querySelectorAll(FOCUSABLE_SELECTOR) || []);
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        resolveDialog(false);
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const focusable = getFocusable();
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current?.focus?.();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (!dialogRef.current?.contains(active)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      } else if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      previousFocus?.focus?.();
-    };
-  }, [dialog, resolveDialog]);
+  useModalFocusTrap({
+    isOpen: Boolean(dialog),
+    containerRef: dialogRef,
+    onEscape: () => resolveDialog(false),
+    initialFocusRef: cancelBtnRef,
+    lockScroll: false,
+  });
 
   const contextValue = useMemo(
     () => ({
