@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useHistory } from 'react-router-dom';
 import ImageService from '../../services/ImageService';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
@@ -23,32 +24,83 @@ const ImageMedia = ({ image, style }) => {
 };
 
 const V2ImageBank = () => {
+    const history = useHistory();
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('All');
     const [categories, setCategories] = useState(['All']);
     const [images, setImages] = useState([]);
+    const [pagination, setPagination] = useState({ current: 1, total: 1 });
     const [loading, setLoading] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState(null);
+    const [loadMoreError, setLoadMoreError] = useState(null);
     const [selectedImage, setSelectedImage] = useState(null);
+
+    const mergeCategories = (imageList) => {
+        const uniqueCategories = [...new Set(imageList.map((img) => img.category).filter(Boolean))];
+        return ['All', ...uniqueCategories];
+    };
 
     const loadImages = useCallback(async () => {
         setLoading(true);
         setError(null);
+        setLoadMoreError(null);
         try {
-            const response = await ImageService.getImages();
+            const response = await ImageService.getImages({ page: 1 });
             const list = Array.isArray(response.data?.images) ? response.data.images : [];
+            const nextPagination = response.data?.pagination || {};
             setImages(list);
-            const uniqueCategories = [...new Set(list.map((img) => img.category).filter(Boolean))];
-            setCategories(['All', ...uniqueCategories]);
+            setCategories(mergeCategories(list));
+            setPagination({
+                current: Number(nextPagination.current) || 1,
+                total: Number(nextPagination.total) || 1,
+            });
         } catch (err) {
             console.error('Error loading images:', err);
             setImages([]);
             setCategories(['All']);
+            setPagination({ current: 1, total: 1 });
             setError('No se pudieron cargar las imágenes.');
         } finally {
             setLoading(false);
         }
     }, []);
+
+    const handleLoadMore = useCallback(async () => {
+        if (loadingMore || pagination.current >= pagination.total) return;
+        const nextPage = pagination.current + 1;
+        setLoadingMore(true);
+        setLoadMoreError(null);
+        try {
+            const response = await ImageService.getImages({ page: nextPage });
+            const nextList = Array.isArray(response.data?.images) ? response.data.images : [];
+            const nextPagination = response.data?.pagination || {};
+            setImages((prev) => {
+                const seen = new Set(prev.map((img) => img.id));
+                const merged = [...prev, ...nextList.filter((img) => !seen.has(img.id))];
+                setCategories(mergeCategories(merged));
+                return merged;
+            });
+            setPagination({
+                current: Number(nextPagination.current) || nextPage,
+                total: Number(nextPagination.total) || pagination.total,
+            });
+        } catch (err) {
+            console.error('Error loading more images:', err);
+            setLoadMoreError('No se pudieron cargar más imágenes.');
+        } finally {
+            setLoadingMore(false);
+        }
+    }, [loadingMore, pagination]);
+
+    const handlePracticeCase = useCallback(() => {
+        const caseId = selectedImage?.clinical_case_id;
+        if (caseId == null || caseId === '') return;
+        setSelectedImage(null);
+        if (history) {
+            history.push(`/caso/${encodeURIComponent(caseId)}`);
+        }
+    }, [selectedImage, history]);
 
     useEffect(() => {
         loadImages();
@@ -74,6 +126,8 @@ const V2ImageBank = () => {
             || tags.some((tag) => String(tag).toLowerCase().includes(term));
         return matchesCategory && matchesSearch;
     });
+    const hasMorePages = pagination.current < pagination.total;
+    const hasSourceCase = selectedImage?.clinical_case_id != null && selectedImage?.clinical_case_id !== '';
 
     return (
         <div className="v2-image-bank-container">
@@ -160,6 +214,26 @@ const V2ImageBank = () => {
                             </p>
                         </div>
                     )}
+
+                    {hasMorePages && (
+                        <div className='v2-flex-col v2-flex-align-center v2-gap-12 v2-mt-32'>
+                            {loadMoreError && (
+                                <p className='v2-body-medium v2-text-error v2-m-0' role='alert'>{loadMoreError}</p>
+                            )}
+                            <button
+                                type='button'
+                                className='v2-btn-tonal'
+                                onClick={handleLoadMore}
+                                disabled={loadingMore}
+                            >
+                                <i className='material-icons' aria-hidden='true'>expand_more</i>
+                                {loadingMore ? 'Cargando más…' : 'Cargar más'}
+                            </button>
+                            <span className='v2-label-medium v2-opacity-60'>
+                                Página {pagination.current} de {pagination.total}
+                            </span>
+                        </div>
+                    )}
                 </>
             )}
 
@@ -208,14 +282,27 @@ const V2ImageBank = () => {
                                 style={{ width: '100%', height: '240px', maxHeight: '400px', objectFit: 'contain', display: 'block' }}
                             />
                         </div>
-                        <div className="v2-flex-justify-between v2-flex-align-center">
+                        <div className="v2-flex v2-flex-wrap v2-flex-justify-between v2-flex-align-center v2-gap-12">
                             <span className="v2-body-medium v2-opacity-70">Categoría: {selectedImage.category}</span>
-                            <button
-                                className="v2-btn-filled"
-                                onClick={() => setSelectedImage(null)}
-                            >
-                                Cerrar
-                            </button>
+                            <div className="v2-flex v2-gap-12 v2-flex-wrap">
+                                {hasSourceCase && (
+                                    <button
+                                        type="button"
+                                        className="v2-btn-filled"
+                                        onClick={handlePracticeCase}
+                                    >
+                                        <i className="material-icons" aria-hidden="true">play_arrow</i>
+                                        Practicar caso
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className={hasSourceCase ? "v2-btn-tonal" : "v2-btn-filled"}
+                                    onClick={() => setSelectedImage(null)}
+                                >
+                                    Cerrar
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -53,10 +53,17 @@ const buildAnswerFeedback = (response, currentQuestion, selected) => {
   return null;
 };
 
+const parseStudyMode = (search) => {
+  const raw = new URLSearchParams(search).get('modo');
+  return raw && raw.trim().toLowerCase() === 'simulacro' ? 'simulacro' : 'aprendizaje';
+};
+
 const V2Examen = () => {
   const { identificador } = useParams();
   const location = useLocation();
   const categoryId = new URLSearchParams(location.search).get('category_id');
+  const studyMode = parseStudyMode(location.search);
+  const isSimulacroMode = studyMode === 'simulacro';
   const history = useHistory();
   
   // Core state
@@ -170,12 +177,37 @@ const V2Examen = () => {
       if (!nextFeedback) {
         throw new Error('La respuesta no incluye resultado de calificación.');
       }
-      setFeedback(nextFeedback);
-      setGradedAnswers(prev => ({ ...prev, [currentQuestion.id]: nextFeedback }));
+      const nextGradedAnswers = { ...gradedAnswers, [currentQuestion.id]: nextFeedback };
+      const nextTotalXp = totalXp + nextFeedback.xpGain;
+      setGradedAnswers(nextGradedAnswers);
       setXpEarned(prev => prev + nextFeedback.xpGain);
-      setTotalXp(prev => prev + nextFeedback.xpGain);
-      setShowFeedback(true);
-      setIsTimerRunning(false);
+      setTotalXp(nextTotalXp);
+
+      if (isSimulacroMode) {
+        if (currentQuestionIndex < caso.questions.length - 1) {
+          setCurrentQuestionIndex(prev => prev + 1);
+          setFeedback(null);
+          setShowFeedback(false);
+        } else {
+          setIsTimerRunning(false);
+          history.push({
+            pathname: '/simulacro/resumen',
+            state: {
+              casoId: caso.id,
+              totalQuestions: caso.questions.length,
+              correctAnswers: Object.values(nextGradedAnswers).filter((item) => item?.isCorrect).length,
+              xpEarned: nextTotalXp,
+              timeElapsed,
+              userId: user?.id,
+              modo: 'simulacro',
+            }
+          });
+        }
+      } else {
+        setFeedback(nextFeedback);
+        setShowFeedback(true);
+        setIsTimerRunning(false);
+      }
     } catch (err) {
       console.error('Error sending answer:', err);
       setSubmitError('No se pudo registrar tu respuesta. Revisa tu conexión e intenta de nuevo.');
@@ -183,7 +215,7 @@ const V2Examen = () => {
       submittingRef.current = false;
       setSubmittingAnswer(false);
     }
-  }, [selectedAnswers, currentQuestionIndex, caso]);
+  }, [selectedAnswers, currentQuestionIndex, caso, gradedAnswers, totalXp, isSimulacroMode, timeElapsed, user, history]);
 
   // Handle next question / finish
   const handleNext = useCallback(() => {
@@ -322,6 +354,9 @@ const V2Examen = () => {
       <div className='v2-card-tonal v2-flex-justify-between v2-flex-align-center v2-mb-24' style={{ padding: '12px 24px', flexWrap: 'wrap' }}>
         <div className='v2-flex-align-center v2-gap-12'>
           <span className='v2-label-large v2-text-primary'>Sesión Activa</span>
+          <span className='v2-badge v2-badge-primary'>
+            {isSimulacroMode ? 'Simulacro (Con tiempo)' : 'Aprendizaje'}
+          </span>
           {error && (
             <span className='v2-label-large v2-badge-tertiary' style={{ borderRadius: '12px' }}>
               {error}
@@ -330,10 +365,12 @@ const V2Examen = () => {
         </div>
         
         <div className='v2-flex-align-center' style={{ gap: '20px' }}>
-          <div className='v2-flex-align-center v2-gap-4' aria-label={`XP ganado: ${xpEarned}`}>
-            <i className='material-icons v2-text-primary' style={{ fontSize: '18px' }} aria-hidden='true'>bolt</i>
-            <span className='v2-label-large'>+{xpEarned} XP</span>
-          </div>
+          {!isSimulacroMode && (
+            <div className='v2-flex-align-center v2-gap-4' aria-label={`XP ganado: ${xpEarned}`}>
+              <i className='material-icons v2-text-primary' style={{ fontSize: '18px' }} aria-hidden='true'>bolt</i>
+              <span className='v2-label-large'>+{xpEarned} XP</span>
+            </div>
+          )}
           
           <div className='v2-flex-align-center v2-gap-4' aria-label={`Tiempo transcurrido: ${formatTime(timeElapsed)}`}>
             <i className='material-icons' style={{ fontSize: '18px', color: timeElapsed > 300 ? 'var(--md-sys-color-error)' : 'inherit' }} aria-hidden='true'>timer</i>

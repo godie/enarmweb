@@ -564,4 +564,84 @@ describe('V2Examen', () => {
       xpEarned: 60,
     });
   });
+
+  it('defers feedback in simulacro mode and navigates directly to /simulacro/resumen after the last question', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/22?modo=simulacro'] });
+    const twoQuestionCase = {
+      id: 22,
+      name: 'Caso simulacro',
+      description: 'Descripción.',
+      questions: [
+        {
+          id: 31,
+          text: 'Pregunta simulacro 1',
+          answers: [{ id: 311, text: 'A1' }, { id: 312, text: 'B1' }],
+        },
+        {
+          id: 32,
+          text: 'Pregunta simulacro 2',
+          answers: [{ id: 321, text: 'A2' }, { id: 322, text: 'B2' }],
+        },
+      ],
+    };
+    ExamService.getCaso.mockResolvedValue({ data: twoQuestionCase });
+    ExamService.sendAnswers
+      .mockResolvedValueOnce({
+        data: {
+          results: [
+            { question_id: 31, answer_id: 311, is_correct: true, explanation: '', correct_answer: { id: 311, text: 'A1', explanation: 'Perla 1' } },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          results: [
+            { question_id: 32, answer_id: 322, is_correct: false, explanation: 'fallo', correct_answer: { id: 321, text: 'A2', explanation: 'Perla 2' } },
+          ],
+        },
+      });
+
+    render(
+      <Router history={history}>
+        <V2Examen />
+      </Router>
+    );
+
+    await screen.findByText('Pregunta simulacro 1');
+    expect(screen.getByText('Simulacro (Con tiempo)')).toBeTruthy();
+    expect(screen.queryByText('+0 XP')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+    await screen.findByText('Pregunta simulacro 2');
+    expect(screen.queryByText('Perla Médica')).toBeNull();
+    expect(screen.queryByText('Perla 1')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Opción B/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+    await waitFor(() => expect(history.location.pathname).toBe('/simulacro/resumen'));
+    expect(history.location.state).toMatchObject({
+      casoId: 22,
+      totalQuestions: 2,
+      correctAnswers: 1,
+      xpEarned: 60,
+      modo: 'simulacro',
+    });
+  });
+
+  it('ignores unknown modo query parameter and keeps aprendizaje feedback', async () => {
+    render(
+      <MemoryRouter initialEntries={['/caso/1?modo=invalid']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('ECG');
+    expect(screen.getByText('Aprendizaje')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+    expect(await screen.findByText('Perla Médica')).toBeTruthy();
+  });
 });

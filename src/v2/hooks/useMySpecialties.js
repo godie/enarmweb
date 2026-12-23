@@ -111,6 +111,7 @@ export default function useMySpecialties(options = {}) {
         hasPreferences: derived.hasPreferences,
         usingFallback: derived.usingFallback,
         showAll: derived.usingFallback ? true : showAll,
+        setShowAll,
         showAllToggleVisible: derived.hasPreferences,
         toggleShowAll,
         loading,
