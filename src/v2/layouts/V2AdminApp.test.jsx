@@ -46,22 +46,25 @@ describe('V2AdminApp', () => {
     document.body.style.overflow = '';
   });
 
-  it('renders the 10 fixed sidebar sections and the back-to-app link', () => {
+  it('renders the 11 fixed sidebar sections and the back-to-app link', () => {
     const { container } = renderLayout('/admin/casos/1');
 
     const labels = [...container.querySelectorAll('.v2-admin-nav-item .v2-label-large')].map((el) => el.textContent);
     expect(labels).toEqual([
       'Resumen', 'Casos', 'Preguntas', 'Exámenes', 'Especialidades',
-      'Usuarios', 'Flashcards', 'Logros', 'Contribuciones', 'Inteligencia artificial',
+      'Usuarios', 'Flashcards', 'Logros', 'Contribuciones', 'Revisión clínica',
+      'Inteligencia artificial',
     ]);
-    expect(ADMIN_SECTIONS).toHaveLength(10);
+    expect(ADMIN_SECTIONS).toHaveLength(11);
 
     const hrefs = [...container.querySelectorAll('.v2-admin-nav-item')].map((el) => el.getAttribute('href'));
     expect(hrefs).toEqual([
       '/admin', '/admin/casos/1', '/admin/questions', '/admin/examenes',
       '/admin/especialidades', '/admin/usuarios', '/admin/flashcards',
-      '/admin/logros', '/admin/contribuciones', '/admin/ia',
+      '/admin/logros', '/admin/contribuciones', '/admin/revision-clinica', '/admin/ia',
     ]);
+    expect(container.querySelector('.v2-admin-sidebar-header .v2-label-large').textContent).toBe('ENARM');
+    expect(container.textContent).not.toMatch(/\bV2\b/);
 
     const casosLink = container.querySelector('.v2-admin-nav-item[href="/admin/casos/1"]');
     expect(casosLink.className).toContain('active');
@@ -76,6 +79,11 @@ describe('V2AdminApp', () => {
     const { container } = renderLayout('/admin');
     expect(container.querySelector('.v2-admin-nav-item[href="/admin"]').className).toContain('active');
     expect(container.querySelector('.v2-admin-nav-item[href="/admin/questions"]').className).not.toContain('active');
+  });
+
+  it('marks Revisión clínica active on its admin route', () => {
+    const { container } = renderLayout('/admin/revision-clinica');
+    expect(container.querySelector('.v2-admin-nav-item[href="/admin/revision-clinica"]').className).toContain('active');
   });
 
   it('marks Inteligencia artificial active on /admin/ia', () => {
