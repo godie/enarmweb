@@ -1,108 +1,63 @@
-import axios from "axios";
 import BaseService from "./BaseService";
-import Auth from "../modules/Auth";
-
-axios.defaults.timeout = 10000;
 
 export default class ExamService extends BaseService {
   static getExams(page, categoryId) {
-    let headers = this.getHeaders();
-    headers.params = { page: page };
-    if (categoryId) headers.params = { ...headers.params, category_id: categoryId };
-    let url = "exams";
-    return axios.get(BaseService.getURL(url), headers);
+    const params = categoryId ? { page, category_id: categoryId } : { page };
+    return this.get("exams", { params });
   }
 
   static getClinicalCases(page, params = {}) {
-    const headers = this.getHeaders();
-    headers.params = { page, ...params };
-    return axios.get(BaseService.getURL("clinical_cases"), headers);
+    return this.get("clinical_cases", { params: { page, ...params } });
   }
 
   static getExam(id) {
-    const headers = this.getHeaders();
-    let url = `exams/${id}`;
-    return axios.get(BaseService.getURL(url), headers);
+    return this.get(`exams/${id}`);
   }
 
   static saveExam(exam) {
-    const headers = this.getHeaders();
-    let url = "exams";
-    if (exam.id > 0) {
-      url = url + "/" + exam.id;
-      return axios.put(BaseService.getURL(url), { exam }, headers);
-    } else {
-      return axios.post(BaseService.getURL(url), { exam }, headers);
-    }
+    return this.upsert("exams", exam.id, { exam });
   }
 
   static deleteExam(id) {
-    const headers = this.getHeaders();
-    let url = `exams/${id}`;
-    return axios.delete(BaseService.getURL(url), headers);
+    return this.delete(`exams/${id}`);
   }
 
   static getQuestions(clinicCaseId) {
-    let headers = this.getHeaders();
-    let url = `clinical_cases/${clinicCaseId}`;
-    return axios.get(BaseService.getURL(url), headers);
+    return this.getCaso(clinicCaseId);
   }
 
   static getCaso(clinicCaseId) {
-    let url = "clinical_cases/" + clinicCaseId;
-    let headers = this.getHeaders();
-    return axios.get(BaseService.getURL(url), headers);
+    return this.get(`clinical_cases/${clinicCaseId}`);
   }
 
   static loadCategories() {
-    let url = "categories";
-    let headers = this.getHeaders();
-    return axios.get(BaseService.getURL(url), headers);
+    return this.get("categories");
   }
 
   static saveCaso(caso) {
-    let token = `bearer ${Auth.getToken()}`;
-    let url = "clinical_cases";
-    let headers = { headers: { Authorization: token, 'Content-Type': 'application/json', accept: 'application/json' } };
-    //caso['name'] = caso.description.slice(0,10);
-    if (caso.id > 0) {
-      url = url + "/" + caso.id;
-      delete caso.id
-      return axios.put(BaseService.getURL(url), { clinical_case: caso }, headers);
-    } else {
-      return axios.post(BaseService.getURL(url), { clinical_case: caso }, headers);
+    const { id } = caso;
+    if (id > 0) {
+      delete caso.id;
     }
+    return this.upsert(
+      "clinical_cases",
+      id,
+      { clinical_case: caso },
+      { headers: { "Content-Type": "application/json", accept: "application/json" } }
+    );
   }
 
   static sendAnswers(playerAnswers) {
-    let token = `bearer ${Auth.getToken()}`;
-    let url = "user_answers";
-    let headers = { headers: { Authorization: token } };
-
-    if (playerAnswers.id > 0) {
-      url = url + "/" + playerAnswers.id;
-      return axios.put(BaseService.getURL(url), playerAnswers, headers);
-    } else {
-      return axios.post(BaseService.getURL(url), playerAnswers, headers);
-    }
+    return this.upsert("user_answers", playerAnswers.id, playerAnswers);
   }
 
   static saveCategory(category) {
-    const headers = this.getHeaders();
-    let url = 'categories';
     // Backend exige params.require(:category); sin envolver, el form V1 siempre fallaba.
-    if (category.id > 0) {
-      url = `${url}/${category.id}`;
-      return axios.put(BaseService.getURL(url), { category }, headers);
-    } else {
-      return axios.post(BaseService.getURL(url), { category }, headers);
-    }
+    return this.upsert("categories", category.id, { category });
   }
 
   static getCategory(id) {
-    const headers = this.getHeaders();
-    let url = `categories/${id}`;
-    return axios.get(BaseService.getURL(url), headers);
+    return this.get(`categories/${id}`);
   }
 
   /**
@@ -116,10 +71,7 @@ export default class ExamService extends BaseService {
    * end
    */
   static getClinicalCasesByCategory(categoryId) {
-    let headers = this.getHeaders();
-    headers.params = { category_id: categoryId };
-    let url = "clinical_cases";
-    return axios.get(BaseService.getURL(url), headers);
+    return this.get("clinical_cases", { params: { category_id: categoryId } });
   }
 
   /**
@@ -127,70 +79,51 @@ export default class ExamService extends BaseService {
    * GET /users/me/contributions
    */
   static getUserContributions() {
-    const headers = this.getHeaders();
-    let url = "users/me/contributions";
-    return axios.get(BaseService.getURL(url), headers);
+    return this.get("users/me/contributions");
   }
 
   static saveQuestion(question) {
-    const headers = this.getHeaders();
-    let url = "questions";
-    if (question.id > 0) {
-      url = url + "/" + question.id;
-      return axios.put(BaseService.getURL(url), { question }, headers);
-    } else {
-      return axios.post(BaseService.getURL(url), { question }, headers);
-    }
+    return this.upsert("questions", question.id, { question });
   }
 
   static getAllQuestions(params = {}) {
-    const headers = this.getHeaders();
-    headers.params = params;
-    return axios.get(BaseService.getURL("questions"), headers);
+    return this.get("questions", { params });
   }
 
   static getQuestion(id) {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL(`questions/${id}`), headers);
+    return this.get(`questions/${id}`);
   }
 
   static deleteQuestion(id) {
-    const headers = this.getHeaders();
-    return axios.delete(BaseService.getURL(`questions/${id}`), headers);
+    return this.delete(`questions/${id}`);
   }
 
   static deleteClinicalCase(id) {
-    const headers = this.getHeaders();
-    return axios.delete(BaseService.getURL(`clinical_cases/${id}`), headers);
+    return this.delete(`clinical_cases/${id}`);
   }
 
   static updateCaseStatus(id, status) {
-    const headers = this.getHeaders();
-    return axios.patch(BaseService.getURL(`clinical_cases/${id}`), { clinical_case: { status } }, headers);
+    return this.patch(`clinical_cases/${id}`, { clinical_case: { status } });
   }
 
   static getCategoryClinicalCases(categoryId, page) {
-    const headers = this.getHeaders();
-    headers.params = page ? { page } : {};
-    return axios.get(BaseService.getURL(`categories/${categoryId}/clinical_cases`), headers);
+    return this.get(`categories/${categoryId}/clinical_cases`, {
+      params: page ? { page } : {},
+    });
   }
 
   static getUserAnswers() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("user_answers"), headers);
+    return this.get("user_answers");
   }
 
   static getErrorSummary() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("v2/errors/summary"), headers);
+    return this.get("v2/errors/summary");
   }
 
   // Load a random clinical case (optionally filtered by category_id)
   static async loadRandomCaso(categoryId) {
-    const headers = this.getHeaders();
-    headers.params = { page: 1 };
-    if (categoryId) headers.params.category_id = categoryId;
-    const res = await axios.get(BaseService.getURL("clinical_cases"), headers);
+    const params = categoryId ? { page: 1, category_id: categoryId } : { page: 1 };
+    const res = await this.get("clinical_cases", { params });
     const cases = res.data?.clinical_cases || [];
     if (cases.length === 0) {
       throw new Error('No clinical cases available');
@@ -198,7 +131,7 @@ export default class ExamService extends BaseService {
     const randomIndex = Math.floor(Math.random() * Math.min(cases.length, 10));
     const randomCase = cases[randomIndex];
     // Return full case details
-    return axios.get(BaseService.getURL(`clinical_cases/${randomCase.id}`), headers);
+    return this.getCaso(randomCase.id);
   }
 
 }

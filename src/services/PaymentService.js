@@ -1,20 +1,16 @@
-import axios from "axios";
 import BaseService from "./BaseService";
 
 class PaymentService extends BaseService {
   static createCheckoutSession(params) {
-    const headers = this.getHeaders();
-    return axios.post(BaseService.getURL("v2/payments/create-checkout-session"), params, headers);
+    return this.post("v2/payments/create-checkout-session", params);
   }
 
   static getPlans() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("v2/payments/plans"), headers);
+    return this.get("v2/payments/plans");
   }
 
   static getSubscription() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("v2/payments/subscription"), headers);
+    return this.get("v2/payments/subscription");
   }
 
   static cancelSubscription() {
