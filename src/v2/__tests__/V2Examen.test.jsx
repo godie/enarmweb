@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Router } from 'react-router-dom';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { MemoryRouter, Router, Route } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import V2Examen from '../pages/V2Examen';
 import ExamService from '../../services/ExamService';
@@ -563,5 +563,119 @@ describe('V2Examen', () => {
       correctAnswers: 1,
       xpEarned: 60,
     });
+  });
+
+  it('retries loading the case when Reintentar is clicked after a load failure', async () => {
+    ExamService.getCaso
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ data: mockCaso });
+
+    render(
+      <MemoryRouter initialEntries={['/caso/1']}>
+        <Route path="/caso/:identificador" component={V2Examen} />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No se pudo cargar el caso')).toBeDefined();
+    const retryBtn = screen.getByRole('button', { name: /Reintentar/i });
+    const homeBtn = screen.getByRole('button', { name: /Volver al Inicio/i });
+    expect(retryBtn).toHaveClass('v2-btn-filled');
+    expect(homeBtn).toHaveClass('v2-btn-tonal');
+
+    fireEvent.click(retryBtn);
+
+    expect(await screen.findByText('Caso Clínico #100')).toBeDefined();
+    expect(ExamService.getCaso).toHaveBeenCalledTimes(2);
+  });
+
+  it('resets session state when identificador changes to another case', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+    const secondCase = {
+      id: 2,
+      name: 'Caso Clínico #200',
+      description: 'Paciente femenino de 30 años con cefalea.',
+      questions: [
+        {
+          id: 21,
+          text: '¿Cuál es el diagnóstico probable?',
+          answers: [
+            { id: 201, text: 'Migraña', is_correct: true, description: 'Perla caso 2' },
+            { id: 202, text: 'Sinusitis', is_correct: false, description: '' },
+          ],
+        },
+      ],
+    };
+
+    ExamService.getCaso.mockImplementation(async (id) => {
+      if (id === '2') return { data: secondCase };
+      return { data: mockCaso };
+    });
+
+    render(
+      <Router history={history}>
+        <Route path="/caso/:identificador" component={V2Examen} />
+      </Router>
+    );
+
+    await screen.findByText('Caso Clínico #100');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+    await screen.findByText('Perla Médica');
+    expect(screen.getAllByText('+50 XP').length).toBeGreaterThan(0);
+
+    act(() => {
+      history.push('/caso/2');
+    });
+
+    await screen.findByText('Caso Clínico #200');
+    expect(screen.queryByText('Perla Médica')).toBeNull();
+    expect(screen.getByText('+0 XP')).toBeDefined();
+    expect(screen.getByText('00:00')).toBeDefined();
+    expect(screen.getByRole('button', { name: /Confirmar respuesta/i })).toBeDisabled();
+  });
+
+  it('ignores stale responses from a previous identificador', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+    let resolveFirst;
+    const firstPromise = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    const secondCase = {
+      id: 2,
+      name: 'Caso Actual #2',
+      description: 'Descripción actual.',
+      questions: [
+        {
+          id: 22,
+          text: 'Pregunta actual',
+          answers: [{ id: 221, text: 'Opción actual', is_correct: true, description: '' }],
+        },
+      ],
+    };
+
+    ExamService.getCaso.mockImplementation((id) => {
+      if (id === '1') return firstPromise;
+      return Promise.resolve({ data: secondCase });
+    });
+
+    render(
+      <Router history={history}>
+        <Route path="/caso/:identificador" component={V2Examen} />
+      </Router>
+    );
+
+    act(() => {
+      history.push('/caso/2');
+    });
+
+    expect(await screen.findByText('Caso Actual #2')).toBeDefined();
+
+    await act(async () => {
+      resolveFirst({ data: mockCaso });
+      await firstPromise;
+    });
+
+    expect(screen.getByText('Caso Actual #2')).toBeDefined();
+    expect(screen.queryByText('Caso Clínico #100')).toBeNull();
   });
 });

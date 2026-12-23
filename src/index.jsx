@@ -6,6 +6,7 @@ import "@materializecss/materialize";
 import "./index.css";
 import { GoogleTagManager, GTMRouteTracker, guardResetRouteNavigation } from './components/google/GoogleTagManager';
 import AppRoutes from "./routes/AppRoutes.jsx";
+import V2ErrorBoundary from "./v2/components/V2ErrorBoundary.jsx";
 import { Router } from "react-router-dom";
 import { createBrowserHistory } from "history";
 import { installAuthInterceptor } from "./services/AuthInterceptor";
@@ -22,7 +23,9 @@ root.render(
     <Router history={appHistory}>
       <GoogleTagManager gtmId="G-XH57C3M6CB" />
       <GTMRouteTracker />
-      <AppRoutes />
+      <V2ErrorBoundary homePath="/">
+        <AppRoutes />
+      </V2ErrorBoundary>
     </Router>
   </React.StrictMode>
 );

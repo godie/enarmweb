@@ -1403,6 +1403,40 @@ button:focus-visible,
   text-align: center;
   gap: 16px;
 }
+.v2-recovery-card {
+  width: 100%;
+  max-width: 520px;
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  box-shadow: 0 4px 20px rgba(0, 106, 91, 0.06);
+}
+.v2-recovery-badge {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-error);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.v2-recovery-badge .material-icons {
+  font-size: 32px;
+}
+.v2-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 12px;
+}
 .v2-success-state {
   display: flex;
   flex-direction: column;
