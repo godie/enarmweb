@@ -126,29 +126,6 @@ vi.mock('../components/PlayerRoute', () => ({
   }
 }));
 
-// --- Global Materialize M object mock ---
-global.M = {
-  Sidenav: {
-    init: vi.fn().mockReturnValue({ destroy: vi.fn(), open: vi.fn(), close: vi.fn() }),
-    getInstance: vi.fn().mockReturnValue({ destroy: vi.fn(), open: vi.fn(), close: vi.fn() }),
-  },
-  Modal: {
-    init: vi.fn().mockReturnValue({ destroy: vi.fn(), open: vi.fn(), close: vi.fn() }),
-    getInstance: vi.fn().mockReturnValue({ destroy: vi.fn(), open: vi.fn(), close: vi.fn() }),
-  },
-  Tooltip: {
-    init: vi.fn().mockReturnValue({ destroy: vi.fn() }),
-    getInstance: vi.fn().mockReturnValue({ destroy: vi.fn() }),
-  },
-  Dropdown: {
-    init: vi.fn().mockReturnValue({ destroy: vi.fn(), open: vi.fn(), close: vi.fn() }),
-    getInstance: vi.fn().mockReturnValue({ destroy: vi.fn(), open: vi.fn(), close: vi.fn() }),
-  },
-  updateTextFields: vi.fn(),
-  validate_field: vi.fn(),
-};
-
-
 describe('AppRoutes', () => {
   const renderWithRouter = (initialEntries = ['/']) => {
     return render(
@@ -174,16 +151,6 @@ describe('AppRoutes', () => {
       AuthMock.removeFacebookUser
     ];
     methodsToClear.forEach(mockFn => { if (mockFn && mockFn.mockClear) mockFn.mockClear(); });
-
-    Object.values(global.M).forEach(service => {
-      if (typeof service === 'object' && service !== null) {
-        Object.values(service).forEach(method => {
-          if (method && method.mockClear) method.mockClear();
-        });
-      } else if (service && service.mockClear) {
-        service.mockClear();
-      }
-    });
 
     delete window.location;
     window.location = { reload: vi.fn(), assign: vi.fn(), replace: vi.fn(), href: '' };

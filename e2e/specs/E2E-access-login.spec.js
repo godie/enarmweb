@@ -103,7 +103,7 @@ test.describe('E2E acceso: login', () => {
     await expect(page.getByRole('heading', { name: 'Panel de Administración' })).toBeVisible();
   });
 
-  test('E2E tema V2: tokens esmeralda ganan a Materialize en claro y oscuro', async ({ page }) => {
+  test('E2E tema V2: tokens esmeralda en claro y oscuro', async ({ page }) => {
     await page.addInitScript(() => {
       try {
         localStorage.setItem('theme', 'light');

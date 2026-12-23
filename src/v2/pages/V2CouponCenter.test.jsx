@@ -51,9 +51,6 @@ const expiredCoupon = {
 describe('V2CouponCenter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    if (globalThis.M && globalThis.M.toast) {
-      globalThis.M.toast.mockClear();
-    }
   });
 
   it('renders loading state initially', () => {
