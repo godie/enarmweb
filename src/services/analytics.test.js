@@ -100,6 +100,7 @@ describe('analytics wrapper', () => {
       $set: { email: 'user@example.com' },
       page_url: 'https://enarm.test/practica?token=secret#frag',
       external_link: 'https://user:secret@otro.test/guia?token=secret',
+      protocol_relative_url: '//user:secret@cdn.test/reset-password?token=secret#frag',
       generic_contact: 'contacto@example.com',
       generic_note: 'Correo de contacto: contacto@example.com',
       email: 'user@example.com',
@@ -113,6 +114,7 @@ describe('analytics wrapper', () => {
     expect(sanitized.$referrer).toBe('https://enarm.test/login');
     expect(sanitized.page_url).toBe('https://enarm.test/practica');
     expect(sanitized.external_link).toBe('https://otro.test/guia');
+    expect(sanitized.protocol_relative_url).toBe('//cdn.test/reset-password');
     expect(sanitized.$email).toBeUndefined();
     expect(sanitized.$name).toBeUndefined();
     expect(sanitized.$set).toBeUndefined();
@@ -217,12 +219,14 @@ describe('analytics wrapper', () => {
       $email: 'user@example.com',
       metadata: 'contacto@example.com',
       generic_url: 'https://user:secret@example.test/path?token=secret',
+      protocol_relative_asset: '//user:secret@cdn.test/asset?token=secret',
       safe_source: 'review',
     })).toBe(true);
 
     expect(mockPosthog.capture).toHaveBeenCalledWith('case_reviewed', {
       case_id: 9,
       generic_url: 'https://example.test/path',
+      protocol_relative_asset: '//cdn.test/asset',
       safe_source: 'review',
     });
 

@@ -3,7 +3,6 @@ import { useSyncExternalStore } from 'react';
 const OPT_OUT_KEY = 'enarm_analytics_opt_out';
 const BLOCKED_PROPERTY_PATTERN = /(^|[^a-z])(password|passcode|secret|token|email|correo|username|user_name|first_name|last_name|full_name|name|nombre|apellido|answer|respuesta|question|pregunta|clinical|vignette|message|mensaje|note|nota|rejection|phone|telefono)([^a-z]|$)/i;
 const URL_PROPERTY_PATTERN = /(url|referrer|path)/i;
-const ABSOLUTE_URL_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
 const EMAIL_PATTERN = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
 const MAX_STRING_LENGTH = 200;
 
@@ -37,8 +36,16 @@ const isRuntimeDisabled = () => {
     return false;
 };
 
+const URL_LIKE_VALUE_PATTERN = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 const sanitizeUrlLike = (value) => {
     if (typeof value !== 'string') return value;
+    const protocolRelative = value.match(/^\/\/([^/?#]*)([^?#]*)/);
+    if (protocolRelative) {
+        let authority = protocolRelative[1];
+        const at = authority.lastIndexOf('@');
+        if (at >= 0) authority = authority.slice(at + 1);
+        return authority ? `//${authority}${protocolRelative[2] || '/'}` : '/';
+    }
     const absolute = value.match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i);
     if (absolute) {
         let authority = absolute[2];
@@ -61,7 +68,7 @@ const sanitizeProperties = (properties = {}) => {
             return;
         }
         if (typeof value === 'string') {
-            if (ABSOLUTE_URL_PATTERN.test(value)) {
+            if (URL_LIKE_VALUE_PATTERN.test(value)) {
                 sanitized[key] = sanitizeUrlLike(value);
                 return;
             }
