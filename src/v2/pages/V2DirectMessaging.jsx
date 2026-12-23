@@ -3,10 +3,13 @@ import { useHistory } from 'react-router-dom';
 import MessageService from '../../services/MessageService';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
+import { getRateLimitMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
 // Polling interval for new messages (5 seconds)
 const POLL_INTERVAL = 5000;
+// Default page size of GET /messages/:user_id in the paginated API.
+const MESSAGE_PAGE_SIZE = 50;
 
 // GET /messages devuelve contactos {id, name, username}; se normalizan a la forma interna.
 const normalizeContact = (contact) => ({
@@ -29,6 +32,14 @@ const normalizeMessages = (data) => (Array.isArray(data) ? data : []).map((messa
   sender_id: message.sender_id,
   time: message.created_at ?? message.time,
 }));
+
+const getLastMessageId = (messages) => (
+  Array.isArray(messages) && messages.length > 0
+    ? messages[messages.length - 1]?.id
+    : null
+);
+
+const NEWEST_PAGE_PARAMS = { page: 1, per_page: MESSAGE_PAGE_SIZE };
 
 // Format time for message display
 const formatMessageTime = (dateString) => {
@@ -253,6 +264,7 @@ const V2DirectMessaging = () => {
   const [sendingMessage, setSendingMessage] = useState(false);
   const [error, setError] = useState(null);
   const [messagesError, setMessagesError] = useState(null);
+  const [sendError, setSendError] = useState(null);
   const [showSearch, setShowSearch] = useState(false);
   const [showMobileChat, setShowMobileChat] = useState(false);
 
@@ -305,7 +317,7 @@ const V2DirectMessaging = () => {
     setMessagesError(null);
 
     try {
-      const res = await MessageService.getConversation(conversation.participant.id);
+      const res = await MessageService.getConversation(conversation.participant.id, NEWEST_PAGE_PARAMS);
       setMessages(normalizeMessages(res.data));
       setMessagesError(null);
     } catch (err) {
@@ -317,26 +329,38 @@ const V2DirectMessaging = () => {
     }
   }, []);
 
-  // Poll for new messages in the selected conversation
+  // Poll for new messages in the selected conversation.
+  // Page 1 is the newest page on the paginated API and the full history on the
+  // legacy API; compare the last message id so a full 50-message page still updates.
   useEffect(() => {
-    if (!selectedConversation) return;
+    if (!selectedConversation) return undefined;
+    let cancelled = false;
 
     const poll = async () => {
       try {
-        const res = await MessageService.getConversation(selectedConversation.participant.id);
+        const res = await MessageService.getConversation(selectedConversation.participant.id, NEWEST_PAGE_PARAMS);
         const data = normalizeMessages(res.data);
-        // Only update if new messages arrived
-        if (data.length > messages.length) {
-          setMessages(data);
-        }
+        if (cancelled) return;
+        setMessages((prev) => {
+          if (data.length === 0) return prev;
+          const nextLastId = getLastMessageId(data);
+          const prevLastId = getLastMessageId(prev);
+          if (prev.length === 0 || String(nextLastId) !== String(prevLastId)) {
+            return data;
+          }
+          return prev;
+        });
       } catch {
         // Silently fail on polling errors
       }
     };
 
     pollRef.current = setInterval(poll, POLL_INTERVAL);
-    return () => clearInterval(pollRef.current);
-  }, [selectedConversation, messages.length]);
+    return () => {
+      cancelled = true;
+      clearInterval(pollRef.current);
+    };
+  }, [selectedConversation]);
 
   // Initial load
   useEffect(() => {
@@ -347,6 +371,7 @@ const V2DirectMessaging = () => {
   const handleSelectConversation = useCallback((conversation) => {
     setSelectedConversation(conversation);
     setShowMobileChat(true);
+    setSendError(null);
     fetchMessages(conversation);
     // Mark as read locally
     setConversations(prev =>
@@ -362,6 +387,7 @@ const V2DirectMessaging = () => {
     const messageText = newMessage.trim();
     setNewMessage('');
     setSendingMessage(true);
+    setSendError(null);
 
     // Optimistic update
     const optimisticMessage = {
@@ -387,10 +413,11 @@ const V2DirectMessaging = () => {
         } : c)
       );
     } catch (err) {
-      console.error('Error sending message:', err);
+      console.error('Error sending message:', err?.response?.status ?? 'sin estado');
       // Remove optimistic message on failure
       setMessages(prev => prev.filter(m => m.id !== optimisticMessage.id));
       setNewMessage(messageText); // Restore message text
+      setSendError(getRateLimitMessage(err) || 'No se pudo enviar el mensaje. Intenta de nuevo.');
     } finally {
       setSendingMessage(false);
     }
@@ -398,6 +425,7 @@ const V2DirectMessaging = () => {
 
   // Handle starting a new conversation from search
   const handleStartConversation = useCallback((user) => {
+    setSendError(null);
     const existingConv = conversations.find(c => c.participant.id === user.id);
     if (existingConv) {
       handleSelectConversation(existingConv);
@@ -436,6 +464,7 @@ const V2DirectMessaging = () => {
     setShowMobileChat(false);
     setSelectedConversation(null);
     setMessages([]);
+    setSendError(null);
   }, []);
 
   // Focus input when conversation selected
@@ -543,6 +572,12 @@ const V2DirectMessaging = () => {
                 </>
               )}
             </div>
+
+            {sendError && (
+              <div className='v2-card v2-bg-error-container' role='alert' style={{ margin: '16px', padding: '16px' }}>
+                <p className='v2-body-medium v2-m-0'>{sendError}</p>
+              </div>
+            )}
 
             {/* Input Area */}
             <form className='v2-messaging-input-area' onSubmit={handleSendMessage}>

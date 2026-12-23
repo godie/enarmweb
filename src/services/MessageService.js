@@ -5,8 +5,11 @@ export default class MessageService extends BaseService {
     return this.get("messages");
   }
 
-  static getConversation(userId) {
-    return this.get(`messages/${userId}`);
+  static getConversation(userId, params) {
+    return this.get(
+      `messages/${userId}`,
+      params && Object.keys(params).length > 0 ? { params } : undefined
+    );
   }
 
   static sendMessage(message) {
