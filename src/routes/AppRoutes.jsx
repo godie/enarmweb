@@ -31,6 +31,7 @@ import V2SessionSummary from "../v2/pages/V2SessionSummary";
 import V2NationalLeaderboard from "../v2/pages/V2NationalLeaderboard";
 import V2ImageBank from "../v2/pages/V2ImageBank";
 import V2FlashcardStudy from "../v2/pages/V2FlashcardStudy";
+import V2FlashcardsHub from "../v2/pages/V2FlashcardsHub";
 import V2KnowledgeBase from "../v2/pages/V2KnowledgeBase";
 import V2ErrorReview from "../v2/pages/V2ErrorReview";
 import V2PublicProfile from "../v2/pages/V2PublicProfile";
@@ -109,7 +110,6 @@ export default function AppRoutes() {
       {/* ── Redirects from old V1 paths ── */}
       <Route path="/loginfb" exact><Redirect to="/login" /></Route>
       <Route path="/flashcards/nueva" exact><Redirect to="/flashcards/crear" /></Route>
-      <Route path="/flashcards" exact><Redirect to="/flashcards/repaso" /></Route>
       <Route path="/especialidad/:id" render={({ match }) => <Redirect to={`/practica?especialidad=${match.params.id}`} />} />
 
       {/* ── Public Routes ── */}
@@ -124,6 +124,7 @@ export default function AppRoutes() {
       <PlayerRoute exact path="/dashboard" component={() => (<V2App><V2PlayerDashboard /></V2App>)} />
       <PlayerRoute path="/leaderboard" component={() => (<V2App><V2NationalLeaderboard /></V2App>)} />
       <PlayerRoute path="/imagenes" component={() => (<V2App><V2ImageBank /></V2App>)} />
+      <PlayerRoute exact path="/flashcards" component={() => (<V2App><V2FlashcardsHub /></V2App>)} />
       <PlayerRoute path="/flashcards/repaso" component={() => (<V2App><V2FlashcardStudy /></V2App>)} />
       <PlayerRoute path="/biblioteca" component={() => (<V2App><V2KnowledgeBase /></V2App>)} />
       <PlayerRoute path="/errores" component={() => (<V2App><V2ErrorReview /></V2App>)} />
