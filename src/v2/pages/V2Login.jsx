@@ -40,9 +40,23 @@ const V2Login = () => {
   const { showSnackbar } = useFeedback();
   const history = useHistory();
   const location = useLocation();
-  const loginMessage = typeof location?.state?.message === 'string'
-    ? location.state.message.trim()
-    : '';
+  const [loginMessage] = useState(() => (
+    typeof location?.state?.message === 'string'
+      ? location.state.message.trim()
+      : ''
+  ));
+
+  useEffect(() => {
+    if (!location?.state?.message) return;
+    const nextState = { ...location.state };
+    delete nextState.message;
+    history.replace({
+      pathname: location.pathname,
+      search: location.search,
+      hash: location.hash,
+      state: Object.keys(nextState).length > 0 ? nextState : undefined,
+    });
+  }, [history, location]);
   
   // Ref to store Google callback to avoid circular deps
   const googleCallbackRef = useRef(null);

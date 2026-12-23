@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter, Route, Switch } from 'react-router-dom';
+import { MemoryRouter, Route, Router, Switch } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2Profile from './V2Profile';
 import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import Auth from '../../modules/Auth';
@@ -288,6 +289,30 @@ describe('V2Profile', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
     await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(123, { name: 'Doctor Renovado' }));
     expect(screen.queryByText(/Tu sesión cambió/)).toBeNull();
+  });
+
+  it('clears profile retry state and route state after a successful password change', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{ pathname: '/perfil', state: { draft: true } }],
+    });
+    UserService.getUser.mockRejectedValueOnce({ response: { status: 500 } });
+
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Profile />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    expect(await screen.findByText('No se pudo cargar tu usuario actual.')).toBeTruthy();
+    fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
+
+    expect(await screen.findByText('Contraseña actualizada.')).toBeTruthy();
+    expect(screen.queryByText('No se pudo cargar tu usuario actual.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    await waitFor(() => expect(history.location.state).toBeUndefined());
   });
 
   it('deauthenticates and redirects to login with a clear message when password response has no token', async () => {
