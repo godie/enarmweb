@@ -96,6 +96,26 @@ describe("UserService", () => {
   });
 });
 
+  describe("searchUsers", () => {
+    it("should call axios.get with v2/users/search and query param", async () => {
+      const expectedUrl = "http://api.example.com/v2/users/search";
+      const headers = { headers: { Authorization: "bearer token" }, params: {} };
+
+      vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
+      vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
+      vi.mocked(axios.get).mockResolvedValue({ data: [{ id: 2, name: "Dra. Ana", username: "ana_med" }] });
+
+      const result = await UserService.searchUsers("ana");
+
+      expect(BaseService.getURL).toHaveBeenCalledWith("v2/users/search");
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
+        headers: { Authorization: "bearer token" },
+        params: { q: "ana" },
+      });
+      expect(result.data).toHaveLength(1);
+    });
+  });
+
   describe("getPublicProfile", () => {
     it("should call axios.get with correct URL and headers", async () => {
       const userId = "user123";

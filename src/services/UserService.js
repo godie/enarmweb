@@ -39,6 +39,11 @@ class UserService extends BaseService {
     return this.get(`users/${userId}/achievements`);
   }
 
+  // V2: Buscar usuarios para mensajería directa
+  static searchUsers(query) {
+    return this.get("v2/users/search", { params: { q: query } });
+  }
+
   // V2: Obtener perfil público
   static getPublicProfile(userId) {
     return this.get(`v2/users/${userId}/public-profile`);

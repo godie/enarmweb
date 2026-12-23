@@ -2035,7 +2035,7 @@ button:focus-visible,
 }
 .v2-messaging-chat-header-info span {
   font-size: 12px;
-  color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-surface-variant);
 }
 .v2-messaging-back-btn {
   display: none;
@@ -2245,6 +2245,174 @@ button:focus-visible,
   flex: 1;
   height: 1px;
   background-color: var(--md-sys-color-outline-variant);
+}
+.v2-messaging-bubble.sending {
+  opacity: 0.72;
+}
+.v2-messaging-bubble-container.failed {
+  max-width: 78%;
+}
+
+.v2-messaging-bubble.failed {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--md-sys-color-error);
+  border-radius: 20px 20px 6px 20px;
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--md-sys-color-error) 18%, transparent);
+}
+
+.v2-messaging-bubble.failed .v2-body-large {
+  color: inherit;
+}
+
+.v2-messaging-bubble-error-icon {
+  font-size: 20px;
+  color: var(--md-sys-color-error);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.v2-messaging-bubble-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 35%, transparent);
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--md-sys-color-error-container) 55%, var(--md-sys-color-surface));
+  color: var(--md-sys-color-on-error-container);
+}
+
+.v2-messaging-bubble-error-label {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 1 1 180px;
+  min-width: 0;
+  color: var(--md-sys-color-on-error-container);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.v2-messaging-bubble-error-label > .material-icons {
+  font-size: 18px;
+  color: var(--md-sys-color-error);
+  flex-shrink: 0;
+}
+
+.v2-messaging-bubble-error-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.v2-messaging-bubble-error-title {
+  color: var(--md-sys-color-on-error-container);
+}
+
+.v2-messaging-bubble-error-detail {
+  color: var(--md-sys-color-on-error-container);
+  font-weight: 500;
+}
+
+.v2-messaging-bubble-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--md-sys-shape-corner-full);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, filter 0.2s ease;
+}
+
+.v2-messaging-bubble-action-btn.retry {
+  background-color: var(--md-sys-color-error);
+  border-color: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+}
+
+.v2-messaging-bubble-action-btn.retry:hover {
+  filter: brightness(1.08);
+}
+
+.v2-messaging-bubble-action-btn.dismiss {
+  background-color: transparent;
+  border-color: color-mix(in srgb, var(--md-sys-color-error) 45%, transparent);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.v2-messaging-bubble-action-btn.dismiss:hover {
+  background-color: var(--md-sys-color-error-container);
+}
+
+.v2-messaging-bubble-action-btn:focus-visible {
+  outline: 3px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .v2-messaging-bubble-container.failed {
+    max-width: 92%;
+  }
+}
+
+.v2-messaging-sync-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  font-size: 13px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+.v2-messaging-sync-banner i {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.v2-messaging-search-result-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.v2-messaging-search-result-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v2-messaging-search-result-meta {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v2-messaging-search-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 20px 12px;
 }
 
 /* ═══════════════════════════════════════════
