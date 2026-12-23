@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "description": "Mapa estático de puntos de entrada y módulos clave de enarmweb. Las rutas y símbolos deben existir en el código; scripts/verify-agent.mjs lo valida.",
+  "entrypoints": [
+    {
+      "file": "src/index.jsx",
+      "symbol": "root.render",
+      "purpose": "Bootstrap de React, Router, interceptores de auth, GTM y error boundary."
+    },
+    {
+      "file": "src/routes/AppRoutes.jsx",
+      "symbol": "export default function AppRoutes",
+      "purpose": "Rutas públicas, de jugador y de administración (react-router v5)."
+    }
+  ],
+  "core": [
+    {
+      "file": "src/modules/Auth.js",
+      "symbol": "class Auth",
+      "purpose": "Sesión en localStorage: token, userInfo, rol admin y logout."
+    },
+    {
+      "file": "src/services/BaseService.js",
+      "symbol": "class BaseService",
+      "purpose": "URL base de API y headers Authorization."
+    },
+    {
+      "file": "src/services/analytics.js",
+      "symbol": "export function initAnalytics",
+      "purpose": "Wrapper único de PostHog; no-op sin variables VITE_POSTHOG_* y guardas runtime/E2E."
+    },
+    {
+      "file": "src/v2/components/V2FeedbackProvider.jsx",
+      "symbol": "export const V2FeedbackProvider",
+      "purpose": "Snackbars y diálogo de confirmación accesible compartido."
+    },
+    {
+      "file": "src/v2/components/V2NavDrawer.jsx",
+      "symbol": "const V2NavDrawer",
+      "purpose": "Drawer lateral/bottom-sheet para opciones de navegación V2."
+    }
+  ],
+  "shells": [
+    {
+      "file": "src/v2/layouts/V2App.jsx",
+      "symbol": "const V2App",
+      "purpose": "Shell de jugador: navegación V2, contenido, error boundary y footer."
+    },
+    {
+      "file": "src/v2/layouts/V2AdminApp.jsx",
+      "symbol": "const V2AdminApp",
+      "purpose": "Shell de administración: sidebar fijo, topbar móvil y secciones admin."
+    }
+  ],
+  "keyScreens": [
+    {
+      "file": "src/v2/pages/V2Login.jsx",
+      "symbol": "const V2Login",
+      "purpose": "Login por correo/usuario/contraseña y Google OAuth."
+    },
+    {
+      "file": "src/v2/pages/V2Landing.jsx",
+      "symbol": "const V2Landing",
+      "purpose": "Landing pública con CTA de registro/login."
+    },
+    {
+      "file": "src/v2/pages/V2AdminRevisionClinica.jsx",
+      "symbol": "const V2AdminRevisionClinica",
+      "purpose": "Cola de revisión clínica admin: detalle, respuesta correcta única y moderación."
+    },
+    {
+      "file": "src/v2/pages/V2AdminContribuciones.jsx",
+      "symbol": "const V2AdminContribuciones",
+      "purpose": "Moderación de contribuciones clínicas pendientes."
+    },
+    {
+      "file": "src/v2/pages/V2SubscriptionManagement.jsx",
+      "symbol": "const V2SubscriptionManagement",
+      "purpose": "Estado de suscripción y cancelación programada."
+    }
+  ],
+  "featureContracts": [
+    {
+      "api": "GET /v2/features",
+      "purpose": "Feature flags de dominio servidos por enarmapi (p. ej. specialistsEnabled); no vienen de PostHog."
+    },
+    {
+      "api": "GET /v2/admin/clinical_cases/review_summary",
+      "purpose": "Conteos pending/published/rejected para el progreso de Revisión clínica."
+    }
+  ]
+}

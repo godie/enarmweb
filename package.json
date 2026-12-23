@@ -18,7 +18,8 @@
     "test": "vitest run",
     "test:csp": "playwright test -c e2e/playwright.csp.config.js",
     "test:e2e": "playwright test -c e2e/playwright.config.js",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "verify:agent": "node scripts/verify-agent.mjs"
   },
   "browserslist": {
     "production": [
@@ -57,5 +58,5 @@
     "vite": "^7.3.8",
     "vitest": "^4.0.18"
   },
-  "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
+  "packageManager": "npm@10.9.2"
 }

@@ -32,6 +32,9 @@ lighthouse-report*.json
 # Local deploy test artifacts
 .test-deploy-target/
 
+# Agent verification artifacts (scripts/verify-agent.mjs)
+/.verification-artifacts/
+
 # E2E (Playwright) — solo locales, nunca al repo
 /e2e/test-results/
 /e2e/playwright-report/
