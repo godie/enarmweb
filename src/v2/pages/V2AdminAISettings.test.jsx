@@ -122,6 +122,36 @@ describe('V2AdminAISettings', () => {
     expect(screen.getByText('Para Anthropic usa https://api.anthropic.com.')).toBeTruthy();
   });
 
+  it('disables base URL for Google and omits base_url from the PUT payload', async () => {
+    await loadPage();
+    expect(screen.getByLabelText('URL base')).not.toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'google' } });
+    expect(screen.getByLabelText('URL base')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Guardar configuración/i }));
+
+    await waitFor(() => expect(AIService.updateAdminAISettings).toHaveBeenCalledTimes(1));
+    const payload = AIService.updateAdminAISettings.mock.calls[0][0];
+    expect(payload).toEqual({ provider: 'google', model: 'openai/gpt-4o-mini' });
+    expect(payload).not.toHaveProperty('base_url');
+  });
+
+  it('loads Google settings with base URL disabled and omits base_url on clear-key', async () => {
+    AIService.getAdminAISettings.mockResolvedValueOnce({
+      data: { ...baseSettings, provider: 'google', base_url: null, model: 'gemini-1.5-flash' },
+    });
+    AIService.updateAdminAISettings.mockResolvedValueOnce({
+      data: { ...baseSettings, provider: 'google', base_url: null, model: 'gemini-1.5-flash', api_key_configured: false },
+    });
+    await loadPage();
+    expect(screen.getByLabelText('URL base')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Quitar clave/i }));
+    await waitFor(() => expect(AIService.updateAdminAISettings).toHaveBeenCalledWith({
+      provider: 'google',
+      model: 'gemini-1.5-flash',
+      clear_api_key: true,
+    }));
+  });
+
   it('saves the typed API key, clears the field after success and never leaks it', async () => {
     await loadPage();
     fireEvent.change(screen.getByLabelText('Reemplazar clave'), { target: { value: 'sk-secret-123' } });

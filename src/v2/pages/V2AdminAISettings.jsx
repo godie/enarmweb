@@ -214,9 +214,9 @@ const V2AdminAISettings = () => {
     const typedKey = apiKey.trim();
     const payload = {
       provider: form.provider,
-      base_url: form.base_url.trim(),
       model: form.model.trim(),
     };
+    if (form.provider !== 'google') payload.base_url = form.base_url.trim();
     if (typedKey) payload.api_key = typedKey;
     setSaving(true);
     clearMessages();
@@ -250,12 +250,13 @@ const V2AdminAISettings = () => {
     setClearingKey(true);
     clearMessages();
     try {
-      const response = await AIService.updateAdminAISettings({
+      const clearPayload = {
         provider: settings.provider,
-        base_url: settings.base_url,
         model: settings.model,
         clear_api_key: true,
-      });
+      };
+      if (settings.provider !== 'google') clearPayload.base_url = settings.base_url;
+      const response = await AIService.updateAdminAISettings(clearPayload);
       if (!isMountedRef.current) return;
       const next = normalizeSettings(response?.data || {});
       const hadUnsavedChanges = isDirtyRef.current;
@@ -424,6 +425,7 @@ const V2AdminAISettings = () => {
                 placeholder={preset.baseUrlPlaceholder}
                 autoComplete='off'
                 spellCheck={false}
+                disabled={form.provider === 'google'}
               />
               <p className='v2-body-small v2-opacity-70 v2-mt-8 v2-mb-0'>
                 {form.provider === 'google'
