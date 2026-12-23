@@ -96,15 +96,6 @@ vi.mock('../components/Logout', () => ({
   default: () => <div data-testid="logout-mock">Logout</div>,
   AdminLogout: () => <div data-testid="admin-logout-mock">AdminLogout</div>,
 }));
-vi.mock('../pages/Player/FlashcardCreate', () => ({ default: () => <div data-testid="flashcardcreate-mock">FlashcardCreate</div> }));
-vi.mock('../components/custom', async () => {
-  const actualMaterialize = await vi.importActual('../components/custom');
-  return {
-    ...actualMaterialize,
-    CustomSideNav: (props) => <div data-testid="mock-sidenav">{props.trigger}{props.children}</div>,
-    ScrollToTop: () => null,
-  };
-});
 
 // --- Mock Route Guards ---
 vi.mock('./PrivateRoute', () => ({

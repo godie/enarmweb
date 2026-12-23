@@ -1,7 +1,5 @@
 import { Route, Redirect, Switch, generatePath } from "react-router-dom";
 import Auth from "../modules/Auth";
-// ScrollToTop component (to be implemented in Phase 5)
-// import { ScrollToTop } from "../components/custom";
 
 // V2 Layouts
 import V2App from "../v2/layouts/V2App";
@@ -210,7 +208,6 @@ export default function AppRoutes() {
         <Redirect to="/" />
       </Route>
     </Switch>
-    {/* <ScrollToTop /> - TODO: Add back when component is ready */}
     </>
   );
 }
