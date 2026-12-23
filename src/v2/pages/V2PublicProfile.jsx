@@ -3,6 +3,7 @@ import { useParams, useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import V2Spinner from '../components/V2Spinner';
+import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
 const initialState = {
@@ -102,7 +103,7 @@ const V2PublicProfile = () => {
                 <button
                     type='button'
                     className='v2-public-profile-back-btn'
-                    onClick={() => history.goBack()}
+                    onClick={() => goBackOrFallback(history, '/leaderboard')}
                     aria-label='Volver'
                 >
                     <i className='material-icons' style={{ fontSize: '20px' }} aria-hidden='true'>arrow_back</i>

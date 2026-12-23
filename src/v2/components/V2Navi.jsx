@@ -2,17 +2,28 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import V2NavDrawer from './V2NavDrawer';
 import Auth from '../../modules/Auth';
+import { matchesPrefix } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
 const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+const DESKTOP_FOOTER_PATHS = new Set(['/perfil', '/logout']);
 
 const PRIMARY_NAV_ITEMS = [
-  { label: 'Inicio', icon: 'home', path: '/dashboard' },
-  { label: 'Práctica', icon: 'medical_services', path: '/practica' },
-  { label: 'Simulacro', icon: 'quiz', path: '/simulacro/setup' },
-  { label: 'Repaso', icon: 'style', path: '/flashcards/repaso' },
-  { label: 'Errores', icon: 'error_outline', path: '/errores' },
+  { label: 'Inicio', icon: 'home', path: '/dashboard', activePrefixes: ['/dashboard'] },
+  {
+    label: 'Práctica',
+    icon: 'medical_services',
+    path: '/practica',
+    activePrefixes: ['/practica', '/caso', '/caso-estudio'],
+  },
+  { label: 'Simulacro', icon: 'quiz', path: '/simulacro/setup', activePrefixes: ['/simulacro'] },
+  { label: 'Repaso', icon: 'style', path: '/flashcards/repaso', activePrefixes: ['/flashcards'] },
+  { label: 'Errores', icon: 'error_outline', path: '/errores', activePrefixes: ['/errores'] },
 ];
+
+const isNavItemActive = (item, pathname) => (
+  matchesPrefix(pathname, item.activePrefixes || [item.path])
+);
 
 const buildSecondaryGroups = (isAdmin) => [
   {
@@ -81,8 +92,21 @@ const V2Navi = () => {
   // El item Admin solo se muestra a admins (enarmweb#116).
   const isAdmin = Auth.isAdmin();
   const secondaryGroups = useMemo(() => buildSecondaryGroups(isAdmin), [isAdmin]);
-  const isSecondaryRouteActive = secondaryGroups.some((group) => (
-    group.items.some((item) => item.path !== '/logout' && location.pathname === item.path)
+  const visibleSecondaryGroups = useMemo(() => {
+    if (isMobile) {
+      return secondaryGroups;
+    }
+
+    return secondaryGroups.map((group) => (
+      group.id === 'cuenta'
+        ? { ...group, items: group.items.filter((item) => !DESKTOP_FOOTER_PATHS.has(item.path)) }
+        : group
+    ));
+  }, [isMobile, secondaryGroups]);
+  const isSecondaryRouteActive = visibleSecondaryGroups.some((group) => (
+    group.items.some((item) => (
+      item.path !== '/logout' && isNavItemActive(item, location.pathname)
+    ))
   ));
 
   const toggleTheme = () => {
@@ -126,22 +150,26 @@ const V2Navi = () => {
         </Link>
 
         <div className="v2-nav-items-container">
-          {PRIMARY_NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className="v2-nav-item"
-              activeClassName="active"
-              aria-label={item.label}
-              aria-current={location.pathname === item.path ? 'page' : undefined}
-              onClick={() => setIsDrawerOpen(false)}
-            >
-              <div className="v2-nav-item-content">
-                <i className="material-icons" aria-hidden="true">{item.icon}</i>
-                <span className="v2-label-large v2-nav-label">{item.label}</span>
-              </div>
-            </NavLink>
-          ))}
+          {PRIMARY_NAV_ITEMS.map((item) => {
+            const isActive = isNavItemActive(item, location.pathname);
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                className="v2-nav-item"
+                activeClassName="active"
+                isActive={(_match, currentLocation) => isNavItemActive(item, currentLocation.pathname)}
+                aria-label={item.label}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => setIsDrawerOpen(false)}
+              >
+                <div className="v2-nav-item-content">
+                  <i className="material-icons" aria-hidden="true">{item.icon}</i>
+                  <span className="v2-label-large v2-nav-label">{item.label}</span>
+                </div>
+              </NavLink>
+            );
+          })}
 
           <button
             ref={moreButtonRef}
@@ -161,6 +189,7 @@ const V2Navi = () => {
         <div className="v2-nav-footer">
           <NavLink
             to="/perfil"
+            exact
             className="v2-nav-item v2-nav-footer-item"
             activeClassName="active"
             aria-label="Perfil"
@@ -205,7 +234,7 @@ const V2Navi = () => {
       <V2NavDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        groups={secondaryGroups}
+        groups={visibleSecondaryGroups}
         variant={isMobile ? 'mobile' : 'desktop'}
         returnFocusRef={moreButtonRef}
         theme={theme}

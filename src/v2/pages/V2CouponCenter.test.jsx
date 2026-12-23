@@ -1,17 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2CouponCenter from './V2CouponCenter';
 import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import CouponService from '../../services/CouponService';
 
 const mockGoBack = vi.fn();
+const mockPush = vi.fn();
+let mockHistoryIndex = 1;
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useHistory: () => ({
-      goBack: mockGoBack
+      get index() { return mockHistoryIndex; },
+      goBack: mockGoBack,
+      push: mockPush
     })
   };
 });
@@ -51,6 +55,7 @@ const expiredCoupon = {
 describe('V2CouponCenter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockHistoryIndex = 1;
   });
 
   it('renders loading state initially', () => {
@@ -151,15 +156,19 @@ describe('V2CouponCenter', () => {
     expect(CouponService.getCoupons).toHaveBeenCalledTimes(2);
   });
 
-  it('handles go back button', async () => {
+  it('handles go back button and falls back to /perfil on deep link', async () => {
     CouponService.getCoupons.mockResolvedValue({ data: { active: [], used: [] } });
     render(
       <MemoryRouter>
         <V2CouponCenter />
       </MemoryRouter>
     );
+    await screen.findByText(/No tienes cupones disponibles/i);
     fireEvent.click(screen.getByLabelText('Volver'));
-    expect(mockGoBack).toHaveBeenCalled();
-    await waitFor(() => {});
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+
+    mockHistoryIndex = 0;
+    fireEvent.click(screen.getByLabelText('Volver'));
+    expect(mockPush).toHaveBeenCalledWith('/perfil');
   });
 });

@@ -7,11 +7,13 @@ import PaymentService from '../../services/PaymentService';
 // Mock useHistory
 const mockGoBack = vi.fn();
 const mockPush = vi.fn();
+let mockHistoryIndex = 1;
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useHistory: () => ({
+      get index() { return mockHistoryIndex; },
       goBack: mockGoBack,
       push: mockPush,
     }),
@@ -32,6 +34,7 @@ const premiumPlan = {
 describe('V2Checkout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockHistoryIndex = 1;
     vi.stubEnv('VITE_STRIPE_ENABLED', 'true');
     PaymentService.getPlans.mockResolvedValue({ data: { plans: [premiumPlan] } });
   });
@@ -176,7 +179,7 @@ describe('V2Checkout', () => {
     expect(screen.queryByRole('button', { name: /Continuar con Stripe/i })).toBeNull();
   });
 
-  it('navigates back when back button is clicked', async () => {
+  it('navigates back when in-app history exists and falls back to /suscripcion on deep link', async () => {
     render(
       <MemoryRouter>
         <V2Checkout />
@@ -185,7 +188,24 @@ describe('V2Checkout', () => {
 
     await screen.findByText(/Precio:.*99\.00 MXN/);
     fireEvent.click(screen.getByRole('button', { name: 'Volver', exact: true }));
-    expect(mockGoBack).toHaveBeenCalled();
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+
+    mockHistoryIndex = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Volver', exact: true }));
+    expect(mockPush).toHaveBeenCalledWith('/suscripcion');
+  });
+
+  it('falls back to /suscripcion from disabled payments state on deep link', () => {
+    mockHistoryIndex = 0;
+    vi.stubEnv('VITE_STRIPE_ENABLED', '');
+    render(
+      <MemoryRouter>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver', exact: true }));
+    expect(mockPush).toHaveBeenCalledWith('/suscripcion');
   });
 
   it('navigates to dashboard from the not-available state', async () => {

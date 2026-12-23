@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import { getErrorMessage } from '../utils/errorMessages';
+import { goBackOrFallback } from '../utils/navigation';
 import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import '../styles/v2-theme.css';
 
@@ -107,7 +108,7 @@ const V2SubscriptionManagement = () => {
             <header className='v2-page-header-back v2-gap-16'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => goBackOrFallback(history, '/perfil')}
                     aria-label='Volver'
                 >
                     <i className="material-icons">arrow_back</i>

@@ -113,7 +113,7 @@ describe('V2Navi', () => {
     expect(screen.queryByText('Admin')).toBeNull();
   });
 
-  it('opens grouped Recursos, Comunidad, and Cuenta sections with Pronto badge and Cerrar sesión', () => {
+  it('opens grouped Recursos, Comunidad, and Cuenta sections on desktop without duplicating footer links', () => {
     vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
 
     render(
@@ -140,11 +140,11 @@ describe('V2Navi', () => {
     expect(within(comunidad).getByRole('link', { name: 'Mensajes' })).toHaveAttribute('href', '/mensajes');
 
     const cuenta = within(dialog).getByRole('region', { name: 'Cuenta' });
-    expect(within(cuenta).getByRole('link', { name: 'Perfil' })).toHaveAttribute('href', '/perfil');
+    expect(within(cuenta).queryByRole('link', { name: 'Perfil' })).toBeNull();
     expect(within(cuenta).getByRole('link', { name: 'Suscripción' })).toHaveAttribute('href', '/suscripcion');
     expect(within(cuenta).getByRole('link', { name: 'Cupones' })).toHaveAttribute('href', '/cupones');
     expect(within(cuenta).queryByRole('link', { name: 'Admin' })).toBeNull();
-    expect(within(cuenta).getByRole('link', { name: 'Cerrar sesión' })).toHaveAttribute('href', '/logout');
+    expect(within(cuenta).queryByRole('link', { name: 'Cerrar sesión' })).toBeNull();
   });
 
   it('shows Admin inside Cuenta only for admin users', () => {
@@ -242,8 +242,91 @@ describe('V2Navi', () => {
       expect(within(dialog).queryByRole('link', { name: label })).toBeNull();
     });
 
-    // Secondary items and Cerrar sesión are present
+    // Secondary items, Perfil, and Cerrar sesión are present on mobile
     expect(within(dialog).getByRole('link', { name: 'Imágenes' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Perfil' })).toHaveAttribute('href', '/perfil');
     expect(within(dialog).getByRole('link', { name: 'Cerrar sesión' })).toHaveAttribute('href', '/logout');
+  });
+
+  it.each([
+    ['/caso/1', 'Práctica'],
+    ['/caso-estudio/1', 'Práctica'],
+    ['/simulacro/sesion/1', 'Simulacro'],
+    ['/simulacro/resumen', 'Simulacro'],
+    ['/flashcards', 'Repaso'],
+    ['/flashcards/crear', 'Repaso'],
+    ['/flashcards/generar', 'Repaso'],
+  ])('highlights only %s parent tab (%s) with aria-current="page"', (route, expectedLabel) => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+
+    const { container } = render(
+      <MemoryRouter initialEntries={[route]}>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const primaryLinks = [...container.querySelectorAll('.v2-nav-items-container a.v2-nav-item')];
+    const activeLinks = primaryLinks.filter((link) => link.classList.contains('active'));
+    const currentLinks = primaryLinks.filter((link) => link.getAttribute('aria-current') === 'page');
+
+    expect(activeLinks.map((link) => link.getAttribute('aria-label'))).toEqual([expectedLabel]);
+    expect(currentLinks.map((link) => link.getAttribute('aria-label'))).toEqual([expectedLabel]);
+  });
+
+  it('highlights only footer Perfil on desktop /perfil and leaves Más inactive', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/perfil']}>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const footer = container.querySelector('.v2-nav-footer');
+    const perfilLink = within(footer).getByRole('link', { name: 'Perfil' });
+    expect(perfilLink).toHaveClass('active');
+    expect(perfilLink).toHaveAttribute('aria-current', 'page');
+
+    const moreButton = screen.getByRole('button', { name: 'Más opciones' });
+    expect(moreButton).not.toHaveClass('active');
+  });
+
+  it('keeps Más and nested secondary drawer item active on child secondary routes', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(true);
+
+    render(
+      <MemoryRouter initialEntries={['/admin/usuarios']}>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const moreButton = screen.getByRole('button', { name: 'Más opciones' });
+    expect(moreButton).toHaveClass('active');
+
+    fireEvent.click(moreButton);
+    const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    const adminLink = within(dialog).getByRole('link', { name: 'Admin' });
+    expect(adminLink).toHaveClass('active');
+    expect(adminLink).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('highlights Más and Perfil inside mobile bottom sheet on /perfil', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    mockMatchMedia(true);
+
+    render(
+      <MemoryRouter initialEntries={['/perfil']}>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const moreButton = screen.getByRole('button', { name: 'Más opciones' });
+    expect(moreButton).toHaveClass('active');
+
+    fireEvent.click(moreButton);
+    const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    const perfilLink = within(dialog).getByRole('link', { name: 'Perfil' });
+    expect(perfilLink).toHaveClass('active');
+    expect(perfilLink).toHaveAttribute('aria-current', 'page');
   });
 });

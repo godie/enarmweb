@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2SubscriptionManagement from './V2SubscriptionManagement';
 import PaymentService from '../../services/PaymentService';
 
@@ -307,5 +308,35 @@ describe('V2SubscriptionManagement', () => {
       );
     });
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('falls back to /perfil on deep link and navigates back when prior history exists', async () => {
+    PaymentService.getSubscription.mockResolvedValue({ data: { has_subscription: false, subscription: null } });
+
+    const deepLinkHistory = createMemoryHistory({ initialEntries: ['/suscripcion'] });
+    const { unmount } = render(
+      <Router history={deepLinkHistory}>
+        <V2SubscriptionManagement />
+      </Router>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(deepLinkHistory.location.pathname).toBe('/perfil');
+    await waitFor(() => {});
+    unmount();
+
+    const inAppHistory = createMemoryHistory({
+      initialEntries: ['/dashboard', '/suscripcion'],
+      initialIndex: 1,
+    });
+    render(
+      <Router history={inAppHistory}>
+        <V2SubscriptionManagement />
+      </Router>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(inAppHistory.location.pathname).toBe('/dashboard');
+    await waitFor(() => {});
   });
 });
