@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
 import { getErrorMessage } from '../utils/errorMessages';
+import { goBackOrFallback } from '../utils/navigation';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
@@ -47,7 +48,7 @@ const V2AIFlashcardGenerator = () => {
     return (
         <div className="v2-page-container">
             <header className='v2-page-header-back v2-gap-16'>
-                <button className='v2-btn-icon' onClick={() => history.goBack()} aria-label='Volver'>
+                <button className='v2-btn-icon' onClick={() => goBackOrFallback(history, '/flashcards/repaso')} aria-label='Volver'>
                     <i className="material-icons">arrow_back</i>
                 </button>
                 <h1 className="v2-headline-small">Generador de Flashcards con IA</h1>

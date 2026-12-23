@@ -2,6 +2,7 @@ import { useReducer, useEffect, useCallback } from 'react';
 import { useParams, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import V2Spinner from '../components/V2Spinner';
+import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
 const initialState = {
@@ -74,7 +75,7 @@ const V2CaseStudy = () => {
             <header className='v2-page-header-back v2-gap-16'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => goBackOrFallback(history, '/practica')}
                     aria-label='Volver'
                 >
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>

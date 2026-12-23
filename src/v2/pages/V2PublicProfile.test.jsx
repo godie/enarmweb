@@ -8,11 +8,13 @@ import Auth from '../../modules/Auth';
 // Mock useHistory
 const mockGoBack = vi.fn();
 const mockPush = vi.fn();
+let mockHistoryIndex = 1;
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useHistory: () => ({
+      get index() { return mockHistoryIndex; },
       goBack: mockGoBack,
       push: mockPush
     }),
@@ -51,6 +53,7 @@ describe('V2PublicProfile', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockHistoryIndex = 1;
     Auth.getUserInfo.mockReturnValue({ id: 99, name: 'Current Viewer' });
     UserService.getPublicProfile.mockResolvedValue({ data: mockProfile });
   });
@@ -166,7 +169,7 @@ describe('V2PublicProfile', () => {
     expect(fallback.textContent).toBe('TE');
   });
 
-  it('navigates back when back button is clicked', async () => {
+  it('navigates back when in-app history exists and falls back to /leaderboard on deep link', async () => {
     render(
       <MemoryRouter>
         <V2PublicProfile />
@@ -175,6 +178,10 @@ describe('V2PublicProfile', () => {
 
     expect(await screen.findByText('Dr. Test')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    expect(mockGoBack).toHaveBeenCalled();
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+
+    mockHistoryIndex = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(mockPush).toHaveBeenCalledWith('/leaderboard');
   });
 });
