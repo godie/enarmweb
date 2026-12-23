@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2Login from '../pages/V2Login';
 import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import UserService from '../../services/UserService';
@@ -80,6 +81,27 @@ describe('V2Login', () => {
     );
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('Contraseña actualizada, inicia sesión de nuevo');
+  });
+
+  it('clears the password-changed message from history state after displaying it', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/login',
+        state: { message: 'Contraseña actualizada, inicia sesión de nuevo' },
+      }],
+    });
+
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Login />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Contraseña actualizada, inicia sesión de nuevo');
+    await waitFor(() => expect(history.location.state).toBeUndefined());
+    expect(screen.getByRole('status')).toHaveTextContent('Contraseña actualizada, inicia sesión de nuevo');
   });
 
   it('shows divider between social and email login', () => {

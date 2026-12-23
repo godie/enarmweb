@@ -554,4 +554,80 @@ describe('V2DirectMessaging', () => {
     expect(separators[2]).toBe('Hoy');
     expect(separators[0]).toMatch(/2024/);
   });
+
+  it('keeps an in-flight optimistic bubble visible when a poll returns without it', async () => {
+    const intervals = [];
+    const originalSetInterval = globalThis.setInterval;
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 5000) {
+        intervals.push(handler);
+        return 4321;
+      }
+      return originalSetInterval.call(globalThis, handler, delay);
+    });
+    let resolveSend;
+    const sendPromise = new Promise((resolve) => { resolveSend = resolve; });
+    MessageService.sendMessage.mockReturnValueOnce(sendPromise);
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+    await screen.findByText('Dra. García');
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await screen.findByText('¡Hola! Bienvenido a la comunidad ENARM V2.');
+
+    fireEvent.change(screen.getByPlaceholderText('Escribe un mensaje...'), {
+      target: { value: 'Mensaje en vuelo' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
+    expect(screen.getByText('Mensaje en vuelo')).toBeDefined();
+    expect(document.querySelector('.v2-messaging-bubble.sending')).not.toBeNull();
+
+    await act(async () => { await intervals[0](); });
+    expect(screen.getByText('Mensaje en vuelo')).toBeDefined();
+    expect(document.querySelector('.v2-messaging-bubble.sending')).not.toBeNull();
+
+    await act(async () => {
+      resolveSend({
+        data: { id: 600, content: 'Mensaje en vuelo', sender_id: 1, created_at: '2025-01-15T10:15:00Z' }
+      });
+      await sendPromise;
+    });
+    await waitFor(() => expect(document.querySelector('.v2-messaging-bubble.sending')).toBeNull());
+    expect(Array.from(document.querySelectorAll('.v2-messaging-messages-area .v2-messaging-bubble'))
+      .some((bubble) => bubble.textContent === 'Mensaje en vuelo')).toBe(true);
+    intervalSpy.mockRestore();
+  });
+
+  it('ignores a stale initial message response after switching conversations quickly', async () => {
+    let resolveFirst;
+    const firstPromise = new Promise((resolve) => { resolveFirst = resolve; });
+    MessageService.getConversation
+      .mockReturnValueOnce(firstPromise)
+      .mockResolvedValueOnce({
+        data: [{ id: 201, content: 'Mensaje de Dr. López', sender_id: 11, created_at: '2025-01-15T10:20:00Z' }]
+      });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+    await screen.findByText('Dra. García');
+    const items = document.querySelectorAll('.v2-messaging-conversation-item');
+    fireEvent.click(items[0]);
+    fireEvent.click(items[1]);
+
+    expect(await screen.findByText('Mensaje de Dr. López')).toBeDefined();
+    await act(async () => {
+      resolveFirst({
+        data: [{ id: 199, content: 'Respuesta obsoleta de García', sender_id: 10, created_at: '2025-01-15T10:00:00Z' }]
+      });
+      await firstPromise;
+    });
+    expect(screen.queryByText('Respuesta obsoleta de García')).toBeNull();
+    expect(screen.getByText('Mensaje de Dr. López')).toBeDefined();
+  });
 });

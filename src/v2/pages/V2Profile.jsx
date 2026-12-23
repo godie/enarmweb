@@ -332,6 +332,21 @@ const V2Profile = () => {
         setConfirmPassword('');
     };
 
+    const clearProfileRetryState = () => {
+        setProfileError(null);
+        setProfileReloadNonce(0);
+    };
+
+    const clearRouteState = () => {
+        const current = history.location;
+        if (!current?.state) return;
+        history.replace({
+            pathname: current.pathname,
+            search: current.search || '',
+            hash: current.hash || '',
+        });
+    };
+
     const handlePasswordCancel = () => {
         clearPasswordFields();
         setPasswordError(null);
@@ -372,8 +387,13 @@ const V2Profile = () => {
                     Auth.authenticateUser(newToken);
                     setViewSession({ id: session.id, token: newToken });
                     setPasswordSuccess('Contraseña actualizada.');
+                    clearProfileRetryState();
+                    clearRouteState();
                 } else {
                     Auth.deauthenticateUser();
+                    setPasswordError(null);
+                    setPasswordSuccess(null);
+                    clearProfileRetryState();
                     history.push({
                         pathname: '/login',
                         state: { message: PASSWORD_CHANGED_LOGIN_MESSAGE },

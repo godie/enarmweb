@@ -428,6 +428,7 @@ const V2DirectMessaging = () => {
   const inputRef = useRef(null);
   const consecutivePollFailuresRef = useRef(0);
   const selectedParticipantIdRef = useRef(null);
+  const messagesRequestIdRef = useRef(0);
 
   // State
   const [conversations, setConversations] = useState([]);
@@ -455,6 +456,10 @@ const V2DirectMessaging = () => {
   useEffect(() => {
     selectedParticipantIdRef.current = selectedConversation?.participant?.id ?? null;
   }, [selectedConversation]);
+
+  useEffect(() => () => {
+    messagesRequestIdRef.current += 1;
+  }, []);
 
   // Scroll to bottom of messages (safe for test environments without scrollIntoView)
   const scrollToBottom = useCallback(() => {
@@ -492,21 +497,26 @@ const V2DirectMessaging = () => {
   // Fetch messages for a conversation
   const fetchMessages = useCallback(async (conversation) => {
     if (!conversation) return;
+    const requestId = ++messagesRequestIdRef.current;
     setLoadingMessages(true);
     setMessagesError(null);
 
     try {
       const res = await MessageService.getConversation(conversation.participant.id, NEWEST_PAGE_PARAMS);
+      if (requestId !== messagesRequestIdRef.current) return;
       setMessages(normalizeMessages(res.data));
       setMessagesError(null);
       consecutivePollFailuresRef.current = 0;
       setSyncWarning(false);
     } catch (err) {
+      if (requestId !== messagesRequestIdRef.current) return;
       console.error('Error fetching messages:', { status: err?.response?.status ?? 'network_error' });
       setMessages([]);
       setMessagesError('No se pudieron cargar los mensajes.');
     } finally {
-      setLoadingMessages(false);
+      if (requestId === messagesRequestIdRef.current) {
+        setLoadingMessages(false);
+      }
     }
   }, []);
 
@@ -670,6 +680,8 @@ const V2DirectMessaging = () => {
     if (existingConv) {
       handleSelectConversation(existingConv);
     } else {
+      messagesRequestIdRef.current += 1;
+      setLoadingMessages(false);
       const newConv = {
         id: `new-${user.id}`,
         participant: {
@@ -708,6 +720,8 @@ const V2DirectMessaging = () => {
 
   // Back to conversation list (mobile)
   const handleBackToList = useCallback(() => {
+    messagesRequestIdRef.current += 1;
+    setLoadingMessages(false);
     setShowMobileChat(false);
     setSelectedConversation(null);
     setMessages([]);
