@@ -2,16 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import { getErrorMessage } from '../utils/errorMessages';
+import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import '../styles/v2-theme.css';
-
-const FOCUSABLE_SELECTOR = [
-    'a[href]',
-    'button:not([disabled])',
-    'input:not([disabled])',
-    'select:not([disabled])',
-    'textarea:not([disabled])',
-    '[tabindex]:not([tabindex="-1"])',
-].join(', ');
 
 const formatDate = (dateValue) => {
     if (!dateValue) return null;
@@ -66,52 +58,15 @@ const V2SubscriptionManagement = () => {
         setShowCancelDialog(false);
     }, []);
 
-    useEffect(() => {
-        if (!showCancelDialog) return undefined;
-        const previousFocus = cancelTriggerRef.current || document.activeElement;
-        maintainBtnRef.current?.focus();
-
-        const getFocusable = () => Array.from(
-            cancelDialogRef.current?.querySelectorAll(FOCUSABLE_SELECTOR) || []
-        );
-
-        const handleKeyDown = (event) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                closeCancelDialog();
-                return;
-            }
-            if (event.key !== 'Tab') return;
-
-            const focusable = getFocusable();
-            if (focusable.length === 0) {
-                event.preventDefault();
-                cancelDialogRef.current?.focus?.();
-                return;
-            }
-
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            const active = document.activeElement;
-
-            if (!cancelDialogRef.current?.contains(active)) {
-                event.preventDefault();
-                (event.shiftKey ? last : first).focus();
-            } else if (event.shiftKey && active === first) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && active === last) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-
-        window.addEventListener('keydown', handleKeyDown);
-        return () => {
-            window.removeEventListener('keydown', handleKeyDown);
-            previousFocus?.focus?.();
-        };
-    }, [showCancelDialog, closeCancelDialog]);
+    useModalFocusTrap({
+        isOpen: showCancelDialog,
+        containerRef: cancelDialogRef,
+        onEscape: closeCancelDialog,
+        canEscape: () => !cancellingRef.current,
+        initialFocusRef: maintainBtnRef,
+        returnFocusRef: cancelTriggerRef,
+        lockScroll: false,
+    });
 
     const handleCancel = async () => {
         if (cancellingRef.current) return;
