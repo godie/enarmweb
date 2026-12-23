@@ -107,8 +107,14 @@ const EmptyState = () => (
   </div>
 );
 
+const EMPTY_EXPLANATION_COPY = 'Esta pregunta aún no cuenta con explicación clínica.';
+
 const QuestionCard = ({ error, isExpanded, onToggle }) => {
   const isCorrect = error.userAnswer === error.correctAnswer;
+  const trimmedExplanation = typeof error.explanation === 'string' ? error.explanation.trim() : '';
+  const explanationParagraphs = trimmedExplanation
+    ? trimmedExplanation.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean)
+    : [];
 
   return (
     <article
@@ -151,23 +157,32 @@ const QuestionCard = ({ error, isExpanded, onToggle }) => {
       </div>
 
       <div
-        className='v2-border-top v2-pt-16'
-        style={{
-          maxHeight: isExpanded ? '500px' : '0',
-          overflow: 'hidden',
-          transition: 'max-height 0.3s ease-out, opacity 0.3s ease-out',
-          opacity: isExpanded ? 1 : 0,
-        }}
+        className={`v2-error-explanation-collapse ${isExpanded ? 'is-expanded' : ''}`}
+        aria-hidden={!isExpanded}
       >
-        <h4 className='v2-label-large v2-text-primary v2-mb-8'>
-          <i className='material-icons' aria-hidden='true' style={{ fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }}>
-            lightbulb
-          </i>
-          EXPLICACIÓN
-        </h4>
-        <p className='v2-body-medium v2-line-height-relaxed v2-opacity-80'>
-          {error.explanation || 'Próximamente'}
-        </p>
+        <div className='v2-error-explanation-inner'>
+          <div className='v2-border-top v2-pt-16'>
+            <h4 className='v2-label-large v2-text-primary v2-mb-8'>
+              <i className='material-icons' aria-hidden='true' style={{ fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }}>
+                lightbulb
+              </i>
+              EXPLICACIÓN
+            </h4>
+            {explanationParagraphs.length > 0 ? (
+              <div className='v2-error-explanation-body'>
+                {explanationParagraphs.map((paragraph, idx) => (
+                  <p key={idx} className='v2-body-medium v2-line-height-relaxed v2-opacity-80'>
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+            ) : (
+              <p className='v2-body-medium v2-line-height-relaxed v2-opacity-70'>
+                {EMPTY_EXPLANATION_COPY}
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className='v2-flex-justify-center v2-mt-12 v2-text-outline'>

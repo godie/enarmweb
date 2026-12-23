@@ -64,15 +64,63 @@ describe('V2ErrorReview', () => {
     expect(ExamService.getErrorSummary).toHaveBeenCalledTimes(1);
   });
 
-  it('expands a failed question to show its explanation or Próximamente', async () => {
+  it('expands a failed question to show neutral empty-state copy instead of Próximamente when explanation is blank', async () => {
     renderPage();
     await screen.findByText('Angina Inestable');
 
     const cards = document.querySelectorAll('article.v2-card-elevated');
     expect(cards.length).toBe(2);
+    expect(cards[1].getAttribute('aria-expanded')).toBe('false');
+
     fireEvent.click(cards[1]);
     await waitFor(() => {
-      expect(screen.getByText('Próximamente')).toBeDefined();
+      expect(cards[1].getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByText('Esta pregunta aún no cuenta con explicación clínica.')).toBeDefined();
+    });
+    expect(screen.queryByText('Próximamente')).toBeNull();
+  });
+
+  it('expands long multi-paragraph explanations without a fixed maxHeight cap and supports keyboard toggle', async () => {
+    const longExplanation = [
+      'El sulfato de magnesio es el fármaco de primera línea para la profilaxis y tratamiento de las convulsiones en la preeclampsia con datos de severidad.',
+      'Antihipertensivos como la hidralazina IV o el labetalol controlan las cifras tensionales severas pero no previenen la progresión a eclampsia.',
+      'Durante su administración es indispensable vigilar reflejos osteotendinosos, frecuencia respiratoria y gasto urinario.',
+    ].join('\n\n');
+
+    ExamService.getErrorSummary.mockResolvedValueOnce({
+      data: {
+        ...mockSummary,
+        recentFailedQuestions: [
+          {
+            ...mockSummary.recentFailedQuestions[1],
+            explanation: longExplanation,
+          },
+        ],
+      },
+    });
+
+    renderPage();
+    await screen.findByText('Hidralazina IV');
+
+    const card = document.querySelector('article.v2-card-elevated');
+    const collapsePanel = card.querySelector('.v2-error-explanation-collapse');
+    expect(collapsePanel).not.toBeNull();
+    expect(collapsePanel.classList.contains('is-expanded')).toBe(false);
+    expect(collapsePanel.style.maxHeight).toBe('');
+
+    fireEvent.keyDown(card, { key: 'Enter' });
+    await waitFor(() => {
+      expect(card.getAttribute('aria-expanded')).toBe('true');
+      expect(collapsePanel.classList.contains('is-expanded')).toBe(true);
+    });
+    expect(collapsePanel.style.maxHeight).toBe('');
+    expect(screen.getByText(/El sulfato de magnesio es el fármaco de primera línea/)).toBeDefined();
+    expect(screen.getByText(/vigilar reflejos osteotendinosos/)).toBeDefined();
+
+    fireEvent.keyDown(card, { key: ' ' });
+    await waitFor(() => {
+      expect(card.getAttribute('aria-expanded')).toBe('false');
+      expect(collapsePanel.classList.contains('is-expanded')).toBe(false);
     });
   });
 
