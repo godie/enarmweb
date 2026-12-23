@@ -27,9 +27,34 @@ describe('getErrorMessage', () => {
     expect(getErrorMessage(err)).toMatch(/no se encontró/i);
   });
 
-  it('uses the backend error message when present', () => {
-    const err = { response: { status: 422, data: { error: 'El tema es obligatorio' } } };
-    expect(getErrorMessage(err)).toBe('El tema es obligatorio');
+  it('maps structured backend error_code to Spanish copy', () => {
+    const err = {
+      response: {
+        status: 400,
+        data: { error_code: 'parameter_missing', error: 'param is missing or the value is empty: category' },
+      },
+    };
+    expect(getErrorMessage(err)).toBe('Faltan datos requeridos para completar la solicitud.');
+  });
+
+  it('maps current_password_incorrect error_code to Spanish copy', () => {
+    const err = {
+      response: {
+        status: 403,
+        data: { error_code: 'current_password_incorrect', error: 'current_password incorrecta' },
+      },
+    };
+    expect(getErrorMessage(err)).toBe('La contraseña actual es incorrecta.');
+  });
+
+  it('blocks raw unrecognized backend error strings and returns fallback', () => {
+    const err = {
+      response: {
+        status: 422,
+        data: { error: 'ActiveRecord::RecordInvalid: Validation failed: Name can not be blank' },
+      },
+    };
+    expect(getErrorMessage(err, 'No se pudo guardar.')).toBe('No se pudo guardar.');
   });
 
   it('falls back when there is no specific message', () => {

@@ -1,7 +1,5 @@
 import { Route, Redirect, Switch, generatePath } from "react-router-dom";
 import Auth from "../modules/Auth";
-// ScrollToTop component (to be implemented in Phase 5)
-// import { ScrollToTop } from "../components/custom";
 
 // V2 Layouts
 import V2App from "../v2/layouts/V2App";
@@ -61,6 +59,7 @@ import V2AdminExamenForm from "../v2/pages/V2AdminExamenForm";
 import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
 import V2AdminCasoForm from "../v2/pages/V2AdminCasoForm";
 import V2AdminQuestionForm from "../v2/pages/V2AdminQuestionForm";
+import V2AdminAISettings from "../v2/pages/V2AdminAISettings";
 
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
 function redirectWithParams(to) {
@@ -163,6 +162,7 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/logros/edit/:id" component={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/logros" exact component={() => (<V2AdminApp><V2AdminLogros /></V2AdminApp>)} />
       <PrivateRoute path="/admin/contribuciones" component={() => (<V2AdminApp><V2AdminContribuciones /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/ia" exact component={() => (<V2AdminApp><V2AdminAISettings /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions" exact component={() => (<V2AdminApp><V2AdminPreguntas /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions/new" exact component={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions/:id/edit" exact component={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />
@@ -208,7 +208,6 @@ export default function AppRoutes() {
         <Redirect to="/" />
       </Route>
     </Switch>
-    {/* <ScrollToTop /> - TODO: Add back when component is ready */}
     </>
   );
 }

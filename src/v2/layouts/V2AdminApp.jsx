@@ -71,6 +71,12 @@ export const ADMIN_SECTIONS = [
     to: '/admin/contribuciones',
     isActive: (pathname) => matchesPrefix(pathname, ['/admin/contribuciones']),
   },
+  {
+    label: 'Inteligencia artificial',
+    icon: 'auto_awesome',
+    to: '/admin/ia',
+    isActive: (pathname) => matchesPrefix(pathname, ['/admin/ia']),
+  },
 ];
 
 const V2AdminApp = ({ children }) => {
@@ -125,7 +131,7 @@ const V2AdminApp = ({ children }) => {
             <i className='material-icons'>admin_panel_settings</i>
           </div>
           <div>
-            <div className='v2-label-large'>ENARM V2</div>
+            <div className='v2-label-large'>ENARM</div>
             <div className='v2-label-small v2-opacity-70'>Administración</div>
           </div>
           <button

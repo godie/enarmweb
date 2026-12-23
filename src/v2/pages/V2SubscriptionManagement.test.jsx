@@ -175,7 +175,9 @@ describe('V2SubscriptionManagement', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sí, cancelar/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/No se pudo cancelar la suscripción/i)).toBeTruthy();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /No se pudo cancelar tu suscripción\. Intenta de nuevo\./i
+      );
     });
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
