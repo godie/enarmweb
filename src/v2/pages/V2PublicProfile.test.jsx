@@ -1,32 +1,37 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2PublicProfile from './V2PublicProfile';
 import UserService from '../../services/UserService';
+import MessageService from '../../services/MessageService';
+import Auth from '../../modules/Auth';
 
 // Mock useHistory
 const mockGoBack = vi.fn();
+const mockPush = vi.fn();
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useHistory: () => ({
-      goBack: mockGoBack
+      goBack: mockGoBack,
+      push: mockPush
     }),
     useParams: () => ({
-      userId: 'test-user-id'
+      userId: '7'
     })
   };
 });
 
 vi.mock('../../services/UserService');
+vi.mock('../../services/MessageService');
 
 describe('V2PublicProfile', () => {
   const mockProfile = {
     id: 7,
     nickname: "Dr. Test",
     name: "Test Name",
-    specialty: "Aspirante a Todo",
+    specialty: "Medicina Interna",
     verified: true,
     avatar: "http://example.com/avatar.png",
     stats: { totalPoints: 1000, casesSolved: 50, accuracy: 90 },
@@ -43,7 +48,10 @@ describe('V2PublicProfile', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
+    Auth.saveUserInfo({ id: 99, name: 'Current User' });
     UserService.getPublicProfile.mockResolvedValue({ data: mockProfile });
+    MessageService.sendMessage.mockResolvedValue({ data: { id: 101, content: 'Hola' } });
   });
 
   it('renders flat API profile, stats and achievements correctly', async () => {
@@ -54,7 +62,7 @@ describe('V2PublicProfile', () => {
     );
 
     expect(await screen.findByText('Dr. Test')).toBeTruthy();
-    expect(screen.getByText('Aspirante a Todo')).toBeTruthy();
+    expect(screen.getByText('Medicina Interna')).toBeTruthy();
     expect(screen.getByText('1,000')).toBeTruthy();
     expect(screen.getByText('50')).toBeTruthy();
     expect(screen.getByText('90%')).toBeTruthy();
@@ -109,7 +117,7 @@ describe('V2PublicProfile', () => {
     expect(UserService.getPublicProfile).toHaveBeenCalledTimes(2);
   });
 
-  it('shows unavailable social actions as disabled with honest labels', async () => {
+  it('removes disabled coming-soon actions and enables Enviar mensaje for peers', async () => {
     render(
       <MemoryRouter>
         <V2PublicProfile />
@@ -117,12 +125,130 @@ describe('V2PublicProfile', () => {
     );
 
     expect(await screen.findByText('Dr. Test')).toBeTruthy();
-    const follow = screen.getByRole('button', { name: /Seguir.*Próximamente/i });
-    expect(follow.disabled).toBe(true);
-    expect(follow.textContent).toMatch(/Próximamente/i);
-    expect(screen.queryByRole('button', { name: /Enviar mensaje/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Seguir/i })).toBeNull();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
+
+    const messageBtn = screen.getByRole('button', { name: /Enviar mensaje/i });
+    expect(messageBtn.disabled).toBe(false);
     expect(screen.queryByRole('button', { name: /Más opciones/i })).toBeNull();
     expect(screen.queryByText('Actividad')).toBeNull();
+  });
+
+  it('hides Enviar mensaje when viewing own profile', async () => {
+    Auth.saveUserInfo({ id: 7, name: 'Dr. Test' });
+
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Enviar mensaje/i })).toBeNull();
+  });
+
+  it('opens inline message modal, validates empty input, sends message, and links to /mensajes', async () => {
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeTruthy();
+    expect(screen.getByText('Mensaje para Dr. Test')).toBeTruthy();
+    expect(screen.getByText('El mensaje aparecerá en tu bandeja de Mensajes.')).toBeTruthy();
+
+    // Empty submission shows inline validation error
+    fireEvent.click(screen.getByRole('button', { name: /^Enviar$/i }));
+    expect(screen.getByRole('alert').textContent).toMatch(/Escribe un mensaje/i);
+    expect(MessageService.sendMessage).not.toHaveBeenCalled();
+
+    // Type message and submit
+    const textarea = screen.getByLabelText('Tu mensaje');
+    fireEvent.change(textarea, { target: { value: 'Hola, repasamos casos de cardiología?' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Enviar$/i }));
+
+    await waitFor(() => {
+      expect(MessageService.sendMessage).toHaveBeenCalledWith({
+        receiver_id: 7,
+        content: 'Hola, repasamos casos de cardiología?'
+      });
+    });
+
+    // Modal closes and confirmation toast with link to /mensajes appears
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    const toast = screen.getByRole('status');
+    expect(toast.textContent).toMatch(/Mensaje enviado a Dr\. Test/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /Ir a Mensajes/i }));
+    expect(mockPush).toHaveBeenCalledWith('/mensajes');
+  });
+
+  it('shows inline rate-limit error using getRateLimitMessage on 429', async () => {
+    MessageService.sendMessage.mockRejectedValueOnce({
+      response: {
+        status: 429,
+        headers: { 'retry-after': '45' }
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
+    fireEvent.change(screen.getByLabelText('Tu mensaje'), { target: { value: 'Mensaje de prueba' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Enviar$/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Demasiados intentos.*45 segundos/i);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('closes message modal on Escape key', async () => {
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('falls back cleanly to placeholder icon when avatar image fails to load', async () => {
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
+    const avatarImg = screen.getByAltText('Dr. Test');
+    expect(avatarImg.tagName).toBe('IMG');
+
+    fireEvent.error(avatarImg);
+
+    await waitFor(() => {
+      expect(screen.queryByAltText('Dr. Test')).toBeNull();
+    });
+    expect(screen.getByLabelText('Dr. Test')).toBeTruthy();
   });
 
   it('navigates back when back button is clicked', async () => {
