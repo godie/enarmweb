@@ -101,8 +101,8 @@ describe("UserService", () => {
       const expectedUrl = "http://api.example.com/v2/users/search";
       const headers = { headers: { Authorization: "bearer token" }, params: {} };
 
-      vi.mocked(BaseService.getURL).mockReturnValue(expectedUrl);
-      vi.mocked(UserService.getHeaders).mockReturnValue(headers);
+      vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
+      vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
       vi.mocked(axios.get).mockResolvedValue({ data: [{ id: 2, name: "Dra. Ana", username: "ana_med" }] });
 
       const result = await UserService.searchUsers("ana");

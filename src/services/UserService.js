@@ -41,9 +41,7 @@ class UserService extends BaseService {
 
   // V2: Buscar usuarios para mensajería directa
   static searchUsers(query) {
-    const headers = this.getHeaders();
-    headers.params = { q: query };
-    return axios.get(BaseService.getURL("v2/users/search"), headers);
+    return this.get("v2/users/search", { params: { q: query } });
   }
 
   // V2: Obtener perfil público
