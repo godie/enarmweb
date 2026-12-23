@@ -62,6 +62,7 @@ describe('V2Login', () => {
       </MemoryRouter>
     );
     expect(screen.getByText('ENARM')).toBeDefined();
+    expect(screen.getByAltText('Pixcomp')).toBeDefined();
     expect(screen.queryByText('ENARM V2')).toBeNull();
     const identifierInput = screen.getByLabelText('Correo o usuario');
     expect(identifierInput).toBeDefined();

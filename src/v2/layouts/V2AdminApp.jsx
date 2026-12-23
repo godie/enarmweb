@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import V2ErrorBoundary from '../components/V2ErrorBoundary';
+import V2PixcompBadge from '../components/V2PixcompBadge';
 import '../styles/v2-theme.css';
 
 const matchesPrefix = (pathname, prefixes) => prefixes.some(
@@ -177,6 +178,9 @@ const V2AdminApp = ({ children }) => {
             <i className='material-icons' aria-hidden='true'>arrow_back</i>
             <span className='v2-label-large'>Volver a la app</span>
           </Link>
+          <div className='v2-admin-sidebar-badge'>
+            <V2PixcompBadge />
+          </div>
         </div>
       </aside>
 
