@@ -173,8 +173,11 @@ describe('V2DirectMessaging', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('No se pudo enviar');
+    expect(alert.querySelector('.v2-messaging-bubble-error-label .material-icons').textContent).toBe('error_outline');
+    expect(document.querySelector('.v2-messaging-bubble-container.failed')).not.toBeNull();
+    expect(document.querySelector('.v2-messaging-bubble.failed').textContent).toContain('Mensaje fallido');
     expect(screen.getByText('Mensaje fallido')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toHaveClass('retry');
     expect(screen.getByRole('button', { name: 'Descartar' })).toBeDefined();
 
     // Retry resends and replaces temporary bubble with saved server record
@@ -358,6 +361,7 @@ describe('V2DirectMessaging', () => {
     fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
 
     const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No se pudo enviar');
     expect(alert).toHaveTextContent('Demasiados intentos, espera un momento e intenta de nuevo en 30 segundos.');
     expect(alert).not.toHaveTextContent('slow down');
     expect(screen.getByText('Mensaje limitado')).toBeDefined();

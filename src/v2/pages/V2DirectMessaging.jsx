@@ -260,7 +260,7 @@ const MessageBubble = ({ message, isOwnMessage, onRetry, onDismiss }) => {
   ].filter(Boolean).join(' ');
 
   return (
-    <div className={`v2-messaging-bubble-container ${isOwnMessage ? 'own' : 'other'}`}>
+    <div className={`v2-messaging-bubble-container ${isOwnMessage ? 'own' : 'other'} ${isFailed ? 'failed' : ''}`}>
       <div className={bubbleClasses}>
         <p className='v2-body-large v2-m-0'>{message.text}</p>
         {isFailed && (
@@ -273,7 +273,12 @@ const MessageBubble = ({ message, isOwnMessage, onRetry, onDismiss }) => {
         <div className='v2-messaging-bubble-status' role='alert'>
           <span className='v2-messaging-bubble-error-label'>
             <i className='material-icons' aria-hidden='true'>error_outline</i>
-            {message.errorText || 'No se pudo enviar'}
+            <span className='v2-messaging-bubble-error-copy'>
+              <span className='v2-messaging-bubble-error-title'>No se pudo enviar</span>
+              {message.errorText && message.errorText !== 'No se pudo enviar' && (
+                <span className='v2-messaging-bubble-error-detail'>{message.errorText}</span>
+              )}
+            </span>
           </span>
           <button
             type='button'
