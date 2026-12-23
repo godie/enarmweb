@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2CouponCenter from './V2CouponCenter';
+import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import CouponService from '../../services/CouponService';
 
 const mockGoBack = vi.fn();
@@ -123,7 +124,9 @@ describe('V2CouponCenter', () => {
 
     render(
       <MemoryRouter>
-        <V2CouponCenter />
+        <V2FeedbackProvider>
+          <V2CouponCenter />
+        </V2FeedbackProvider>
       </MemoryRouter>
     );
 
@@ -131,7 +134,7 @@ describe('V2CouponCenter', () => {
     fireEvent.click(screen.getByRole('button', { name: /Copiar Código/i }));
 
     expect(mockClipboard.writeText).toHaveBeenCalledWith('DESC10');
-    expect(globalThis.M.toast).toHaveBeenCalledWith({ html: 'Código copiado al portapapeles' });
+    expect(await screen.findByRole('status')).toHaveTextContent('Código copiado al portapapeles');
   });
 
   it('shows error with Reintentar and retries', async () => {

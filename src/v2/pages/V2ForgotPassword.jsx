@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useHistory, Link } from 'react-router-dom';
-import { alertError } from '../../services/AlertService';
-import { getRateLimitMessage } from '../utils/errorMessages';
+import { getErrorMessage, getRateLimitMessage } from '../utils/errorMessages';
 import PasswordService from '../../services/PasswordService';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -10,11 +10,13 @@ const V2ForgotPassword = () => {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState(null);
   const history = useHistory();
 
   const handleResetRequest = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setFormError(null);
     try {
       await PasswordService.requestReset(email.trim());
       // El backend responde 200 exista o no el correo, para no filtrar
@@ -22,7 +24,10 @@ const V2ForgotPassword = () => {
       setSubmitted(true);
     } catch (err) {
       console.error('Error requesting password reset:', err?.response?.status ?? 'sin estado');
-      alertError('Error', getRateLimitMessage(err) || 'No pudimos procesar tu solicitud. Intenta más tarde.');
+      setFormError(
+        getRateLimitMessage(err)
+          || getErrorMessage(err, 'No pudimos procesar tu solicitud. Intenta más tarde.')
+      );
     } finally {
       setLoading(false);
     }
@@ -45,6 +50,14 @@ const V2ForgotPassword = () => {
 
         {!submitted ? (
           <form onSubmit={handleResetRequest} className='v2-flex-col v2-gap-20 v2-text-left'>
+            {formError && (
+              <V2AlertBanner
+                variant='error'
+                message={formError}
+                onDismiss={() => setFormError(null)}
+              />
+            )}
+
             <div className='v2-input-outlined'>
               <label htmlFor='email'>Correo Electrónico</label>
               <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>mail</i>

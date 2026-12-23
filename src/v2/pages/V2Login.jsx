@@ -2,8 +2,9 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
-import { alertError } from '../../services/AlertService';
-import { getRateLimitMessage } from '../utils/errorMessages';
+import { getErrorMessage, getRateLimitMessage } from '../utils/errorMessages';
+import { useFeedback } from '../components/V2FeedbackProvider';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -34,6 +35,9 @@ const V2Login = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState(null);
+  const [fieldError, setFieldError] = useState(null);
+  const { showSnackbar } = useFeedback();
   const history = useHistory();
   const location = useLocation();
   const loginMessage = typeof location?.state?.message === 'string'
@@ -45,13 +49,15 @@ const V2Login = () => {
 
   // Google Login Handler
   const handleGoogleLogin = useCallback(() => {
+    setFormError(null);
+    setFieldError(null);
     if (typeof window.google === 'undefined' || !window.google.accounts) {
-      alertError('Error', 'Google Sign-In no está disponible. Por favor, intenta más tarde.');
+      setFormError('Google Sign-In no está disponible. Por favor, intenta más tarde.');
       return;
     }
     window.google.accounts.id.prompt((notification) => {
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-        alertError('Info', 'Por favor permite las ventanas emergentes para Google Sign-In.');
+        setFormError('Por favor permite las ventanas emergentes para continuar con Google.');
       }
     });
   }, []);
@@ -59,6 +65,8 @@ const V2Login = () => {
   // Google Response Handler
   const handleGoogleResponse = useCallback(async (response) => {
     setLoading(true);
+    setFormError(null);
+    setFieldError(null);
     try {
       const idToken = response.credential;
       // Decode and process Google token
@@ -89,17 +97,25 @@ const V2Login = () => {
       history.replace(destination);
     } catch (err) {
       console.error('Google Login error', err?.response?.status ?? 'sin estado');
-      alertError('Error', getRateLimitMessage(err) || 'No se pudo iniciar sesión con Google');
+      const errorMsg = getRateLimitMessage(err)
+        || (err?.response?.data?.error_code
+          ? getErrorMessage(err, 'No se pudo iniciar sesión con Google.')
+          : 'No se pudo iniciar sesión con Google.');
+      setFormError(errorMsg);
+      showSnackbar('No se pudo iniciar sesión', { variant: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [history]);
+  }, [history, showSnackbar]);
 
   // Email or username Login Handler
   const handleLogin = async (e) => {
     e.preventDefault();
+    setFormError(null);
+    setFieldError(null);
     if (!identifier.trim()) {
-      alertError('Error!', 'Ingresa tu correo o usuario.');
+      setFormError('Ingresa tu correo o usuario.');
+      setFieldError('identifier');
       return;
     }
     setLoading(true);
@@ -118,8 +134,18 @@ const V2Login = () => {
       history.push(destination);
     } catch (err) {
       console.error('Error de inicio de sesión', err?.response?.status ?? 'sin estado');
-      const errorMsg = getRateLimitMessage(err) || err.response?.data?.error || 'Credenciales inválidas';
-      alertError('Error!', errorMsg);
+      const status = err?.response?.status;
+      const errorMsg = getRateLimitMessage(err)
+        || (err?.response?.data?.error_code
+          ? getErrorMessage(err, 'Correo o contraseña incorrectos. Revisa tus datos e intenta de nuevo.')
+          : status === 401
+            ? 'Correo o contraseña incorrectos. Revisa tus datos e intenta de nuevo.'
+            : getErrorMessage(err, 'No se pudo iniciar sesión. Intenta de nuevo.'));
+      setFormError(errorMsg);
+      if (status === 401 || err?.response?.data?.error_code === 'invalid_credentials') {
+        setFieldError('credentials');
+      }
+      showSnackbar('No se pudo iniciar sesión', { variant: 'error' });
     } finally {
       setLoading(false);
     }
@@ -144,7 +170,8 @@ const V2Login = () => {
       });
     };
     
-    if (!document.querySelector('script[src*="gsi/client"]')) {
+    const existingScript = document.querySelector('script[src*="gsi/client"]');
+    if (!existingScript) {
       const script = document.createElement('script');
       script.src = 'https://accounts.google.com/gsi/client';
       script.async = true;
@@ -152,9 +179,13 @@ const V2Login = () => {
       script.onload = initGoogle;
       document.head.appendChild(script);
     } else {
+      existingScript.onload = initGoogle;
       initGoogle();
     }
   }, [handleGoogleResponse]);
+
+  const hasIdentifierError = fieldError === 'identifier' || fieldError === 'credentials';
+  const hasPasswordError = fieldError === 'credentials';
 
   return (
     <main className='v2-app-container v2-page-centered'>
@@ -163,7 +194,7 @@ const V2Login = () => {
           <div className='v2-icon-box-xl v2-icon-box-primary v2-mx-auto v2-mb-16'>
             <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>medical_services</i>
           </div>
-          <h1 className='v2-headline-medium v2-text-primary'>ENARM V2</h1>
+          <h1 className='v2-headline-medium v2-text-primary'>ENARM</h1>
           <p className='v2-body-large v2-opacity-70'>Bienvenido de nuevo, Doctor</p>
         </div>
 
@@ -183,7 +214,18 @@ const V2Login = () => {
         </div>
 
         <form onSubmit={handleLogin} className='v2-flex-col v2-gap-20 v2-text-left'>
-          <div className='v2-input-outlined'>
+          {formError && (
+            <V2AlertBanner
+              variant='error'
+              message={formError}
+              onDismiss={() => {
+                setFormError(null);
+                setFieldError(null);
+              }}
+            />
+          )}
+
+          <div className={`v2-input-outlined${hasIdentifierError ? ' v2-input-error' : ''}`}>
             <label htmlFor='email'>Correo o usuario</label>
             <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>mail</i>
             <input
@@ -195,36 +237,52 @@ const V2Login = () => {
               spellCheck={false}
               placeholder='doctor@medical.com o usuario'
               value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                if (fieldError) setFieldError(null);
+              }}
               required
               aria-required='true'
+              aria-invalid={hasIdentifierError ? 'true' : undefined}
               className='v2-input-with-prefix'
             />
           </div>
 
-          <div className='v2-input-outlined v2-position-relative'>
-            <label htmlFor='password'>Contraseña</label>
-            <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>lock</i>
-            <input
-              id='password'
-              type={showPassword ? 'text' : 'password'}
-              autoComplete='current-password'
-              placeholder='••••••••'
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              aria-required='true'
-              className='v2-input-with-prefix v2-input-with-suffix'
-            />
-            <button
-              type='button'
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-              title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-              className='v2-password-toggle'
-            >
-              <i className='material-icons'>{showPassword ? 'visibility_off' : 'visibility'}</i>
-            </button>
+          <div>
+            <div className={`v2-input-outlined v2-position-relative${hasPasswordError ? ' v2-input-error' : ''}`}>
+              <label htmlFor='password'>Contraseña</label>
+              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>lock</i>
+              <input
+                id='password'
+                type={showPassword ? 'text' : 'password'}
+                autoComplete='current-password'
+                placeholder='••••••••'
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldError) setFieldError(null);
+                }}
+                required
+                aria-required='true'
+                aria-invalid={hasPasswordError ? 'true' : undefined}
+                aria-describedby={hasPasswordError ? 'password-error-helper' : undefined}
+                className='v2-input-with-prefix v2-input-with-suffix'
+              />
+              <button
+                type='button'
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                className='v2-password-toggle'
+              >
+                <i className='material-icons'>{showPassword ? 'visibility_off' : 'visibility'}</i>
+              </button>
+            </div>
+            {hasPasswordError && (
+              <p id='password-error-helper' className='v2-input-helper-error'>
+                Verifica tus credenciales o recupera tu contraseña.
+              </p>
+            )}
           </div>
 
           <div className='v2-text-right'>

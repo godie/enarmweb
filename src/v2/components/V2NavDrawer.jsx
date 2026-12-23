@@ -67,7 +67,7 @@ const V2NavDrawer = ({ isOpen, onClose, items = [], variant = 'desktop' }) => {
       {/* Drawer/Sheet */}
       <div
         ref={drawerRef}
-        role='dialog'
+        role={isOpen ? 'dialog' : undefined}
         aria-modal={isOpen ? 'true' : undefined}
         aria-hidden={!isOpen}
         inert={!isOpen}

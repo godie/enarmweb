@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import V2KnowledgeBase from './V2KnowledgeBase';
+import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
 
 vi.mock('../../services/KnowledgeBaseService', () => ({
@@ -95,5 +96,23 @@ describe('V2KnowledgeBase', () => {
 
     expect(await screen.findByText('Aún no hay guías disponibles')).toBeTruthy();
     expect(screen.queryByText('No se encontraron temas que coincidan con tu búsqueda')).toBeNull();
+  });
+
+  it('shows a non-blocking snackbar when clicking an unavailable article', async () => {
+    render(
+      <V2FeedbackProvider>
+        <V2KnowledgeBase />
+      </V2FeedbackProvider>
+    );
+
+    const categoryTitle = await screen.findByText('Guías de Práctica Clínica');
+    fireEvent.click(categoryTitle);
+
+    const article = await screen.findByText('GPC Hipertensión Arterial Sistémica');
+    fireEvent.click(article);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Próximamente: GPC Hipertensión Arterial Sistémica estará disponible pronto.'
+    );
   });
 });

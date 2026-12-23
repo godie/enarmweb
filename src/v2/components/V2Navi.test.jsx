@@ -78,12 +78,14 @@ describe('V2Navi', () => {
     );
 
     const drawer = container.querySelector('.v2-nav-drawer');
+    expect(drawer.getAttribute('role')).toBeNull();
     expect(drawer.getAttribute('aria-hidden')).toBe('true');
     expect(drawer.hasAttribute('inert')).toBe(true);
     expect(drawer.classList.contains('open')).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver todas las opciones' }));
 
+    expect(drawer.getAttribute('role')).toBe('dialog');
     expect(drawer.getAttribute('aria-hidden')).toBe('false');
     expect(drawer.hasAttribute('inert')).toBe(false);
     expect(drawer.classList.contains('open')).toBe(true);

@@ -2,8 +2,10 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
-import Util from '../../commons/Util';
+import { showSnackbar } from '../services/feedbackBus';
 import '../styles/v2-theme.css';
+
+const NO_CLINICAL_CASES_MESSAGE = 'No clinical cases available';
 
 const buildAnswerFeedback = (response, currentQuestion, selected) => {
   const results = response?.data?.results;
@@ -125,7 +127,7 @@ const V2Examen = () => {
         setIsTimerRunning(true);
       } catch (err) {
         setCaso(null);
-        if (err?.message === 'No clinical cases available') {
+        if (err?.message === NO_CLINICAL_CASES_MESSAGE) {
           setNoPublishedCases(true);
           setError(null);
         } else {
@@ -576,8 +578,8 @@ const V2Examen = () => {
                       className='v2-btn-icon'
                       onClick={() => {
                         navigator.clipboard.writeText(pearlText)
-                          .then(() => Util.showToast('Perla copiada al portapapeles'))
-                          .catch(() => Util.showToast('Error al copiar al portapapeles'));
+                          .then(() => showSnackbar('Perla copiada al portapapeles', { variant: 'success' }))
+                          .catch(() => showSnackbar('Error al copiar al portapapeles', { variant: 'error' }));
                       }}
                       aria-label='Copiar perla médica'
                       title='Copiar perla médica'
