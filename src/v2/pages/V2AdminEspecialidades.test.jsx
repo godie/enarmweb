@@ -72,7 +72,7 @@ describe('V2AdminEspecialidades', () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const sensitiveError = {
       message: 'Request failed with status code 409',
-      response: { status: 409, data: { error: 'La especialidad tiene contenido asociado; no se puede eliminar' } },
+      response: { status: 409, data: { error_code: 'category_in_use', error: 'Raw FK violation error' } },
       config: {
         data: JSON.stringify({ current_password: 'super-secret-password' }),
         headers: { Authorization: 'bearer secret-token-value' },
@@ -85,7 +85,8 @@ describe('V2AdminEspecialidades', () => {
     fireEvent.change(screen.getByLabelText('Contraseña de administrador'), { target: { value: 'super-secret-password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
 
-    expect(await screen.findByText('La especialidad tiene contenido asociado; no se puede eliminar')).toBeTruthy();
+    expect(await screen.findByText('La especialidad tiene contenido asociado y no se puede eliminar.')).toBeTruthy();
+    expect(screen.queryByText(/Raw FK/i)).toBeNull();
     const serialized = JSON.stringify(consoleSpy.mock.calls);
     expect(serialized).not.toContain('super-secret-password');
     expect(serialized).not.toContain('secret-token-value');
@@ -107,11 +108,13 @@ describe('V2AdminEspecialidades', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    CategoryAdminService.deleteCategory.mockRejectedValueOnce({ response: { status: 409, data: { error: 'La especialidad tiene contenido asociado; no se puede eliminar' } } });
+    CategoryAdminService.deleteCategory.mockRejectedValueOnce({
+      response: { status: 409, data: { error_code: 'category_in_use', error: 'Raw FK violation error' } },
+    });
     fireEvent.click(screen.getByLabelText('Eliminar especialidad Pediatría'));
     fireEvent.change(screen.getByLabelText('Contraseña de administrador'), { target: { value: 'secret123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
-    expect(await screen.findByText('La especialidad tiene contenido asociado; no se puede eliminar')).toBeTruthy();
+    expect(await screen.findByText('La especialidad tiene contenido asociado y no se puede eliminar.')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

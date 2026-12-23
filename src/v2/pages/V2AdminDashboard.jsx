@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import { ADMIN_SECTIONS } from '../layouts/V2AdminApp';
+import { ADMIN_DASHBOARD_COPY } from '../constants/copy';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -17,15 +18,15 @@ const formatRevenue = (value) => {
 };
 
 const ServiceStatus = ({ label, online }) => {
-    let statusLabel = 'Sin dato';
+    let statusLabel = ADMIN_DASHBOARD_COPY.statusUnknown;
     let icon = 'help_outline';
     let className = 'v2-opacity-70';
     if (online === true) {
-        statusLabel = 'Online';
+        statusLabel = ADMIN_DASHBOARD_COPY.statusOnline;
         icon = 'check_circle';
         className = 'v2-text-primary';
     } else if (online === false) {
-        statusLabel = 'Offline';
+        statusLabel = ADMIN_DASHBOARD_COPY.statusOffline;
         icon = 'error_outline';
         className = 'v2-text-error';
     }
@@ -126,9 +127,9 @@ const V2AdminDashboard = () => {
                 <section className="v2-card">
                     <h2 className="v2-title-large v2-mb-24">Estado de Servicios</h2>
                     <div className="v2-flex-col v2-gap-16">
-                        <ServiceStatus label="API Backend" online />
-                        <ServiceStatus label="IA Service" online={stats.services?.ai} />
-                        <ServiceStatus label="Stripe Integration" online={stats.services?.stripe} />
+                        <ServiceStatus label={ADMIN_DASHBOARD_COPY.serviceApi} online />
+                        <ServiceStatus label={ADMIN_DASHBOARD_COPY.serviceAi} online={stats.services?.ai} />
+                        <ServiceStatus label={ADMIN_DASHBOARD_COPY.serviceStripe} online={stats.services?.stripe} />
                     </div>
                 </section>
             </div>

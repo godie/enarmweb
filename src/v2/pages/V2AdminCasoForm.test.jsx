@@ -257,9 +257,12 @@ describe('V2AdminCasoForm', () => {
     ExamService.saveCaso.mockRejectedValueOnce(new Error('save failed'));
     fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Caso Clínico', 'Ha ocurrido un error, no se pudo guardar'));
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
+      'Caso Clínico',
+      'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'
+    ));
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText(/No se pudo guardar el caso clínico/i)).toBeTruthy();
+    expect(within(alert).getByText(/conectar con el servidor/i)).toBeTruthy();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -274,9 +277,22 @@ describe('V2AdminCasoForm', () => {
     expect(mockPush).toHaveBeenCalledWith('/admin/casos/1');
   });
   it.each([
-    ['errors array', { errors: ['La respuesta correcta ya fue confirmada', 'No se puede cambiar la clave'] }, 'La respuesta correcta ya fue confirmada No se puede cambiar la clave'],
-    ['error string', { error: 'La pregunta no puede estar asociada a un caso y una categoría' }, 'La pregunta no puede estar asociada a un caso y una categoría'],
-  ])('shows the API 422 message from %s before the generic save error', async (_label, responseData, expectedMessage) => {
+    [
+      'raw errors array',
+      { errors: ['ActiveRecord::RecordInvalid raw array'] },
+      'No se pudo guardar el caso clínico. Intenta de nuevo.',
+    ],
+    [
+      'raw error string',
+      { error: 'SQLite3::ConstraintException raw string' },
+      'No se pudo guardar el caso clínico. Intenta de nuevo.',
+    ],
+    [
+      'structured error_code',
+      { error_code: 'parameter_missing', error: 'raw backend text' },
+      'Faltan datos requeridos para completar la solicitud.',
+    ],
+  ])('sanitizes API 422 response from %s without exposing raw backend text', async (_label, responseData, expectedMessage) => {
     renderPage();
     await screen.findByRole('heading', { name: 'Nuevo caso clínico' });
     await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
@@ -287,7 +303,7 @@ describe('V2AdminCasoForm', () => {
     await waitFor(() => expect(alertError).toHaveBeenCalledWith('Caso Clínico', expectedMessage));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expectedMessage);
-    expect(alert).not.toHaveTextContent('No se pudo guardar el caso clínico. Intenta de nuevo.');
+    expect(alert.textContent).not.toMatch(/ActiveRecord|SQLite3|raw backend/i);
     expect(mockPush).not.toHaveBeenCalled();
   });
 

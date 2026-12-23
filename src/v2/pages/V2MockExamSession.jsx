@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useHistory } from 'react-router-dom';
 import UserExamService from '../../services/UserExamService';
 import Auth from '../../modules/Auth';
+import { resolveApiError } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
 const formatTime = (seconds) => {
@@ -86,7 +87,7 @@ const V2MockExamSession = () => {
       });
     } catch (err) {
       console.error('Error completing mock exam:', err);
-      setSubmitError(err.response?.data?.error || 'No se pudo finalizar el simulacro. Intenta de nuevo.');
+      setSubmitError(resolveApiError(err, 'No se pudo finalizar el simulacro. Intenta de nuevo.'));
     } finally {
       setSubmitting(false);
     }

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
-import { getErrorMessage } from '../utils/errorMessages';
+import { resolveApiError } from '../utils/errorMessages';
+import { FLASHCARD_COPY } from '../constants/copy';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
@@ -31,7 +32,7 @@ const V2AIFlashcardGenerator = () => {
                 setNotAvailable(true);
             } else {
                 setGenerateError(
-                    getErrorMessage(err, 'Error al generar sugerencias. Por favor, intenta de nuevo.')
+                    resolveApiError(err, 'Error al generar sugerencias. Por favor, intenta de nuevo.')
                 );
             }
         } finally {
@@ -119,8 +120,8 @@ const V2AIFlashcardGenerator = () => {
                             {suggestions.map((s, idx) => (
                                 <div key={idx} className="v2-card-tonal" style={{ position: 'relative' }}>
                                 <div className='v2-label-medium v2-opacity-70 v2-mb-8'>Flashcard {idx + 1}</div>
-                                <div className='v2-body-large v2-text-bold v2-mb-8'>Q: {s.front}</div>
-                                    <div className="v2-body-medium">A: {s.back}</div>
+                                <div className='v2-body-large v2-text-bold v2-mb-8'>{FLASHCARD_COPY.questionPrefix} {s.front}</div>
+                                    <div className="v2-body-medium">{FLASHCARD_COPY.answerPrefix} {s.back}</div>
                                 </div>
                             ))}
                         </div>

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
+import { resolveApiError } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -52,28 +53,6 @@ const mapLoadedQuestion = (data) => {
     }),
     removedAnswerIds: [],
   };
-};
-
-const getApiErrorMessage = (err) => {
-  const data = err?.response?.data;
-  if (!data) return null;
-  if (Array.isArray(data.errors)) {
-    const joined = data.errors
-      .map((item) => (typeof item === 'string' ? item.trim() : ''))
-      .filter(Boolean)
-      .join(' ');
-    if (joined) return joined;
-  }
-  if (typeof data.errors === 'string' && data.errors.trim()) return data.errors.trim();
-  if (typeof data.error === 'string' && data.error.trim()) return data.error.trim();
-  if (typeof data === 'object') {
-    const messages = Object.values(data)
-      .flatMap((value) => (Array.isArray(value) ? value : [value]))
-      .filter((value) => typeof value === 'string' && value.trim())
-      .map((value) => value.trim());
-    if (messages.length) return messages.join(' ');
-  }
-  return null;
 };
 
 const ERROR_VALIDATION = 'Completa los campos obligatorios marcados con * y selecciona una respuesta correcta antes de guardar.';
@@ -374,9 +353,9 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       history.push(isEdit ? `/admin/questions/${form.id}` : '/admin/questions');
     } catch (err) {
       console.error('Error saving question:', err?.response?.status ?? err?.message ?? 'sin estado');
-      const apiError = getApiErrorMessage(err);
-      alertError('Preguntas', apiError || 'No se pudo guardar la pregunta.');
-      setFormError(apiError || ERROR_SAVE);
+      const apiError = resolveApiError(err, ERROR_SAVE);
+      alertError('Preguntas', apiError);
+      setFormError(apiError);
     } finally {
       setSaving(false);
     }

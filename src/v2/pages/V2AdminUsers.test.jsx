@@ -325,7 +325,7 @@ describe('V2AdminUsers', () => {
     fireEvent.change(screen.getByLabelText('Contraseña *'), { target: { value: 'FAKE_PASSWORD' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña *'), { target: { value: 'FAKE_PASSWORD' } });
     fireEvent.click(screen.getByRole('button', { name: /Crear usuario/i }));
-    expect(await screen.findByText('No se pudo crear el usuario.')).toBeTruthy();
+    expect(await screen.findByText(/El servidor tuvo un problema al procesar la solicitud/i)).toBeTruthy();
     const createLogged = JSON.stringify(console.error.mock.calls);
     expect(createLogged).not.toContain('FAKE_ADMIN_HEADER');
     expect(createLogged).not.toContain('FAKE_PASSWORD');

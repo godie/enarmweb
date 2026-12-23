@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useHistory, Link } from 'react-router-dom';
-import { getErrorMessage, getRateLimitMessage } from '../utils/errorMessages';
+import { resolveApiError } from '../utils/errorMessages';
+import { AUTH_COPY } from '../constants/copy';
 import PasswordService from '../../services/PasswordService';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
@@ -25,8 +26,7 @@ const V2ForgotPassword = () => {
     } catch (err) {
       console.error('Error requesting password reset:', err?.response?.status ?? 'sin estado');
       setFormError(
-        getRateLimitMessage(err)
-          || getErrorMessage(err, 'No pudimos procesar tu solicitud. Intenta más tarde.')
+        resolveApiError(err, 'No pudimos procesar tu solicitud. Intenta más tarde.')
       );
     } finally {
       setLoading(false);
@@ -90,15 +90,15 @@ const V2ForgotPassword = () => {
         ) : (
             <button
                 className='v2-btn-tonal v2-btn-full v2-btn-h-56'
-                onClick={() => history.push('/v2/login')}
+                onClick={() => history.push(AUTH_COPY.loginRoute)}
             >
-                Volver al Inicio de Sesión
+                {AUTH_COPY.backToLogin}
             </button>
         )}
 
         <div className='v2-mt-32 v2-border-top v2-pt-24'>
-          <Link to='/v2/login' className='v2-text-primary v2-text-decoration-none v2-text-bold'>
-            Regresar al Login
+          <Link to={AUTH_COPY.loginRoute} className='v2-text-primary v2-text-decoration-none v2-text-bold'>
+            {AUTH_COPY.backToLogin}
           </Link>
         </div>
       </div>

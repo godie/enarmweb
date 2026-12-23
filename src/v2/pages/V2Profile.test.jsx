@@ -386,9 +386,12 @@ describe('V2Profile', () => {
     expect(screen.getByLabelText('Contraseña actual').value).toBe('');
   });
 
-  it('shows API error for wrong current password', async () => {
+  it('shows sanitized banner and inline field error for wrong current password', async () => {
     UserService.changePassword.mockRejectedValueOnce({
-      response: { status: 403, data: { error: 'La contrasena actual no es correcta' } },
+      response: {
+        status: 403,
+        data: { error_code: 'current_password_incorrect', error: 'ActiveRecord raw current_password mismatch' },
+      },
     });
     renderPage();
     await screen.findByText('Urgencias');
@@ -396,11 +399,17 @@ describe('V2Profile', () => {
     fireEvent.change(screen.getByLabelText('Nueva contraseña'), { target: { value: 'Nueva123!' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'Nueva123!' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
-    expect(await screen.findByText('La contrasena actual no es correcta')).toBeTruthy();
+    expect(await screen.findByText('No se pudo actualizar la contraseña')).toBeTruthy();
+    expect(screen.getByText('Revisa los campos marcados e intenta de nuevo.')).toBeTruthy();
+    expect(screen.getByText('La contraseña actual no coincide con tu cuenta.')).toBeTruthy();
+    expect(screen.queryByText(/ActiveRecord/i)).toBeNull();
     expect(screen.getByLabelText('Contraseña actual').value).toBe('');
     expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
     expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
     expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Contraseña actual'));
   });
 
   it('degrades gracefully with 404 on password and username endpoints', async () => {
@@ -419,35 +428,42 @@ describe('V2Profile', () => {
     expect(await screen.findByText(/El cambio de nombre de usuario todavía no está disponible/)).toBeTruthy();
   });
 
-  it('updates cooldown and shows username validation errors from API', async () => {
+  it('updates cooldown and shows sanitized username validation errors from API', async () => {
     UserService.changeUsername.mockRejectedValueOnce({
       response: {
         status: 422,
-        data: { error: 'El username solo se puede cambiar cada 30 días', next_change_at: '2099-02-20T12:00:00Z' },
+        data: {
+          error_code: 'username_cooldown',
+          error: 'Raw backend cooldown string',
+          next_change_at: '2099-02-20T12:00:00Z',
+        },
       },
     });
     renderPage();
     await screen.findByText('Urgencias');
     fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'otro_usuario' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
-    expect(await screen.findByText('El username solo se puede cambiar cada 30 días')).toBeTruthy();
+    expect(await screen.findByText('El nombre de usuario solo se puede cambiar una vez cada 30 días.')).toBeTruthy();
+    expect(screen.queryByText(/Raw backend/i)).toBeNull();
     expect(screen.getByText(/Podrás cambiar tu usuario de nuevo el .*2099/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cambiar usuario' }).disabled).toBe(true);
   });
 
-  it('validates password before POST and clears fields on validation failure', async () => {
+  it('validates password before POST and clears fields on validation failure without byte jargon', async () => {
     renderPage();
     await screen.findByText('Urgencias');
+    expect(screen.getByText('Usa entre 6 y 72 caracteres.')).toBeTruthy();
     const cases = [
       ['Actual1!', 'Nueva123!', 'Otra123!', /no coincide/i],
       ['Actual1!', '12345', '12345', /al menos 6/i],
-      ['Actual1!', 'é'.repeat(37), 'é'.repeat(37), /72 bytes/i],
+      ['Actual1!', 'é'.repeat(37), 'é'.repeat(37), /máximo 72 caracteres/i],
       ['Actual1!', 'abc\0def', 'abc\0def', /caracteres nulos/i],
     ];
     for (const [currentPwd, newPwd, confirmationPwd, expected] of cases) {
       fillPassword(currentPwd, newPwd, confirmationPwd);
       fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
       expect(await screen.findByText(expected)).toBeTruthy();
+      expect(screen.queryByText(/bytes/i)).toBeNull();
       expect(screen.getByLabelText('Contraseña actual').value).toBe('');
       expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
       expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
@@ -483,9 +499,9 @@ describe('V2Profile', () => {
     await screen.findByText('Urgencias');
     const failures = [
       { error: { response: { status: 401, data: {} } }, text: /Tu sesión expiró/ },
-      { error: { response: { status: 422, data: { errors: { password: 'demasiado corta' } } } }, text: /demasiado corta/ },
+      { error: { response: { status: 422, data: { errors: { password: 'raw backend too short' } } } }, text: /Revisa la nueva contraseña\. Usa entre 6 y 72 caracteres\./ },
       { error: { response: { status: 404, data: {} } }, text: /todavía no está disponible/ },
-      { error: new Error('Network Error'), text: /No se pudo cambiar la contraseña/ },
+      { error: new Error('Network Error'), text: /conectar con el servidor/ },
     ];
     for (const failure of failures) {
       UserService.changePassword.mockRejectedValueOnce(failure.error);
@@ -562,14 +578,14 @@ describe('V2Profile', () => {
     UserService.changeUsername.mockRejectedValueOnce({
       response: {
         status: 422,
-        data: { error: 'El username solo se puede cambiar cada 30 días', next_change_at: '2099-02-20T12:00:00Z' },
+        data: { error_code: 'username_cooldown', error: 'raw backend text', next_change_at: '2099-02-20T12:00:00Z' },
       },
     });
     renderPage();
     expect(await screen.findByText('doctor_viejo')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'otro_usuario' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
-    expect(await screen.findByText('El username solo se puede cambiar cada 30 días')).toBeTruthy();
+    expect(await screen.findByText('El nombre de usuario solo se puede cambiar una vez cada 30 días.')).toBeTruthy();
     expect(activeSession()).toEqual(expect.objectContaining({
       id: 123,
       name: 'Test Doctor',

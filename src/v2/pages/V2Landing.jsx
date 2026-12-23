@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { LANDING_COPY } from '../constants/copy';
 import '../styles/v2-theme.css';
 
 const V2Landing = () => {
@@ -39,7 +40,7 @@ const V2Landing = () => {
           }}></div>
           <div
             role="img"
-            aria-label="Panel médico ENARM V2 con métricas de preparación y dominio por especialidad"
+            aria-label={LANDING_COPY.heroPreviewAriaLabel}
             className="v2-landing-hero-preview"
           >
             <div className="v2-flex v2-justify-between v2-flex-align-center v2-gap-12">
@@ -48,11 +49,11 @@ const V2Landing = () => {
                   <i className="material-icons" aria-hidden="true">medical_services</i>
                 </div>
                 <div>
-                  <div className="v2-label-large v2-text-bold">Panel ENARM V2</div>
+                  <div className="v2-label-large v2-text-bold">{LANDING_COPY.heroPreviewTitle}</div>
                   <div className="v2-label-small v2-opacity-70">Progreso clínico en tiempo real</div>
                 </div>
               </div>
-              <span className="v2-badge v2-badge-primary">SM-2 Activo</span>
+              <span className="v2-badge v2-badge-primary">{LANDING_COPY.heroPreviewBadge}</span>
             </div>
 
             <div className="v2-landing-hero-metric-grid">

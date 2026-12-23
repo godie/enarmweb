@@ -3,6 +3,7 @@ import { useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import CategoryAdminService from '../../services/CategoryAdminService';
 import EnarmUtil from '../../modules/EnarmUtil';
+import { resolveApiError } from '../utils/errorMessages';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
@@ -62,7 +63,7 @@ const V2AdminEspecialidades = () => {
             if (status === 401 || status === 403) {
                 setDeleteError('Contraseña de administrador incorrecta.');
             } else {
-                setError(err.response?.data?.error || 'No se pudo eliminar la especialidad.');
+                setError(resolveApiError(err, 'No se pudo eliminar la especialidad.'));
                 setDeleteTarget(null);
                 setDeletePassword('');
             }

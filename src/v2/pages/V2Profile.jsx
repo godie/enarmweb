@@ -5,8 +5,10 @@ import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import { showSnackbar } from '../services/feedbackBus';
 import { normalizePreferences } from '../utils/preferences';
-import { getRateLimitMessage } from '../utils/errorMessages';
+import { getFieldErrors, resolveApiError } from '../utils/errorMessages';
+import { PROFILE_SECURITY_COPY } from '../constants/copy';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const formatDate = (value) => {
@@ -14,34 +16,6 @@ const formatDate = (value) => {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return null;
     return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
-};
-
-const extractApiError = (err, fallback) => {
-    const rateLimitMessage = getRateLimitMessage(err);
-    if (rateLimitMessage) return rateLimitMessage;
-    const stringsOf = (value) => (Array.isArray(value) ? value : [value])
-        .filter((item) => typeof item === 'string' && item.trim())
-        .map((item) => item.trim().slice(0, 200));
-    const data = err?.response?.data;
-    if (typeof data?.error === 'string' && data.error.trim()) return data.error.trim().slice(0, 200);
-    if (Array.isArray(data?.errors)) {
-        const messages = stringsOf(data.errors);
-        return messages.length > 0 ? messages.join(' ') : fallback;
-    }
-    if (data?.errors && typeof data.errors === 'object') {
-        const entries = Object.entries(data.errors);
-        if (entries.length > 0) {
-            const [field, value] = entries[0];
-            const messages = stringsOf(value);
-            if (messages.length > 0) {
-                if (field === 'username') return `Usuario: ${messages.join(', ')}`;
-                if (field === 'password_confirmation') return `La confirmación de contraseña ${messages.join(', ')}.`;
-                if (field === 'password') return `Contraseña: ${messages.join(' ')}`;
-                return messages.join(' ');
-            }
-        }
-    }
-    return fallback;
 };
 
 const readSession = () => {
@@ -72,19 +46,35 @@ const PASSWORD_CHANGED_LOGIN_MESSAGE = 'Contraseña actualizada, inicia sesión 
 
 const validateNewPassword = (currentPassword, newPassword, confirmation) => {
     if (!currentPassword || !newPassword || !confirmation) {
-        return 'Completa todos los campos de contraseña.';
+        const fieldErrors = {};
+        if (!currentPassword) fieldErrors.current_password = 'Ingresa tu contraseña actual.';
+        if (!newPassword) fieldErrors.password = 'Ingresa tu nueva contraseña.';
+        if (!confirmation) fieldErrors.password_confirmation = 'Confirma tu nueva contraseña.';
+        return { summary: PROFILE_SECURITY_COPY.passwordRequired, fieldErrors };
     }
     if (newPassword !== confirmation) {
-        return 'La confirmación de contraseña no coincide.';
+        return {
+            summary: PROFILE_SECURITY_COPY.passwordUpdateErrorSummary,
+            fieldErrors: { password_confirmation: PROFILE_SECURITY_COPY.passwordMismatch },
+        };
     }
     if (newPassword.includes('\0') || currentPassword.includes('\0') || confirmation.includes('\0')) {
-        return 'La contraseña no puede contener caracteres nulos.';
+        return {
+            summary: PROFILE_SECURITY_COPY.passwordUpdateErrorSummary,
+            fieldErrors: { password: PROFILE_SECURITY_COPY.passwordNullChar },
+        };
     }
     if ([...newPassword].length < 6) {
-        return 'La nueva contraseña debe tener al menos 6 caracteres.';
+        return {
+            summary: PROFILE_SECURITY_COPY.passwordUpdateErrorSummary,
+            fieldErrors: { password: PROFILE_SECURITY_COPY.passwordTooShort },
+        };
     }
     if (new TextEncoder().encode(newPassword).length > 72) {
-        return 'La nueva contraseña no puede superar 72 bytes.';
+        return {
+            summary: PROFILE_SECURITY_COPY.passwordUpdateErrorSummary,
+            fieldErrors: { password: PROFILE_SECURITY_COPY.passwordTooLong },
+        };
     }
     return null;
 };
@@ -124,7 +114,11 @@ const V2Profile = () => {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [savingPassword, setSavingPassword] = useState(false);
     const [passwordError, setPasswordError] = useState(null);
+    const [passwordFieldErrors, setPasswordFieldErrors] = useState({});
     const [passwordSuccess, setPasswordSuccess] = useState(null);
+    const currentPasswordRef = useRef(null);
+    const newPasswordRef = useRef(null);
+    const confirmPasswordRef = useRef(null);
 
     const usernameChangeableDate = user?.username_changeable_at ? new Date(user.username_changeable_at) : null;
     const usernameOnCooldown = Boolean(
@@ -260,7 +254,7 @@ const V2Profile = () => {
             }
         } catch (err) {
             if (mountedRef.current && isSessionCurrent(session)) {
-                setNameError(extractApiError(err, 'No se pudo actualizar el nombre.'));
+                setNameError(resolveApiError(err, 'No se pudo actualizar el nombre.'));
             }
         } finally {
             if (mountedRef.current) setSavingName(false);
@@ -319,7 +313,7 @@ const V2Profile = () => {
                 if (typeof nextChange === 'string' && nextChange) {
                     commitSessionFields(session, { username_changeable_at: nextChange });
                 }
-                setUsernameError(extractApiError(err, 'No se pudo cambiar el nombre de usuario.'));
+                setUsernameError(resolveApiError(err, 'No se pudo cambiar el nombre de usuario.'));
             }
         } finally {
             if (mountedRef.current) setSavingUsername(false);
@@ -350,7 +344,24 @@ const V2Profile = () => {
     const handlePasswordCancel = () => {
         clearPasswordFields();
         setPasswordError(null);
+        setPasswordFieldErrors({});
         setPasswordSuccess(null);
+    };
+
+    const handlePasswordRetryFocus = () => {
+        if (passwordFieldErrors.current_password && currentPasswordRef.current) {
+            currentPasswordRef.current.focus();
+            return;
+        }
+        if (passwordFieldErrors.password && newPasswordRef.current) {
+            newPasswordRef.current.focus();
+            return;
+        }
+        if (passwordFieldErrors.password_confirmation && confirmPasswordRef.current) {
+            confirmPasswordRef.current.focus();
+            return;
+        }
+        currentPasswordRef.current?.focus();
     };
 
     const handlePasswordSubmit = async (event) => {
@@ -358,13 +369,15 @@ const V2Profile = () => {
         if (!user?.id || savingPassword) return;
         const validationError = validateNewPassword(currentPassword, newPassword, confirmPassword);
         if (validationError) {
-            setPasswordError(validationError);
+            setPasswordError(validationError.summary);
+            setPasswordFieldErrors(validationError.fieldErrors);
             setPasswordSuccess(null);
             clearPasswordFields();
             return;
         }
         if (!isSessionCurrent(viewSession)) {
             setPasswordError(SESSION_CHANGED_MESSAGE);
+            setPasswordFieldErrors({});
             setPasswordSuccess(null);
             clearPasswordFields();
             return;
@@ -372,6 +385,7 @@ const V2Profile = () => {
         const session = viewSession;
         setSavingPassword(true);
         setPasswordError(null);
+        setPasswordFieldErrors({});
         setPasswordSuccess(null);
         try {
             const response = await UserService.changePassword({
@@ -387,11 +401,13 @@ const V2Profile = () => {
                     Auth.authenticateUser(newToken);
                     setViewSession({ id: session.id, token: newToken });
                     setPasswordSuccess('Contraseña actualizada.');
+                    setPasswordFieldErrors({});
                     clearProfileRetryState();
                     clearRouteState();
                 } else {
                     Auth.deauthenticateUser();
                     setPasswordError(null);
+                    setPasswordFieldErrors({});
                     setPasswordSuccess(null);
                     clearProfileRetryState();
                     history.push({
@@ -404,10 +420,26 @@ const V2Profile = () => {
             if (mountedRef.current && isSessionCurrent(session)) {
                 if (err?.response?.status === 404) {
                     setPasswordError('El cambio de contraseña todavía no está disponible. Intenta de nuevo más tarde.');
+                    setPasswordFieldErrors({});
                 } else if (err?.response?.status === 401) {
                     setPasswordError('Tu sesión expiró. Inicia sesión de nuevo.');
+                    setPasswordFieldErrors({});
+                } else if (
+                    err?.response?.status === 403
+                    || err?.response?.data?.error_code === 'current_password_incorrect'
+                ) {
+                    setPasswordFieldErrors({ current_password: PROFILE_SECURITY_COPY.currentPasswordIncorrect });
+                    setPasswordError(PROFILE_SECURITY_COPY.passwordUpdateErrorSummary);
                 } else {
-                    setPasswordError(extractApiError(err, 'No se pudo cambiar la contraseña.'));
+                    const mappedFields = (err?.fieldErrors && Object.keys(err.fieldErrors).length > 0)
+                        ? err.fieldErrors
+                        : getFieldErrors(err);
+                    setPasswordFieldErrors(mappedFields);
+                    setPasswordError(
+                        Object.keys(mappedFields).length > 0
+                            ? PROFILE_SECURITY_COPY.passwordUpdateErrorSummary
+                            : resolveApiError(err, 'No se pudo cambiar la contraseña.')
+                    );
                 }
             }
         } finally {
@@ -677,47 +709,104 @@ const V2Profile = () => {
                             style={{ marginTop: '24px', paddingTop: '24px', borderTop: '1px solid var(--md-sys-color-outline-variant)' }}
                         >
                             <h3 className='v2-title-medium v2-mb-16'>Cambiar contraseña</h3>
+                            {passwordError && (
+                                <V2AlertBanner
+                                    variant='error'
+                                    title={PROFILE_SECURITY_COPY.passwordUpdateErrorTitle}
+                                    message={passwordError}
+                                    onRetry={handlePasswordRetryFocus}
+                                    retryLabel={PROFILE_SECURITY_COPY.retryLabel}
+                                    className='v2-mb-20'
+                                />
+                            )}
                             <div className='v2-form-group'>
                                 <label htmlFor='profile-current-password' className='v2-label-large'>Contraseña actual</label>
                                 <input
+                                    ref={currentPasswordRef}
                                     id='profile-current-password'
-                                    className='v2-input'
+                                    className={`v2-input${passwordFieldErrors.current_password ? ' v2-input-error' : ''}`}
                                     type='password'
+                                    placeholder={PROFILE_SECURITY_COPY.currentPasswordPlaceholder}
                                     value={currentPassword}
-                                    onChange={(event) => setCurrentPassword(event.target.value)}
+                                    onChange={(event) => {
+                                        setCurrentPassword(event.target.value);
+                                        if (passwordFieldErrors.current_password) {
+                                            setPasswordFieldErrors((prev) => ({ ...prev, current_password: undefined }));
+                                        }
+                                    }}
                                     disabled={savingPassword || !user?.id}
                                     autoComplete='current-password'
+                                    aria-invalid={Boolean(passwordFieldErrors.current_password)}
+                                    aria-describedby={passwordFieldErrors.current_password ? 'profile-current-password-error' : undefined}
                                 />
+                                {passwordFieldErrors.current_password && (
+                                    <p id='profile-current-password-error' className='v2-input-helper-error'>
+                                        <i className='material-icons' aria-hidden='true'>info</i>
+                                        <span>{passwordFieldErrors.current_password}</span>
+                                    </p>
+                                )}
                             </div>
                             <div className='v2-form-group'>
                                 <label htmlFor='profile-new-password' className='v2-label-large'>Nueva contraseña</label>
                                 <input
+                                    ref={newPasswordRef}
                                     id='profile-new-password'
-                                    className='v2-input'
+                                    className={`v2-input${passwordFieldErrors.password ? ' v2-input-error' : ''}`}
                                     type='password'
+                                    placeholder={PROFILE_SECURITY_COPY.newPasswordPlaceholder}
                                     value={newPassword}
-                                    onChange={(event) => setNewPassword(event.target.value)}
+                                    onChange={(event) => {
+                                        setNewPassword(event.target.value);
+                                        if (passwordFieldErrors.password) {
+                                            setPasswordFieldErrors((prev) => ({ ...prev, password: undefined }));
+                                        }
+                                    }}
                                     disabled={savingPassword || !user?.id}
                                     autoComplete='new-password'
+                                    aria-invalid={Boolean(passwordFieldErrors.password)}
+                                    aria-describedby={
+                                        passwordFieldErrors.password
+                                            ? 'profile-new-password-help profile-new-password-error'
+                                            : 'profile-new-password-help'
+                                    }
                                 />
+                                <p id='profile-new-password-help' className='v2-input-helper'>
+                                    {PROFILE_SECURITY_COPY.passwordHelper}
+                                </p>
+                                {passwordFieldErrors.password && (
+                                    <p id='profile-new-password-error' className='v2-input-helper-error'>
+                                        <i className='material-icons' aria-hidden='true'>info</i>
+                                        <span>{passwordFieldErrors.password}</span>
+                                    </p>
+                                )}
                             </div>
                             <div className='v2-form-group'>
                                 <label htmlFor='profile-confirm-password' className='v2-label-large'>Confirmar contraseña</label>
                                 <input
+                                    ref={confirmPasswordRef}
                                     id='profile-confirm-password'
-                                    className='v2-input'
+                                    className={`v2-input${passwordFieldErrors.password_confirmation ? ' v2-input-error' : ''}`}
                                     type='password'
+                                    placeholder={PROFILE_SECURITY_COPY.confirmPasswordPlaceholder}
                                     value={confirmPassword}
-                                    onChange={(event) => setConfirmPassword(event.target.value)}
+                                    onChange={(event) => {
+                                        setConfirmPassword(event.target.value);
+                                        if (passwordFieldErrors.password_confirmation) {
+                                            setPasswordFieldErrors((prev) => ({ ...prev, password_confirmation: undefined }));
+                                        }
+                                    }}
                                     disabled={savingPassword || !user?.id}
                                     autoComplete='new-password'
+                                    aria-invalid={Boolean(passwordFieldErrors.password_confirmation)}
+                                    aria-describedby={passwordFieldErrors.password_confirmation ? 'profile-confirm-password-error' : undefined}
                                 />
+                                {passwordFieldErrors.password_confirmation && (
+                                    <p id='profile-confirm-password-error' className='v2-input-helper-error'>
+                                        <i className='material-icons' aria-hidden='true'>info</i>
+                                        <span>{passwordFieldErrors.password_confirmation}</span>
+                                    </p>
+                                )}
                             </div>
-                            {passwordError && (
-                                <div className='v2-card-tonal v2-bg-error-container v2-mb-16' role='alert'>
-                                    <p className='v2-body-medium v2-m-0'>{passwordError}</p>
-                                </div>
-                            )}
                             {passwordSuccess && (
                                 <p className='v2-body-medium v2-text-primary v2-mb-16' role='status'>{passwordSuccess}</p>
                             )}

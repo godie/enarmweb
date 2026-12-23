@@ -195,8 +195,10 @@ describe('V2ResetPassword', () => {
     fireEvent.click(screen.getByRole('button', { name: /Guardar contraseña/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Token expirado/i)).toBeTruthy();
+      expect(screen.getByText(/No pudimos restablecer tu contraseña/i)).toBeTruthy();
     });
+    expect(screen.queryByText(/Token expirado/i)).toBeNull();
+    expect(screen.getByRole('link', { name: /Volver al inicio de sesión/i })).toHaveAttribute('href', '/login');
 
     expect(errorSpy).toHaveBeenCalledWith('Error resetting password', { status: 422 });
     const logged = JSON.stringify(errorSpy.mock.calls);

@@ -189,17 +189,18 @@ describe('V2AdminAISettings', () => {
     expect(screen.getByText('Clave configurada')).toBeTruthy();
   });
 
-  it('shows 422 errors inside the main card, clears the key and never echoes it', async () => {
+  it('shows sanitized 422 errors inside the main card, clears the key and never echoes raw backend error or key', async () => {
     AIService.updateAdminAISettings.mockRejectedValueOnce({
-      response: { status: 422, data: { error: 'Configuración de IA inválida' } },
+      response: { status: 422, data: { error: 'ActiveRecord::RecordInvalid raw error' } },
     });
     await loadPage();
     fireEvent.change(screen.getByLabelText('Reemplazar clave'), { target: { value: 'sk-secret-422' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar configuración/i }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Configuración de IA inválida');
-    expect(within(configSection()).getByText('Configuración de IA inválida')).toBeTruthy();
+    expect(alert).toHaveTextContent('No se pudo guardar la configuración de IA. Revisa los datos e intenta de nuevo.');
+    expect(within(configSection()).getByText('No se pudo guardar la configuración de IA. Revisa los datos e intenta de nuevo.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('ActiveRecord::RecordInvalid');
     expect(screen.getByLabelText('Reemplazar clave')).toHaveValue('');
     expect(document.body.textContent).not.toContain('sk-secret-422');
     expect(JSON.stringify(console.error.mock.calls)).not.toContain('sk-secret-422');

@@ -3,6 +3,7 @@ import { Link, useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import { confirmDialog } from '../../services/AlertService';
+import { resolveApiError } from '../utils/errorMessages';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import '../styles/v2-theme.css';
@@ -154,7 +155,7 @@ const V2AdminUsers = () => {
             console.error('Error creating user:', err?.response?.status ?? 'sin estado');
             const message = err.response?.status === 409
                 ? 'Ese correo ya está registrado.'
-                : err.response?.data?.error || 'No se pudo crear el usuario.';
+                : resolveApiError(err, 'No se pudo crear el usuario.');
             setFormError(message);
         } finally {
             setCreating(false);

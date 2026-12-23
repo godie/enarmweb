@@ -4931,12 +4931,33 @@ button:focus-visible,
   border-color: var(--md-sys-color-error);
 }
 
+.v2-input.v2-input-error,
+.v2-input.v2-input-error:focus {
+  border-color: var(--md-sys-color-error);
+  border-width: 2px;
+}
+
+.v2-input-helper {
+  margin: 6px 0 0 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
 .v2-input-helper-error {
-  margin: 6px 0 0 4px;
+  margin: 6px 0 0 2px;
   font-size: 12px;
   line-height: 1.4;
   color: var(--md-sys-color-error);
   font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.v2-input-helper-error .material-icons {
+  font-size: 16px;
+  flex-shrink: 0;
 }
 
 /* Floating MD3 Snackbar */

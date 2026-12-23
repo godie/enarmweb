@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { alertError, confirmDialog } from '../../services/AlertService';
+import { resolveApiError } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -26,28 +27,6 @@ const hasUnconfirmedKey = (question) => {
     return question.answers.filter((answer) => answer?.is_correct).length !== 1;
   }
   return false;
-};
-
-const getApiErrorMessage = (err) => {
-  const data = err?.response?.data;
-  if (!data) return null;
-  if (Array.isArray(data.errors)) {
-    const joined = data.errors
-      .map((item) => (typeof item === 'string' ? item.trim() : ''))
-      .filter(Boolean)
-      .join(' ');
-    if (joined) return joined;
-  }
-  if (typeof data.errors === 'string' && data.errors.trim()) return data.errors.trim();
-  if (typeof data.error === 'string' && data.error.trim()) return data.error.trim();
-  if (typeof data === 'object') {
-    const messages = Object.values(data)
-      .flatMap((value) => (Array.isArray(value) ? value : [value]))
-      .filter((value) => typeof value === 'string' && value.trim())
-      .map((value) => value.trim());
-    if (messages.length) return messages.join(' ');
-  }
-  return null;
 };
 
 const V2AdminExamenForm = () => {
@@ -497,9 +476,9 @@ const V2AdminExamenForm = () => {
       history.push('/admin/examenes');
     } catch (err) {
       console.error('Error saving exam:', err?.response?.status ?? err?.message ?? 'sin estado');
-      const apiError = getApiErrorMessage(err);
-      alertError('Exámenes', apiError || 'No se pudo guardar el examen.');
-      setFormError(apiError ? `No se pudo guardar el examen: ${apiError}` : ERROR_SAVE);
+      const apiError = resolveApiError(err, ERROR_SAVE);
+      alertError('Exámenes', apiError);
+      setFormError(apiError);
     } finally {
       setSaving(false);
     }

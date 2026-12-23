@@ -7,11 +7,12 @@ import V2ErrorBoundary from "./v2/components/V2ErrorBoundary.jsx";
 import V2FeedbackProvider from "./v2/components/V2FeedbackProvider";
 import { Router } from "react-router-dom";
 import { createBrowserHistory } from "history";
-import { installAuthInterceptor } from "./services/AuthInterceptor";
+import { installAuthInterceptor, installErrorInterceptor } from "./services/AuthInterceptor";
 
 import * as serviceWorker from "./serviceWorker";
 
 const appHistory = guardResetRouteNavigation(createBrowserHistory());
+installErrorInterceptor();
 installAuthInterceptor({ history: appHistory });
 
 const container = document.getElementById("root");

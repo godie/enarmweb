@@ -1,5 +1,22 @@
 import axios from 'axios';
 import Auth from '../modules/Auth';
+import { DEFAULT_ERROR_MESSAGE, getErrorMessage, getFieldErrors } from '../v2/utils/errorMessages';
+
+export const normalizeApiError = (error, fallback = DEFAULT_ERROR_MESSAGE) => {
+  if (error && (typeof error === 'object' || typeof error === 'function')) {
+    error.userMessage = getErrorMessage(error, fallback);
+    error.fieldErrors = getFieldErrors(error);
+  }
+  return error;
+};
+
+export const installErrorInterceptor = ({ axiosInstance = axios, fallback = DEFAULT_ERROR_MESSAGE } = {}) => {
+  const interceptorId = axiosInstance.interceptors.response.use(
+    (response) => response,
+    (error) => Promise.reject(normalizeApiError(error, fallback))
+  );
+  return () => axiosInstance.interceptors.response.eject(interceptorId);
+};
 
 const getAuthorizationHeader = (config) => {
   const headers = config?.headers;

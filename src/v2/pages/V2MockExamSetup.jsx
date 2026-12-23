@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import UserExamService from '../../services/UserExamService';
+import { resolveApiError } from '../utils/errorMessages';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
 
@@ -119,7 +120,7 @@ const V2MockExamSetup = () => {
       history.push(`/simulacro/sesion/${userExamId}`);
     } catch (err) {
       console.error('Error starting mock exam:', err);
-      setStartError(err.response?.data?.error || 'No se pudo iniciar el simulacro. Intenta de nuevo.');
+      setStartError(resolveApiError(err, 'No se pudo iniciar el simulacro. Intenta de nuevo.'));
     } finally {
       setStarting(false);
     }

@@ -538,19 +538,19 @@ describe('V2AdminExamenForm', () => {
     ExamService.saveExam.mockRejectedValueOnce({
       response: {
         status: 422,
-        data: { active: ['no se puede activar con preguntas sin clave confirmada'] },
+        data: { active: ['ActiveRecord raw validation message'] },
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear examen' }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Exámenes', 'no se puede activar con preguntas sin clave confirmada'));
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Exámenes', 'No se pudo guardar el examen. Intenta de nuevo.'));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('No se pudo guardar el examen: no se puede activar con preguntas sin clave confirmada');
-    expect(alert).not.toHaveTextContent('No se pudo guardar el examen. Intenta de nuevo.');
+    expect(alert).toHaveTextContent('No se pudo guardar el examen. Intenta de nuevo.');
+    expect(alert.textContent).not.toMatch(/ActiveRecord/i);
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('shows the generic save error when the API gives no detail', async () => {
+  it('shows the sanitized network error when the API fails without a response', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Nuevo examen' });
     await waitFor(() => expect(screen.getByLabelText('Especialidad *')).toHaveValue(''));
@@ -558,9 +558,12 @@ describe('V2AdminExamenForm', () => {
     ExamService.saveExam.mockRejectedValueOnce(new Error('network'));
     fireEvent.click(screen.getByRole('button', { name: 'Crear examen' }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Exámenes', 'No se pudo guardar el examen.'));
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
+      'Exámenes',
+      'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'
+    ));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('No se pudo guardar el examen. Intenta de nuevo.');
+    expect(alert).toHaveTextContent(/conectar con el servidor/i);
     expect(mockPush).not.toHaveBeenCalled();
   });
 

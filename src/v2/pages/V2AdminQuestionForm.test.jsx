@@ -274,21 +274,21 @@ describe('V2AdminQuestionForm', () => {
     ]);
   });
 
-  it('shows API 422 error message before the generic save error', async () => {
+  it('sanitizes API 422 error responses without exposing raw backend text', async () => {
     mockParams = { id: '10' };
     ExamService.getQuestion.mockResolvedValueOnce({ data: loadedDirectQuestion });
     renderPage();
     await screen.findByRole('heading', { name: 'Editar pregunta' });
     await waitFor(() => expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue('¿Pregunta suelta?'));
     ExamService.saveQuestion.mockRejectedValueOnce({
-      response: { status: 422, data: { errors: ['La respuesta correcta ya fue confirmada', 'No se puede cambiar la clave'] } },
+      response: { status: 422, data: { errors: ['ActiveRecord::RecordInvalid raw message'] } },
     });
     fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Preguntas', 'La respuesta correcta ya fue confirmada No se puede cambiar la clave'));
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Preguntas', 'No se pudo guardar la pregunta. Intenta de nuevo.'));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('La respuesta correcta ya fue confirmada No se puede cambiar la clave');
-    expect(alert).not.toHaveTextContent('No se pudo guardar la pregunta. Intenta de nuevo.');
+    expect(alert).toHaveTextContent('No se pudo guardar la pregunta. Intenta de nuevo.');
+    expect(alert.textContent).not.toMatch(/ActiveRecord/i);
   });
 
   it('guards dirty changes on beforeunload, Volver and Cancelar and clears after save', async () => {

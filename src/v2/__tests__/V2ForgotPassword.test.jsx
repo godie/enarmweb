@@ -34,7 +34,8 @@ describe('V2ForgotPassword', () => {
     expect(screen.getByRole('heading', { name: /Recuperar Acceso/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/Correo Electrónico/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Enviar Instrucciones/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Regresar al Login/i })).toHaveAttribute('href', '/v2/login');
+    expect(screen.getByRole('link', { name: /Volver al inicio de sesión/i })).toHaveAttribute('href', '/login');
+    expect(screen.queryByText(/Regresar al Login/i)).toBeNull();
   });
 
   it('requests the reset and confirms the generic message', async () => {
@@ -55,9 +56,9 @@ describe('V2ForgotPassword', () => {
     });
     expect(screen.getByText(/Si el correo está registrado/i)).toBeInTheDocument();
 
-    const backBtn = screen.getByRole('button', { name: /Volver al Inicio de Sesión/i });
+    const backBtn = screen.getByRole('button', { name: /Volver al inicio de sesión/i });
     fireEvent.click(backBtn);
-    expect(mockPush).toHaveBeenCalledWith('/v2/login');
+    expect(mockPush).toHaveBeenCalledWith('/login');
   });
 
   it('shows a friendly rate limit message with and without Retry-After seconds on 429', async () => {
