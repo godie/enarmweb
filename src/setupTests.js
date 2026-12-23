@@ -75,4 +75,3 @@ vi.mock('@materializecss/materialize', () => ({
 
 // Mock CSS
 vi.mock('./index.css', () => ({}));
-vi.mock('./App.css', () => ({}));
