@@ -44,7 +44,7 @@ describe('V2KnowledgeBase', () => {
     expect(spinner.style.animation).toContain('v2-spin');
   });
 
-  it('renders v2-btn-primary retry button when loading topics fails', async () => {
+  it('renders v2-btn-filled retry button when loading topics fails', async () => {
     KnowledgeBaseService.getTopics
       .mockRejectedValueOnce(new Error('network error'))
       .mockResolvedValueOnce({ data: { topics: [] } });
@@ -56,7 +56,7 @@ describe('V2KnowledgeBase', () => {
     });
 
     const retryButton = screen.getByRole('button', { name: /Reintentar/i });
-    expect(retryButton.className).toContain('v2-btn-primary');
+    expect(retryButton.className).toContain('v2-btn-filled');
 
     fireEvent.click(retryButton);
 
@@ -175,6 +175,15 @@ describe('V2KnowledgeBase', () => {
 
     expect(screen.getByText('No se encontraron temas que coincidan con tu búsqueda')).toBeTruthy();
   });
+  it('uses v2-btn-filled class on the error retry button', async () => {
+    KnowledgeBaseService.getTopics.mockRejectedValueOnce(new Error('Network error'));
+    render(<V2KnowledgeBase />);
+
+    const retryButton = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(retryButton.className).toContain('v2-btn-filled');
+    expect(retryButton.className).not.toContain('v2-button-primary');
+  });
+
   it('shows the empty catalog message when no topics are published', async () => {
     KnowledgeBaseService.getTopics.mockResolvedValueOnce({ data: { topics: [] } });
     render(<V2KnowledgeBase />);

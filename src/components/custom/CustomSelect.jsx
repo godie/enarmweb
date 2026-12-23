@@ -1,8 +1,3 @@
-import { useEffect, useRef } from 'react';
-import { FormSelect } from "@materializecss/materialize";
-
-const DEFAULT_OPTIONS = {};
-
 const CustomSelect = ({
   id,
   label,
@@ -19,59 +14,14 @@ const CustomSelect = ({
   xl,
   icon,
   iconClassName = '',
-  options = DEFAULT_OPTIONS, // Materialize FormSelect options or array of {value, label}
+  options = [], // Optional array of {value, label}
   placeholder, // Placeholder text for the first disabled option
   offset,
   helperText,
   noMargin,
   ...props
 }) => {
-  const selectRef = useRef(null);
-  const instanceRef = useRef(null);
-
-  // Determine if 'options' is used for Materialize config or for rendering items
-  const isOptionsArray = Array.isArray(options);
-  const materializeOptions = isOptionsArray ? DEFAULT_OPTIONS : options;
-  const selectData = isOptionsArray ? options : [];
-
-  useEffect(() => {
-    if (selectRef.current) {
-      // Destroy previous instance if it exists
-      if (instanceRef.current && instanceRef.current.destroy) {
-        instanceRef.current.destroy();
-      }
-      // Initialize new instance
-      instanceRef.current = FormSelect.init(selectRef.current, {
-        ...materializeOptions,
-      });
-    }
-
-    return () => {
-      if (instanceRef.current && instanceRef.current.destroy) {
-        instanceRef.current.destroy();
-        instanceRef.current = null;
-      }
-    };
-    // Re-initialize if disabled, multiple, or children change (options structure might change)
-  }, [disabled, multiple, children, materializeOptions]);
-
-
-  // This effect tries to handle programmatic value changes after initialization
-  useEffect(() => {
-    if (selectRef.current && instanceRef.current) {
-      // If the props.value changes, update the internal state and select's value
-      // Then, re-initialize Materialize select to make it pick up the new value visually.
-      // This is a common workaround for Materialize select not being fully reactive.
-      selectRef.current.value = value; // Set the raw select value
-
-      // Destroy previous instance before re-initializing
-      if (instanceRef.current && instanceRef.current.destroy) {
-        instanceRef.current.destroy();
-      }
-      instanceRef.current = FormSelect.init(selectRef.current, materializeOptions);
-    }
-  }, [value, materializeOptions]); // Dependency on `materializeOptions` is crucial here
-
+  const selectData = Array.isArray(options) ? options : [];
 
   const handleChange = (event) => {
     if (onChange) {
@@ -104,7 +54,6 @@ const CustomSelect = ({
     <div className={wrapperClasses.trim()}>
       {icon && <i className={`material-icons prefix ${iconClassName}`.trim()} aria-hidden="true">{icon}</i>}
       <select
-        ref={selectRef}
         id={id}
         value={value} // Use value directly from props
         onChange={handleChange}

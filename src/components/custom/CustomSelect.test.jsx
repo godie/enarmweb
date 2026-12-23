@@ -1,14 +1,7 @@
-import { describe, test, expect, vi } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import CustomSelect from './CustomSelect';
-
-// Mock Materialize
-vi.mock('@materializecss/materialize', () => ({
-  FormSelect: {
-    init: vi.fn(() => ({ destroy: vi.fn() })),
-  },
-}));
 
 describe('CustomSelect', () => {
   test('renders label correctly', () => {

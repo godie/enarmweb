@@ -54,6 +54,23 @@
   --v2-primary-tint: rgba(11, 104, 95, 0.1);
   --v2-error-tint: rgba(186, 26, 26, 0.1);
 
+  /* Semantic Flashcard Rating Tokens (WCAG AA on light surface) */
+  --v2-rating-again: #ba1a1a;
+  --v2-rating-hard: #9c4247;
+  --v2-rating-good: #0b685f;
+  --v2-rating-easy: #4a6360;
+
+  /* Semantic Medical Specialty Tokens (WCAG AA on light surface) */
+  --v2-specialty-cardiology: #ba1a1a;
+  --v2-specialty-obgyn: #9c4247;
+  --v2-specialty-pediatrics: #456179;
+  --v2-specialty-neurology: #7d5260;
+  --v2-specialty-endocrinology: #4d5d3c;
+  --v2-specialty-internal: #0b685f;
+  --v2-specialty-surgery: #7a5c58;
+  --v2-specialty-psychiatry: #63597c;
+  --v2-specialty-general: #55615e;
+
   /* Inverse surface tokens for MD3 snackbars */
   --md-sys-color-inverse-surface: #262b2a;
   --md-sys-color-inverse-on-surface: #f4f8f7;
@@ -69,6 +86,11 @@
   --md-sys-color-primary-container: #00504a;
   --md-sys-color-on-primary-container: #9df0e5;
 
+  --md-sys-color-secondary: #b1ccc7;
+  --md-sys-color-on-secondary: #1c3532;
+  --md-sys-color-secondary-container: #334b48;
+  --md-sys-color-on-secondary-container: #cce8e4;
+
   --md-sys-color-error: #ffb4ab;
   --md-sys-color-on-error: #690005;
   --md-sys-color-error-container: #93000a;
@@ -81,6 +103,7 @@
   --md-sys-color-surface-variant: #3f4946;
   --md-sys-color-on-surface-variant: #dae5e1;
   --md-sys-color-outline: #89938f;
+  --md-sys-color-outline-variant: #3f4946;
   --v2-control-border: #bec9c6;
 
   /* Scrim & Overlays — darker overlays for light-on-dark surfaces */
@@ -91,6 +114,23 @@
   /* Subtle tints — adjusted for dark surfaces */
   --v2-primary-tint: rgba(129, 211, 201, 0.15);
   --v2-error-tint: rgba(255, 218, 214, 0.15);
+
+  /* Semantic Flashcard Rating Tokens (WCAG AA on dark surface) */
+  --v2-rating-again: #ffb4ab;
+  --v2-rating-hard: #ffb3b8;
+  --v2-rating-good: #81d3c9;
+  --v2-rating-easy: #b1ccc7;
+
+  /* Semantic Medical Specialty Tokens (WCAG AA on dark surface) */
+  --v2-specialty-cardiology: #ffb4ab;
+  --v2-specialty-obgyn: #ffb3b8;
+  --v2-specialty-pediatrics: #a8cbe8;
+  --v2-specialty-neurology: #efbacb;
+  --v2-specialty-endocrinology: #bed2a7;
+  --v2-specialty-internal: #81d3c9;
+  --v2-specialty-surgery: #e6bdb7;
+  --v2-specialty-psychiatry: #cfc4ec;
+  --v2-specialty-general: #bfc9c5;
 
   /* Inverse surface tokens for MD3 snackbars in dark mode */
   --md-sys-color-inverse-surface: #e1e3e0;
@@ -251,6 +291,7 @@ button:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  text-decoration: none;
   transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
   outline: none;
 }
@@ -283,6 +324,7 @@ button:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  text-decoration: none;
   transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
   outline: none;
 }
@@ -759,9 +801,19 @@ button:focus-visible,
   text-align: center;
 }
 .v2-page-centered-content-wide {
-  max-width: 440px;
+  max-width: 520px;
   width: 100%;
   text-align: center;
+}
+.v2-auth-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 600px) {
+  .v2-auth-form-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Status dot utilities */
@@ -794,7 +846,9 @@ button:focus-visible,
 .v2-mt-20 { margin-top: 20px; }
 .v2-mt-24 { margin-top: 24px; }
 .v2-mt-32 { margin-top: 32px; }
+.v2-mt-40 { margin-top: 40px; }
 .v2-mt-48 { margin-top: 48px; }
+.v2-ml-8 { margin-left: 8px; }
 .v2-mx-auto { margin-left: auto; margin-right: auto; }
 .v2-p-0 { padding: 0; }
 .v2-p-16 { padding: 16px; }
@@ -826,6 +880,7 @@ button:focus-visible,
 .v2-flex-align-center { display: flex; align-items: center; }
 .v2-flex-justify-center { display: flex; justify-content: center; }
 .v2-flex-justify-between { display: flex; justify-content: space-between; }
+.v2-justify-between { justify-content: space-between; }
 .v2-flex-1 { flex: 1; }
 .v2-flex-shrink-0 { flex-shrink: 0; }
 .v2-gap-4 { gap: 4px; }
@@ -865,7 +920,15 @@ button:focus-visible,
 /* ═══════════════════════════════════════════
    ICON BOX - Rounded icon containers
    ═══════════════════════════════════════════ */
-.v2-icon-box {
+.v2-icon-box,
+.v2-icon-box-xs,
+.v2-icon-box-sm,
+.v2-icon-box-md,
+.v2-icon-box-lg,
+.v2-icon-box-xl,
+.v2-icon-box-2xl,
+.v2-icon-box-3xl,
+.v2-icon-box-4xl {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -963,6 +1026,12 @@ button:focus-visible,
   opacity: 1;
   cursor: not-allowed;
 }
+.v2-btn-icon-sm {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
 .v2-btn-icon-lg {
   width: 48px;
   height: 48px;
@@ -981,6 +1050,7 @@ button:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  text-decoration: none;
   transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
   outline: none;
 }
@@ -1012,6 +1082,7 @@ button:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  text-decoration: none;
   transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
   outline: none;
 }
@@ -1291,7 +1362,7 @@ button:focus-visible,
   top: 50%;
   transform: translateY(-50%);
   color: var(--md-sys-color-outline);
-  margin-top: 8px;
+  pointer-events: none;
 }
 .v2-input-with-prefix {
   padding-left: 48px !important;
@@ -1301,7 +1372,7 @@ button:focus-visible,
 }
 .v2-password-toggle {
   position: absolute;
-  right: 12px;
+  right: 4px;
   top: 50%;
   transform: translateY(-50%);
   background: none;
@@ -1310,8 +1381,10 @@ button:focus-visible,
   color: var(--md-sys-color-outline);
   display: flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
   padding: 8px;
-  margin-top: 12px;
 }
 
 /* ═══════════════════════════════════════════
@@ -2334,6 +2407,64 @@ button:focus-visible,
   }
   .v2-grid-auto-fit > .v2-grid-span-2 {
     grid-column: auto;
+  }
+}
+
+.v2-landing-hero-preview {
+  position: relative;
+  border-radius: 32px;
+  padding: 28px;
+  background-color: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: var(--v2-shadow-3);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.v2-landing-hero-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.v2-landing-hero-img {
+  width: 100%;
+  height: auto;
+  max-height: 520px;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 40px;
+  box-shadow: var(--v2-shadow-3);
+  position: relative;
+  display: block;
+}
+.v2-rating-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.v2-split-grid-main {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 24px;
+}
+.v2-split-grid-sidebar {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 32px;
+}
+@media (max-width: 600px) {
+  .v2-rating-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .v2-split-grid-main,
+  .v2-split-grid-sidebar {
+    grid-template-columns: 1fr;
+  }
+  .v2-split-grid-main > *,
+  .v2-split-grid-sidebar > * {
+    min-width: 0;
   }
 }
 
