@@ -27,4 +27,20 @@ export default class AIService extends BaseService {
     const headers = this.getHeaders();
     return axios.post(BaseService.getURL("v2/ai/generate-flashcards"), payload, headers);
   }
+
+  // Configuracion admin de IA. La clave es write-only: nunca se lee de vuelta.
+  static getAdminAISettings() {
+    const headers = this.getHeaders();
+    return axios.get(BaseService.getURL("v2/admin/ai_settings"), headers);
+  }
+
+  static updateAdminAISettings(payload) {
+    const headers = this.getHeaders();
+    return axios.put(BaseService.getURL("v2/admin/ai_settings"), payload, headers);
+  }
+
+  static testAdminAIConnection() {
+    const headers = this.getHeaders();
+    return axios.post(BaseService.getURL("v2/admin/ai_settings/test"), {}, headers);
+  }
 }

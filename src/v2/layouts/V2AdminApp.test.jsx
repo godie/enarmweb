@@ -46,21 +46,21 @@ describe('V2AdminApp', () => {
     document.body.style.overflow = '';
   });
 
-  it('renders the 9 fixed sidebar sections and the back-to-app link', () => {
+  it('renders the 10 fixed sidebar sections and the back-to-app link', () => {
     const { container } = renderLayout('/admin/casos/1');
 
     const labels = [...container.querySelectorAll('.v2-admin-nav-item .v2-label-large')].map((el) => el.textContent);
     expect(labels).toEqual([
       'Resumen', 'Casos', 'Preguntas', 'Exámenes', 'Especialidades',
-      'Usuarios', 'Flashcards', 'Logros', 'Contribuciones',
+      'Usuarios', 'Flashcards', 'Logros', 'Contribuciones', 'Inteligencia artificial',
     ]);
-    expect(ADMIN_SECTIONS).toHaveLength(9);
+    expect(ADMIN_SECTIONS).toHaveLength(10);
 
     const hrefs = [...container.querySelectorAll('.v2-admin-nav-item')].map((el) => el.getAttribute('href'));
     expect(hrefs).toEqual([
       '/admin', '/admin/casos/1', '/admin/questions', '/admin/examenes',
       '/admin/especialidades', '/admin/usuarios', '/admin/flashcards',
-      '/admin/logros', '/admin/contribuciones',
+      '/admin/logros', '/admin/contribuciones', '/admin/ia',
     ]);
 
     const casosLink = container.querySelector('.v2-admin-nav-item[href="/admin/casos/1"]');
@@ -76,6 +76,11 @@ describe('V2AdminApp', () => {
     const { container } = renderLayout('/admin');
     expect(container.querySelector('.v2-admin-nav-item[href="/admin"]').className).toContain('active');
     expect(container.querySelector('.v2-admin-nav-item[href="/admin/questions"]').className).not.toContain('active');
+  });
+
+  it('marks Inteligencia artificial active on /admin/ia', () => {
+    const { container } = renderLayout('/admin/ia');
+    expect(container.querySelector('.v2-admin-nav-item[href="/admin/ia"]').className).toContain('active');
   });
 
   it('opens and closes the responsive menu with button, backdrop and Escape', () => {
