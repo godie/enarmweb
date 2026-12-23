@@ -12,10 +12,6 @@ export default class KnowledgeBaseService extends BaseService {
   }
 
   static getArticle(articleId) {
-    const headers = this.getHeaders();
-    return axios.get(
-      BaseService.getURL(`v2/knowledge-base/articles/${encodeURIComponent(articleId)}`),
-      headers
-    );
+    return this.get(`v2/knowledge-base/articles/${encodeURIComponent(articleId)}`);
   }
 }
