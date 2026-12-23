@@ -150,6 +150,7 @@ describe('HTTP security headers configuration', () => {
     expect(scriptSrc).toContain('https://accounts.google.com');
     expect(scriptSrc).toContain('https://*.googletagmanager.com');
     expect(scriptSrc).toContain('https://connect.facebook.net');
+    expect(scriptSrc).toContain('https://*.posthog.com');
 
     const styleSrc = directives.get('style-src');
     expect(styleSrc).toContain("'self'");
@@ -185,6 +186,7 @@ describe('HTTP security headers configuration', () => {
     expect(connectSrc).toContain('https://*.g.doubleclick.net');
     expect(connectSrc).toContain('https://www.google.com');
     expect(connectSrc).toContain('https://connect.facebook.net');
+    expect(connectSrc).toContain('https://*.posthog.com');
 
     const frameSrc = directives.get('frame-src');
     expect(frameSrc).toContain('https://accounts.google.com');
