@@ -163,6 +163,7 @@ const V2Navi = () => {
             to="/perfil"
             className="v2-nav-item v2-nav-footer-item"
             activeClassName="active"
+            aria-label="Perfil"
             aria-current={location.pathname === '/perfil' ? 'page' : undefined}
             title="Perfil"
           >

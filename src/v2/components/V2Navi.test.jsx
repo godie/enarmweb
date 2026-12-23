@@ -180,7 +180,9 @@ describe('V2Navi', () => {
 
     const footer = container.querySelector('.v2-nav-footer');
     expect(footer).not.toBeNull();
-    expect(within(footer).getByRole('link', { name: 'Perfil' })).toHaveAttribute('href', '/perfil');
+    const perfilLink = within(footer).getByRole('link', { name: 'Perfil' });
+    expect(perfilLink).toHaveAttribute('href', '/perfil');
+    expect(perfilLink).toHaveAttribute('aria-label', 'Perfil');
     expect(within(footer).getByRole('link', { name: 'Cerrar sesión' })).toHaveAttribute('href', '/logout');
 
     const themeButton = within(footer).getByLabelText('Cambiar a modo oscuro');
