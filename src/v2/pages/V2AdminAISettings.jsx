@@ -535,7 +535,7 @@ const V2AdminAISettings = () => {
           )}
         </section>
 
-        <div className='v2-case-editor-actions'>
+        <div className='v2-case-editor-actions' style={{ position: 'static' }}>
           <button type='button' className='v2-btn-tonal' onClick={goBack} disabled={busy}>
             Cancelar
           </button>

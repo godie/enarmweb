@@ -63,6 +63,7 @@ const V2Examen = () => {
   const [caso, setCaso] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [noPublishedCases, setNoPublishedCases] = useState(false);
   
   // Session state
   const [selectedAnswers, setSelectedAnswers] = useState({});
@@ -111,6 +112,7 @@ const V2Examen = () => {
       try {
         setLoading(true);
         setError(null);
+        setNoPublishedCases(false);
         
         let res;
         if (identificador === 'random') {
@@ -122,9 +124,14 @@ const V2Examen = () => {
         setCaso(res.data);
         setIsTimerRunning(true);
       } catch (err) {
-        console.error('Error loading case:', err);
         setCaso(null);
-        setError('No se pudo cargar el caso. Intenta de nuevo.');
+        if (err?.message === ExamService.NO_CLINICAL_CASES_MESSAGE) {
+          setNoPublishedCases(true);
+          setError(null);
+        } else {
+          console.error('Error loading case:', err);
+          setError('No se pudo cargar el caso. Intenta de nuevo.');
+        }
       } finally {
         setLoading(false);
       }
@@ -284,6 +291,20 @@ const V2Examen = () => {
   }
 
   if (!caso) {
+    if (noPublishedCases) {
+      return (
+        <div className='v2-center-state v2-min-h-60vh v2-gap-16' role='status' aria-live='polite'>
+          <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }} aria-hidden='true'>menu_book</i>
+          <h2 className='v2-title-large'>Aún no hay casos clínicos publicados</h2>
+          <p className='v2-body-large v2-opacity-70'>
+            Estamos revisando los casos antes de publicarlos. Mientras tanto puedes repasar flashcards o explorar la biblioteca.
+          </p>
+          <button className='v2-btn-filled' onClick={() => history.push('/dashboard')}>
+            Volver al Inicio
+          </button>
+        </div>
+      );
+    }
     return (
       <div className='v2-center-state v2-min-h-60vh v2-gap-16' role='alert' aria-live='assertive'>
         <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }}>error_outline</i>

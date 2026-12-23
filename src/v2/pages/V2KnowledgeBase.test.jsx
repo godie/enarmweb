@@ -99,6 +99,14 @@ describe('V2KnowledgeBase', () => {
     expect(retryButton.className).not.toContain('v2-button-primary');
   });
 
+  it('shows the empty catalog message when no topics are published', async () => {
+    KnowledgeBaseService.getTopics.mockResolvedValueOnce({ data: { topics: [] } });
+    render(<V2KnowledgeBase />);
+
+    expect(await screen.findByText('Aún no hay guías disponibles')).toBeTruthy();
+    expect(screen.queryByText('No se encontraron temas que coincidan con tu búsqueda')).toBeNull();
+  });
+
   it('shows a non-blocking snackbar when clicking an unavailable article', async () => {
     render(
       <V2FeedbackProvider>
