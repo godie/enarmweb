@@ -3,7 +3,8 @@ import { test, expect } from '../helpers/fixtures.js';
 function e2eSignupData(extra = '') {
   const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   return {
-    name: `E2E Jugador ${suffix}`,
+    firstName: 'E2E Jugador',
+    lastName: suffix,
     email: `e2e.signup.${suffix}@e2e.test`,
     username: `e2e_user_${suffix}${extra}`,
     password: `E2E-Pass-${suffix}!`,
@@ -11,7 +12,8 @@ function e2eSignupData(extra = '') {
 }
 
 async function fillSignup(page, data) {
-  await page.locator('#name').fill(data.name);
+  await page.locator('#firstName').fill(data.firstName);
+  await page.locator('#lastName').fill(data.lastName);
   await page.locator('#email').fill(data.email);
   await page.locator('#username').fill(data.username);
   await page.locator('#password').fill(data.password);
@@ -55,8 +57,8 @@ test.describe('E2E acceso: registro', () => {
     await fillSignup(page, { ...data, username: `${data.username}_dup` });
     await page.locator('button[type=submit]').click();
 
-    await expect(page.locator('.swal2-popup')).toBeVisible();
-    await expect(page.locator('.swal2-popup')).toContainText('Ese correo ya está registrado');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Ese correo ya está registrado');
     await expect(page).toHaveURL(/\/signup$/);
     const token = await page.evaluate(() => localStorage.getItem('token'));
     expect(token).toBeNull();

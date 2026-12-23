@@ -20,6 +20,25 @@ vi.mock('../../modules/Auth', () => ({
   }
 }));
 
+const fillSignup = ({
+  firstName = 'Dr. Juan',
+  lastName = 'García López',
+  email = 'drgarcia@medical.com',
+  username = 'drgarcialopez',
+  password = 'securepass123',
+} = {}) => {
+  fireEvent.change(screen.getByLabelText('Nombre(s)'), { target: { value: firstName } });
+  fireEvent.change(screen.getByLabelText('Apellido(s)'), { target: { value: lastName } });
+  fireEvent.change(screen.getByLabelText('Nombre de Usuario'), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText('Correo Electrónico'), { target: { value: email } });
+  fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: password } });
+};
+
+const submitSignup = () => {
+  const submitButton = screen.getAllByRole('button', { name: /Registrarse/i })
+    .find((btn) => btn.type === 'submit');
+  fireEvent.click(submitButton);
+};
 
 describe('V2Signup', () => {
   beforeEach(() => {
@@ -44,17 +63,21 @@ describe('V2Signup', () => {
     delete global.window.FB;
   });
 
-  it('renders signup form correctly with social buttons', () => {
+  it('renders signup form with required Nombre(s) and Apellido(s) fields', () => {
     render(
       <MemoryRouter>
         <V2Signup />
       </MemoryRouter>
     );
     expect(screen.getByText('Crear Cuenta')).toBeDefined();
-    expect(screen.getByPlaceholderText('Dr. García')).toBeDefined();
-    // Use more specific selector for submit button (avoid matching social button text)
+    const firstName = screen.getByLabelText('Nombre(s)');
+    const lastName = screen.getByLabelText('Apellido(s)');
+    expect(firstName).toBeRequired();
+    expect(lastName).toBeRequired();
+    expect(firstName).toHaveAttribute('name', 'firstName');
+    expect(lastName).toHaveAttribute('name', 'lastName');
+    expect(screen.queryByLabelText('Nombre Completo')).toBeNull();
     expect(screen.getAllByRole('button', { name: /Registrarse/i }).length).toBeGreaterThan(0);
-    // Social buttons should be present
     expect(screen.getByRole('button', { name: /Registrarse con Google/i })).toBeDefined();
     expect(screen.queryByRole('button', { name: /Registrarse con Facebook/i })).toBeNull();
   });
@@ -75,21 +98,18 @@ describe('V2Signup', () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByPlaceholderText('Dr. García'), {
-      target: { value: 'Dr. García López' }
-    });
-    fireEvent.change(screen.getByPlaceholderText('doctor@medical.com'), {
-      target: { value: 'drgarcia@medical.com' }
-    });
-    fireEvent.change(screen.getByPlaceholderText('drgarcia'), {
-      target: { value: 'drgarcialopez' }
-    });
-    fireEvent.change(screen.getByPlaceholderText('••••••••'), {
-      target: { value: 'securepass123' }
+    fillSignup({
+      firstName: 'Juan Carlos',
+      lastName: 'García López',
+      email: 'drgarcia@medical.com',
+      username: 'drgarcialopez',
+      password: 'securepass123',
     });
 
-    expect(screen.getByPlaceholderText('Dr. García').value).toBe('Dr. García López');
-    expect(screen.getByPlaceholderText('doctor@medical.com').value).toBe('drgarcia@medical.com');
+    expect(screen.getByLabelText('Nombre(s)').value).toBe('Juan Carlos');
+    expect(screen.getByLabelText('Apellido(s)').value).toBe('García López');
+    expect(screen.getByLabelText('Correo Electrónico').value).toBe('drgarcia@medical.com');
+    expect(screen.getByLabelText('Nombre de Usuario').value).toBe('drgarcialopez');
   });
 
   it('shows password toggle button', () => {
@@ -98,20 +118,20 @@ describe('V2Signup', () => {
         <V2Signup />
       </MemoryRouter>
     );
-    
+
     const toggleButton = screen.getByRole('button', { name: /Mostrar contraseña/i });
     expect(toggleButton).toBeDefined();
-    
+
     fireEvent.click(toggleButton);
     const hideButton = screen.getByRole('button', { name: /Ocultar contraseña/i });
     expect(hideButton).toBeDefined();
   });
 
-  it('calls createUser with form data on submit', async () => {
+  it('trims both name fields and sends them concatenated as a single name', async () => {
     UserService.createUser.mockResolvedValue({
       data: {
         token: 'test-token',
-        name: 'Dr. García López',
+        name: 'Dr. Juan García López',
         email: 'drgarcia@medical.com',
         id: '123',
         role: 'player'
@@ -124,34 +144,37 @@ describe('V2Signup', () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByPlaceholderText('Dr. García'), {
-      target: { value: 'Dr. García López' }
+    fillSignup({
+      firstName: '  Dr. Juan  ',
+      lastName: '  García   López  ',
     });
-    fireEvent.change(screen.getByPlaceholderText('doctor@medical.com'), {
-      target: { value: 'drgarcia@medical.com' }
-    });
-    fireEvent.change(screen.getByPlaceholderText('drgarcia'), {
-      target: { value: 'drgarcialopez' }
-    });
-    fireEvent.change(screen.getByPlaceholderText('••••••••'), {
-      target: { value: 'securepass123' }
-    });
-
-    // Use the submit button specifically (type='submit' to distinguish from social buttons)
-    const submitButtons = screen.getAllByRole('button', { name: /Registrarse/i });
-    const submitButton = submitButtons.find(btn => btn.type === 'submit');
-    if (submitButton) {
-      fireEvent.click(submitButton);
-    }
+    submitSignup();
 
     await waitFor(() => {
       expect(UserService.createUser).toHaveBeenCalledWith({
-        name: 'Dr. García López',
+        name: 'Dr. Juan García López',
         email: 'drgarcia@medical.com',
         username: 'drgarcialopez',
         password: 'securepass123'
       });
     });
+  });
+
+  it.each([
+    ['Nombre(s) vacío o solo espacios', { firstName: '   ', lastName: 'García' }],
+    ['Apellido(s) vacío o solo espacios', { firstName: 'Juan', lastName: '   ' }],
+  ])('requires both name fields when %s', async (_label, names) => {
+    render(
+      <MemoryRouter>
+        <V2Signup />
+      </MemoryRouter>
+    );
+
+    fillSignup(names);
+    submitSignup();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ingresa tu nombre y apellido.');
+    expect(UserService.createUser).not.toHaveBeenCalled();
   });
 
   it('shows "Ese correo ya está registrado" on 409', async () => {
@@ -161,12 +184,8 @@ describe('V2Signup', () => {
         <V2Signup />
       </MemoryRouter>
     );
-    fireEvent.change(screen.getByPlaceholderText('Dr. García'), { target: { value: 'Dr. García' } });
-    fireEvent.change(screen.getByPlaceholderText('doctor@medical.com'), { target: { value: 'dup@medical.com' } });
-    fireEvent.change(screen.getByPlaceholderText('drgarcia'), { target: { value: 'drgarcia' } });
-    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'securepass123' } });
-    const submitButton = screen.getAllByRole('button', { name: /Registrarse/i }).find(btn => btn.type === 'submit');
-    fireEvent.click(submitButton);
+    fillSignup({ email: 'dup@medical.com', username: 'drgarcia' });
+    submitSignup();
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Ese correo ya está registrado');
     });

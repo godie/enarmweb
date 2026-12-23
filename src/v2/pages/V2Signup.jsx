@@ -29,9 +29,12 @@ function GoogleSocialButton({ onClick }) {
 
 // Sin botón de Facebook: la API responderá 409 en registros duplicados
 // (enarmapi#146), lo que rompe ese flujo. Ver issue de tracking #123.
+const normalizeNamePart = (value) => String(value || '').trim().replace(/\s+/g, ' ');
+
 const V2Signup = () => {
   const [formData, setFormData] = useState({
-    name: '',
+    firstName: '',
+    lastName: '',
     email: '',
     username: '',
     password: ''
@@ -103,13 +106,25 @@ const V2Signup = () => {
   // Email Signup Handler
   const handleSignup = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setFormError(null);
+    const firstName = normalizeNamePart(formData.firstName);
+    const lastName = normalizeNamePart(formData.lastName);
+    if (!firstName || !lastName) {
+      setFormError('Ingresa tu nombre y apellido.');
+      return;
+    }
+    const payload = {
+      name: `${firstName} ${lastName}`,
+      email: formData.email,
+      username: formData.username,
+      password: formData.password,
+    };
+    setLoading(true);
     try {
-      const response = await UserService.createUser(formData);
+      const response = await UserService.createUser(payload);
       Auth.authenticateUser(response.data.token);
       Auth.saveUserInfo({
-        name: response.data.name || formData.name,
+        name: response.data.name || payload.name,
         email: response.data.email || formData.email,
         id: response.data.id,
         role: response.data.role,
@@ -190,14 +205,14 @@ const V2Signup = () => {
 
           <div className='v2-auth-form-row'>
             <div className='v2-input-outlined'>
-              <label htmlFor='name'>Nombre Completo</label>
+              <label htmlFor='firstName'>Nombre(s)</label>
               <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>person</i>
               <input
-                id='name'
+                id='firstName'
                 type='text'
-                name='name'
-                placeholder='Dr. García'
-                value={formData.name}
+                name='firstName'
+                placeholder='Dr. Juan'
+                value={formData.firstName}
                 onChange={handleChange}
                 required
                 aria-required='true'
@@ -205,6 +220,24 @@ const V2Signup = () => {
               />
             </div>
 
+            <div className='v2-input-outlined'>
+              <label htmlFor='lastName'>Apellido(s)</label>
+              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>person</i>
+              <input
+                id='lastName'
+                type='text'
+                name='lastName'
+                placeholder='García'
+                value={formData.lastName}
+                onChange={handleChange}
+                required
+                aria-required='true'
+                className='v2-input-with-prefix'
+              />
+            </div>
+          </div>
+
+          <div className='v2-auth-form-row'>
             <div className='v2-input-outlined'>
               <label htmlFor='username'>Nombre de Usuario</label>
               <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>badge</i>
@@ -220,22 +253,22 @@ const V2Signup = () => {
                 className='v2-input-with-prefix'
               />
             </div>
-          </div>
 
-          <div className='v2-input-outlined'>
-            <label htmlFor='email'>Correo Electrónico</label>
-            <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>mail</i>
-            <input
-              id='email'
-              type='email'
-              name='email'
-              placeholder='doctor@medical.com'
-              value={formData.email}
-              onChange={handleChange}
-              required
-              aria-required='true'
-              className='v2-input-with-prefix'
-            />
+            <div className='v2-input-outlined'>
+              <label htmlFor='email'>Correo Electrónico</label>
+              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>mail</i>
+              <input
+                id='email'
+                type='email'
+                name='email'
+                placeholder='doctor@medical.com'
+                value={formData.email}
+                onChange={handleChange}
+                required
+                aria-required='true'
+                className='v2-input-with-prefix'
+              />
+            </div>
           </div>
 
           <div className='v2-input-outlined v2-position-relative'>
