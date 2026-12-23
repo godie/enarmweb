@@ -1,5 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 import { loadE2EEnv } from './env.js';
+import { installAnalyticsGuard } from './analytics-guard.js';
 import {
   getT5WebUrl,
   getT5ApiUrl,
@@ -16,6 +17,7 @@ loadE2EEnv();
 export const test = base.extend({
   t5Audit: [
     async ({ page }, use, testInfo) => {
+      await installAnalyticsGuard(page);
       if (process.env.E2E_ALLOW_PROD_WRITES !== '1') {
         throw new Error('Tanda 5 requiere E2E_ALLOW_PROD_WRITES=1');
       }

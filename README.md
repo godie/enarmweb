@@ -17,6 +17,8 @@ npm start
 
 La app queda disponible en `http://localhost:5173` (Vite). Para apuntar a otra API, copia `.env.example` a `.env.local` y define `VITE_API_BASE_URL` (por defecto en localhost se usa `http://localhost:3000`). Las variables `VITE_*` se revisan en `.env.example`; nunca subas `.env`/`.env.local` reales ni credenciales al repositorio.
 
+PostHog es opcional y queda completamente deshabilitado si `VITE_POSTHOG_KEY` o `VITE_POSTHOG_HOST` están vacíos. El flag de especialistas se consulta en `GET /v2/features` y no depende de PostHog.
+
 Build de producción y verificación local:
 
 ```bash
