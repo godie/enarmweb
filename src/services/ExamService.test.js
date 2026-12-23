@@ -6,31 +6,36 @@ import Auth from "../modules/Auth";
 import { MOCK_TOKEN } from "../test/testConstants";
 
 // Mock dependencies
-vi.mock("./BaseService");
 vi.mock("../modules/Auth");
 vi.mock("axios");
 
 const baseApiUrl = "http://api.example.com";
 
 describe("ExamService", () => {
+  const simpleHeaders = {
+    headers: { Authorization: `bearer ${MOCK_TOKEN}` },
+  };
+  const expectedHeaders = {
+    headers: { Authorization: `bearer ${MOCK_TOKEN}`, "Content-Type": "application/json", accept: "application/json" },
+  };
+
   beforeEach(() => {
     // Setup mocks before each test
     vi.mocked(Auth.getToken).mockReturnValue(MOCK_TOKEN);
-    vi.mocked(BaseService.getURL).mockImplementation(path => `${baseApiUrl}/${path}`);
-    vi.mocked(BaseService.getHeaders).mockReturnValue({ headers: { Authorization: `bearer ${MOCK_TOKEN}`, "Content-Type": "application/json", accept: "application/json" } });
+    vi.spyOn(BaseService, "getURL").mockImplementation(path => `${baseApiUrl}/${path}`);
+    vi.spyOn(BaseService, "getHeaders").mockImplementation(() => ({
+      headers: { Authorization: `bearer ${Auth.getToken()}` },
+    }));
     vi.mocked(axios.get).mockResolvedValue({ data: {} });
     vi.mocked(axios.post).mockResolvedValue({ data: {} });
     vi.mocked(axios.put).mockResolvedValue({ data: {} });
   });
 
   afterEach(() => {
-    // Clear all mocks after each test
+    // Clear and restore all mocks after each test
+    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
-
-  const expectedHeaders = {
-    headers: { Authorization: `bearer ${MOCK_TOKEN}`, "Content-Type": "application/json", accept: "application/json" },
-  };
 
 
   describe("getExams", () => {
@@ -41,7 +46,7 @@ describe("ExamService", () => {
       expect(BaseService.getURL).toHaveBeenCalledWith("exams");
       expect(BaseService.getHeaders).toHaveBeenCalled();
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
-        ...expectedHeaders,
+        ...simpleHeaders,
         params: { page: page },
       });
     });
@@ -50,7 +55,7 @@ describe("ExamService", () => {
       const expectedUrl = `${baseApiUrl}/exams`;
       await ExamService.getExams(1, 3);
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
-        ...expectedHeaders,
+        ...simpleHeaders,
         params: { page: 1, category_id: 3 },
       });
     });
@@ -62,7 +67,7 @@ describe("ExamService", () => {
       await ExamService.getClinicalCases(1, { q: "trauma" });
       expect(BaseService.getURL).toHaveBeenCalledWith("clinical_cases");
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
-        ...expectedHeaders,
+        ...simpleHeaders,
         params: { page: 1, q: "trauma" },
       });
     });
@@ -71,7 +76,7 @@ describe("ExamService", () => {
       const expectedUrl = `${baseApiUrl}/clinical_cases`;
       await ExamService.getClinicalCases(2);
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
-        ...expectedHeaders,
+        ...simpleHeaders,
         params: { page: 2 },
       });
     });
@@ -88,7 +93,7 @@ describe("ExamService", () => {
       vi.mocked(axios.get).mockResolvedValueOnce({ data: { clinical_cases: [{ id: 12 }] } });
       await ExamService.loadRandomCaso(3);
       expect(axios.get).toHaveBeenNthCalledWith(1, `${baseApiUrl}/clinical_cases`, {
-        ...expectedHeaders,
+        ...simpleHeaders,
         params: { page: 1, category_id: 3 },
       });
     });
