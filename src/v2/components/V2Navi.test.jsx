@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Navi from './V2Navi';
@@ -53,6 +54,44 @@ describe('V2Navi', () => {
     expect(container.querySelector('.v2-nav-logo')).toBeDefined();
     expect(container.querySelector('.v2-nav-items-container')).toBeDefined();
     expect(container.querySelector('.v2-nav-footer')).toBeDefined();
+  });
+
+  it('gives every rail navigation link an accessible name', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    const { container } = render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const links = [...container.querySelectorAll('.v2-nav-items-container a.v2-nav-item')];
+    expect(links.map((link) => link.getAttribute('aria-label'))).toEqual([
+      'Inicio', 'Práctica', 'Simulacro', 'Ranking', 'Imágenes', 'Repaso',
+    ]);
+  });
+
+  it('keeps the closed drawer hidden and inert, and exposes it when opened', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const drawer = container.querySelector('.v2-nav-drawer');
+    expect(drawer.getAttribute('aria-hidden')).toBe('true');
+    expect(drawer.hasAttribute('inert')).toBe(true);
+    expect(drawer.classList.contains('open')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver todas las opciones' }));
+
+    expect(drawer.getAttribute('aria-hidden')).toBe('false');
+    expect(drawer.hasAttribute('inert')).toBe(false);
+    expect(drawer.classList.contains('open')).toBe(true);
+  });
+
+  it('declares the Spanish-Mexico document language', () => {
+    const html = fs.readFileSync('index.html', 'utf8');
+    expect(html).toContain('<html lang="es-MX">');
   });
 
   it('toggles theme on button click', () => {

@@ -78,6 +78,7 @@ const V2Navi = () => {
                 to={item.path}
                 className={`v2-nav-item ${isFixed ? 'v2-nav-item-fixed' : ''}`}
                 activeClassName="active"
+                aria-label={item.label}
                 aria-current={location.pathname === item.path ? 'page' : undefined}
               >
                 <div className="v2-nav-item-content">
