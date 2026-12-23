@@ -43,6 +43,12 @@ const savedLabel = (iso) => {
 
 const is422 = (error) => error?.response?.status === 422;
 
+const normalizeCounts = (value) => ({
+    pending: Number(value?.pending) || 0,
+    published: Number(value?.published) || 0,
+    rejected: Number(value?.rejected) || 0,
+});
+
 const V2AdminRevisionClinica = () => {
     const [statusFilter, setStatusFilter] = useState('pending');
     const [search, setSearch] = useState('');
@@ -88,14 +94,15 @@ const V2AdminRevisionClinica = () => {
 
     const refreshCounts = useCallback(async () => {
         try {
-            const next = await ClinicalReviewService.getReviewCounts();
-            setCounts({
-                pending: Number(next?.pending) || 0,
-                published: Number(next?.published) || 0,
-                rejected: Number(next?.rejected) || 0,
-            });
+            const response = await ClinicalReviewService.getReviewSummary();
+            setCounts(normalizeCounts(response?.data));
         } catch {
-            // Sin contadores la cola sigue siendo utilizable; se muestra 0 hasta el siguiente intento.
+            try {
+                const fallback = await ClinicalReviewService.getReviewCounts();
+                setCounts(normalizeCounts(fallback));
+            } catch {
+                // Sin resumen ni fallback se conservan los contadores conocidos.
+            }
         } finally {
             setCountsLoaded(true);
         }
@@ -293,6 +300,7 @@ const V2AdminRevisionClinica = () => {
         setRejectOpen(false);
         setRejectReason('');
         setRejectError(null);
+        refreshCounts();
     };
 
     const refreshAfterAlreadyModerated = (caseItem) => {
@@ -482,6 +490,9 @@ const V2AdminRevisionClinica = () => {
                         {totalCases > 0
                             ? `Terminaste los ${totalCases} casos de la cola de revisión clínica.`
                             : 'No hay casos pendientes por revisar.'}
+                    </p>
+                    <p className="v2-body-small v2-opacity-70 v2-m-0">
+                        Los casos rechazados se pueden volver a abrir cambiando el filtro.
                     </p>
                     {totalCases > 0 && (
                         <div className="v2-rc-completed-progress">

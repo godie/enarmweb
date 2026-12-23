@@ -57,6 +57,21 @@ describe('ClinicalReviewService', () => {
     }));
   });
 
+  it('gets the admin review summary from its dedicated endpoint', async () => {
+    axios.get.mockResolvedValueOnce({ data: { pending: 104, published: 0, rejected: 0 } });
+
+    const response = await ClinicalReviewService.getReviewSummary();
+
+    expect(response.data).toEqual({ pending: 104, published: 0, rejected: 0 });
+    expect(BaseService.getURL).toHaveBeenCalledWith('v2/admin/clinical_cases/review_summary');
+    expect(axios.get).toHaveBeenCalledWith(
+      `${baseApiUrl}/v2/admin/clinical_cases/review_summary`,
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: `bearer ${MOCK_TOKEN}` }),
+      })
+    );
+  });
+
   it('computes client-side review counts from the three status totals', async () => {
     axios.get
       .mockResolvedValueOnce({ data: { total_entries: 97 } })
