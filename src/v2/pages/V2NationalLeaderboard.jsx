@@ -12,7 +12,7 @@ const PlayerAvatar = ({ player, size = 48 }) => {
   if (!avatar || isPlaceholder || failed) {
     return (
       <div
-        className='v2-icon-box-md v2-icon-box-primary'
+        className='v2-icon-box v2-icon-box-md v2-icon-box-primary'
         aria-hidden='true'
         style={{
           width: `${size}px`,

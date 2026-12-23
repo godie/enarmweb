@@ -33,6 +33,11 @@ describe('V2NationalLeaderboard', () => {
     render(<V2NationalLeaderboard />);
 
     expect(await screen.findByText('e2e_player')).toBeTruthy();
+    const currentAvatar = screen.getByText('e2e_player')
+      .closest('section')
+      .querySelector('.v2-icon-box-md');
+    expect(currentAvatar.className).toContain('v2-icon-box');
+    expect(currentAvatar.textContent).toBe('E');
     expect(screen.getByText('doctora_real')).toBeTruthy();
     expect(screen.getByText('otorrino_real')).toBeTruthy();
     expect(screen.getByText('120 XP')).toBeTruthy();
