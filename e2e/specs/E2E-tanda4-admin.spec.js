@@ -75,14 +75,14 @@ const routes = [
   {
     name: 'preguntas V2 (/admin/questions)',
     path: '/admin/questions',
-    ready: (page) => page.locator('h4', { hasText: /^Gestión de Preguntas \(\d+\)$/ }),
+    ready: (page) => page.locator('h1', { hasText: /^Gestión de Preguntas \(\d+\)$/ }),
     verify: async (page) => {
       const api = await apiGet(page, '/questions');
       expect(api.status).toBe(200);
       const first = api.data.questions[0];
       const rows = page.locator('table tbody tr');
       expect(await rows.first().innerText()).toContain(first.text);
-      const heading = await page.locator('h4', { hasText: /^Gestión de Preguntas \(\d+\)$/ }).innerText();
+      const heading = await page.locator('h1', { hasText: /^Gestión de Preguntas \(\d+\)$/ }).innerText();
       const shown = Number(heading.match(/\((\d+)\)/)?.[1]);
       expect.soft(shown, 'V1 Questions debe mostrar el total real de /questions (y paginar)').toBe(api.data.total_entries);
     },
@@ -360,9 +360,8 @@ test.describe('E2E tanda4: admin solo lectura', () => {
         await page.locator('#answer-correct-0-0').check();
         await page.locator('#answer-description-0-0').fill('Justificación mock');
         await page.getByRole('button', { name: /Guardar caso clínico/i }).click();
-        const popup = page.locator('.swal2-popup');
-        await expect(popup).toContainText('Se ha guardado correctamente');
-        await popup.locator('.swal2-confirm').click();
+        const snackbar = page.locator('.v2-snackbar');
+        await expect(snackbar).toContainText('Se ha guardado correctamente');
         await expect(page).toHaveURL(/\/admin\/casos\/1$/, { timeout: 20000 });
 
         const sent = savedPayloads[savedPayloads.length - 1].clinical_case;
@@ -447,9 +446,8 @@ test.describe('E2E tanda4: admin solo lectura', () => {
     await page.getByRole('button', { name: 'Eliminar pregunta 2' }).click();
     await expect(page.locator('[name="questions[1][text]"]')).toHaveCount(0);
     await page.getByRole('button', { name: /Guardar caso clínico/i }).click();
-    const popup = page.locator('.swal2-popup');
-    await expect(popup).toContainText('Se ha guardado correctamente');
-    await popup.locator('.swal2-confirm').click();
+    const snackbar = page.locator('.v2-snackbar');
+    await expect(snackbar).toContainText('Se ha guardado correctamente');
     await expect(page).toHaveURL(/\/admin\/casos\/1$/, { timeout: 20000 });
     await expectNoHorizontalOverflow(page);
 
@@ -550,9 +548,8 @@ test.describe('E2E tanda4: admin solo lectura', () => {
         await page.locator('input[id^="answer-correct-"]').nth(0).check();
         await page.locator('textarea[id^="answer-description-"]').nth(0).fill('Explicación mock');
         await page.getByRole('button', { name: /Guardar pregunta/i }).click();
-        const popup = page.locator('.swal2-popup');
-        await expect(popup).toContainText('Pregunta creada correctamente.');
-        await popup.locator('.swal2-confirm').click();
+        const snackbar = page.locator('.v2-snackbar');
+        await expect(snackbar).toContainText('Pregunta creada correctamente.');
         await expect(page).toHaveURL(/\/admin\/questions$/, { timeout: 20000 });
 
         const sent = savedPayloads[savedPayloads.length - 1].question;
@@ -636,19 +633,17 @@ test.describe('E2E tanda4: admin solo lectura', () => {
     await page.locator('#question-text').fill('¿Pregunta editada?');
 
     await page.getByRole('button', { name: 'Volver', exact: true }).click();
-    await expect(page.locator('.swal2-popup')).toContainText('Cambios sin guardar');
-    await page.locator('.swal2-cancel').click();
+    const confirmDialog = page.locator('.v2-confirm-dialog');
+    await expect(confirmDialog).toContainText('Cambios sin guardar');
+    await confirmDialog.getByRole('button', { name: 'Cancelar' }).click();
     await expect(page).toHaveURL(/\/admin\/questions\/9\/edit$/);
 
     await page.getByRole('button', { name: /Guardar pregunta/i }).click();
     await expect(page.locator('.v2-case-editor-error[role="alert"]')).toContainText('La respuesta correcta ya fue confirmada No se puede cambiar la clave');
-    await expect(page.locator('.swal2-popup')).toContainText('La respuesta correcta ya fue confirmada No se puede cambiar la clave');
-    await page.locator('.swal2-confirm').click();
+    await expect(page.locator('.v2-snackbar')).toContainText('La respuesta correcta ya fue confirmada No se puede cambiar la clave');
 
     await page.getByRole('button', { name: /Guardar pregunta/i }).click();
-    const successPopup = page.locator('.swal2-popup');
-    await expect(successPopup).toContainText('Pregunta actualizada correctamente.');
-    await successPopup.locator('.swal2-confirm').click();
+    await expect(page.locator('.v2-snackbar')).toContainText('Pregunta actualizada correctamente.');
     await expect(page).toHaveURL(/\/admin\/questions\/9$/, { timeout: 20000 });
     await expect(page.getByRole('heading', { name: 'Ver pregunta #9' })).toBeVisible();
     await expect(page.locator('#question-text')).toHaveValue('¿Pregunta editada?');
@@ -914,14 +909,14 @@ test.describe('E2E tanda4: admin solo lectura', () => {
     await page.locator('#exam-description').fill('Descripción editada');
 
     await page.getByRole('button', { name: 'Volver', exact: true }).click();
-    await expect(page.locator('.swal2-popup')).toContainText('Cambios sin guardar');
-    await page.locator('.swal2-cancel').click();
+    const confirmDialog = page.locator('.v2-confirm-dialog');
+    await expect(confirmDialog).toContainText('Cambios sin guardar');
+    await confirmDialog.getByRole('button', { name: 'Cancelar' }).click();
     await expect(page).toHaveURL(/\/admin\/edit\/exam\/7$/);
 
     await page.getByRole('button', { name: 'Actualizar examen' }).click();
     await expect(page.locator('.v2-case-editor-error[role="alert"]')).toContainText('No se pudo guardar el examen: no se puede activar con preguntas sin clave confirmada');
-    await expect(page.locator('.swal2-popup')).toContainText('no se puede activar con preguntas sin clave confirmada');
-    await page.locator('.swal2-confirm').click();
+    await expect(page.locator('.v2-snackbar')).toContainText('no se puede activar con preguntas sin clave confirmada');
     await expect(page).toHaveURL(/\/admin\/edit\/exam\/7$/);
 
     await page.getByRole('button', { name: 'Actualizar examen' }).click();

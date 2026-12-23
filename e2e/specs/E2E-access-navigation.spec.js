@@ -17,7 +17,7 @@ test.describe('E2E navegación sin sesión', () => {
 
   test('E2E páginas públicas se recargan directo sin 404', async ({ page }) => {
     const pages = [
-      { path: '/login', heading: 'ENARM V2' },
+      { path: '/login', heading: 'ENARM' },
       { path: '/signup', heading: 'Crear Cuenta' },
       { path: '/forgot-password', heading: 'Recuperar Acceso' },
       { path: '/reset-password', heading: 'Nueva contraseña' },

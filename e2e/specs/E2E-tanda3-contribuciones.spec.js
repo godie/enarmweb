@@ -35,7 +35,7 @@ test.describe('E2E tanda3: contribuciones', () => {
     expect(body.clinical_case.questions_attributes[0].answers_attributes).toHaveLength(4);
     expect(body.clinical_case.questions_attributes[0].answers_attributes.filter((a) => a.is_correct)).toHaveLength(1);
 
-    await expect(page.locator('.swal2-popup')).toContainText('¡Aporte enviado!');
+    await expect(page.locator('.v2-snackbar')).toContainText('¡Aporte enviado!');
     await expect(page.locator('#caso-input')).toHaveValue('');
     await expectNoHorizontalOverflow(page);
   });

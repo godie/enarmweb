@@ -66,9 +66,10 @@ test.describe('E2E tanda3: perfil público', () => {
     await expect(page.getByText('Urgencias')).toBeVisible();
     await expect(page.getByText(/1[.,]234/)).toBeVisible();
     await expect(page.getByText('85%')).toBeVisible();
-    await expect(page.getByText('Logro E2E', { exact: true })).toBeVisible();
+    const achievement = page.locator('.v2-public-profile-achievement-item').filter({ hasText: 'Logro E2E' });
+    await expect(achievement).toBeVisible();
+    await expect(achievement).toContainText('10 pts');
     await expect(page.getByText('Descripción del logro E2E')).toBeVisible();
-    await expect(page.getByText('10 pts')).toBeVisible();
     await expect(page.getByText('Dra. Elena Martínez')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
   });

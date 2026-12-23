@@ -25,19 +25,10 @@ test.describe('E2E tanda2: ranking', () => {
     await expect(page.getByText(`${topPlayer.points} XP`, { exact: true }).first()).toBeVisible();
   });
 
-  test('E2E tanda2 ranking: Semanal y Mensual deshabilitados con Próximamente; Histórico activo', async ({ page }) => {
+  test('E2E tanda2 ranking: muestra el ranking global sin controles de periodo falsos ni overflow', async ({ page }) => {
     await page.goto('/leaderboard', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Ranking Nacional' })).toBeVisible();
-
-    for (const period of ['Semanal', 'Mensual']) {
-      const button = page.getByRole('button', { name: new RegExp(period) });
-      await expect(button).toBeVisible();
-      await expect(button).toBeDisabled();
-      await expect(button).toContainText('Próximamente');
-    }
-    const historico = page.getByRole('button', { name: 'Histórico', exact: true });
-    await expect(historico).toBeEnabled();
-    await expect(historico).toHaveClass(/v2-btn-filled/);
+    await expect(page.getByRole('button', { name: /Semanal|Mensual|Histórico/ })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
   });
 });
