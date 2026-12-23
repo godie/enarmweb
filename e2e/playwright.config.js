@@ -18,9 +18,10 @@ export default defineConfig({
   ],
   use: {
     baseURL: 'https://enarm.godieboy.com',
-    video: 'on',
-    screenshot: 'on',
-    trace: 'on',
+    // Sin evidencia audiovisual por defecto: login/signup/password escriben credenciales reales.
+    video: 'off',
+    screenshot: 'off',
+    trace: 'off',
     actionTimeout: 15_000,
     navigationTimeout: 30_000,
     locale: 'es-MX',
