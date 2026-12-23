@@ -88,4 +88,13 @@ describe('V2KnowledgeBase', () => {
 
     expect(screen.getByText('No se encontraron temas que coincidan con tu búsqueda')).toBeTruthy();
   });
+
+  it('uses v2-btn-filled class on the error retry button', async () => {
+    KnowledgeBaseService.getTopics.mockRejectedValueOnce(new Error('Network error'));
+    render(<V2KnowledgeBase />);
+
+    const retryButton = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(retryButton.className).toContain('v2-btn-filled');
+    expect(retryButton.className).not.toContain('v2-button-primary');
+  });
 });

@@ -94,6 +94,11 @@ describe('V2Profile', () => {
 
     const copyButtons = screen.getAllByLabelText('Copiar correo');
     expect(copyButtons.length).toBe(2);
+    copyButtons.forEach((btn) => {
+      expect(btn.className).toContain('v2-btn-icon-sm');
+      expect(btn.style.width).toBe('');
+      expect(btn.style.height).toBe('');
+    });
 
     fireEvent.click(copyButtons[0]);
 

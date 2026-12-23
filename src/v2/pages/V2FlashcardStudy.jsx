@@ -197,14 +197,14 @@ const Flashcard = ({ card, isFlipped, onFlip }) => (
 // Quality rating buttons (SM-2 mapped to UI)
 const QualityButtons = ({ onRate, disabled }) => {
   const buttons = [
-    { quality: 1, label: 'Otra vez', shortcut: '1', sublabel: '< 1 día', color: '#ba1a1a', icon: 'replay' },
-    { quality: 3, label: 'Difícil', shortcut: '2', sublabel: '2-3 días', color: '#9c4247', icon: 'sentiment_dissatisfied' },
-    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', sublabel: '4-6 días', color: '#0fa397', icon: 'sentiment_satisfied' },
-    { quality: 5, label: 'Fácil', shortcut: '4', sublabel: '7+ días', color: '#4a6360', icon: 'sentiment_very_satisfied' }
+    { quality: 1, label: 'Otra vez', shortcut: '1', sublabel: '< 1 día', color: 'var(--v2-rating-again)', icon: 'replay' },
+    { quality: 3, label: 'Difícil', shortcut: '2', sublabel: '2-3 días', color: 'var(--v2-rating-hard)', icon: 'sentiment_dissatisfied' },
+    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', sublabel: '4-6 días', color: 'var(--v2-rating-good)', icon: 'sentiment_satisfied' },
+    { quality: 5, label: 'Fácil', shortcut: '4', sublabel: '7+ días', color: 'var(--v2-rating-easy)', icon: 'sentiment_very_satisfied' }
   ];
   
   return (
-    <div className='v2-mt-32 v2-grid v2-gap-12' style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+    <div className='v2-mt-32 v2-rating-grid'>
       {buttons.map(btn => (
         <button
           key={btn.quality}

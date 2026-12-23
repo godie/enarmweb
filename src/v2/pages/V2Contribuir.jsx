@@ -98,7 +98,7 @@ const V2Contribuir = () => {
                 <p className='v2-body-large v2-opacity-70'>Tu aporte mejora la preparación de miles de colegas aspirantes.</p>
             </header>
 
-            <form onSubmit={handleSubmit} className='v2-grid v2-gap-24' style={{ gridTemplateColumns: '1.5fr 1fr' }}>
+            <form onSubmit={handleSubmit} className='v2-split-grid-main'>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                     <section className="v2-card">
                         <h2 className='v2-title-large v2-mb-20'>
