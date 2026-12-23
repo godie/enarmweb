@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import V2KnowledgeBase from './V2KnowledgeBase';
+import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
 
 vi.mock('../../services/KnowledgeBaseService', () => ({
@@ -87,5 +88,40 @@ describe('V2KnowledgeBase', () => {
     fireEvent.change(searchInput, { target: { value: 'Inexistente' } });
 
     expect(screen.getByText('No se encontraron temas que coincidan con tu búsqueda')).toBeTruthy();
+  });
+
+  it('uses v2-btn-filled class on the error retry button', async () => {
+    KnowledgeBaseService.getTopics.mockRejectedValueOnce(new Error('Network error'));
+    render(<V2KnowledgeBase />);
+
+    const retryButton = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(retryButton.className).toContain('v2-btn-filled');
+    expect(retryButton.className).not.toContain('v2-button-primary');
+  });
+
+  it('shows the empty catalog message when no topics are published', async () => {
+    KnowledgeBaseService.getTopics.mockResolvedValueOnce({ data: { topics: [] } });
+    render(<V2KnowledgeBase />);
+
+    expect(await screen.findByText('Aún no hay guías disponibles')).toBeTruthy();
+    expect(screen.queryByText('No se encontraron temas que coincidan con tu búsqueda')).toBeNull();
+  });
+
+  it('shows a non-blocking snackbar when clicking an unavailable article', async () => {
+    render(
+      <V2FeedbackProvider>
+        <V2KnowledgeBase />
+      </V2FeedbackProvider>
+    );
+
+    const categoryTitle = await screen.findByText('Guías de Práctica Clínica');
+    fireEvent.click(categoryTitle);
+
+    const article = await screen.findByText('GPC Hipertensión Arterial Sistémica');
+    fireEvent.click(article);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Próximamente: GPC Hipertensión Arterial Sistémica estará disponible pronto.'
+    );
   });
 });

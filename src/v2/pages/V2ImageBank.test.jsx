@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2ImageBank from './V2ImageBank';
 import ImageService from '../../services/ImageService';
 
@@ -135,5 +137,65 @@ describe('V2ImageBank', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens source clinical case from detail modal when clinical_case_id is present', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/imagenes'] });
+    ImageService.getImages.mockResolvedValue({
+      data: {
+        images: [
+          { ...mockImages[0], clinical_case_id: 42 },
+          mockImages[1],
+        ],
+        pagination: { current: 1, total: 1 },
+      },
+    });
+    render(
+      <Router history={history}>
+        <V2ImageBank />
+      </Router>
+    );
+
+    await screen.findByText('Radiografía Tórax - Neumonía');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver detalle de Radiografía Tórax - Neumonía' }));
+    const practiceBtn = screen.getByRole('button', { name: /Practicar caso/i });
+    fireEvent.click(practiceBtn);
+
+    expect(history.location.pathname).toBe('/caso/42');
+  });
+
+  it('omits Practicar caso button when clinical_case_id is absent', async () => {
+    render(<V2ImageBank />);
+    await screen.findByText('Radiografía Tórax - Neumonía');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver detalle de Radiografía Tórax - Neumonía' }));
+    expect(screen.queryByRole('button', { name: /Practicar caso/i })).toBeNull();
+  });
+
+  it('loads additional pages when pagination.current < pagination.total', async () => {
+    ImageService.getImages
+      .mockResolvedValueOnce({
+        data: {
+          images: [mockImages[0]],
+          pagination: { current: 1, total: 2 },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          images: [mockImages[1]],
+          pagination: { current: 2, total: 2 },
+        },
+      });
+
+    render(<V2ImageBank />);
+    expect(await screen.findByText('Radiografía Tórax - Neumonía')).toBeTruthy();
+    expect(ImageService.getImages).toHaveBeenCalledWith({ page: 1 });
+
+    const loadMoreBtn = screen.getByRole('button', { name: /Cargar más/i });
+    fireEvent.click(loadMoreBtn);
+
+    expect(await screen.findByText('EKG - Infarto Miocardio')).toBeTruthy();
+    expect(ImageService.getImages).toHaveBeenCalledWith({ page: 2 });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Cargar más/i })).toBeNull());
   });
 });

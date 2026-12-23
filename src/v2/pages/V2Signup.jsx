@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useHistory, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
-import { alertError } from '../../services/AlertService';
+import { getErrorMessage } from '../utils/errorMessages';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -37,6 +38,7 @@ const V2Signup = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState(null);
   const history = useHistory();
   
   // Ref to store Google callback to avoid circular deps
@@ -48,13 +50,14 @@ const V2Signup = () => {
 
   // Google Signup Handler
   const handleGoogleSignup = useCallback(() => {
+    setFormError(null);
     if (typeof window.google === 'undefined' || !window.google.accounts) {
-      alertError('Error', 'Google Sign-In no está disponible. Por favor, intenta más tarde.');
+      setFormError('Google Sign-In no está disponible. Por favor, intenta más tarde.');
       return;
     }
     window.google.accounts.id.prompt((notification) => {
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-        alertError('Info', 'Por favor permite las ventanas emergentes para Google Sign-In.');
+        setFormError('Por favor permite las ventanas emergentes para continuar con Google.');
       }
     });
   }, []);
@@ -62,6 +65,7 @@ const V2Signup = () => {
   // Google Response Handler
   const handleGoogleResponse = useCallback(async (response) => {
     setLoading(true);
+    setFormError(null);
     try {
       const idToken = response.credential;
       // Decode and process Google token
@@ -89,8 +93,8 @@ const V2Signup = () => {
 
       history.replace('/onboarding');
     } catch (err) {
-      console.error('Google Signup error:', err);
-      alertError('Error', 'No se pudo registrar con Google');
+      console.error('Google Signup error', err?.response?.status ?? 'sin estado');
+      setFormError(getErrorMessage(err, 'No se pudo registrar con Google.'));
     } finally {
       setLoading(false);
     }
@@ -100,6 +104,7 @@ const V2Signup = () => {
   const handleSignup = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setFormError(null);
     try {
       const response = await UserService.createUser(formData);
       Auth.authenticateUser(response.data.token);
@@ -112,12 +117,12 @@ const V2Signup = () => {
       });
       history.push('/onboarding');
     } catch (err) {
-      console.error(err);
+      console.error('Error al registrarse', err?.response?.status ?? 'sin estado');
       // 409 = el correo ya existe (enarmapi#146 responde sin token)
       const errorMsg = err.response?.status === 409
         ? 'Ese correo ya está registrado'
-        : err.response?.data?.error || 'Error al registrarse';
-      alertError('Error!', errorMsg);
+        : getErrorMessage(err, 'No se pudo completar el registro. Intenta de nuevo.');
+      setFormError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -157,38 +162,64 @@ const V2Signup = () => {
   return (
     <main className='v2-app-container v2-page-centered'>
       <div className='v2-card v2-page-centered-content-wide'>
-        <div className='v2-mb-24'>
-          <div className='v2-icon-box-xl v2-icon-box-primary v2-mx-auto v2-mb-16'>
-            <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>app_registration</i>
+        <div className='v2-mb-16'>
+          <div className='v2-icon-box-lg v2-icon-box-primary v2-mx-auto v2-mb-12'>
+            <i className='material-icons' style={{ fontSize: '32px' }} aria-hidden='true'>app_registration</i>
           </div>
-          <h1 className='v2-headline-medium v2-text-primary'>Crear Cuenta</h1>
-          <p className='v2-body-large v2-opacity-70'>Únete a la comunidad de médicos de élite</p>
+          <h1 className='v2-headline-medium v2-text-primary v2-m-0'>Crear Cuenta</h1>
+          <p className='v2-body-medium v2-opacity-70 v2-mt-4 v2-mb-0'>Únete a la comunidad de médicos de élite</p>
         </div>
 
         {/* Social Signup Buttons */}
-        <div className='v2-flex-col v2-gap-12 v2-mb-24'>
+        <div className='v2-flex-col v2-gap-12 v2-mb-16'>
           <GoogleSocialButton onClick={handleGoogleSignup} />
         </div>
 
-        <div className='v2-divider v2-mb-24'>
+        <div className='v2-divider v2-mb-16'>
           <span className='v2-label-medium v2-text-outline v2-text-uppercase'>o</span>
         </div>
 
         <form onSubmit={handleSignup} className='v2-flex-col v2-gap-16 v2-text-left'>
-          <div className='v2-input-outlined'>
-            <label htmlFor='name'>Nombre Completo</label>
-            <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>person</i>
-            <input
-              id='name'
-              type='text'
-              name='name'
-              placeholder='Dr. García'
-              value={formData.name}
-              onChange={handleChange}
-              required
-              aria-required='true'
-              className='v2-input-with-prefix'
+          {formError && (
+            <V2AlertBanner
+              variant='error'
+              message={formError}
+              onDismiss={() => setFormError(null)}
             />
+          )}
+
+          <div className='v2-auth-form-row'>
+            <div className='v2-input-outlined'>
+              <label htmlFor='name'>Nombre Completo</label>
+              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>person</i>
+              <input
+                id='name'
+                type='text'
+                name='name'
+                placeholder='Dr. García'
+                value={formData.name}
+                onChange={handleChange}
+                required
+                aria-required='true'
+                className='v2-input-with-prefix'
+              />
+            </div>
+
+            <div className='v2-input-outlined'>
+              <label htmlFor='username'>Nombre de Usuario</label>
+              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>badge</i>
+              <input
+                id='username'
+                type='text'
+                name='username'
+                placeholder='drgarcia'
+                value={formData.username}
+                onChange={handleChange}
+                required
+                aria-required='true'
+                className='v2-input-with-prefix'
+              />
+            </div>
           </div>
 
           <div className='v2-input-outlined'>
@@ -200,22 +231,6 @@ const V2Signup = () => {
               name='email'
               placeholder='doctor@medical.com'
               value={formData.email}
-              onChange={handleChange}
-              required
-              aria-required='true'
-              className='v2-input-with-prefix'
-            />
-          </div>
-
-          <div className='v2-input-outlined'>
-            <label htmlFor='username'>Nombre de Usuario</label>
-            <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>badge</i>
-            <input
-              id='username'
-              type='text'
-              name='username'
-              placeholder='drgarcia'
-              value={formData.username}
               onChange={handleChange}
               required
               aria-required='true'
@@ -248,7 +263,7 @@ const V2Signup = () => {
             </button>
           </div>
 
-          <button type='submit' className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-8' disabled={loading}>
+          <button type='submit' className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-4' disabled={loading}>
             {loading ? (
               <span className='v2-flex-align-center v2-gap-12'>
                 <V2Spinner size='small' />
@@ -263,9 +278,9 @@ const V2Signup = () => {
           </button>
         </form>
 
-        <div className='v2-mt-32 v2-border-top v2-pt-24'>
-          <p className='v2-body-medium'>
-            ¿Ya tienes una cuenta?{' '}
+        <div className='v2-mt-20 v2-border-top v2-pt-16'>
+          <p className='v2-body-medium v2-m-0'>
+            ¿Ya tienes cuenta?{' '}
             <Link to='/login' className='v2-text-primary v2-text-decoration-none v2-text-bold'>
               Inicia sesión
             </Link>

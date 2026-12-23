@@ -1,44 +1,51 @@
-import { vi, describe, beforeEach, it, expect } from "vitest";
-import Swal from 'sweetalert2/dist/sweetalert2.js';
-import { alertSuccess, alertError } from './AlertService';
+import { vi, describe, beforeEach, it, expect } from 'vitest';
+import { alertSuccess, alertError, confirmDialog } from './AlertService';
+import * as feedbackBus from '../v2/services/feedbackBus';
 
-vi.mock('sweetalert2/dist/sweetalert2.js', () => ({
-  default: {
-    fire: vi.fn(),
-  }
+vi.mock('../v2/services/feedbackBus', () => ({
+  showSnackbar: vi.fn(),
+  confirmAction: vi.fn(),
 }));
 
 describe('AlertService', () => {
   beforeEach(() => {
-    // Clear any previous calls to Swal.fire
     vi.clearAllMocks();
   });
 
   describe('alertSuccess', () => {
-    it('should call Swal.fire with success type and given title/text', () => {
-      const title = 'Success!';
-      const text = 'Operation completed successfully.';
-      alertSuccess(title, text);
-      expect(Swal.fire).toHaveBeenCalledTimes(1);
-      expect(Swal.fire).toHaveBeenCalledWith({
-        icon: 'success',
-        title: title,
-        text: text,
-      });
+    it('shows a non-blocking success snackbar', async () => {
+      const result = await alertSuccess('Success!', 'Operation completed successfully.');
+      expect(feedbackBus.showSnackbar).toHaveBeenCalledWith(
+        'Success!: Operation completed successfully.',
+        { variant: 'success' }
+      );
+      expect(result).toEqual({ isConfirmed: true });
     });
   });
 
   describe('alertError', () => {
-    it('should call Swal.fire with error type and given title/text', () => {
-      const title = 'Error!';
-      const text = 'An error occurred.';
-      alertError(title, text);
-      expect(Swal.fire).toHaveBeenCalledTimes(1);
-      expect(Swal.fire).toHaveBeenCalledWith({
-        icon: 'error',
-        title: title,
-        text: text,
+    it('shows a non-blocking error snackbar', async () => {
+      const result = await alertError('Error!', 'An error occurred.');
+      expect(feedbackBus.showSnackbar).toHaveBeenCalledWith(
+        'Error!: An error occurred.',
+        { variant: 'error' }
+      );
+      expect(result).toEqual({ isConfirmed: true });
+    });
+  });
+
+  describe('confirmDialog', () => {
+    it('delegates to theme-aware confirmAction', async () => {
+      feedbackBus.confirmAction.mockResolvedValue(true);
+      const confirmed = await confirmDialog('Eliminar', '¿Seguro?');
+      expect(feedbackBus.confirmAction).toHaveBeenCalledWith({
+        title: 'Eliminar',
+        text: '¿Seguro?',
+        confirmText: 'Sí, continuar',
+        cancelText: 'Cancelar',
+        destructive: true,
       });
+      expect(confirmed).toBe(true);
     });
   });
 });

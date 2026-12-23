@@ -1,9 +1,38 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Link, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import V2Spinner from '../components/V2Spinner';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import '../styles/v2-theme.css';
+
+const STUDY_MODES = [
+    {
+        id: 'aprendizaje',
+        icon: 'menu_book',
+        title: 'Aprendizaje (Con retroalimentación)',
+        description: 'Explicaciones inmediatas y perla médica al responder',
+    },
+    {
+        id: 'simulacro',
+        icon: 'timer',
+        title: 'Simulacro (Con tiempo)',
+        description: 'Cronómetro activo y retroalimentación al finalizar',
+    },
+];
+
+const parseSpecialtyParam = (search) => {
+    const raw = new URLSearchParams(search).get('especialidad');
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    return /^\d+$/.test(trimmed) ? trimmed : null;
+};
+
+const parseStudyModeParam = (search) => {
+    const raw = new URLSearchParams(search).get('modo');
+    if (!raw) return null;
+    const normalized = raw.trim().toLowerCase();
+    return normalized === 'aprendizaje' || normalized === 'simulacro' ? normalized : null;
+};
 
 const PRACTICE_ALTERNATIVES = [
     {
@@ -104,9 +133,16 @@ const CasesErrorState = ({ onRetry }) => (
 
 const V2PracticaLanding = () => {
     const history = useHistory();
+    const location = useLocation();
+    const requestedSpecialtyId = useMemo(() => parseSpecialtyParam(location.search), [location.search]);
+    const requestedMode = useMemo(() => parseStudyModeParam(location.search), [location.search]);
     const [selectedCategoryId, setSelectedCategoryId] = useState(null);
+    const [studyMode, setStudyMode] = useState(() => requestedMode || 'aprendizaje');
+    const [handoffSpecialtyName, setHandoffSpecialtyName] = useState(null);
     const [casesState, setCasesState] = useState({ loading: true, error: false, hasPublishedCases: false });
+    const appliedSearchRef = useRef(null);
     const {
+        allSpecialties,
         visibleSpecialties: categories,
         mySpecialties,
         loading: categoriesLoading,
@@ -114,9 +150,40 @@ const V2PracticaLanding = () => {
         retry: retryCategories,
         usingFallback,
         showAll,
+        setShowAll,
         showAllToggleVisible,
         toggleShowAll,
     } = useMySpecialties();
+
+    useEffect(() => {
+        if (requestedMode) {
+            setStudyMode(requestedMode);
+        }
+    }, [requestedMode]);
+
+    useEffect(() => {
+        if (!requestedSpecialtyId) {
+            setHandoffSpecialtyName(null);
+            appliedSearchRef.current = location.search;
+            return;
+        }
+        if (allSpecialties.length === 0) return;
+        if (appliedSearchRef.current === location.search) return;
+
+        appliedSearchRef.current = location.search;
+        const matched = allSpecialties.find((cat) => String(cat.id) === requestedSpecialtyId);
+        if (!matched) {
+            setHandoffSpecialtyName(null);
+            return;
+        }
+
+        setSelectedCategoryId(matched.id);
+        setHandoffSpecialtyName(matched.name);
+
+        if (!usingFallback && !mySpecialties.some((cat) => String(cat.id) === String(matched.id))) {
+            setShowAll(true);
+        }
+    }, [location.search, requestedSpecialtyId, allSpecialties, mySpecialties, usingFallback, setShowAll]);
 
     const loadClinicalCases = useCallback(async () => {
         setCasesState({ loading: true, error: false, hasPublishedCases: false });
@@ -147,8 +214,19 @@ const V2PracticaLanding = () => {
 
     const handleStart = () => {
         const visibleSelection = categories.find((category) => String(category.id) === String(selectedCategoryId));
-        const query = visibleSelection ? `?category_id=${encodeURIComponent(visibleSelection.id)}` : '';
-        history.push(`/caso/random${query}`);
+        const params = new URLSearchParams();
+        if (visibleSelection) {
+            params.set('category_id', String(visibleSelection.id));
+        }
+        params.set('modo', studyMode);
+        history.push(`/caso/random?${params.toString()}`);
+    };
+
+    const handleChangeSpecialty = () => {
+        const listEl = document.getElementById('practica-specialties-list');
+        if (listEl && typeof listEl.scrollIntoView === 'function') {
+            listEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
     };
 
     const renderContent = () => {
@@ -168,9 +246,33 @@ const V2PracticaLanding = () => {
         }
         return (
             <>
+                {handoffSpecialtyName && (
+                    <div
+                        className='v2-card-tonal v2-flex v2-flex-wrap v2-flex-justify-between v2-flex-align-center v2-gap-12 v2-mb-24 v2-practica-handoff'
+                        role='status'
+                    >
+                        <div className='v2-practica-handoff-copy'>
+                            <i className='material-icons v2-text-primary' style={{ fontSize: '20px' }} aria-hidden='true'>auto_awesome</i>
+                            <span className='v2-label-large'>
+                                {location.state?.from === 'errores'
+                                    ? 'Especialidad preseleccionada desde Revisión de Errores: '
+                                    : 'Especialidad preseleccionada: '}
+                                <strong>{handoffSpecialtyName}</strong>
+                            </span>
+                        </div>
+                        <button
+                            type='button'
+                            className='v2-btn-ghost v2-label-large v2-text-primary'
+                            onClick={handleChangeSpecialty}
+                        >
+                            Cambiar
+                        </button>
+                    </div>
+                )}
+
                 <div className='v2-grid-auto-fit v2-gap-24'>
-                    <section className='v2-card v2-specialties-grid'>
-                        <h2 className='v2-title-large v2-mb-24'>Selecciona Especialidad</h2>
+                    <section className='v2-card'>
+                        <h2 className='v2-title-large v2-mb-16'>Selecciona Especialidad</h2>
                         <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-16'>
                             {usingFallback && (
                                 <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
@@ -203,7 +305,7 @@ const V2PracticaLanding = () => {
                         ) : (
                             <div id='practica-specialties-list' className='v2-grid-auto-fit-sm v2-gap-16'>
                                 {categories.map((spec) => {
-                                    const active = selectedCategoryId === spec.id;
+                                    const active = String(selectedCategoryId) === String(spec.id);
                                     return (
                                         <button
                                             key={spec.id}
@@ -213,8 +315,11 @@ const V2PracticaLanding = () => {
                                             aria-pressed={active}
                                             onClick={() => setSelectedCategoryId(spec.id)}
                                         >
-                                            <i className='material-icons v2-text-primary'>medical_services</i>
-                                            <span className='v2-body-large'>{spec.name}</span>
+                                            <i className='material-icons v2-text-primary' aria-hidden='true'>medical_services</i>
+                                            <span className='v2-body-large v2-flex-1'>{spec.name}</span>
+                                            {active && (
+                                                <i className='material-icons v2-text-primary' style={{ fontSize: '20px' }} aria-hidden='true'>check_circle</i>
+                                            )}
                                         </button>
                                     );
                                 })}
@@ -224,26 +329,41 @@ const V2PracticaLanding = () => {
 
                     <section className='v2-card'>
                         <h2 className='v2-title-large v2-mb-24'>Modo de Estudio</h2>
-                        <div className='v2-flex-col v2-gap-12'>
-                            <div className='v2-card-tonal v2-bg-primary v2-flex-align-center v2-gap-12' style={{ padding: '12px' }}>
-                                <i className='material-icons'>timer</i>
-                                <span>Simulacro (Con tiempo)</span>
-                            </div>
-                            <div className='v2-card-tonal v2-flex-align-center v2-gap-12' style={{ padding: '12px' }}>
-                                <i className='material-icons'>menu_book</i>
-                                <span>Aprendizaje (Con retroalimentación)</span>
-                            </div>
+                        <div className='v2-flex-col v2-gap-12' role='group' aria-label='Modo de Estudio'>
+                            {STUDY_MODES.map((mode) => {
+                                const active = studyMode === mode.id;
+                                return (
+                                    <button
+                                        key={mode.id}
+                                        type='button'
+                                        className={`v2-btn-selectable v2-flex-align-center v2-gap-12 ${active ? 'v2-selected' : ''}`}
+                                        style={{ width: '100%', padding: '16px', textAlign: 'left', justifyContent: 'flex-start' }}
+                                        aria-pressed={active}
+                                        onClick={() => setStudyMode(mode.id)}
+                                    >
+                                        <i className='material-icons' aria-hidden='true'>{mode.icon}</i>
+                                        <div className='v2-flex-col v2-flex-1' style={{ gap: '2px' }}>
+                                            <span className='v2-title-small v2-text-semibold'>{mode.title}</span>
+                                            <span className='v2-body-small v2-opacity-80'>{mode.description}</span>
+                                        </div>
+                                        {active && (
+                                            <i className='material-icons' style={{ fontSize: '20px' }} aria-hidden='true'>check_circle</i>
+                                        )}
+                                    </button>
+                                );
+                            })}
                         </div>
                     </section>
                 </div>
 
-                <div className='v2-mt-32 v2-text-right'>
+                <div className='v2-mt-32 v2-flex' style={{ justifyContent: 'flex-end' }}>
                     <button
-                        className='v2-fab v2-bg-primary'
-                        style={{ width: 'auto', padding: '0 48px', height: '56px', borderRadius: '16px' }}
+                        type='button'
+                        className='v2-btn-filled v2-btn-h-56'
+                        style={{ padding: '0 40px' }}
                         onClick={handleStart}
                     >
-                        Comenzar <i className='material-icons' style={{ marginLeft: '8px' }}>play_arrow</i>
+                        Comenzar <i className='material-icons' style={{ marginLeft: '8px' }} aria-hidden='true'>play_arrow</i>
                     </button>
                 </div>
             </>

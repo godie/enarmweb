@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useHistory } from 'react-router-dom';
+import { Link, useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
@@ -54,7 +54,7 @@ const V2Onboarding = () => {
         [categories, specialtySearch]
     );
 
-    const handleFinish = async () => {
+    const handleFinish = async (destination = 'practice') => {
         const user = Auth.getUserInfo();
         if (!user?.id) {
             setSubmitError('No hay una sesión activa para guardar tus preferencias.');
@@ -64,15 +64,23 @@ const V2Onboarding = () => {
         setSubmitError(null);
         try {
             const existing = normalizePreferences(user.preferences);
+            const priorityCategoryId = selectedSpecs[0] ?? null;
             const updatedPreferences = {
                 ...existing,
-                priority_category_id: selectedSpecs[0] ?? null,
+                priority_category_id: priorityCategoryId,
                 exam_year: selectedYear,
                 specialties: selectedSpecs,
             };
             await UserService.updateUser(user.id, { preferences: updatedPreferences });
             Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
-            history.push('/dashboard');
+            if (destination === 'practice') {
+                const query = priorityCategoryId != null
+                    ? `?category_id=${encodeURIComponent(priorityCategoryId)}`
+                    : '';
+                history.push(`/caso/random${query}`);
+            } else {
+                history.push('/dashboard');
+            }
         } catch (err) {
             console.error('Error saving onboarding preferences:', err);
             setSubmitError('No se pudieron guardar tus preferencias. Intenta de nuevo.');
@@ -146,13 +154,19 @@ const V2Onboarding = () => {
                         </>
                     )}
                     <button
+                        type='button'
                         className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-48'
                         disabled={selectedSpecs.length === 0 || categoriesLoading || categories.length === 0}
                         onClick={() => setStep(2)}
                     >
                         Continuar
-                        <i className='material-icons'>arrow_forward</i>
+                        <i className='material-icons' aria-hidden='true'>arrow_forward</i>
                     </button>
+                    <div className='v2-mt-16'>
+                        <Link to='/dashboard' className='v2-btn-ghost v2-label-large v2-text-decoration-none'>
+                            Saltar por ahora
+                        </Link>
+                    </div>
                 </section>
             )}
 
@@ -167,8 +181,7 @@ const V2Onboarding = () => {
                                 type='button'
                                 onClick={() => setSelectedYear(y)}
                                 aria-pressed={selectedYear === y}
-                                className={`v2-btn-selectable v2-flex-center v2-text-bold ${selectedYear === y ? 'v2-selected' : ''}`}
-                                style={{ width: '100px', height: '100px', borderRadius: '50%', fontSize: '20px' }}
+                                className={`v2-btn-selectable v2-flex-center v2-text-bold v2-onboarding-year-btn ${selectedYear === y ? 'v2-selected' : ''}`}
                             >
                                 {y}
                             </button>
@@ -180,19 +193,36 @@ const V2Onboarding = () => {
                         </div>
                     )}
                     <button
+                        type='button'
                         className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-48'
                         disabled={!selectedYear || saving}
-                        onClick={handleFinish}
+                        onClick={() => handleFinish('practice')}
                     >
-                        {saving ? 'Guardando...' : '¡Empezar ahora!'}
-                        <i className='material-icons'>rocket_launch</i>
+                        {saving ? 'Guardando...' : 'Practicar primer caso'}
+                        <i className='material-icons' aria-hidden='true'>play_arrow</i>
                     </button>
                     <button
+                        type='button'
                         className='v2-btn-tonal v2-btn-full v2-btn-h-56 v2-mt-16'
-                        onClick={() => setStep(1)}
+                        disabled={!selectedYear || saving}
+                        onClick={() => handleFinish('dashboard')}
                     >
-                        Atrás
+                        Ir al inicio
+                        <i className='material-icons' aria-hidden='true'>home</i>
                     </button>
+                    <div className='v2-flex v2-flex-justify-between v2-flex-align-center v2-mt-16'>
+                        <button
+                            type='button'
+                            className='v2-btn-ghost v2-label-large'
+                            onClick={() => setStep(1)}
+                        >
+                            <i className='material-icons' aria-hidden='true'>arrow_back</i>
+                            Atrás
+                        </button>
+                        <Link to='/dashboard' className='v2-btn-ghost v2-label-large v2-text-decoration-none'>
+                            Saltar por ahora
+                        </Link>
+                    </div>
                 </section>
             )}
         </div>

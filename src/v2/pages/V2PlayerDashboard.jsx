@@ -161,7 +161,7 @@ const V2PlayerDashboard = () => {
           <h2 className='v2-title-large'>Tu Progreso</h2>
           
           <div className='v2-card-outlined v2-flex-align-center v2-gap-16 v2-p-20'>
-            <div className='v2-icon-box-lg v2-icon-box-primary' style={{ color: getAccuracyColor(stats.accuracy) }}>
+            <div className='v2-icon-box v2-icon-box-lg v2-icon-box-primary' style={{ color: getAccuracyColor(stats.accuracy) }}>
               <i className='material-icons' style={{ fontSize: '28px' }} aria-hidden='true'>track_changes</i>
             </div>
             <div className='v2-flex-1'>

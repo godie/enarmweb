@@ -60,6 +60,11 @@ describe('V2PlayerDashboard', () => {
     expect(screen.getByText('Preguntas')).toBeDefined();
     expect(screen.getByText('12')).toBeDefined();
     expect(screen.getByText('150 XP')).toBeDefined();
+    const precisionIcon = screen.getByText('Precisión Global')
+      .closest('.v2-card-outlined')
+      .querySelector('.v2-icon-box-lg');
+    expect(precisionIcon.className).toContain('v2-icon-box');
+    expect(precisionIcon.querySelector('.material-icons').textContent).toBe('track_changes');
   });
 
   it('loads achievements for the current user, not the global catalog', async () => {

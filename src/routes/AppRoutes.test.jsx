@@ -1,7 +1,8 @@
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route } from 'react-router-dom';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import { MemoryRouter, Router, Route } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import AppRoutes from './AppRoutes';
 
 // --- Mock Control Variables ---
@@ -100,8 +101,11 @@ vi.mock('../components/Logout', () => ({
 // --- Mock Route Guards ---
 vi.mock('./PrivateRoute', () => ({
   default: (props) => {
-    const { component, ...rest } = props;
+    const { component, render: renderProp, children, ...rest } = props;
     if (mockIsAuthenticated) {
+      if (typeof renderProp === 'function') return renderProp(rest);
+      if (typeof children === 'function') return children(rest);
+      if (children) return children;
       return mockRenderComponentOrElement(component, rest);
     }
     return <div data-testid="private-route-redirect">Redirected by PrivateRoute</div>;
@@ -110,8 +114,11 @@ vi.mock('./PrivateRoute', () => ({
 
 vi.mock('../components/PlayerRoute', () => ({
   default: (props) => {
-    const { component, ...rest } = props;
+    const { component, render: renderProp, children, ...rest } = props;
     if (mockIsAuthenticated) {
+      if (typeof renderProp === 'function') return renderProp(rest);
+      if (typeof children === 'function') return children(rest);
+      if (children) return children;
       return mockRenderComponentOrElement(component, rest);
     }
     return <div data-testid="player-route-redirect">Redirected by PlayerRoute</div>;
@@ -179,6 +186,7 @@ describe('AppRoutes', () => {
 
     delete window.location;
     window.location = { reload: vi.fn(), assign: vi.fn(), replace: vi.fn(), href: '' };
+    window.scrollTo = vi.fn();
   });
 
   afterEach(() => {});
@@ -473,5 +481,90 @@ describe('AppRoutes', () => {
     mockIsAuthenticated = false;
     renderWithRouter(['/some/unknown/route']);
     await waitFor(() => expect(screen.getByTestId('v2-landing-mock')).toBeInTheDocument());
+  });
+
+  // ── Route scroll reset ──
+  describe('RouteScrollReset', () => {
+    it('calls window.scrollTo(0, 0) on mount and whenever pathname changes', async () => {
+      const history = createMemoryHistory({ initialEntries: ['/dashboard'] });
+      render(
+        <Router history={history}>
+          <AppRoutes />
+        </Router>
+      );
+
+      await waitFor(() => expect(screen.getByTestId('v2-dashboard-mock')).toBeInTheDocument());
+      expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+      const initialCalls = window.scrollTo.mock.calls.length;
+
+      act(() => {
+        history.push('/perfil');
+      });
+
+      await waitFor(() => expect(screen.getByTestId('v2-profile-mock')).toBeInTheDocument());
+      expect(window.scrollTo).toHaveBeenCalledTimes(initialCalls + 1);
+      expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0);
+    });
+  });
+
+  // ── Protected Route Stability ──
+  describe('Protected Route Stability', () => {
+    it('does not remount wrapped components across parent re-renders when using PlayerRoute and PrivateRoute with render', async () => {
+      const { default: RealPlayerRoute } = await vi.importActual('../components/PlayerRoute');
+      const { default: RealPrivateRoute } = await vi.importActual('./PrivateRoute');
+      const { default: AuthMock } = await import('../modules/Auth');
+      vi.mocked(AuthMock.isPlayerAuthenticated).mockReturnValue(true);
+      vi.mocked(AuthMock.isUserAuthenticated).mockReturnValue(true);
+      vi.mocked(AuthMock.isAdmin).mockReturnValue(true);
+
+      const playerMounts = vi.fn();
+      const adminMounts = vi.fn();
+
+      const StablePlayerChild = () => {
+        React.useEffect(() => {
+          playerMounts();
+        }, []);
+        return <div data-testid="stable-player-child">Player</div>;
+      };
+
+      const StableAdminChild = () => {
+        React.useEffect(() => {
+          adminMounts();
+        }, []);
+        return <div data-testid="stable-admin-child">Admin</div>;
+      };
+
+      const playerHistory = createMemoryHistory({ initialEntries: ['/dashboard'] });
+      const { rerender: rerenderPlayer } = render(
+        <Router history={playerHistory}>
+          <RealPlayerRoute path="/dashboard" render={() => <StablePlayerChild />} />
+        </Router>
+      );
+      expect(screen.getByTestId('stable-player-child')).toBeInTheDocument();
+      expect(playerMounts).toHaveBeenCalledTimes(1);
+
+      rerenderPlayer(
+        <Router history={playerHistory}>
+          <RealPlayerRoute path="/dashboard" render={() => <StablePlayerChild />} />
+        </Router>
+      );
+      expect(playerMounts).toHaveBeenCalledTimes(1);
+
+      const adminHistory = createMemoryHistory({ initialEntries: ['/admin'] });
+      const { rerender: rerenderAdmin } = render(
+        <Router history={adminHistory}>
+          <RealPrivateRoute path="/admin" render={() => <StableAdminChild />} />
+        </Router>
+      );
+      expect(screen.getByTestId('stable-admin-child')).toBeInTheDocument();
+      expect(adminMounts).toHaveBeenCalledTimes(1);
+
+      rerenderAdmin(
+        <Router history={adminHistory}>
+          <RealPrivateRoute path="/admin" render={() => <StableAdminChild />} />
+        </Router>
+      );
+      expect(adminMounts).toHaveBeenCalledTimes(1);
+    });
   });
 });

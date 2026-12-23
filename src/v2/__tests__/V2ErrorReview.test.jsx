@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2ErrorReview from '../pages/V2ErrorReview';
 import ExamService from '../../services/ExamService';
 
@@ -106,5 +107,47 @@ describe('V2ErrorReview', () => {
     await screen.findByText('Angina Inestable');
     expect(screen.getByText('Volver al Inicio')).toBeDefined();
     expect(screen.getByText('Actualizar')).toBeDefined();
+  });
+
+  it('passes weakest specialty query param when clicking Practicar Especialidad Débil', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/errores'] });
+    render(
+      <Router history={history}>
+        <V2ErrorReview />
+      </Router>
+    );
+
+    await screen.findByText('Angina Inestable');
+    fireEvent.click(screen.getByRole('button', { name: /Practicar Especialidad Débil/i }));
+
+    expect(history.location.pathname).toBe('/practica');
+    expect(history.location.search).toBe('?especialidad=1');
+    expect(history.location.state).toEqual({ from: 'errores' });
+  });
+
+  it('allows clicking any specialty progress row to practice that specialty', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/errores'] });
+    render(
+      <Router history={history}>
+        <V2ErrorReview />
+      </Router>
+    );
+
+    await screen.findByText('Angina Inestable');
+    fireEvent.click(screen.getByRole('button', { name: /Practicar Pediatría/i }));
+
+    expect(history.location.pathname).toBe('/practica');
+    expect(history.location.search).toBe('?especialidad=2');
+    expect(history.location.state).toEqual({ from: 'errores' });
+  });
+
+  it('uses semantic CSS tokens for specialty progress bars instead of hardcoded hex', async () => {
+    renderPage();
+    await screen.findByText('Angina Inestable');
+    const bars = document.querySelectorAll('#error-weaknesses-list .v2-linear-progress-bar');
+    expect(bars.length).toBeGreaterThan(0);
+    bars.forEach((bar) => {
+      expect(bar.style.backgroundColor).toMatch(/^var\(--v2-specialty-/);
+    });
   });
 });

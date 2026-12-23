@@ -2,13 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Switch } from 'react-router-dom';
 import V2Profile from './V2Profile';
+import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import Auth from '../../modules/Auth';
-import Util from '../../commons/Util';
 import ExamService from '../../services/ExamService';
 import UserService from '../../services/UserService';
 
 vi.mock('../../modules/Auth');
-vi.mock('../../commons/Util');
 vi.mock('../../services/ExamService', () => ({
   default: { loadCategories: vi.fn() },
 }));
@@ -29,7 +28,9 @@ const mockCategories = [
 
 const renderPage = () => render(
   <MemoryRouter>
-    <V2Profile />
+    <V2FeedbackProvider>
+      <V2Profile />
+    </V2FeedbackProvider>
   </MemoryRouter>
 );
 
@@ -94,11 +95,16 @@ describe('V2Profile', () => {
 
     const copyButtons = screen.getAllByLabelText('Copiar correo');
     expect(copyButtons.length).toBe(2);
+    copyButtons.forEach((btn) => {
+      expect(btn.className).toContain('v2-btn-icon-sm');
+      expect(btn.style.width).toBe('');
+      expect(btn.style.height).toBe('');
+    });
 
     fireEvent.click(copyButtons[0]);
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('test@doctor.com');
-    expect(Util.showToast).toHaveBeenCalledWith('Correo copiado al portapapeles');
+    expect(await screen.findByRole('status')).toHaveTextContent('Correo copiado al portapapeles');
     await waitFor(() => {});
   });
 

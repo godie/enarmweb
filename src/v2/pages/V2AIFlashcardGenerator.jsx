@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
+import { getErrorMessage } from '../utils/errorMessages';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
 
@@ -11,26 +13,35 @@ const V2AIFlashcardGenerator = () => {
     const [generating, setGenerating] = useState(false);
     const [suggestions, setSuggestions] = useState([]);
     const [notAvailable, setNotAvailable] = useState(false);
+    const [generateError, setGenerateError] = useState(null);
 
-    const handleGenerate = async (e) => {
-        e.preventDefault();
+    const generateSuggestions = async () => {
+        if (generating) return;
         setGenerating(true);
+        setGenerateError(null);
         try {
             // El backend guarda las flashcards (status "waiting_approval") y
             // devuelve las ya guardadas: no hay que volver a guardarlas aqui.
             const response = await AIService.generateFlashcards({ topic, count });
             setSuggestions(response.data || []);
         } catch (err) {
-            console.error("Error generating flashcards:", err);
+            console.error('Error generating flashcards:', err?.response?.status ?? 'sin estado');
             // 503 = el servicio de IA no esta configurado todavia.
             if (err.response?.status === 503) {
                 setNotAvailable(true);
             } else {
-                alert("Error al generar sugerencias. Por favor, intenta de nuevo.");
+                setGenerateError(
+                    getErrorMessage(err, 'Error al generar sugerencias. Por favor, intenta de nuevo.')
+                );
             }
         } finally {
             setGenerating(false);
         }
+    };
+
+    const handleGenerate = async (e) => {
+        e.preventDefault();
+        await generateSuggestions();
     };
 
     return (
@@ -53,10 +64,19 @@ const V2AIFlashcardGenerator = () => {
                     </button>
                 </V2UnderConstruction>
             ) : (
-            <div className='v2-grid v2-gap-32' style={{ gridTemplateColumns: suggestions.length > 0 ? '1fr 1.5fr' : '1fr' }}>
+            <div className={suggestions.length > 0 ? 'v2-split-grid-sidebar' : 'v2-grid v2-gap-32'}>
                 <section>
                     <form className="v2-card" onSubmit={handleGenerate}>
                         <h2 className='v2-title-large v2-mb-16'>Configuración</h2>
+                        {generateError && (
+                            <V2AlertBanner
+                                variant='error'
+                                message={generateError}
+                                onRetry={generateSuggestions}
+                                onDismiss={() => setGenerateError(null)}
+                                className='v2-mb-20'
+                            />
+                        )}
                         <div className='v2-mb-24'>
                             <label htmlFor='topic-input' className='v2-label-large v2-mb-8' style={{ display: 'block' }}>Tema o Concepto Médico</label>
                             <input

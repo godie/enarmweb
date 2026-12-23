@@ -1,90 +1,67 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import fs from 'node:fs';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Navi from './V2Navi';
 import Auth from '../../modules/Auth';
 
+const mockMatchMedia = (matches) => {
+  const listeners = new Set();
+  const mql = {
+    matches,
+    media: '(max-width: 767px)',
+    addEventListener: vi.fn((event, cb) => {
+      if (event === 'change') listeners.add(cb);
+    }),
+    removeEventListener: vi.fn((event, cb) => {
+      if (event === 'change') listeners.delete(cb);
+    }),
+    addListener: vi.fn((cb) => listeners.add(cb)),
+    removeListener: vi.fn((cb) => listeners.delete(cb)),
+    dispatchChange: (nextMatches) => {
+      mql.matches = nextMatches;
+      listeners.forEach((cb) => cb({ matches: nextMatches }));
+    },
+  };
+
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: vi.fn().mockReturnValue(mql),
+  });
+
+  return mql;
+};
+
 describe('V2Navi', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    mockMatchMedia(false);
   });
 
-  it('renders all navigation items for an admin', () => {
-    vi.spyOn(Auth, 'isAdmin').mockReturnValue(true);
+  it('renders the five core study tabs and Más trigger in fixed order', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    localStorage.setItem('v2_nav_frequency', JSON.stringify({ '/perfil': 99, '/mensajes': 50 }));
 
-    render(
-      <MemoryRouter>
+    const { container } = render(
+      <MemoryRouter initialEntries={['/dashboard']}>
         <V2Navi />
       </MemoryRouter>
     );
 
-    const navItems = [
-      "Inicio", "Práctica", "Simulacro", "Ranking", "Imágenes",
-      "Repaso", "Biblioteca", "Errores", "Contribuir", "Mis Casos",
-      "Mensajes", "Suscripción", "Cupones", "Admin", "Perfil"
-    ];
+    const railLabels = [...container.querySelectorAll('.v2-nav-items-container .v2-nav-label')]
+      .map((el) => el.textContent);
+    expect(railLabels).toEqual([
+      'Inicio', 'Práctica', 'Simulacro', 'Repaso', 'Errores', 'Más',
+    ]);
+    expect(screen.queryByText('Los items se ordenan según tu uso')).toBeNull();
 
-    navItems.forEach(item => {
-      expect(screen.getByText(item)).toBeDefined();
-    });
+    localStorage.removeItem('v2_nav_frequency');
   });
 
-  it('hides the Admin item for non-admin users', () => {
+  it('renders a distinct brand logo icon that links to dashboard and differs from Práctica', () => {
     vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
 
-    render(
-      <MemoryRouter>
-        <V2Navi />
-      </MemoryRouter>
-    );
-
-    expect(screen.queryByText('Admin')).toBeNull();
-    expect(screen.getByText('Perfil')).toBeDefined();
-  });
-
-  it('contains refactored CSS classes', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <V2Navi />
-      </MemoryRouter>
-    );
-
-    expect(container.querySelector('.v2-nav-rail')).toBeDefined();
-    expect(container.querySelector('.v2-nav-logo')).toBeDefined();
-    expect(container.querySelector('.v2-nav-items-container')).toBeDefined();
-    expect(container.querySelector('.v2-nav-footer')).toBeDefined();
-  });
-
-  it('toggles theme on button click', () => {
-    const setAttributeSpy = vi.spyOn(document.documentElement, 'setAttribute');
-    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => {
-      if (key === 'theme') return 'light';
-      return null;
-    });
-    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
-
-    render(
-      <MemoryRouter>
-        <V2Navi />
-      </MemoryRouter>
-    );
-
-    const themeButton = screen.getByLabelText('Cambiar a modo oscuro');
-    fireEvent.click(themeButton);
-
-    expect(setAttributeSpy).toHaveBeenCalledWith('theme', 'dark');
-    expect(setItemSpy).toHaveBeenCalledWith('theme', 'dark');
-
-    // Icon and label should update
-    expect(screen.getByLabelText('Cambiar a modo claro')).toBeDefined();
-    expect(screen.getByText('light_mode')).toBeDefined();
-
-    setAttributeSpy.mockRestore();
-    getItemSpy.mockRestore();
-    setItemSpy.mockRestore();
-  });
-
-  it('renders logo as a link to dashboard', () => {
     render(
       <MemoryRouter>
         <V2Navi />
@@ -93,11 +70,107 @@ describe('V2Navi', () => {
 
     const logoLink = screen.getByLabelText('Ir al inicio');
     expect(logoLink.getAttribute('href')).toBe('/dashboard');
+    expect(logoLink.querySelector('svg')).not.toBeNull();
+    expect(logoLink.textContent).not.toContain('medical_services');
+
+    const practicaLink = screen.getByRole('link', { name: 'Práctica' });
+    expect(practicaLink.querySelector('i')?.textContent).toBe('medical_services');
   });
 
-  it('keeps a fixed order independent of stored frequency and removes the frequency hint', () => {
+  it('gives every rail navigation link an accessible name', () => {
     vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
-    localStorage.setItem('v2_nav_frequency', JSON.stringify({ '/perfil': 99, '/mensajes': 50 }));
+    const { container } = render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const links = [...container.querySelectorAll('.v2-nav-items-container a.v2-nav-item')];
+    expect(links.map((link) => link.getAttribute('aria-label'))).toEqual([
+      'Inicio', 'Práctica', 'Simulacro', 'Repaso', 'Errores',
+    ]);
+  });
+
+  it('declares the Spanish-Mexico document language', () => {
+    const html = fs.readFileSync('index.html', 'utf8');
+    expect(html).toContain('<html lang="es-MX">');
+  });
+
+  it('keeps the closed drawer out of the DOM and accessibility tree', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(true);
+
+    render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Recursos')).toBeNull();
+    expect(screen.queryByText('Comunidad')).toBeNull();
+    expect(screen.queryByText('Cuenta')).toBeNull();
+    expect(screen.queryByText('Biblioteca')).toBeNull();
+    expect(screen.queryByText('Admin')).toBeNull();
+  });
+
+  it('opens grouped Recursos, Comunidad, and Cuenta sections with Pronto badge and Cerrar sesión', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+
+    render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    expect(dialog).toBeInTheDocument();
+
+    const recursos = within(dialog).getByRole('region', { name: 'Recursos' });
+    expect(within(recursos).getByRole('link', { name: 'Imágenes' })).toHaveAttribute('href', '/imagenes');
+    const bibliotecaLink = within(recursos).getByRole('link', { name: /Biblioteca/i });
+    expect(bibliotecaLink).toHaveAttribute('href', '/biblioteca');
+    expect(within(bibliotecaLink).getByText('Pronto')).toBeInTheDocument();
+
+    const comunidad = within(dialog).getByRole('region', { name: 'Comunidad' });
+    expect(within(comunidad).getByRole('link', { name: 'Ranking' })).toHaveAttribute('href', '/leaderboard');
+    expect(within(comunidad).getByRole('link', { name: 'Contribuir' })).toHaveAttribute('href', '/contribuir');
+    expect(within(comunidad).getByRole('link', { name: 'Mis Casos' })).toHaveAttribute('href', '/mis-contribuciones');
+    expect(within(comunidad).getByRole('link', { name: 'Mensajes' })).toHaveAttribute('href', '/mensajes');
+
+    const cuenta = within(dialog).getByRole('region', { name: 'Cuenta' });
+    expect(within(cuenta).getByRole('link', { name: 'Perfil' })).toHaveAttribute('href', '/perfil');
+    expect(within(cuenta).getByRole('link', { name: 'Suscripción' })).toHaveAttribute('href', '/suscripcion');
+    expect(within(cuenta).getByRole('link', { name: 'Cupones' })).toHaveAttribute('href', '/cupones');
+    expect(within(cuenta).queryByRole('link', { name: 'Admin' })).toBeNull();
+    expect(within(cuenta).getByRole('link', { name: 'Cerrar sesión' })).toHaveAttribute('href', '/logout');
+  });
+
+  it('shows Admin inside Cuenta only for admin users', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(true);
+
+    render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    const cuenta = within(dialog).getByRole('region', { name: 'Cuenta' });
+    expect(within(cuenta).getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
+  });
+
+  it('exposes direct Perfil, Cerrar sesión, and theme toggle actions in desktop rail footer', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    const setAttributeSpy = vi.spyOn(document.documentElement, 'setAttribute');
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => {
+      if (key === 'theme') return 'light';
+      return null;
+    });
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
 
     const { container } = render(
       <MemoryRouter>
@@ -105,20 +178,72 @@ describe('V2Navi', () => {
       </MemoryRouter>
     );
 
-    const railLabels = [...container.querySelectorAll('.v2-nav-items-container .v2-nav-label')]
-      .map((el) => el.textContent);
-    expect(railLabels).toEqual([
-      'Inicio', 'Práctica', 'Simulacro', 'Ranking', 'Imágenes', 'Repaso', 'Ver más',
-    ]);
+    const footer = container.querySelector('.v2-nav-footer');
+    expect(footer).not.toBeNull();
+    const perfilLink = within(footer).getByRole('link', { name: 'Perfil' });
+    expect(perfilLink).toHaveAttribute('href', '/perfil');
+    expect(perfilLink).toHaveAttribute('aria-label', 'Perfil');
+    expect(within(footer).getByRole('link', { name: 'Cerrar sesión' })).toHaveAttribute('href', '/logout');
 
-    const drawerLabels = [...container.querySelectorAll('.v2-nav-drawer-item .v2-label-large')]
-      .map((el) => el.textContent);
-    expect(drawerLabels).toEqual([
-      'Biblioteca', 'Errores', 'Contribuir', 'Mis Casos', 'Mensajes',
-      'Suscripción', 'Cupones', 'Perfil',
-    ]);
+    const themeButton = within(footer).getByLabelText('Cambiar a modo oscuro');
+    fireEvent.click(themeButton);
 
-    expect(screen.queryByText('Los items se ordenan según tu uso')).toBeNull();
-    localStorage.removeItem('v2_nav_frequency');
+    expect(setAttributeSpy).toHaveBeenCalledWith('theme', 'dark');
+    expect(setItemSpy).toHaveBeenCalledWith('theme', 'dark');
+    expect(within(footer).getByLabelText('Cambiar a modo claro')).toBeInTheDocument();
+    expect(within(footer).getByText('light_mode')).toBeInTheDocument();
+
+    setAttributeSpy.mockRestore();
+    getItemSpy.mockRestore();
+    setItemSpy.mockRestore();
+  });
+
+  it('restores focus to the Más trigger when the drawer closes via Escape or close button', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+
+    render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const moreButton = screen.getByRole('button', { name: 'Más opciones' });
+    fireEvent.click(moreButton);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(moreButton);
+
+    fireEvent.click(moreButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar menú' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(moreButton);
+  });
+
+  it('uses mobile bottom sheet at <= 767px without duplicating primary tabs', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    mockMatchMedia(true);
+
+    render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    expect(window.matchMedia).toHaveBeenCalledWith('(max-width: 767px)');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    expect(dialog).toHaveClass('v2-nav-bottom-sheet');
+
+    // Primary study tabs must not be duplicated inside the mobile sheet
+    ['Inicio', 'Práctica', 'Simulacro', 'Repaso', 'Errores'].forEach((label) => {
+      expect(within(dialog).queryByRole('link', { name: label })).toBeNull();
+    });
+
+    // Secondary items and Cerrar sesión are present
+    expect(within(dialog).getByRole('link', { name: 'Imágenes' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Cerrar sesión' })).toHaveAttribute('href', '/logout');
   });
 });

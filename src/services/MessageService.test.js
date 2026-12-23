@@ -1,25 +1,23 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import axios from 'axios';
+import BaseService from './BaseService';
 import MessageService from './MessageService';
 
 vi.mock('axios');
 
-vi.mock('./BaseService', () => ({
-  default: class {
-    static getURL(url) {
-      return `http://api.example.com/${url}`;
-    }
-
-    static getHeaders() {
-      return { headers: { Authorization: 'bearer test-token' }, params: {} };
-    }
-  },
-}));
-
 describe('MessageService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(BaseService, 'getURL').mockImplementation((url) => `http://api.example.com/${url}`);
+    vi.spyOn(BaseService, 'getHeaders').mockReturnValue({
+      headers: { Authorization: 'bearer test-token' },
+      params: {},
+    });
     axios.get.mockResolvedValue({ data: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('forwards pagination params for the conversation history', async () => {

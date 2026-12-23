@@ -7,17 +7,17 @@ import '../styles/v2-theme.css';
 
 const getSpecialtyColor = (specialty) => {
   const colors = {
-    'Cardiología': '#ba1a1a',
-    'Ginecología y Obstetricia': '#9c4247',
-    'Pediatría': '#456179',
-    'Neurología': '#7d5260',
-    'Endocrinología': '#5d6b4b',
-    'Medicina Interna': '#4a6360',
-    'Cirugía': '#7a5c58',
-    'Psiquiatría': '#63597c',
-    'General': '#6f7976',
+    'Cardiología': 'var(--v2-specialty-cardiology)',
+    'Ginecología y Obstetricia': 'var(--v2-specialty-obgyn)',
+    'Pediatría': 'var(--v2-specialty-pediatrics)',
+    'Neurología': 'var(--v2-specialty-neurology)',
+    'Endocrinología': 'var(--v2-specialty-endocrinology)',
+    'Medicina Interna': 'var(--v2-specialty-internal)',
+    'Cirugía': 'var(--v2-specialty-surgery)',
+    'Psiquiatría': 'var(--v2-specialty-psychiatry)',
+    'General': 'var(--v2-specialty-general)',
   };
-  return colors[specialty] || '#6f7976';
+  return colors[specialty] || 'var(--v2-specialty-general)';
 };
 
 const LoadingSkeleton = () => (
@@ -182,11 +182,10 @@ const QuestionCard = ({ error, isExpanded, onToggle }) => {
   );
 };
 
-const SpecialtyProgress = ({ specialty, maxCount, isMine }) => {
+const SpecialtyProgress = ({ specialty, maxCount, isMine, onSelect }) => {
   const percentage = (specialty.count / maxCount) * 100;
-
-  return (
-    <div className='v2-mb-16'>
+  const content = (
+    <>
       <div className='v2-flex-justify-between v2-mb-8'>
         <span className='v2-label-large'>
           {specialty.name}
@@ -202,6 +201,32 @@ const SpecialtyProgress = ({ specialty, maxCount, isMine }) => {
           style={{ width: `${percentage}%`, backgroundColor: specialty.color }}
         />
       </div>
+    </>
+  );
+
+  if (onSelect) {
+    return (
+      <button
+        type='button'
+        className='v2-mb-16 v2-btn-ghost'
+        onClick={onSelect}
+        aria-label={`Practicar ${specialty.name}`}
+        style={{
+          display: 'block',
+          width: '100%',
+          textAlign: 'left',
+          padding: '8px 10px',
+          borderRadius: '12px',
+        }}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div className='v2-mb-16'>
+      {content}
     </div>
   );
 };
@@ -282,8 +307,21 @@ const V2ErrorReview = () => {
     fetchFailedAnswers();
   };
 
-  const handlePracticeMore = () => {
+  const navigateToSpecialtyPractice = useCallback((specialty) => {
+    const rawId = rawSpecialtyId(specialty).trim();
+    if (rawId) {
+      history.push({
+        pathname: '/practica',
+        search: `?especialidad=${encodeURIComponent(rawId)}`,
+        state: { from: 'errores' },
+      });
+      return;
+    }
     history.push('/practica');
+  }, [history]);
+
+  const handlePracticeMore = () => {
+    navigateToSpecialtyPractice(stats.mostFailedSpecialty);
   };
 
   if (loading) {
@@ -332,14 +370,18 @@ const V2ErrorReview = () => {
             {displayedWeaknesses.length === 0 ? (
               <p className='v2-body-medium v2-opacity-70'>No hay debilidades por especialidad en el resumen.</p>
             ) : (
-              displayedWeaknesses.slice(0, 5).map((specialty) => (
-                <SpecialtyProgress
-                  key={specialty.id || specialty.name}
-                  specialty={specialty}
-                  maxCount={chartMax}
-                  isMine={hasPreferences && preferredIds.includes(rawSpecialtyId(specialty))}
-                />
-              ))
+              displayedWeaknesses.slice(0, 5).map((specialty) => {
+                const rawId = rawSpecialtyId(specialty).trim();
+                return (
+                  <SpecialtyProgress
+                    key={specialty.id || specialty.name}
+                    specialty={specialty}
+                    maxCount={chartMax}
+                    isMine={hasPreferences && preferredIds.includes(rawId)}
+                    onSelect={rawId ? () => navigateToSpecialtyPractice(specialty) : undefined}
+                  />
+                );
+              })
             )}
           </div>
         </section>

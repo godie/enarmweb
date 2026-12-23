@@ -128,7 +128,7 @@ describe('My specialties screens', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /Pediatria/i })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: /Comenzar/i }));
     const route = await screen.findByTestId('caso-route');
-    expect(route.textContent).toBe('/caso/random');
+    expect(route.textContent).toBe('/caso/random?modo=aprendizaje');
   });
 
   it('MockExamSetup clears hidden category/exam on collapse and exposes disclosure state', async () => {
@@ -235,7 +235,7 @@ describe('My specialties screens', () => {
     const year = new Date().getFullYear();
     fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
     fireEvent.click(screen.getByRole('button', { name: String(year) }));
-    fireEvent.click(screen.getByRole('button', { name: /Empezar ahora/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Practicar primer caso/i }));
     await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(7, {
       preferences: { specialties: [2, 3, 1], priority_category_id: 2, exam_year: year },
     }));

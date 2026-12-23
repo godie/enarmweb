@@ -13,7 +13,7 @@ const V2Landing = () => {
           </div>
 
           <h1 className='v2-display-large v2-text-bold' style={{ lineHeight: '1.1' }}>
-            Domina el ENARM con <span className="v2-text-primary">Tecnología MD3</span>
+            Domina el ENARM con <span className="v2-text-primary">Práctica Inteligente</span>
           </h1>
 
           <p className='v2-headline-medium v2-opacity-80' style={{ fontWeight: '400' }}>
@@ -37,11 +37,57 @@ const V2Landing = () => {
             background: 'radial-gradient(circle, var(--md-sys-color-primary-container) 0%, transparent 70%)',
             opacity: 0.5, borderRadius: '50%', filter: 'blur(40px)'
           }}></div>
-          <img
-            alt="Medical Dashboard"
-            style={{ width: '100%', height: 'auto', borderRadius: '40px', boxShadow: 'var(--v2-shadow-3)', position: 'relative' }}
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuB2ZqS-e18KwtrBn8FS1vFrxwReVjp2j78x6wDbv8S2VJSoLhhQ3QxLp0h9ztrdIUAeuvxHDZLFWtDqAq6lkllEtLPpbj-Kb3SU4ATYYmhWfvmozrr5PlHa1kl2Reu1wq54QAix59yum2Cb7P4eyFWOgeRKwHfpbZwPQLrP_cYlJAYNZuh2vftVLvYKKeSieEKpQH0c-Vy4RQcY6vsTlI8ypyYcS7-k1j828GIJi9YLTDSurqDgSJEfPptN8SADb_ofEwfC6e4tnio"
-          />
+          <div
+            role="img"
+            aria-label="Panel médico ENARM V2 con métricas de preparación y dominio por especialidad"
+            className="v2-landing-hero-preview"
+          >
+            <div className="v2-flex v2-justify-between v2-flex-align-center v2-gap-12">
+              <div className="v2-flex-align-center v2-gap-12">
+                <div className="v2-icon-box-md v2-icon-box-primary">
+                  <i className="material-icons" aria-hidden="true">medical_services</i>
+                </div>
+                <div>
+                  <div className="v2-label-large v2-text-bold">Panel ENARM V2</div>
+                  <div className="v2-label-small v2-opacity-70">Progreso clínico en tiempo real</div>
+                </div>
+              </div>
+              <span className="v2-badge v2-badge-primary">SM-2 Activo</span>
+            </div>
+
+            <div className="v2-landing-hero-metric-grid">
+              <div className="v2-card-tonal v2-p-16">
+                <div className="v2-label-small v2-opacity-70">Precisión Global</div>
+                <div className="v2-headline-medium v2-text-primary v2-mt-4">84.6%</div>
+              </div>
+              <div className="v2-card-tonal v2-p-16">
+                <div className="v2-label-small v2-opacity-70">Racha de Repaso</div>
+                <div className="v2-headline-medium v2-text-primary v2-mt-4">18 días</div>
+              </div>
+            </div>
+
+            <div className="v2-flex-col v2-gap-12">
+              {[
+                { label: 'Medicina Interna', pct: 88, color: 'var(--v2-specialty-internal)' },
+                { label: 'Pediatría', pct: 82, color: 'var(--v2-specialty-pediatrics)' },
+                { label: 'Cirugía', pct: 76, color: 'var(--v2-specialty-surgery)' },
+                { label: 'Gineco-Obstetricia', pct: 80, color: 'var(--v2-specialty-obgyn)' },
+              ].map((item) => (
+                <div key={item.label}>
+                  <div className="v2-flex v2-justify-between v2-mb-4">
+                    <span className="v2-label-medium">{item.label}</span>
+                    <span className="v2-label-medium v2-text-semibold" style={{ color: item.color }}>{item.pct}%</span>
+                  </div>
+                  <div className="v2-linear-progress">
+                    <div
+                      className="v2-linear-progress-bar"
+                      style={{ width: `${item.pct}%`, backgroundColor: item.color }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -51,16 +97,16 @@ const V2Landing = () => {
           <h2 className='v2-headline-medium v2-mb-40 v2-text-center'>Áreas Médicas de Especialización</h2>
           <div className='v2-landing-specialties-grid' style={{ gap: '24px' }}>
             {[
-              { name: 'Medicina Interna', icon: 'monitor_heart', color: '#0fa397' },
-              { name: 'Pediatría', icon: 'child_care', color: '#4a6360' },
-              { name: 'Cirugía', icon: 'content_cut', color: '#456179' },
-              { name: 'Gineco-Obstetricia', icon: 'pregnant_woman', color: '#ba1a1a' }
+              { name: 'Medicina Interna', icon: 'monitor_heart', color: 'var(--v2-specialty-internal)' },
+              { name: 'Pediatría', icon: 'child_care', color: 'var(--v2-specialty-pediatrics)' },
+              { name: 'Cirugía', icon: 'content_cut', color: 'var(--v2-specialty-surgery)' },
+              { name: 'Gineco-Obstetricia', icon: 'pregnant_woman', color: 'var(--v2-specialty-obgyn)' }
             ].map((spec) => (
               <div key={spec.name} className='v2-card v2-text-center' style={{ padding: '32px', display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center' }}>
-                <div style={{
-                  width: '64px', height: '64px', borderRadius: '20px',
-                  backgroundColor: `${spec.color}15`, color: spec.color,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center'
+                <div className='v2-icon-box-xl' style={{
+                  borderRadius: '20px',
+                  backgroundColor: `color-mix(in srgb, ${spec.color} 15%, transparent)`,
+                  color: spec.color
                 }}>
                   <i className="material-icons" style={{ fontSize: '32px' }}>{spec.icon}</i>
                 </div>
@@ -94,7 +140,7 @@ const V2Landing = () => {
           <div style={{ maxWidth: '400px' }}>
             <div className='v2-flex-align-center v2-gap-12 v2-mb-24'>
               <i className="material-icons" style={{ color: 'var(--md-sys-color-primary)', fontSize: '32px' }}>medical_services</i>
-              <span className="v2-headline-medium" style={{ color: 'var(--md-sys-color-background)', fontWeight: 'bold' }}>ENARM V2</span>
+              <span className="v2-headline-medium" style={{ color: 'var(--md-sys-color-background)', fontWeight: 'bold' }}>ENARM</span>
             </div>
             <p className='v2-body-large v2-opacity-60'>
               La evolución en educación médica continua. Desarrollada por y para médicos especialistas.

@@ -1,6 +1,5 @@
-import { useEffect, useRef, Children } from 'react';
+import { useRef, Children } from 'react';
 import { Link } from 'react-router-dom';
-import { Tooltip, FloatingActionButton } from '@materializecss/materialize';
 import CustomPreloader from './CustomPreloader';
 
 const CustomButton = ({
@@ -31,51 +30,6 @@ const CustomButton = ({
   const fabRef = useRef(null);
   const fabButtonRef = useRef(null);
 
-
-  // Tooltip initialization
-  useEffect(() => {
-    let tooltipInstance = null;
-    if (tooltip && elementRef.current && Tooltip) {
-      const tooltipOptions = typeof tooltip === 'object'
-        ? { ...tooltip, text: tooltip.text || tooltip.html }
-        : { text: tooltip };
-      tooltipInstance = Tooltip.init(elementRef.current, tooltipOptions);
-    }
-    return () => {
-      if (tooltipInstance) {
-        tooltipInstance.destroy();
-      }
-    };
-  }, [tooltip]);
-
-  // FAB initialization
-  useEffect(() => {
-    if (fab && fabRef.current && FloatingActionButton) {
-      const fabOptions = typeof fab === 'object' ? fab : {};
-      const instance = FloatingActionButton.init(fabRef.current, fabOptions);
-      return () => {
-        if (instance) {
-          instance.destroy();
-        }
-      };
-    }
-  }, [fab]);
-
-  // FAB tooltip initialization
-  useEffect(() => {
-    let tooltipInstance = null;
-    if (fab && tooltip && fabButtonRef.current && Tooltip) {
-      const tooltipOptions = typeof tooltip === 'object'
-        ? { ...tooltip, text: tooltip.text || tooltip.html }
-        : { text: tooltip };
-      tooltipInstance = Tooltip.init(fabButtonRef.current, tooltipOptions);
-    }
-    return () => {
-      if (tooltipInstance) {
-        tooltipInstance.destroy();
-      }
-    };
-  }, [fab, tooltip]);
 
   // Construir clases dinámicamente
   let combinedClassName = `btn waves-effect waves-${waves} ${className}`;
