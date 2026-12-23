@@ -152,7 +152,7 @@ const V2Checkout = () => {
                 <div className='v2-flex-col v2-gap-24'>
                     {/* Plan Summary */}
                     <section className='v2-card v2-card-elevated v2-bg-primary-container'>
-                        <div className='v2-label-large v2-opacity-80 v2-mb-8'>ENARM V2</div>
+                        <div className='v2-label-large v2-opacity-80 v2-mb-8'>ENARM</div>
                         <h2 className='v2-headline-small v2-m-0 v2-mb-8'>{planName}</h2>
                         <p className='v2-body-large v2-opacity-80 v2-m-0'>
                             Acceso total a simuladores, bancos de preguntas y análisis detallado.
