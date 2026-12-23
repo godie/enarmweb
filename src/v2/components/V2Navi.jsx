@@ -1,54 +1,89 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import V2NavDrawer from './V2NavDrawer';
 import Auth from '../../modules/Auth';
 import '../styles/v2-theme.css';
 
-const NAV_ITEMS = [
+const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+
+const PRIMARY_NAV_ITEMS = [
   { label: 'Inicio', icon: 'home', path: '/dashboard' },
   { label: 'Práctica', icon: 'medical_services', path: '/practica' },
   { label: 'Simulacro', icon: 'quiz', path: '/simulacro/setup' },
-  { label: 'Ranking', icon: 'leaderboard', path: '/leaderboard' },
-  { label: 'Imágenes', icon: 'image', path: '/imagenes' },
   { label: 'Repaso', icon: 'style', path: '/flashcards/repaso' },
-  { label: 'Biblioteca', icon: 'menu_book', path: '/biblioteca' },
   { label: 'Errores', icon: 'error_outline', path: '/errores' },
-  { label: 'Contribuir', icon: 'add_circle', path: '/contribuir' },
-  { label: 'Mis Casos', icon: 'history', path: '/mis-contribuciones' },
-  { label: 'Mensajes', icon: 'forum', path: '/mensajes' },
-  { label: 'Suscripción', icon: 'card_membership', path: '/suscripcion' },
-  { label: 'Cupones', icon: 'confirmation_number', path: '/cupones' },
-  { label: 'Admin', icon: 'admin_panel_settings', path: '/admin' },
-  { label: 'Perfil', icon: 'person', path: '/perfil' },
 ];
 
-const FIXED_ITEMS = ['/dashboard', '/practica'];
-const TOP_DYNAMIC_ITEMS = 4;
+const buildSecondaryGroups = (isAdmin) => [
+  {
+    id: 'recursos',
+    title: 'Recursos',
+    items: [
+      { label: 'Imágenes', icon: 'image', path: '/imagenes' },
+      { label: 'Biblioteca', icon: 'local_library', path: '/biblioteca', badge: 'Pronto' },
+    ],
+  },
+  {
+    id: 'comunidad',
+    title: 'Comunidad',
+    items: [
+      { label: 'Ranking', icon: 'leaderboard', path: '/leaderboard' },
+      { label: 'Contribuir', icon: 'add_circle', path: '/contribuir' },
+      { label: 'Mis Casos', icon: 'history', path: '/mis-contribuciones' },
+      { label: 'Mensajes', icon: 'forum', path: '/mensajes' },
+    ],
+  },
+  {
+    id: 'cuenta',
+    title: 'Cuenta',
+    items: [
+      { label: 'Perfil', icon: 'person', path: '/perfil' },
+      { label: 'Suscripción', icon: 'card_membership', path: '/suscripcion' },
+      { label: 'Cupones', icon: 'confirmation_number', path: '/cupones' },
+      ...(isAdmin ? [{ label: 'Admin', icon: 'admin_panel_settings', path: '/admin' }] : []),
+      { label: 'Cerrar sesión', icon: 'logout', path: '/logout', variant: 'danger' },
+    ],
+  },
+];
+
+const getInitialIsMobile = () => (
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(MOBILE_MEDIA_QUERY).matches
+    : false
+);
 
 const V2Navi = () => {
   const location = useLocation();
   const [theme, setTheme] = useState(document.documentElement.getAttribute('theme') || 'light');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(getInitialIsMobile);
+  const moreButtonRef = useRef(null);
 
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+
+    const mediaQuery = window.matchMedia(MOBILE_MEDIA_QUERY);
+    const handleChange = (event) => {
+      setIsMobile(event.matches);
     };
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleChange);
+      return () => mediaQuery.removeEventListener('change', handleChange);
+    }
+
+    mediaQuery.addListener(handleChange);
+    return () => mediaQuery.removeListener(handleChange);
   }, []);
 
   // El item Admin solo se muestra a admins (enarmweb#116).
-  const allItems = Auth.isAdmin()
-    ? NAV_ITEMS
-    : NAV_ITEMS.filter((item) => item.path !== '/admin');
-  const fixedItems = allItems.filter((item) => FIXED_ITEMS.includes(item.path));
-  const dynamicItems = allItems.filter((item) => !FIXED_ITEMS.includes(item.path));
-  const visible = [...fixedItems, ...dynamicItems.slice(0, TOP_DYNAMIC_ITEMS)];
-  const drawer = dynamicItems.slice(TOP_DYNAMIC_ITEMS);
-  const hasDrawerItems = drawer.length > 0;
+  const isAdmin = Auth.isAdmin();
+  const secondaryGroups = useMemo(() => buildSecondaryGroups(isAdmin), [isAdmin]);
+  const isSecondaryRouteActive = secondaryGroups.some((group) => (
+    group.items.some((item) => item.path !== '/logout' && location.pathname === item.path)
+  ));
 
   const toggleTheme = () => {
     const newTheme = theme === 'dark' ? 'light' : 'dark';
@@ -64,45 +99,92 @@ const V2Navi = () => {
           to="/dashboard"
           className="v2-nav-logo"
           aria-label="Ir al inicio"
-          title="Ir al inicio"
+          title="ENARM — Ir al inicio"
+          onClick={() => setIsDrawerOpen(false)}
         >
-          <i className="material-icons" style={{ fontSize: '32px' }} aria-hidden="true">medical_services</i>
+          <svg
+            className="v2-nav-brand-mark"
+            width="28"
+            height="28"
+            viewBox="0 0 28 28"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M14 2.5L4.5 6.5V13.3C4.5 19.3 8.55 24.7 14 26C19.45 24.7 23.5 19.3 23.5 13.3V6.5L14 2.5Z"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M14 9V18M9.5 13.5H18.5"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+          </svg>
         </Link>
 
         <div className="v2-nav-items-container">
-          {visible.map((item) => {
-            const isFixed = FIXED_ITEMS.includes(item.path);
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                className={`v2-nav-item ${isFixed ? 'v2-nav-item-fixed' : ''}`}
-                activeClassName="active"
-                aria-current={location.pathname === item.path ? 'page' : undefined}
-              >
-                <div className="v2-nav-item-content">
-                  <i className="material-icons" aria-hidden="true">{item.icon}</i>
-                  <span className="v2-label-large v2-nav-label">{item.label}</span>
-                </div>
-              </NavLink>
-            );
-          })}
-
-          {hasDrawerItems && (
-            <button
-              className="v2-nav-more-btn"
-              onClick={() => setIsDrawerOpen(true)}
-              aria-label="Ver todas las opciones"
-              title="Ver todas las opciones"
+          {PRIMARY_NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              className="v2-nav-item"
+              activeClassName="active"
+              aria-current={location.pathname === item.path ? 'page' : undefined}
+              onClick={() => setIsDrawerOpen(false)}
             >
-              <i className="material-icons" aria-hidden="true">more_horiz</i>
-              <span className="v2-label-large v2-nav-label">Ver más</span>
-            </button>
-          )}
+              <div className="v2-nav-item-content">
+                <i className="material-icons" aria-hidden="true">{item.icon}</i>
+                <span className="v2-label-large v2-nav-label">{item.label}</span>
+              </div>
+            </NavLink>
+          ))}
+
+          <button
+            ref={moreButtonRef}
+            type="button"
+            className={`v2-nav-more-btn ${isDrawerOpen || isSecondaryRouteActive ? 'active' : ''}`}
+            onClick={() => setIsDrawerOpen((prev) => !prev)}
+            aria-label="Más opciones"
+            aria-expanded={isDrawerOpen}
+            aria-controls="v2-nav-drawer"
+            title="Más opciones"
+          >
+            <i className="material-icons" aria-hidden="true">more_horiz</i>
+            <span className="v2-label-large v2-nav-label">Más</span>
+          </button>
         </div>
 
         <div className="v2-nav-footer">
+          <NavLink
+            to="/perfil"
+            className="v2-nav-item v2-nav-footer-item"
+            activeClassName="active"
+            aria-current={location.pathname === '/perfil' ? 'page' : undefined}
+            title="Perfil"
+          >
+            <div className="v2-nav-item-content">
+              <i className="material-icons" aria-hidden="true">person</i>
+              <span className="v2-label-large v2-nav-label">Perfil</span>
+            </div>
+          </NavLink>
+
+          <Link
+            to="/logout"
+            className="v2-nav-item v2-nav-footer-item v2-nav-logout"
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
+          >
+            <div className="v2-nav-item-content">
+              <i className="material-icons" aria-hidden="true">logout</i>
+              <span className="v2-label-large v2-nav-label">Cerrar sesión</span>
+            </div>
+          </Link>
+
           <button
+            type="button"
             className="v2-nav-item v2-theme-toggle"
             onClick={toggleTheme}
             aria-label={`Cambiar a modo ${theme === 'light' ? 'oscuro' : 'claro'}`}
@@ -111,6 +193,9 @@ const V2Navi = () => {
             <i className="material-icons" aria-hidden="true">
               {theme === 'light' ? 'dark_mode' : 'light_mode'}
             </i>
+            <span className="v2-label-large v2-nav-label">
+              {theme === 'light' ? 'Oscuro' : 'Claro'}
+            </span>
           </button>
         </div>
       </nav>
@@ -118,8 +203,11 @@ const V2Navi = () => {
       <V2NavDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        items={isMobile ? allItems : drawer}
+        groups={secondaryGroups}
         variant={isMobile ? 'mobile' : 'desktop'}
+        returnFocusRef={moreButtonRef}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     </>
   );
