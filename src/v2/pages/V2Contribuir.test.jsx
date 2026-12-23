@@ -1,13 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import V2Contribuir from './V2Contribuir';
+import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import ExamService from '../../services/ExamService';
-import * as AlertService from '../../services/AlertService';
-
-vi.mock('../../services/AlertService', () => ({
-  alertSuccess: vi.fn(),
-  alertError: vi.fn()
-}));
 
 vi.mock('../../services/ExamService', () => ({
   default: {
@@ -70,7 +65,11 @@ describe('V2Contribuir Component', () => {
   });
 
   it('submits a real POST /clinical_cases payload and shows success', async () => {
-    render(<V2Contribuir />);
+    render(
+      <V2FeedbackProvider>
+        <V2Contribuir />
+      </V2FeedbackProvider>
+    );
     await screen.findByLabelText(/Especialidad \/ Categoría/i);
     fireEvent.click(screen.getByLabelText(/Marcar Opción B como correcta/i));
     fillForm();
@@ -96,23 +95,26 @@ describe('V2Contribuir Component', () => {
         ],
       });
     });
-    expect(AlertService.alertSuccess).toHaveBeenCalledWith(
-      '¡Aporte enviado!',
-      'Tu caso clínico fue enviado a revisión con éxito.'
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '¡Aporte enviado! Tu caso clínico fue enviado a revisión con éxito.'
     );
   });
 
   it('shows error with Reintentar when save fails and retries', async () => {
     ExamService.saveCaso.mockRejectedValueOnce({
-      response: { data: { error: 'Error del servidor' } },
+      response: { status: 500, data: { error: 'Raw server error' } },
     });
-    render(<V2Contribuir />);
+    render(
+      <V2FeedbackProvider>
+        <V2Contribuir />
+      </V2FeedbackProvider>
+    );
     await screen.findByLabelText(/Especialidad \/ Categoría/i);
     fillForm();
     fireEvent.click(screen.getByRole('button', { name: /Enviar para Revisión/i }));
 
-    expect(await screen.findByText('Error del servidor')).toBeTruthy();
-    expect(AlertService.alertError).toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/servidor tuvo un problema/i);
+    expect(screen.queryByText('Raw server error')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(2));
   });

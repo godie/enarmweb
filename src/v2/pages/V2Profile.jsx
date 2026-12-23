@@ -3,7 +3,7 @@ import { useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
-import Util from '../../commons/Util';
+import { showSnackbar } from '../services/feedbackBus';
 import { normalizePreferences } from '../utils/preferences';
 import { getRateLimitMessage } from '../utils/errorMessages';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
@@ -401,7 +401,7 @@ const V2Profile = () => {
     const handleCopyEmail = () => {
         if (user.email) {
             navigator.clipboard.writeText(user.email);
-            Util.showToast('Correo copiado al portapapeles');
+            showSnackbar('Correo copiado al portapapeles', { variant: 'success' });
         }
     };
 
