@@ -45,6 +45,6 @@ test.describe('E2E acceso: landing', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByRole('link', { name: /Iniciar Sesión/i }).first().click();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole('heading', { name: 'ENARM V2' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ENARM', exact: true })).toBeVisible();
   });
 });

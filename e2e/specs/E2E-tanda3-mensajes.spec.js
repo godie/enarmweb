@@ -23,14 +23,14 @@ test.describe('E2E tanda3: mensajes', () => {
   });
 
   test('E2E tanda3 mensajes: renderiza contactos y mensajes con el contrato real de /messages (sin enviar)', async ({ page }) => {
-    await page.route('**/messages', (route) =>
+    await page.route((url) => url.pathname === '/messages', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([{ id: 2, name: 'E2E Contacto', username: 'e2e_contacto' }]),
       })
     );
-    await page.route('**/messages/2', (route) =>
+    await page.route((url) => url.pathname === '/messages/2', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',

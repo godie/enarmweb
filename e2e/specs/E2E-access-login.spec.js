@@ -10,7 +10,7 @@ test.describe('E2E acceso: login', () => {
 
   test('E2E login jugador redirige a /dashboard y persiste al recargar', async ({ page }) => {
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'ENARM V2' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ENARM', exact: true })).toBeVisible();
 
     await page.locator('#email').fill(requireE2EEnv('E2E_PLAYER_EMAIL'));
     await page.locator('#password').fill(requireE2EEnv('E2E_PLAYER_PASSWORD'));
@@ -59,7 +59,7 @@ test.describe('E2E acceso: login', () => {
     }
 
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'ENARM V2' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ENARM', exact: true })).toBeVisible();
     const identifier = page.getByLabel('Correo o usuario');
     await expect(identifier).toHaveAttribute('type', 'text');
     await identifier.fill(username);
@@ -86,7 +86,8 @@ test.describe('E2E acceso: login', () => {
     await page.locator('button[type=submit]').click();
 
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole('heading', { name: 'Panel de Administración' })).toBeVisible();
+    await expect(page.locator('.v2-admin-shell')).toBeVisible();
+    await expect(page.locator('.v2-content-wrapper')).toBeVisible();
     const role = await page.evaluate(() => {
       const info = localStorage.getItem('userInfo');
       return {
@@ -100,7 +101,8 @@ test.describe('E2E acceso: login', () => {
     const reloadResponse = await page.reload({ waitUntil: 'domcontentloaded' });
     expect(reloadResponse.status()).toBe(200);
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByRole('heading', { name: 'Panel de Administración' })).toBeVisible();
+    await expect(page.locator('.v2-admin-shell')).toBeVisible();
+    await expect(page.locator('.v2-content-wrapper')).toBeVisible();
   });
 
   test('E2E tema V2: tokens esmeralda en claro y oscuro', async ({ page }) => {
@@ -112,7 +114,7 @@ test.describe('E2E acceso: login', () => {
       }
     });
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'ENARM V2' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ENARM', exact: true })).toBeVisible();
 
     const readTheme = () => page.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
@@ -162,7 +164,7 @@ test.describe('E2E acceso: login', () => {
 
   test('E2E contraste V2: botones, seleccionado+hover, enlaces, chips, disabled y foco cumplen WCAG en claro y oscuro', async ({ page }) => {
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'ENARM V2' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'ENARM', exact: true })).toBeVisible();
     const fixture = `
       <div id="contrast-fixture" class="v2-app-container" style="padding: 24px;">
         <button class="v2-btn-filled" id="contrast-filled">Entrar</button>
@@ -322,8 +324,9 @@ test.describe('E2E acceso: login', () => {
     await page.locator('#password').fill('E2E-Wrong-Pass-123!');
     await page.locator('button[type=submit]').click();
 
-    await expect(page.locator('.swal2-popup')).toBeVisible();
-    await expect(page.locator('.swal2-popup')).toContainText('Credenciales inválidas');
+    const alert = page.getByRole('alert').filter({ hasText: 'Correo o contraseña incorrectos' });
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText('Revisa tus datos e intenta de nuevo');
     await expect(page).toHaveURL(/\/login$/);
     expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
   });
