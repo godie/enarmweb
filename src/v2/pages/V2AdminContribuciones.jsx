@@ -23,6 +23,7 @@ const V2AdminContribuciones = () => {
     const history = useHistory();
     const [cases, setCases] = useState([]);
     const [categories, setCategories] = useState([]);
+    const [categoriesError, setCategoriesError] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [processingId, setProcessingId] = useState(null);
@@ -42,7 +43,11 @@ const V2AdminContribuciones = () => {
             .then((res) => {
                 if (active) setCategories(Array.isArray(res.data) ? res.data : []);
             })
-            .catch(() => {});
+            .catch((err) => {
+                if (!active) return;
+                console.error('Error loading categories:', err?.response?.status || err?.message);
+                setCategoriesError('No se pudieron cargar las especialidades.');
+            });
         return () => { active = false; };
     }, []);
 
@@ -205,6 +210,12 @@ const V2AdminContribuciones = () => {
                     <button type="button" className="v2-btn-tonal v2-btn-sm v2-mt-12" onClick={loadPending}>
                         Reintentar
                     </button>
+                </div>
+            )}
+
+            {categoriesError && (
+                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
+                    <p className="v2-body-medium v2-m-0">{categoriesError}</p>
                 </div>
             )}
 

@@ -118,6 +118,15 @@ describe('V2AdminContribuciones', () => {
     expect(screen.getByLabelText('Ver caso completo Caso E2E Pendiente 1').title).toBe('Ver caso completo Caso E2E Pendiente 1');
   });
 
+  it('logs and shows an observable error when categories fail to load', async () => {
+    ExamService.loadCategories.mockRejectedValueOnce(new Error('categories down'));
+    renderPage();
+
+    expect(await screen.findByText('No se pudieron cargar las especialidades.')).toBeTruthy();
+    expect(console.error).toHaveBeenCalledWith('Error loading categories:', 'categories down');
+    expect(await screen.findByText('Caso E2E Pendiente 1')).toBeTruthy();
+  });
+
   it('approves with moderator notes and removes the card', async () => {
     renderPage();
     await screen.findByText('Caso E2E Pendiente 1');
