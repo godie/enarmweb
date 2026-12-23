@@ -1,100 +1,91 @@
-import axios from "axios";
 import BaseService from "./BaseService";
 import Auth from "../modules/Auth";
 
 class UserService extends BaseService {
   // Login unificado para Administradores y Jugadores
   static login(user) {
-    return axios.post(BaseService.getURL("users/login"), {
-      email: user.email,
-      password: user.password,
-    });
+    return this.post(
+      "users/login",
+      {
+        email: user.email,
+        password: user.password,
+      },
+      { auth: false }
+    );
   }
 
   // Registro de usuarios. Con token admin el backend acepta role.
   static createUser(params) {
     const token = Auth.getToken();
-    const url = BaseService.getURL("users");
-    if (token) {
-      return axios.post(url, { user: params }, { headers: { Authorization: `bearer ${token}` } });
-    }
-    return axios.post(url, { user: params });
+    return this.post(
+      "users",
+      { user: params },
+      token ? { auth: false, headers: { Authorization: `bearer ${token}` } } : { auth: false }
+    );
   }
 
   // Google Login unificado
   static googleLogin(params) {
-    return axios.post(BaseService.getURL("users/google_login"), params);
+    return this.post("users/google_login", params, { auth: false });
   }
 
   // Estadísticas del usuario
   static getUserStats() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("users/me/stats"), headers);
+    return this.get("users/me/stats");
   }
 
   // Logros unificados
   static getAchievements(userId) {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL(`users/${userId}/achievements`), headers);
+    return this.get(`users/${userId}/achievements`);
   }
 
   // V2: Obtener perfil público
   static getPublicProfile(userId) {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL(`v2/users/${userId}/public-profile`), headers);
+    return this.get(`v2/users/${userId}/public-profile`);
   }
 
   // Contribuciones del usuario (casos clínicos que ha creado)
   static getContributions() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("users/me/contributions"), headers);
+    return this.get("users/me/contributions");
   }
 
   // Admin: Listar usuarios (nueva API paginada; la vieja devuelve array plano)
   static getUsers(params = {}) {
-    const headers = this.getHeaders();
-    headers.params = params;
-    return axios.get(BaseService.getURL("users"), headers);
+    return this.get("users", { params });
   }
 
   // Actualizar usuario/preferencias (PATCH /users/:id)
   static updateUser(id, params) {
-    const headers = this.getHeaders();
-    return axios.patch(BaseService.getURL(`users/${id}`), { user: params }, headers);
+    return this.patch(`users/${id}`, { user: params });
   }
 
   // Perfil propio: datos actuales, incluido username/cooldown (GET /users/:id)
   static getUser(id) {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL(`users/${id}`), headers);
+    return this.get(`users/${id}`);
   }
 
   // Cambiar contraseña propia: POST /users/me/password (params top-level)
   static changePassword({ current_password, password, password_confirmation }) {
-    const headers = this.getHeaders();
-    return axios.post(
-      BaseService.getURL("users/me/password"),
-      { current_password, password, password_confirmation },
-      headers
-    );
+    return this.post("users/me/password", {
+      current_password,
+      password,
+      password_confirmation,
+    });
   }
 
   // Cambiar username propio: PATCH /users/me/username (body top-level)
   static changeUsername(username) {
-    const headers = this.getHeaders();
-    return axios.patch(BaseService.getURL("users/me/username"), { username }, headers);
+    return this.patch("users/me/username", { username });
   }
 
   // Admin: Eliminar usuario
   static deleteUser(id) {
-    const headers = this.getHeaders();
-    return axios.delete(BaseService.getURL(`users/${id}`), headers);
+    return this.delete(`users/${id}`);
   }
 
   // Admin V2: Estadísticas globales
   static getAdminStats() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("v2/admin/stats"), headers);
+    return this.get("v2/admin/stats");
   }
 
   // Aliases para compatibilidad durante la transición si es necesario

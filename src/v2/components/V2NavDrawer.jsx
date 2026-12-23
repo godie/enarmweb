@@ -67,8 +67,10 @@ const V2NavDrawer = ({ isOpen, onClose, items = [], variant = 'desktop' }) => {
       {/* Drawer/Sheet */}
       <div
         ref={drawerRef}
-        role='dialog'
-        aria-modal='true'
+        role={isOpen ? 'dialog' : undefined}
+        aria-modal={isOpen ? 'true' : undefined}
+        aria-hidden={!isOpen}
+        inert={!isOpen}
         aria-label='Todas las opciones de navegación'
         className={`v2-nav-drawer ${isOpen ? 'open' : ''} ${isMobile ? 'v2-nav-bottom-sheet' : ''} ${isOpen && isMobile ? 'open' : ''}`}
       >

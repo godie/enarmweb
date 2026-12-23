@@ -1,24 +1,19 @@
-import axios from "axios";
 import BaseService from "./BaseService";
 
 export default class UserExamService extends BaseService {
   static getUserExams() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("user_exams"), headers);
+    return this.get("user_exams");
   }
 
   static getUserExam(id) {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL(`user_exams/${id}`), headers);
+    return this.get(`user_exams/${id}`);
   }
 
   static startExam(examId) {
-    const headers = this.getHeaders();
-    return axios.post(BaseService.getURL("user_exams"), { exam_id: examId }, headers);
+    return this.post("user_exams", { exam_id: examId });
   }
 
   static completeExam(userExamId, answers) {
-    const headers = this.getHeaders();
-    return axios.put(BaseService.getURL(`user_exams/${userExamId}`), { answers }, headers);
+    return this.put(`user_exams/${userExamId}`, { answers });
   }
 }
