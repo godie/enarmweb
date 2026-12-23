@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react';
 
 const OPT_OUT_KEY = 'enarm_analytics_opt_out';
-const BLOCKED_PROPERTY_PATTERN = /(password|passcode|secret|token|email|correo|username|user_name|name|nombre|apellido|answer|respuesta|question|pregunta|clinical|vignette|message|mensaje|note|nota|rejection|phone|telefono)/i;
-const URL_PROPERTY_PATTERN = /(url|referrer|pathname)/i;
+const BLOCKED_PROPERTY_PATTERN = /(^|[^a-z])(password|passcode|secret|token|email|correo|username|user_name|first_name|last_name|full_name|name|nombre|apellido|answer|respuesta|question|pregunta|clinical|vignette|message|mensaje|note|nota|rejection|phone|telefono)([^a-z]|$)/i;
+const URL_PROPERTY_PATTERN = /(url|referrer|path)/i;
+const ABSOLUTE_URL_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
+const EMAIL_PATTERN = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
 const MAX_STRING_LENGTH = 200;
 
 const EMPTY_FLAGS = Object.freeze({});
@@ -37,8 +39,13 @@ const isRuntimeDisabled = () => {
 
 const sanitizeUrlLike = (value) => {
     if (typeof value !== 'string') return value;
-    const absolute = value.match(/^([a-z][a-z0-9+.-]*:\/\/[^/?#]+)([^?#]*)/i);
-    if (absolute) return `${absolute[1]}${absolute[2] || '/'}`;
+    const absolute = value.match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i);
+    if (absolute) {
+        let authority = absolute[2];
+        const at = authority.lastIndexOf('@');
+        if (at >= 0) authority = authority.slice(at + 1);
+        return `${absolute[1]}://${authority}${absolute[3] || '/'}`;
+    }
     return value.split(/[?#]/)[0] || '/';
 };
 
@@ -48,12 +55,17 @@ const sanitizeProperties = (properties = {}) => {
     Object.entries(properties).forEach(([key, value]) => {
         if (typeof key !== 'string' || !key) return;
         if (key === '$set' || key === '$set_once') return;
-        if (!key.startsWith('$') && BLOCKED_PROPERTY_PATTERN.test(key)) return;
-        if (key.startsWith('$') && URL_PROPERTY_PATTERN.test(key)) {
-            sanitized[key] = sanitizeUrlLike(value);
+        if (BLOCKED_PROPERTY_PATTERN.test(key)) return;
+        if (URL_PROPERTY_PATTERN.test(key)) {
+            if (typeof value === 'string') sanitized[key] = sanitizeUrlLike(value);
             return;
         }
         if (typeof value === 'string') {
+            if (ABSOLUTE_URL_PATTERN.test(value)) {
+                sanitized[key] = sanitizeUrlLike(value);
+                return;
+            }
+            if (EMAIL_PATTERN.test(value)) return;
             if (value.length > MAX_STRING_LENGTH) return;
             sanitized[key] = value;
             return;

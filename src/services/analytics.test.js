@@ -93,20 +93,36 @@ describe('analytics wrapper', () => {
 
     const sanitize = mockPosthog.init.mock.calls[0][1].sanitize_properties;
     const sanitized = sanitize({
-      $current_url: 'https://enarm.test/reset-password?token=secret#frag',
-      $referrer: 'https://enarm.test/login?email=user%40example.com',
+      $current_url: 'https://user:secret@enarm.test/reset-password?token=secret#frag',
+      $referrer: 'https://user:secret@enarm.test/login?email=user%40example.com',
+      $email: 'user@example.com',
+      $name: 'María',
+      $set: { email: 'user@example.com' },
+      page_url: 'https://enarm.test/practica?token=secret#frag',
+      external_link: 'https://user:secret@otro.test/guia?token=secret',
+      generic_contact: 'contacto@example.com',
+      generic_note: 'Correo de contacto: contacto@example.com',
       email: 'user@example.com',
       password: 'secret',
       answer: 'B',
       safe_count: 3,
+      safe_source: 'review',
     }, '$pageview');
 
     expect(sanitized.$current_url).toBe('https://enarm.test/reset-password');
     expect(sanitized.$referrer).toBe('https://enarm.test/login');
+    expect(sanitized.page_url).toBe('https://enarm.test/practica');
+    expect(sanitized.external_link).toBe('https://otro.test/guia');
+    expect(sanitized.$email).toBeUndefined();
+    expect(sanitized.$name).toBeUndefined();
+    expect(sanitized.$set).toBeUndefined();
+    expect(sanitized.generic_contact).toBeUndefined();
+    expect(sanitized.generic_note).toBeUndefined();
     expect(sanitized.email).toBeUndefined();
     expect(sanitized.password).toBeUndefined();
     expect(sanitized.answer).toBeUndefined();
     expect(sanitized.safe_count).toBe(3);
+    expect(sanitized.safe_source).toBe('review');
   });
 
   it.each([
@@ -198,11 +214,15 @@ describe('analytics wrapper', () => {
       note: 'nota',
       nested: { unsafe: true },
       long_text: 'x'.repeat(201),
+      $email: 'user@example.com',
+      metadata: 'contacto@example.com',
+      generic_url: 'https://user:secret@example.test/path?token=secret',
       safe_source: 'review',
     })).toBe(true);
 
     expect(mockPosthog.capture).toHaveBeenCalledWith('case_reviewed', {
       case_id: 9,
+      generic_url: 'https://example.test/path',
       safe_source: 'review',
     });
 
