@@ -1,8 +1,17 @@
+import { StrictMode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import V2FeedbackProvider from './V2FeedbackProvider';
 import V2AlertBanner from './V2AlertBanner';
-import { confirmAction, showSnackbar } from '../services/feedbackBus';
+import { confirmAction, showSnackbar, subscribeConfirm } from '../services/feedbackBus';
+
+vi.mock('../services/feedbackBus', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    subscribeConfirm: vi.fn((listener) => actual.subscribeConfirm(listener)),
+  };
+});
 
 describe('V2AlertBanner', () => {
   it('renders with role="alert" for errors and supports Escape dismissal and retry', () => {
@@ -92,5 +101,85 @@ describe('V2FeedbackProvider', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
 
     await expect(cancelPromise).resolves.toBe(false);
+  });
+
+  it('traps Tab, closes with Escape and restores focus to the trigger', async () => {
+    render(
+      <V2FeedbackProvider>
+        <div>Contenido</div>
+      </V2FeedbackProvider>
+    );
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.textContent = 'Abrir confirmación';
+    document.body.appendChild(trigger);
+    let confirmPromise;
+    trigger.addEventListener('click', () => {
+      confirmPromise = confirmAction({
+        title: 'Eliminar usuario',
+        text: 'Esta acción no se puede deshacer.',
+        cancelText: 'Cancelar',
+        confirmText: 'Sí, continuar',
+      });
+    });
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeTruthy();
+    const cancelButton = screen.getByRole('button', { name: 'Cancelar' });
+    const confirmButton = screen.getByRole('button', { name: 'Sí, continuar' });
+    expect(document.activeElement).toBe(cancelButton);
+
+    confirmButton.focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(cancelButton);
+
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(confirmButton);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await expect(confirmPromise).resolves.toBe(false);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
+
+  it('resolves a dialog promise exactly once in StrictMode', async () => {
+    const activeListeners = [];
+    vi.mocked(subscribeConfirm).mockClear();
+    render(
+      <StrictMode>
+        <V2FeedbackProvider>
+          <div>Contenido</div>
+        </V2FeedbackProvider>
+      </StrictMode>
+    );
+    const providerListener = vi.mocked(subscribeConfirm).mock.calls.at(-1)[0];
+    expect(typeof providerListener).toBe('function');
+    activeListeners.push(providerListener);
+
+    const resolve = vi.fn();
+    act(() => {
+      providerListener({
+        title: 'Confirmar',
+        text: '¿Seguro?',
+        confirmText: 'Sí, continuar',
+        cancelText: 'Cancelar',
+        destructive: true,
+        resolve,
+      });
+    });
+    const confirmButton = await screen.findByRole('button', { name: 'Sí, continuar' });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      confirmButton.click();
+    });
+
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(resolve).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(activeListeners).toHaveLength(1);
   });
 });

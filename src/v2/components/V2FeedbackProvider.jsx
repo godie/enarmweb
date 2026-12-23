@@ -6,6 +6,15 @@ import {
   subscribeSnackbar,
 } from '../services/feedbackBus';
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 const FeedbackContext = createContext({
   showSnackbar: emitSnackbar,
   dismissSnackbar: () => {},
@@ -19,6 +28,8 @@ export const V2FeedbackProvider = ({ children }) => {
   const [dialog, setDialog] = useState(null);
   const timerRef = useRef(null);
   const cancelBtnRef = useRef(null);
+  const dialogRef = useRef(null);
+  const pendingDialogRef = useRef(null);
 
   const dismissSnackbar = useCallback(() => {
     if (timerRef.current) {
@@ -45,6 +56,7 @@ export const V2FeedbackProvider = ({ children }) => {
   useEffect(() => {
     const unsubSnackbar = subscribeSnackbar(displaySnackbar);
     const unsubConfirm = subscribeConfirm((request) => {
+      pendingDialogRef.current = request;
       setDialog(request);
     });
     return () => {
@@ -68,24 +80,54 @@ export const V2FeedbackProvider = ({ children }) => {
   }, [snackbar, dialog, dismissSnackbar]);
 
   const resolveDialog = useCallback((confirmed) => {
-    setDialog((current) => {
-      if (current?.resolve) {
-        current.resolve(confirmed);
-      }
-      return null;
-    });
+    const request = pendingDialogRef.current;
+    if (!request) return;
+    pendingDialogRef.current = null;
+    if (request.resolve) {
+      request.resolve(confirmed);
+    }
+    setDialog(null);
   }, []);
 
   useEffect(() => {
     if (!dialog) return undefined;
+    const previousFocus = document.activeElement;
     cancelBtnRef.current?.focus();
+    const getFocusable = () => Array.from(dialogRef.current?.querySelectorAll(FOCUSABLE_SELECTOR) || []);
+
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         resolveDialog(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogRef.current?.focus?.();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!dialogRef.current?.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus?.();
+    };
   }, [dialog, resolveDialog]);
 
   const contextValue = useMemo(
@@ -129,11 +171,13 @@ export const V2FeedbackProvider = ({ children }) => {
           }}
         >
           <div
+            ref={dialogRef}
             className='v2-confirm-dialog'
             role='dialog'
             aria-modal='true'
             aria-labelledby='v2-confirm-dialog-title'
             aria-describedby={dialog.text ? 'v2-confirm-dialog-desc' : undefined}
+            tabIndex={-1}
           >
             <div className='v2-confirm-dialog-icon' aria-hidden='true'>
               <i className='material-icons'>warning_amber</i>
