@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import V2ErrorBoundary from '../components/V2ErrorBoundary';
 import '../styles/v2-theme.css';
 
 const matchesPrefix = (pathname, prefixes) => prefixes.some(
@@ -131,7 +132,7 @@ const V2AdminApp = ({ children }) => {
             <i className='material-icons'>admin_panel_settings</i>
           </div>
           <div>
-            <div className='v2-label-large'>ENARM V2</div>
+            <div className='v2-label-large'>ENARM</div>
             <div className='v2-label-small v2-opacity-70'>Administración</div>
           </div>
           <button
@@ -197,7 +198,9 @@ const V2AdminApp = ({ children }) => {
       </header>
 
       <main className='v2-content-wrapper v2-admin-content'>
-        {children}
+        <V2ErrorBoundary homePath='/dashboard'>
+          {children}
+        </V2ErrorBoundary>
       </main>
     </div>
   );

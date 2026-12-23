@@ -53,6 +53,14 @@
   /* Subtle tints for review/feedback backgrounds (10% opacity) */
   --v2-primary-tint: rgba(11, 104, 95, 0.1);
   --v2-error-tint: rgba(186, 26, 26, 0.1);
+
+  /* Inverse surface tokens for MD3 snackbars */
+  --md-sys-color-inverse-surface: #262b2a;
+  --md-sys-color-inverse-on-surface: #f4f8f7;
+  --md-sys-color-inverse-primary: #81d3c9;
+  --v2-error-banner-bg: #fef2f2;
+  --v2-error-banner-border: #fecaca;
+  --v2-error-banner-text: #b91c1c;
 }
 
 :root[theme='dark'] {
@@ -60,6 +68,11 @@
   --md-sys-color-on-primary: #003733;
   --md-sys-color-primary-container: #00504a;
   --md-sys-color-on-primary-container: #9df0e5;
+
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #ffdad6;
 
   --md-sys-color-background: #191c1b;
   --md-sys-color-on-background: #e1e3e0;
@@ -78,6 +91,14 @@
   /* Subtle tints — adjusted for dark surfaces */
   --v2-primary-tint: rgba(129, 211, 201, 0.15);
   --v2-error-tint: rgba(255, 218, 214, 0.15);
+
+  /* Inverse surface tokens for MD3 snackbars in dark mode */
+  --md-sys-color-inverse-surface: #e1e3e0;
+  --md-sys-color-inverse-on-surface: #191c1b;
+  --md-sys-color-inverse-primary: #0b685f;
+  --v2-error-banner-bg: #3b1214;
+  --v2-error-banner-border: #7f1d1d;
+  --v2-error-banner-text: #ffdad6;
 }
 
 /* Global resets for V2 */
@@ -1402,6 +1423,40 @@ button:focus-visible,
   padding: 48px 24px;
   text-align: center;
   gap: 16px;
+}
+.v2-recovery-card {
+  width: 100%;
+  max-width: 520px;
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  box-shadow: 0 4px 20px rgba(0, 106, 91, 0.06);
+}
+.v2-recovery-badge {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-error);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.v2-recovery-badge .material-icons {
+  font-size: 32px;
+}
+.v2-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 12px;
 }
 .v2-success-state {
   display: flex;
@@ -4187,5 +4242,226 @@ button:focus-visible,
 
   .v2-exam-editor-pagination {
     justify-content: flex-start;
+  }
+}
+
+/* ═══════════════════════════════════════════
+   MD3 FEEDBACK: INLINE BANNERS, SNACKBARS & DIALOGS
+   ═══════════════════════════════════════════ */
+.v2-alert-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  text-align: left;
+}
+
+.v2-alert-banner--error {
+  background-color: var(--v2-error-banner-bg);
+  border-color: var(--v2-error-banner-border);
+  color: var(--v2-error-banner-text);
+}
+
+.v2-alert-banner--error .v2-alert-banner-icon {
+  color: var(--md-sys-color-error);
+}
+
+.v2-alert-banner--success {
+  background-color: var(--md-sys-color-primary-container);
+  border-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.v2-alert-banner--warning {
+  background-color: var(--md-sys-color-tertiary-container);
+  border-color: var(--md-sys-color-tertiary);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.v2-alert-banner-icon {
+  font-size: 20px;
+  line-height: 20px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.v2-alert-banner-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-alert-banner-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.v2-alert-banner-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+.v2-alert-banner-actions {
+  margin-top: 10px;
+}
+
+.v2-alert-banner-retry {
+  padding: 6px 16px;
+  font-size: 13px;
+}
+
+.v2-alert-banner-dismiss {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: var(--md-sys-shape-corner-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.v2-alert-banner-dismiss:hover {
+  opacity: 1;
+}
+
+.v2-alert-banner-dismiss i {
+  font-size: 18px;
+}
+
+/* Input error state */
+.v2-input-outlined.v2-input-error label {
+  color: var(--md-sys-color-error);
+}
+
+.v2-input-outlined.v2-input-error input,
+.v2-input-outlined.v2-input-error textarea {
+  border-color: var(--md-sys-color-error);
+}
+
+.v2-input-outlined.v2-input-error input:focus,
+.v2-input-outlined.v2-input-error textarea:focus {
+  border-color: var(--md-sys-color-error);
+}
+
+.v2-input-helper-error {
+  margin: 6px 0 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--md-sys-color-error);
+  font-weight: 500;
+}
+
+/* Floating MD3 Snackbar */
+.v2-snackbar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 12px 20px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  box-shadow: var(--v2-shadow-3);
+  font-family: 'Lexend', sans-serif;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.v2-snackbar-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-snackbar-action {
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-inverse-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--md-sys-shape-corner-small);
+  white-space: nowrap;
+}
+
+.v2-snackbar-action:hover {
+  opacity: 0.85;
+}
+
+/* Theme-aware MD3 Confirmation Dialog */
+.v2-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2100;
+  background-color: var(--v2-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.v2-confirm-dialog {
+  width: 100%;
+  max-width: 420px;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  border-radius: var(--md-sys-shape-corner-extra-large);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: var(--v2-shadow-3);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: 'Lexend', sans-serif;
+}
+
+.v2-confirm-dialog-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-confirm-dialog-text {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.v2-btn-danger {
+  background-color: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+}
+
+@media (max-width: 600px) {
+  .v2-snackbar {
+    bottom: 84px;
+    border-radius: var(--md-sys-shape-corner-large);
   }
 }
