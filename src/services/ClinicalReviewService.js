@@ -30,6 +30,11 @@ export default class ClinicalReviewService extends BaseService {
     return cases;
   }
 
+  static getReviewSummary() {
+    const headers = this.getHeaders();
+    return axios.get(BaseService.getURL("v2/admin/clinical_cases/review_summary"), headers);
+  }
+
   static async getReviewCounts() {
     const entries = await Promise.all(STATUSES.map(async (status) => {
       const headers = { ...this.getHeaders(), params: { status, page: 1, per_page: 1 } };

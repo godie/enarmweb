@@ -107,6 +107,9 @@ describe('V2AdminRevisionClinica', () => {
       if (status === 'published') return [];
       return pendingCases;
     });
+    ClinicalReviewService.getReviewSummary.mockResolvedValue({
+      data: { pending: 2, published: 3, rejected: 1 },
+    });
     ClinicalReviewService.getReviewCounts.mockResolvedValue({
       pending: 2,
       rejected: 1,
@@ -126,7 +129,7 @@ describe('V2AdminRevisionClinica', () => {
     ClinicalReviewService.rejectCase.mockResolvedValue({ data: { id: 11, status: 'rejected' } });
   });
 
-  it('renders the review queue with counts, client-side progress and no visible V2 text', async () => {
+  it('renders the review queue with summary counts, progress and no visible V2 text', async () => {
     renderPage();
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Revisión clínica' })).toBeInTheDocument();
@@ -143,6 +146,18 @@ describe('V2AdminRevisionClinica', () => {
     expect(screen.queryByText(/V2/)).toBeNull();
     expect(document.querySelector('.v2-rc-page')).not.toHaveAttribute('aria-live');
     expect(ClinicalReviewService.getCase).toHaveBeenCalledWith(11);
+    expect(ClinicalReviewService.getReviewSummary).toHaveBeenCalledTimes(1);
+    expect(ClinicalReviewService.getReviewCounts).not.toHaveBeenCalled();
+  });
+
+  it('falls back to client-side status counts when review_summary fails', async () => {
+    ClinicalReviewService.getReviewSummary.mockRejectedValue(new Error('summary unavailable'));
+    renderPage();
+
+    expect(await screen.findByText('4 de 6 revisados')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '67');
+    expect(ClinicalReviewService.getReviewSummary).toHaveBeenCalled();
+    expect(ClinicalReviewService.getReviewCounts).toHaveBeenCalled();
   });
 
   it('filters by status and filters the loaded list by title or specialty', async () => {
@@ -204,7 +219,10 @@ describe('V2AdminRevisionClinica', () => {
     expect(screen.getByRole('textbox', { name: 'Nota opcional para esta pregunta' })).toHaveValue('Correlacionar con troponina.');
   });
 
-  it('saves selections and publishes when Publicar caso is clicked', async () => {
+  it('saves selections, publishes and refreshes summary when Publicar caso is clicked', async () => {
+    ClinicalReviewService.getReviewSummary
+      .mockResolvedValueOnce({ data: { pending: 2, published: 3, rejected: 1 } })
+      .mockResolvedValue({ data: { pending: 1, published: 4, rejected: 1 } });
     renderPage();
     await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
 
@@ -219,6 +237,7 @@ describe('V2AdminRevisionClinica', () => {
     expect(ClinicalReviewService.approveCase).toHaveBeenCalledWith(11);
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Síndrome coronario agudo' })).toBeInTheDocument());
     expect(screen.getByText('5 de 6 revisados')).toBeInTheDocument();
+    expect(ClinicalReviewService.getReviewSummary).toHaveBeenCalledTimes(2);
     expect(JSON.parse(window.localStorage.getItem(DRAFT_KEY))['11']).toBeUndefined();
   });
 
@@ -243,7 +262,10 @@ describe('V2AdminRevisionClinica', () => {
     expect(JSON.parse(window.localStorage.getItem(DRAFT_KEY))['11'].selections).toEqual({ 101: '1002', 102: '1004' });
   });
 
-  it('requires a rejection reason, sends it trimmed and advances to the next case', async () => {
+  it('requires a rejection reason, sends it trimmed, refreshes summary and advances to the next case', async () => {
+    ClinicalReviewService.getReviewSummary
+      .mockResolvedValueOnce({ data: { pending: 2, published: 3, rejected: 1 } })
+      .mockResolvedValue({ data: { pending: 1, published: 3, rejected: 2 } });
     renderPage();
     await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
 
@@ -266,6 +288,7 @@ describe('V2AdminRevisionClinica', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByRole('heading', { level: 2, name: 'Síndrome coronario agudo' })).toBeInTheDocument();
     expect(screen.getByText('5 de 6 revisados')).toBeInTheDocument();
+    expect(ClinicalReviewService.getReviewSummary).toHaveBeenCalledTimes(2);
   });
 
   it('retries loading the detail after a network error', async () => {
@@ -331,7 +354,7 @@ describe('V2AdminRevisionClinica', () => {
     fireEvent.click(screen.getByRole('button', { name: /Publicar caso/ }));
 
     expect(await screen.findByText('Este caso ya fue revisado por otra persona. Actualizamos la cola.')).toBeInTheDocument();
-    await waitFor(() => expect(ClinicalReviewService.getReviewCounts).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(ClinicalReviewService.getReviewSummary).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('heading', { level: 2, name: 'Síndrome coronario agudo' })).toBeInTheDocument();
   });
 
@@ -353,10 +376,8 @@ describe('V2AdminRevisionClinica', () => {
       if (status === 'rejected') return rejectedCases;
       return [];
     });
-    ClinicalReviewService.getReviewCounts.mockResolvedValue({
-      pending: 0,
-      rejected: 13,
-      published: 84,
+    ClinicalReviewService.getReviewSummary.mockResolvedValue({
+      data: { pending: 0, published: 84, rejected: 13 },
     });
 
     renderPage();
@@ -366,5 +387,6 @@ describe('V2AdminRevisionClinica', () => {
     expect(screen.getByText('84 publicados')).toBeInTheDocument();
     expect(screen.getByText('13 rechazados')).toBeInTheDocument();
     expect(screen.getByText('No hay casos pendientes')).toBeInTheDocument();
+    expect(screen.getByText('Los casos rechazados se pueden volver a abrir cambiando el filtro.')).toBeInTheDocument();
   });
 });
