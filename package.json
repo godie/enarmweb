@@ -16,9 +16,10 @@
     "start": "vite",
     "build": "vite build",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:csp": "playwright test -c e2e/playwright.csp.config.js",
     "test:e2e": "playwright test -c e2e/playwright.config.js",
-    "lint": "eslint src/",
+    "lint": "eslint src/ e2e/",
     "verify:agent": "node scripts/verify-agent.mjs"
   },
   "browserslist": {

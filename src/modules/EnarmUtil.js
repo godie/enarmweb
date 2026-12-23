@@ -3,7 +3,7 @@ class EnarmUtil {
   static CURRENT_CLINIC_CASE = "currentcc";
 
   static isEmpty(obj) {
-    for (var prop in obj) {
+    for (const prop in obj) {
       if (Object.prototype.hasOwnProperty.call(obj, prop)) return false;
     }
     return JSON.stringify(obj) === JSON.stringify({});
@@ -12,7 +12,7 @@ class EnarmUtil {
     return obj === undefined;
   }
   static getCategory(props) {
-    var clinicCaseId = EnarmUtil.getCurrent() || 1;
+    let clinicCaseId = EnarmUtil.getCurrent() || 1;
     if (props && props.match && !EnarmUtil.isEmpty(props.match.params)) {
       if (!isNaN(parseInt(props.match.params.identificador))) {
         clinicCaseId = props.match.params.identificador;
