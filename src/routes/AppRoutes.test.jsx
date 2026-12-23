@@ -84,6 +84,7 @@ vi.mock('../v2/pages/V2AdminPreguntas', () => ({ default: () => <div data-testid
 vi.mock('../v2/pages/V2AdminExamenes', () => ({ default: () => <div data-testid="v2-admin-examenes-mock">V2AdminExamenes</div> }));
 vi.mock('../v2/pages/V2AdminExamenForm', () => ({ default: () => <div data-testid="v2-admin-examen-form-mock">V2AdminExamenForm</div> }));
 vi.mock('../v2/pages/V2AdminContribuciones', () => ({ default: () => <div data-testid="v2-admin-contribuciones-mock">V2AdminContribuciones</div> }));
+vi.mock('../v2/pages/V2AdminRevisionClinica', () => ({ default: () => <div data-testid="v2-admin-revision-clinica-mock">V2AdminRevisionClinica</div> }));
 vi.mock('../v2/pages/V2AdminAISettings', () => ({ default: () => <div data-testid="v2-admin-ai-settings-mock">V2AdminAISettings</div> }));
 vi.mock('../v2/pages/V2AdminCasoForm', () => ({ default: () => <div data-testid="v2-admin-caso-form-mock">V2AdminCasoForm</div> }));
 vi.mock('../v2/pages/V2AdminQuestionForm', () => ({ default: ({ readOnly }) => <div data-testid="v2-admin-question-form-mock">{readOnly ? 'view' : 'edit'}</div> }));
@@ -352,6 +353,12 @@ describe('AppRoutes', () => {
       renderWithRouter(['/admin/contribuciones']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
       expect(screen.getByTestId('v2-admin-contribuciones-mock')).toBeInTheDocument();
+    });
+
+    it('renders V2AdminRevisionClinica inside V2AdminApp for /admin/revision-clinica', async () => {
+      renderWithRouter(['/admin/revision-clinica']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('v2-admin-revision-clinica-mock')).toBeInTheDocument();
     });
 
     it('renders V2AdminAISettings inside V2AdminApp for /admin/ia', async () => {

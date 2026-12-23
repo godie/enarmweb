@@ -1,0 +1,370 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import V2AdminRevisionClinica from './V2AdminRevisionClinica';
+import ClinicalReviewService from '../../services/ClinicalReviewService';
+
+vi.mock('../../services/ClinicalReviewService');
+
+const DRAFT_KEY = 'enarm_revision_clinica_draft_v1:7';
+
+const pendingCases = [
+  { id: 11, name: 'Infarto agudo de miocardio', category_id: 1, status: 'pending' },
+  { id: 12, name: 'Síndrome coronario agudo', category_id: 1, status: 'pending' },
+];
+const rejectedCases = [
+  {
+    id: 21,
+    name: 'Caso rechazado',
+    category_id: 2,
+    status: 'rejected',
+    rejection_reason: 'Falta referencia bibliográfica',
+  },
+];
+
+const caseDetails = {
+  11: {
+    id: 11,
+    name: 'Infarto agudo de miocardio',
+    description: 'Hombre de 64 años con dolor torácico opresivo y troponina elevada.',
+    category_id: 1,
+    status: 'pending',
+    questions: [
+      {
+        id: 101,
+        text: '¿Cuál es el diagnóstico?',
+        answers: [
+          { id: 1001, text: 'Opción A', is_correct: false },
+          { id: 1002, text: 'Opción B', is_correct: true },
+        ],
+      },
+      {
+        id: 102,
+        text: '¿Cuál es el manejo?',
+        answers: [
+          { id: 1003, text: 'Manejo A', is_correct: false },
+          { id: 1004, text: 'Manejo B', is_correct: false },
+        ],
+      },
+    ],
+  },
+  12: {
+    id: 12,
+    name: 'Síndrome coronario agudo',
+    description: 'Mujer de 58 años con dolor precordial.',
+    category_id: 1,
+    status: 'pending',
+    questions: [
+      {
+        id: 201,
+        text: '¿Qué estudio solicitarías?',
+        answers: [
+          { id: 2001, text: 'Electrocardiograma', is_correct: false },
+          { id: 2002, text: 'Radiografía de tórax', is_correct: false },
+        ],
+      },
+    ],
+  },
+  21: {
+    id: 21,
+    name: 'Caso rechazado',
+    description: 'Caso rechazado de prueba.',
+    category_id: 2,
+    status: 'rejected',
+    rejection_reason: 'Falta referencia bibliográfica',
+    questions: [
+      {
+        id: 301,
+        text: '¿Diagnóstico?',
+        answers: [
+          { id: 3001, text: 'Sí', is_correct: true },
+          { id: 3002, text: 'No', is_correct: false },
+        ],
+      },
+    ],
+  },
+};
+
+const renderPage = () => render(
+  <MemoryRouter>
+    <V2AdminRevisionClinica />
+  </MemoryRouter>
+);
+
+const selectAllPendingAnswers = () => {
+  fireEvent.click(screen.getByRole('radio', { name: /Opción B/ }));
+  fireEvent.click(screen.getByRole('button', { name: /2\. ¿Cuál es el manejo\?/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /Manejo B/ }));
+};
+
+describe('V2AdminRevisionClinica', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    window.localStorage.setItem('userInfo', JSON.stringify({ id: 7, role: 'admin' }));
+    ClinicalReviewService.listAllCases.mockImplementation(async (status) => {
+      if (status === 'rejected') return rejectedCases;
+      if (status === 'published') return [];
+      return pendingCases;
+    });
+    ClinicalReviewService.getReviewCounts.mockResolvedValue({
+      pending: 2,
+      rejected: 1,
+      published: 3,
+    });
+    ClinicalReviewService.getCategories.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Cardiología' },
+        { id: 2, name: 'Pediatría' },
+      ],
+    });
+    ClinicalReviewService.getCase.mockImplementation(async (id) => ({
+      data: caseDetails[id],
+    }));
+    ClinicalReviewService.saveCorrectAnswers.mockResolvedValue({ data: {} });
+    ClinicalReviewService.approveCase.mockResolvedValue({ data: { id: 11, status: 'published' } });
+    ClinicalReviewService.rejectCase.mockResolvedValue({ data: { id: 11, status: 'rejected' } });
+  });
+
+  it('renders the review queue with counts, client-side progress and no visible V2 text', async () => {
+    renderPage();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Revisión clínica' })).toBeInTheDocument();
+    expect(screen.getByText('Valida la respuesta correcta de cada caso antes de publicarlo.')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Buscar por título o especialidad')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pendientes 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Rechazados 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publicados 3' })).toBeInTheDocument();
+    expect(screen.getByText('4 de 6 revisados')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '67');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' })).toBeInTheDocument();
+    expect(screen.getByText('Viñeta clínica')).toBeInTheDocument();
+    expect(screen.getByText('Hombre de 64 años con dolor torácico opresivo y troponina elevada.')).toBeInTheDocument();
+    expect(screen.queryByText(/V2/)).toBeNull();
+    expect(document.querySelector('.v2-rc-page')).not.toHaveAttribute('aria-live');
+    expect(ClinicalReviewService.getCase).toHaveBeenCalledWith(11);
+  });
+
+  it('filters by status and filters the loaded list by title or specialty', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    fireEvent.change(screen.getByPlaceholderText('Buscar por título o especialidad'), { target: { value: 'pediatr' } });
+    expect(screen.queryByRole('button', { name: /Infarto agudo de miocardio/ })).not.toBeInTheDocument();
+    expect(screen.getByText('No encontramos casos')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazados 1' }));
+    await waitFor(() => expect(ClinicalReviewService.listAllCases).toHaveBeenCalledWith('rejected'));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Caso rechazado' })).toBeInTheDocument();
+    expect(screen.getByText('Falta referencia bibliográfica')).toBeInTheDocument();
+  });
+
+  it('shows one-correct radio groups without preselecting API is_correct and gates Publicar until every question is answered', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    const optionB = screen.getByRole('radio', { name: /Opción B/ });
+    expect(optionB).not.toBeChecked();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Publicar caso/ })).toBeDisabled();
+
+    fireEvent.click(optionB);
+    expect(optionB).toBeChecked();
+    expect(screen.getByRole('button', { name: /Publicar caso/ })).toBeDisabled();
+    expect(screen.getByText('Guardado hace un momento')).toBeInTheDocument();
+    const savedAfterFirst = JSON.parse(window.localStorage.getItem(DRAFT_KEY));
+    expect(savedAfterFirst['11'].selections).toEqual({ 101: '1002' });
+
+    fireEvent.click(screen.getByRole('button', { name: /2\. ¿Cuál es el manejo\?/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Manejo A/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Manejo B/ }));
+    expect(screen.getByRole('radio', { name: /Manejo A/ })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: /Manejo B/ })).toBeChecked();
+    expect(screen.getByText('2 de 2 preguntas respondidas')).toBeInTheDocument();
+    expect(screen.getByText('Todo listo para publicar')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Publicar caso/ })).toBeEnabled();
+  });
+
+  it('autosaves the optional note and restores the local draft on reload', async () => {
+    const { unmount } = renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    fireEvent.click(screen.getByRole('radio', { name: /Opción B/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nota opcional para esta pregunta' }), {
+      target: { value: 'Correlacionar con troponina.' },
+    });
+
+    const saved = JSON.parse(window.localStorage.getItem(DRAFT_KEY));
+    expect(saved['11'].notes['101']).toBe('Correlacionar con troponina.');
+    unmount();
+
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+    expect(screen.getByRole('radio', { name: /Opción B/ })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'Nota opcional para esta pregunta' })).toHaveValue('Correlacionar con troponina.');
+  });
+
+  it('saves selections and publishes when Publicar caso is clicked', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    selectAllPendingAnswers();
+    fireEvent.click(screen.getByRole('button', { name: /Publicar caso/ }));
+
+    await waitFor(() => expect(ClinicalReviewService.saveCorrectAnswers).toHaveBeenCalledWith(
+      11,
+      caseDetails[11].questions,
+      { 101: '1002', 102: '1004' }
+    ));
+    expect(ClinicalReviewService.approveCase).toHaveBeenCalledWith(11);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Síndrome coronario agudo' })).toBeInTheDocument());
+    expect(screen.getByText('5 de 6 revisados')).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(DRAFT_KEY))['11']).toBeUndefined();
+  });
+
+  it('shows a neutral Spanish message for API 422 invalid_key without losing the draft', async () => {
+    ClinicalReviewService.approveCase.mockRejectedValue({
+      response: {
+        status: 422,
+        data: { error: 'La contribución no tiene una clave de respuesta válida' },
+      },
+    });
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    selectAllPendingAnswers();
+    fireEvent.click(screen.getByRole('button', { name: /Publicar caso/ }));
+
+    const feedback = await screen.findByRole('status');
+    expect(feedback).toHaveTextContent('Aún no se puede publicar este caso. Revisa que cada pregunta tenga exactamente una respuesta correcta.');
+    expect(feedback).not.toHaveTextContent('invalid_key');
+    expect(screen.getByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Manejo B/ })).toBeChecked();
+    expect(JSON.parse(window.localStorage.getItem(DRAFT_KEY))['11'].selections).toEqual({ 101: '1002', 102: '1004' });
+  });
+
+  it('requires a rejection reason, sends it trimmed and advances to the next case', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Rechazar$/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Rechazar caso' })).toBeInTheDocument();
+    const confirm = within(dialog).getByRole('button', { name: 'Confirmar rechazo' });
+    expect(confirm).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText('Motivo del rechazo *'), { target: { value: '   ' } });
+    expect(confirm).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText('Motivo del rechazo *'), {
+      target: { value: '  Falta referencia bibliográfica  ' },
+    });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(ClinicalReviewService.rejectCase).toHaveBeenCalledWith(11, 'Falta referencia bibliográfica'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByRole('heading', { level: 2, name: 'Síndrome coronario agudo' })).toBeInTheDocument();
+    expect(screen.getByText('5 de 6 revisados')).toBeInTheDocument();
+  });
+
+  it('retries loading the detail after a network error', async () => {
+    ClinicalReviewService.getCase.mockRejectedValueOnce(new Error('network'));
+    renderPage();
+
+    expect(await screen.findByText('No se pudo cargar el caso clínico.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' })).toBeInTheDocument();
+    expect(ClinicalReviewService.getCase).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not navigate cases with Alt+Arrow while typing in the search or note fields', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Nota opcional para esta pregunta' }), {
+      key: 'ArrowRight',
+      altKey: true,
+    });
+    expect(ClinicalReviewService.getCase).not.toHaveBeenCalledWith(12);
+    expect(screen.getByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByPlaceholderText('Buscar por título o especialidad'), {
+      key: 'ArrowRight',
+      altKey: true,
+    });
+    expect(ClinicalReviewService.getCase).not.toHaveBeenCalledWith(12);
+    expect(screen.getByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' })).toBeInTheDocument();
+  });
+
+  it('scopes local drafts to the current admin user', async () => {
+    const { unmount } = renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+    fireEvent.click(screen.getByRole('radio', { name: /Opción B/ }));
+    expect(JSON.parse(window.localStorage.getItem(DRAFT_KEY))['11'].selections).toEqual({ 101: '1002' });
+    unmount();
+
+    window.localStorage.setItem('userInfo', JSON.stringify({ id: 8, role: 'admin' }));
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+    expect(screen.getByRole('radio', { name: /Opción B/ })).not.toBeChecked();
+    expect(JSON.parse(window.localStorage.getItem('enarm_revision_clinica_draft_v1:8') || '{}')).toEqual({});
+    expect(JSON.parse(window.localStorage.getItem(DRAFT_KEY))['11'].selections).toEqual({ 101: '1002' });
+  });
+
+  it('refreshes queue and counts when approve returns 404 because another admin already moderated', async () => {
+    ClinicalReviewService.approveCase.mockRejectedValue({ response: { status: 404 } });
+    let pendingCalls = 0;
+    ClinicalReviewService.listAllCases.mockImplementation(async (status) => {
+      if (status === 'pending') {
+        pendingCalls += 1;
+        return pendingCalls === 1 ? pendingCases : [pendingCases[1]];
+      }
+      if (status === 'rejected') return rejectedCases;
+      return [];
+    });
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    selectAllPendingAnswers();
+    fireEvent.click(screen.getByRole('button', { name: /Publicar caso/ }));
+
+    expect(await screen.findByText('Este caso ya fue revisado por otra persona. Actualizamos la cola.')).toBeInTheDocument();
+    await waitFor(() => expect(ClinicalReviewService.getReviewCounts).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Síndrome coronario agudo' })).toBeInTheDocument();
+  });
+
+  it('navigates between cases with Alt+Left and Alt+Right', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Síndrome coronario agudo' })).toBeInTheDocument());
+    expect(ClinicalReviewService.getCase).toHaveBeenCalledWith(12);
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft', altKey: true });
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' })).toBeInTheDocument());
+    expect(ClinicalReviewService.getCase).toHaveBeenCalledWith(11);
+  });
+
+  it('shows the completed empty state when there are no pending cases left', async () => {
+    ClinicalReviewService.listAllCases.mockImplementation(async (status) => {
+      if (status === 'rejected') return rejectedCases;
+      return [];
+    });
+    ClinicalReviewService.getReviewCounts.mockResolvedValue({
+      pending: 0,
+      rejected: 13,
+      published: 84,
+    });
+
+    renderPage();
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Revisión completada' })).toBeInTheDocument();
+    expect(screen.getAllByText('97 de 97 revisados').length).toBeGreaterThan(0);
+    expect(screen.getByText('84 publicados')).toBeInTheDocument();
+    expect(screen.getByText('13 rechazados')).toBeInTheDocument();
+    expect(screen.getByText('No hay casos pendientes')).toBeInTheDocument();
+  });
+});
