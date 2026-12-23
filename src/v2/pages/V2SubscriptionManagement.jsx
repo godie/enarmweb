@@ -1,8 +1,17 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import { getErrorMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
+
+const FOCUSABLE_SELECTOR = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+].join(', ');
 
 const formatDate = (dateValue) => {
     if (!dateValue) return null;
@@ -23,6 +32,10 @@ const V2SubscriptionManagement = () => {
     const [error, setError] = useState(null);
     const [cancelling, setCancelling] = useState(false);
     const [cancelError, setCancelError] = useState(null);
+    const cancelDialogRef = useRef(null);
+    const cancelTriggerRef = useRef(null);
+    const maintainBtnRef = useRef(null);
+    const cancellingRef = useRef(false);
 
     const fetchSubscription = useCallback(async () => {
         try {
@@ -47,14 +60,63 @@ const V2SubscriptionManagement = () => {
         setShowCancelDialog(true);
     };
 
-    const closeCancelDialog = () => {
-        if (cancelling) return;
+    const closeCancelDialog = useCallback(() => {
+        if (cancellingRef.current) return;
         setCancelError(null);
         setShowCancelDialog(false);
-    };
+    }, []);
+
+    useEffect(() => {
+        if (!showCancelDialog) return undefined;
+        const previousFocus = cancelTriggerRef.current || document.activeElement;
+        maintainBtnRef.current?.focus();
+
+        const getFocusable = () => Array.from(
+            cancelDialogRef.current?.querySelectorAll(FOCUSABLE_SELECTOR) || []
+        );
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeCancelDialog();
+                return;
+            }
+            if (event.key !== 'Tab') return;
+
+            const focusable = getFocusable();
+            if (focusable.length === 0) {
+                event.preventDefault();
+                cancelDialogRef.current?.focus?.();
+                return;
+            }
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            const active = document.activeElement;
+
+            if (!cancelDialogRef.current?.contains(active)) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+            } else if (event.shiftKey && active === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && active === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            previousFocus?.focus?.();
+        };
+    }, [showCancelDialog, closeCancelDialog]);
 
     const handleCancel = async () => {
+        if (cancellingRef.current) return;
         try {
+            cancellingRef.current = true;
             setCancelling(true);
             setCancelError(null);
             const response = await PaymentService.cancelSubscription();
@@ -73,6 +135,7 @@ const V2SubscriptionManagement = () => {
                 getErrorMessage(err, 'No se pudo cancelar tu suscripción. Intenta de nuevo.')
             );
         } finally {
+            cancellingRef.current = false;
             setCancelling(false);
         }
     };
@@ -198,6 +261,7 @@ const V2SubscriptionManagement = () => {
                                 Si cancelas tu suscripción, perderás el acceso a los simulacros y analíticas al finalizar tu periodo actual.
                             </p>
                             <button
+                                ref={cancelTriggerRef}
                                 type="button"
                                 className='v2-btn-destructive'
                                 onClick={openCancelDialog}
@@ -219,14 +283,15 @@ const V2SubscriptionManagement = () => {
                         backgroundColor: 'var(--v2-scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
                     }}
                     onClick={(e) => { if (e.target === e.currentTarget) closeCancelDialog(); }}
-                    onKeyDown={(e) => { if (e.key === 'Escape') closeCancelDialog(); }}
                 >
                     <div
+                        ref={cancelDialogRef}
                         className="v2-card"
                         style={{ maxWidth: '400px', width: '90%' }}
                         role='dialog'
                         aria-modal='true'
                         aria-labelledby='cancel-dialog-title'
+                        tabIndex={-1}
                     >
                         <h3 id='cancel-dialog-title' className="v2-headline-small">¿Estás seguro?</h3>
                         <p className="v2-body-medium" style={{ margin: '16px 0 20px 0' }}>
@@ -239,11 +304,11 @@ const V2SubscriptionManagement = () => {
                         )}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
                             <button
+                                ref={maintainBtnRef}
                                 type="button"
                                 className="v2-btn-ghost"
                                 onClick={closeCancelDialog}
                                 disabled={cancelling}
-                                autoFocus
                             >
                                 Mantener
                             </button>
