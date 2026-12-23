@@ -7,17 +7,17 @@ import '../styles/v2-theme.css';
 
 const getSpecialtyColor = (specialty) => {
   const colors = {
-    'Cardiología': '#ba1a1a',
-    'Ginecología y Obstetricia': '#9c4247',
-    'Pediatría': '#456179',
-    'Neurología': '#7d5260',
-    'Endocrinología': '#5d6b4b',
-    'Medicina Interna': '#4a6360',
-    'Cirugía': '#7a5c58',
-    'Psiquiatría': '#63597c',
-    'General': '#6f7976',
+    'Cardiología': 'var(--v2-specialty-cardiology)',
+    'Ginecología y Obstetricia': 'var(--v2-specialty-obgyn)',
+    'Pediatría': 'var(--v2-specialty-pediatrics)',
+    'Neurología': 'var(--v2-specialty-neurology)',
+    'Endocrinología': 'var(--v2-specialty-endocrinology)',
+    'Medicina Interna': 'var(--v2-specialty-internal)',
+    'Cirugía': 'var(--v2-specialty-surgery)',
+    'Psiquiatría': 'var(--v2-specialty-psychiatry)',
+    'General': 'var(--v2-specialty-general)',
   };
-  return colors[specialty] || '#6f7976';
+  return colors[specialty] || 'var(--v2-specialty-general)';
 };
 
 const LoadingSkeleton = () => (

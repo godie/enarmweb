@@ -64,7 +64,7 @@ const V2AIFlashcardGenerator = () => {
                     </button>
                 </V2UnderConstruction>
             ) : (
-            <div className='v2-grid v2-gap-32' style={{ gridTemplateColumns: suggestions.length > 0 ? '1fr 1.5fr' : '1fr' }}>
+            <div className={suggestions.length > 0 ? 'v2-split-grid-sidebar' : 'v2-grid v2-gap-32'}>
                 <section>
                     <form className="v2-card" onSubmit={handleGenerate}>
                         <h2 className='v2-title-large v2-mb-16'>Configuración</h2>

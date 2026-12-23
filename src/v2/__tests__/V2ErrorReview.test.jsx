@@ -140,4 +140,14 @@ describe('V2ErrorReview', () => {
     expect(history.location.search).toBe('?especialidad=2');
     expect(history.location.state).toEqual({ from: 'errores' });
   });
+
+  it('uses semantic CSS tokens for specialty progress bars instead of hardcoded hex', async () => {
+    renderPage();
+    await screen.findByText('Angina Inestable');
+    const bars = document.querySelectorAll('#error-weaknesses-list .v2-linear-progress-bar');
+    expect(bars.length).toBeGreaterThan(0);
+    bars.forEach((bar) => {
+      expect(bar.style.backgroundColor).toMatch(/^var\(--v2-specialty-/);
+    });
+  });
 });
