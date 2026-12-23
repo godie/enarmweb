@@ -8,6 +8,7 @@ import ExamService from '../../services/ExamService';
 // Mock services
 vi.mock('../../services/ExamService', () => ({
   default: {
+    NO_CLINICAL_CASES_MESSAGE: 'No clinical cases available',
     getCaso: vi.fn(),
     loadRandomCaso: vi.fn(),
     sendAnswers: vi.fn()
@@ -236,7 +237,7 @@ describe('V2Examen', () => {
 
   it('shows an empty state without console.error when there are no published cases', async () => {
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    ExamService.loadRandomCaso.mockRejectedValueOnce(new Error('No clinical cases available'));
+    ExamService.loadRandomCaso.mockRejectedValueOnce(new Error(ExamService.NO_CLINICAL_CASES_MESSAGE));
 
     render(
       <MemoryRouter initialEntries={['/caso/random']}>

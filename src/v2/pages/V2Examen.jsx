@@ -5,8 +5,6 @@ import Auth from '../../modules/Auth';
 import { showSnackbar } from '../services/feedbackBus';
 import '../styles/v2-theme.css';
 
-const NO_CLINICAL_CASES_MESSAGE = 'No clinical cases available';
-
 const buildAnswerFeedback = (response, currentQuestion, selected) => {
   const results = response?.data?.results;
   const result = Array.isArray(results)
@@ -127,7 +125,7 @@ const V2Examen = () => {
         setIsTimerRunning(true);
       } catch (err) {
         setCaso(null);
-        if (err?.message === NO_CLINICAL_CASES_MESSAGE) {
+        if (err?.message === ExamService.NO_CLINICAL_CASES_MESSAGE) {
           setNoPublishedCases(true);
           setError(null);
         } else {

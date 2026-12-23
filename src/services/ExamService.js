@@ -5,6 +5,7 @@ import Auth from "../modules/Auth";
 axios.defaults.timeout = 10000;
 
 export default class ExamService extends BaseService {
+  static NO_CLINICAL_CASES_MESSAGE = 'No clinical cases available';
   static getExams(page, categoryId) {
     let headers = this.getHeaders();
     headers.params = { page: page };
@@ -193,7 +194,7 @@ export default class ExamService extends BaseService {
     const res = await axios.get(BaseService.getURL("clinical_cases"), headers);
     const cases = res.data?.clinical_cases || [];
     if (cases.length === 0) {
-      throw new Error('No clinical cases available');
+      throw new Error(ExamService.NO_CLINICAL_CASES_MESSAGE);
     }
     const randomIndex = Math.floor(Math.random() * Math.min(cases.length, 10));
     const randomCase = cases[randomIndex];
