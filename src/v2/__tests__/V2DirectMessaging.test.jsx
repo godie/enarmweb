@@ -16,6 +16,7 @@ vi.mock('../../services/MessageService', () => ({
 
 vi.mock('../../services/UserService', () => ({
   default: {
+    searchUsers: vi.fn(),
     getPublicProfile: vi.fn()
   }
 }));
@@ -27,10 +28,10 @@ vi.mock('../../modules/Auth', () => ({
   }
 }));
 
-// Contrato real de GET /messages: contactos {id, name, username}
+// Contrato real de GET /messages: contactos con preview y metadata
 const mockConversations = [
-  { id: 10, name: 'Dra. García', username: 'dra_garcia' },
-  { id: 11, name: 'Dr. López', username: 'dr_lopez' }
+  { id: 10, name: 'Dra. García', username: 'dra_garcia', specialty: 'Medicina Interna', last_message: '', last_message_time: null, unread_count: 0 },
+  { id: 11, name: 'Dr. López', username: 'dr_lopez', specialty: 'Pediatría', last_message: '', last_message_time: null, unread_count: 0 }
 ];
 
 // Contrato real de GET /messages/:user_id
@@ -47,8 +48,10 @@ describe('V2DirectMessaging', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     MessageService.getConversations.mockResolvedValue({ data: mockConversations });
     MessageService.getConversation.mockResolvedValue({ data: mockMessages });
-    MessageService.sendMessage.mockResolvedValue({ data: { success: true } });
-    UserService.getPublicProfile.mockRejectedValue(new Error('Not found'));
+    MessageService.sendMessage.mockResolvedValue({
+      data: { id: 500, content: 'Hola, necesito ayuda', sender_id: 1, created_at: '2025-01-15T10:15:00Z' }
+    });
+    UserService.searchUsers.mockResolvedValue({ data: [] });
   });
 
   afterEach(() => {
@@ -154,7 +157,7 @@ describe('V2DirectMessaging', () => {
     });
   });
 
-  it('removes optimistic message and restores text when send fails', async () => {
+  it('keeps failed message visible with retry and dismiss actions', async () => {
     MessageService.sendMessage.mockRejectedValueOnce(new Error('Network error'));
     render(
       <MemoryRouter>
@@ -167,10 +170,46 @@ describe('V2DirectMessaging', () => {
     const input = screen.getByPlaceholderText('Escribe un mensaje...');
     fireEvent.change(input, { target: { value: 'Mensaje fallido' } });
     fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText('Escribe un mensaje...').value).toBe('Mensaje fallido');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No se pudo enviar');
+    expect(screen.getByText('Mensaje fallido')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Descartar' })).toBeDefined();
+
+    // Retry resends and replaces temporary bubble with saved server record
+    MessageService.sendMessage.mockResolvedValueOnce({
+      data: { id: 901, content: 'Mensaje fallido', sender_id: 1, created_at: '2025-01-15T10:20:00Z' }
     });
-    expect(screen.queryByText('Mensaje fallido')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+    expect(MessageService.sendMessage).toHaveBeenCalledTimes(2);
+    const bubbles = Array.from(document.querySelectorAll('.v2-messaging-bubble'));
+    expect(bubbles.some((el) => el.textContent === 'Mensaje fallido')).toBe(true);
+  });
+
+  it('dismisses a failed message when clicking Descartar', async () => {
+    MessageService.sendMessage.mockRejectedValueOnce(new Error('Network error'));
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+    await screen.findByText('Dra. García');
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await screen.findByText('¡Hola! Bienvenido a la comunidad ENARM V2.');
+    fireEvent.change(screen.getByPlaceholderText('Escribe un mensaje...'), {
+      target: { value: 'Mensaje a descartar' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
+    await screen.findByRole('alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Mensaje a descartar')).toBeNull();
+    });
   });
 
   it('disables send button when input is empty', async () => {
@@ -228,7 +267,7 @@ describe('V2DirectMessaging', () => {
     await screen.findByText('Mensajes');
     fireEvent.click(screen.getByRole('button', { name: /Nueva conversación/i }));
     expect(await screen.findByText('Nueva conversación')).toBeDefined();
-    expect(screen.getByPlaceholderText('Nombre o correo electrónico...')).toBeDefined();
+    expect(screen.getByPlaceholderText('Nombre o usuario...')).toBeDefined();
   });
 
   it('closes search panel when clicking close', async () => {
@@ -321,7 +360,194 @@ describe('V2DirectMessaging', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Demasiados intentos, espera un momento e intenta de nuevo en 30 segundos.');
     expect(alert).not.toHaveTextContent('slow down');
-    expect(screen.getByPlaceholderText('Escribe un mensaje...').value).toBe('Mensaje limitado');
-    expect(screen.queryByText('Mensaje limitado')).toBeNull();
+    expect(screen.getByText('Mensaje limitado')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Descartar' })).toBeDefined();
+  });
+
+  it('searches peers via UserService.searchUsers, displays handle and specialty, and opens chat on click', async () => {
+    UserService.searchUsers.mockResolvedValueOnce({
+      data: [
+        { id: 42, name: 'Dra. Ana López', username: 'ana_lopez', specialty: 'Medicina Interna', avatar: 'person' }
+      ]
+    });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+    await screen.findByText('Mensajes');
+    fireEvent.click(screen.getByRole('button', { name: /Nueva conversación/i }));
+    const searchInput = await screen.findByPlaceholderText('Nombre o usuario...');
+    fireEvent.change(searchInput, { target: { value: 'Ana' } });
+
+    expect(await screen.findByText('Dra. Ana López')).toBeDefined();
+    expect(screen.getByText('@ana_lopez · Medicina Interna')).toBeDefined();
+    expect(UserService.searchUsers).toHaveBeenCalledWith('Ana');
+
+    fireEvent.click(screen.getByText('Dra. Ana López'));
+    await waitFor(() => {
+      expect(screen.queryByPlaceholderText('Nombre o usuario...')).toBeNull();
+    });
+    const chatHeader = document.querySelector('.v2-messaging-chat-header-info');
+    expect(chatHeader).toHaveTextContent('Dra. Ana López');
+    expect(chatHeader).toHaveTextContent('@ana_lopez · Medicina Interna');
+    expect(chatHeader).not.toHaveTextContent('En línea');
+  });
+
+  it('shows search error state with working Reintentar button instead of empty label', async () => {
+    UserService.searchUsers
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({
+        data: [{ id: 55, name: 'Dr. Carlos Méndez', username: 'carlos_med', specialty: 'Pediatría' }]
+      });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+    await screen.findByText('Mensajes');
+    fireEvent.click(screen.getByRole('button', { name: /Nueva conversación/i }));
+    fireEvent.change(await screen.findByPlaceholderText('Nombre o usuario...'), {
+      target: { value: 'Carlos' }
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No se pudieron buscar usuarios');
+    expect(screen.queryByText('No se encontraron usuarios')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    expect(await screen.findByText('Dr. Carlos Méndez')).toBeDefined();
+    expect(UserService.searchUsers).toHaveBeenCalledTimes(2);
+  });
+
+  it('reconciles polled server messages by ID while preserving local failed messages and surfacing sync banner on consecutive failures', async () => {
+    const intervals = [];
+    const originalSetInterval = globalThis.setInterval;
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 5000) {
+        intervals.push(handler);
+        return 4321;
+      }
+      return originalSetInterval.call(globalThis, handler, delay);
+    });
+
+    MessageService.sendMessage.mockRejectedValueOnce(new Error('Offline'));
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: mockMessages })
+      .mockResolvedValueOnce({
+        data: [
+          ...mockMessages.slice(0, 2),
+          { id: 103, content: 'Gracias por reportarlo (editado).', sender_id: 10, created_at: '2025-01-15T10:10:00Z' },
+          { id: 104, content: 'Mensaje nuevo del servidor', sender_id: 10, created_at: '2025-01-15T10:12:00Z' }
+        ]
+      })
+      .mockRejectedValueOnce(new Error('Timeout 1'))
+      .mockRejectedValueOnce(new Error('Timeout 2'))
+      .mockResolvedValueOnce({
+        data: [
+          ...mockMessages.slice(0, 2),
+          { id: 103, content: 'Gracias por reportarlo (editado).', sender_id: 10, created_at: '2025-01-15T10:10:00Z' },
+          { id: 104, content: 'Mensaje nuevo del servidor', sender_id: 10, created_at: '2025-01-15T10:12:00Z' }
+        ]
+      });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+    await screen.findByText('Dra. García');
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await screen.findByText('¡Hola! Bienvenido a la comunidad ENARM V2.');
+
+    // Create a local failed message
+    fireEvent.change(screen.getByPlaceholderText('Escribe un mensaje...'), {
+      target: { value: 'Local fallido' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar mensaje/i }));
+    await screen.findByRole('alert');
+
+    // Poll merges new + edited server messages without dropping the local failed message
+    await act(async () => {
+      await intervals[0]();
+    });
+    expect(screen.getByText('Mensaje nuevo del servidor')).toBeDefined();
+    expect(screen.getByText('Gracias por reportarlo (editado).')).toBeDefined();
+    expect(screen.getByText('Local fallido')).toBeDefined();
+
+    // First poll error does not yet show banner; second consecutive failure shows it
+    await act(async () => {
+      await intervals[0]();
+    });
+    expect(screen.queryByText(/Problemas de conexión/i)).toBeNull();
+
+    await act(async () => {
+      await intervals[0]();
+    });
+    expect(screen.getByText(/Problemas de conexión/i)).toBeDefined();
+
+    // Next successful poll clears the sync warning banner
+    await act(async () => {
+      await intervals[0]();
+    });
+    expect(screen.queryByText(/Problemas de conexión/i)).toBeNull();
+
+    intervalSpy.mockRestore();
+  });
+
+  it('renders dynamic date dividers (Hoy, Ayer, older date) and displays participant metadata instead of En línea', async () => {
+    const now = new Date();
+    const todayIso = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 30).toISOString();
+    const yesterdayIso = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 21, 14).toISOString();
+    const olderIso = '2024-03-10T14:00:00Z';
+
+    MessageService.getConversations.mockResolvedValueOnce({
+      data: [
+        {
+          id: 10,
+          name: 'Dr. Carlos Méndez',
+          username: 'carlos_med',
+          specialty: 'Pediatría',
+          last_message: '¿Hacemos un simulacro?',
+          last_message_time: todayIso,
+          unread_count: 3
+        }
+      ]
+    });
+    MessageService.getConversation.mockResolvedValueOnce({
+      data: [
+        { id: 1, content: 'Mensaje antiguo', sender_id: 10, created_at: olderIso },
+        { id: 2, content: 'Mensaje de ayer', sender_id: 10, created_at: yesterdayIso },
+        { id: 3, content: 'Mensaje de hoy', sender_id: 1, created_at: todayIso }
+      ]
+    });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Dr. Carlos Méndez');
+    expect(screen.getByText('¿Hacemos un simulacro?')).toBeDefined();
+    expect(screen.getByText('3')).toBeDefined();
+
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await screen.findByText('Mensaje de hoy');
+
+    const headerInfo = document.querySelector('.v2-messaging-chat-header-info');
+    expect(headerInfo).toHaveTextContent('@carlos_med · Pediatría');
+    expect(screen.queryByText(/En línea/i)).toBeNull();
+
+    const separators = Array.from(document.querySelectorAll('.v2-messaging-date-separator')).map(
+      (el) => el.textContent
+    );
+    expect(separators).toHaveLength(3);
+    expect(separators[1]).toBe('Ayer');
+    expect(separators[2]).toBe('Hoy');
+    expect(separators[0]).toMatch(/2024/);
   });
 });

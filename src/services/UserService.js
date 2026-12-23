@@ -38,6 +38,13 @@ class UserService extends BaseService {
     return axios.get(BaseService.getURL(`users/${userId}/achievements`), headers);
   }
 
+  // V2: Buscar usuarios para mensajería directa
+  static searchUsers(query) {
+    const headers = this.getHeaders();
+    headers.params = { q: query };
+    return axios.get(BaseService.getURL("v2/users/search"), headers);
+  }
+
   // V2: Obtener perfil público
   static getPublicProfile(userId) {
     const headers = this.getHeaders();
