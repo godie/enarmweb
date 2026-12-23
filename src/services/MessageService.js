@@ -7,8 +7,11 @@ export default class MessageService extends BaseService {
     return axios.get(BaseService.getURL("messages"), headers);
   }
 
-  static getConversation(userId) {
+  static getConversation(userId, params) {
     const headers = this.getHeaders();
+    if (params && Object.keys(params).length > 0) {
+      headers.params = params;
+    }
     return axios.get(BaseService.getURL(`messages/${userId}`), headers);
   }
 
