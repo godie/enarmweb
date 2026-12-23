@@ -59,7 +59,9 @@ describe('V2Onboarding', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Urgencias/i }));
     fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
     const year = new Date().getFullYear();
-    fireEvent.click(screen.getByRole('button', { name: String(year) }));
+    const yearButton = screen.getByRole('button', { name: String(year) });
+    expect(yearButton.className).toContain('v2-onboarding-year-btn');
+    fireEvent.click(yearButton);
     fireEvent.click(screen.getByRole('button', { name: /Practicar primer caso/i }));
 
     await waitFor(() => {

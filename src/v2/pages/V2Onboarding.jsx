@@ -181,8 +181,7 @@ const V2Onboarding = () => {
                                 type='button'
                                 onClick={() => setSelectedYear(y)}
                                 aria-pressed={selectedYear === y}
-                                className={`v2-btn-selectable v2-flex-center v2-text-bold ${selectedYear === y ? 'v2-selected' : ''}`}
-                                style={{ width: '100px', height: '100px', borderRadius: '50%', fontSize: '20px' }}
+                                className={`v2-btn-selectable v2-flex-center v2-text-bold v2-onboarding-year-btn ${selectedYear === y ? 'v2-selected' : ''}`}
                             >
                                 {y}
                             </button>

@@ -248,11 +248,10 @@ const V2PracticaLanding = () => {
             <>
                 {handoffSpecialtyName && (
                     <div
-                        className='v2-card-tonal v2-flex v2-flex-wrap v2-flex-justify-between v2-flex-align-center v2-gap-12 v2-mb-24'
+                        className='v2-card-tonal v2-flex v2-flex-wrap v2-flex-justify-between v2-flex-align-center v2-gap-12 v2-mb-24 v2-practica-handoff'
                         role='status'
-                        style={{ padding: '12px 20px', borderRadius: '999px' }}
                     >
-                        <div className='v2-flex-align-center v2-gap-8'>
+                        <div className='v2-practica-handoff-copy'>
                             <i className='material-icons v2-text-primary' style={{ fontSize: '20px' }} aria-hidden='true'>auto_awesome</i>
                             <span className='v2-label-large'>
                                 {location.state?.from === 'errores'

@@ -73,7 +73,9 @@ describe('V2PracticaLanding', () => {
 
     const generalBtn = await screen.findByRole('button', { name: /General/i });
     await waitFor(() => expect(generalBtn.getAttribute('aria-pressed')).toBe('true'));
-    expect(screen.getByText(/Especialidad preseleccionada:/i)).toBeTruthy();
+    const handoff = screen.getByText(/Especialidad preseleccionada:/i).closest('.v2-practica-handoff');
+    expect(handoff).not.toBeNull();
+    expect(handoff.className).toContain('v2-card-tonal');
 
     fireEvent.click(screen.getByRole('button', { name: /Comenzar/i }));
     const route = await screen.findByTestId('caso-route');

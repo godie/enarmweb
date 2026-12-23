@@ -3094,6 +3094,51 @@ button:focus-visible,
 }
 
 /* ═══════════════════════════════════════════
+   ONBOARDING - Año de examen y handoff a práctica
+   ═══════════════════════════════════════════ */
+.v2-onboarding-year-btn {
+  width: 100px;
+  height: 100px;
+  min-width: 100px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 20px;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.v2-practica-handoff {
+  padding: 16px 24px;
+  border-radius: 999px;
+  line-height: 1.5;
+}
+
+.v2-practica-handoff-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.55;
+}
+
+@media (max-width: 600px) {
+  .v2-onboarding-year-btn {
+    width: 64px;
+    height: 64px;
+    min-width: 64px;
+    font-size: 18px;
+  }
+
+  .v2-practica-handoff {
+    padding: 20px 24px;
+    align-items: flex-start;
+  }
+
+  .v2-practica-handoff-copy {
+    align-items: flex-start;
+  }
+}
+
+/* ═══════════════════════════════════════════
    PRÁCTICA - ESTADO VACÍO SIN CASOS PUBLICADOS
    ═══════════════════════════════════════════ */
 .v2-practica-empty-grid {
