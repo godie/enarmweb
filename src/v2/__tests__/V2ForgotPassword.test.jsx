@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import V2ForgotPassword from '../pages/V2ForgotPassword';
 import PasswordService from '../../services/PasswordService';
-import { alertError } from '../../services/AlertService';
 
 const mockPush = vi.fn();
 
@@ -16,11 +15,6 @@ vi.mock('react-router-dom', async () => {
     }),
   };
 });
-
-vi.mock('../../services/AlertService', () => ({
-  alertSuccess: vi.fn(),
-  alertError: vi.fn(),
-}));
 
 vi.mock('../../services/PasswordService');
 
@@ -79,8 +73,7 @@ describe('V2ForgotPassword', () => {
       response: { status: 429, data: { error: 'Too Many Requests' } },
     });
     fireEvent.click(screen.getByRole('button', { name: /Enviar Instrucciones/i }));
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
-      'Error',
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
       'Demasiados intentos, espera un momento e intenta de nuevo'
     ));
 
@@ -88,10 +81,9 @@ describe('V2ForgotPassword', () => {
       response: { status: 429, headers: { 'retry-after': '1' }, data: { error: 'Too Many Requests' } },
     });
     fireEvent.click(screen.getByRole('button', { name: /Enviar Instrucciones/i }));
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith(
-      'Error',
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
       'Demasiados intentos, espera un momento e intenta de nuevo en 1 segundo.'
     ));
-    expect(alertError).not.toHaveBeenCalledWith('Error', 'No pudimos procesar tu solicitud. Intenta más tarde.');
+    expect(screen.queryByText('No pudimos procesar tu solicitud. Intenta más tarde.')).toBeNull();
   });
 });

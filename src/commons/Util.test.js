@@ -1,5 +1,6 @@
 import Util from './Util';
-import { describe, it, expect } from 'vitest';
+import { subscribeSnackbar } from '../v2/services/feedbackBus';
+import { describe, it, expect, vi } from 'vitest';
 
 
 describe('Util', () => {
@@ -75,19 +76,27 @@ describe('Util', () => {
   });
 
   describe('showToast', () => {
-    // Mock the global M object for Materialize
+    it('emits a plain-text snackbar event via feedbackBus', () => {
+      const listener = vi.fn();
+      const unsubscribe = subscribeSnackbar(listener);
+      Util.showToast('Test toast message');
+      unsubscribe();
 
-    it('should call M.toast with the given message if M is defined', () => {
-      const message = 'Test toast message';
-      Util.showToast(message);
-      expect(M.toast).toHaveBeenCalledTimes(1);
-      expect(M.toast).toHaveBeenCalledWith({ html: message });
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'Test toast message',
+      }));
     });
 
-    it('should not throw an error if M is undefined', () => {
+    it('strips legacy HTML tags before emitting snackbar', () => {
+      const listener = vi.fn();
+      const unsubscribe = subscribeSnackbar(listener);
+      Util.showToast('<div><i class="material-icons">check_circle</i> Respuestas guardadas</div>');
+      unsubscribe();
 
-      const message = 'Test toast message';
-      expect(() => Util.showToast(message)).not.toThrow();
+      expect(listener).toHaveBeenCalledWith(expect.objectContaining({
+        message: 'check_circle Respuestas guardadas',
+      }));
     });
   });
 });

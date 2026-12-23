@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
-import Util from '../../commons/Util';
+import { showSnackbar } from '../services/feedbackBus';
 import '../styles/v2-theme.css';
 
 const buildAnswerFeedback = (response, currentQuestion, selected) => {
@@ -555,8 +555,8 @@ const V2Examen = () => {
                       className='v2-btn-icon'
                       onClick={() => {
                         navigator.clipboard.writeText(pearlText)
-                          .then(() => Util.showToast('Perla copiada al portapapeles'))
-                          .catch(() => Util.showToast('Error al copiar al portapapeles'));
+                          .then(() => showSnackbar('Perla copiada al portapapeles', { variant: 'success' }))
+                          .catch(() => showSnackbar('Error al copiar al portapapeles', { variant: 'error' }));
                       }}
                       aria-label='Copiar perla médica'
                       title='Copiar perla médica'

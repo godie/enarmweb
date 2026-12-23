@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useHistory, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
-import { alertError } from '../../services/AlertService';
+import { getErrorMessage } from '../utils/errorMessages';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -37,6 +38,7 @@ const V2Signup = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState(null);
   const history = useHistory();
   
   // Ref to store Google callback to avoid circular deps
@@ -48,13 +50,14 @@ const V2Signup = () => {
 
   // Google Signup Handler
   const handleGoogleSignup = useCallback(() => {
+    setFormError(null);
     if (typeof window.google === 'undefined' || !window.google.accounts) {
-      alertError('Error', 'Google Sign-In no está disponible. Por favor, intenta más tarde.');
+      setFormError('Google Sign-In no está disponible. Por favor, intenta más tarde.');
       return;
     }
     window.google.accounts.id.prompt((notification) => {
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-        alertError('Info', 'Por favor permite las ventanas emergentes para Google Sign-In.');
+        setFormError('Por favor permite las ventanas emergentes para continuar con Google.');
       }
     });
   }, []);
@@ -62,6 +65,7 @@ const V2Signup = () => {
   // Google Response Handler
   const handleGoogleResponse = useCallback(async (response) => {
     setLoading(true);
+    setFormError(null);
     try {
       const idToken = response.credential;
       // Decode and process Google token
@@ -89,8 +93,8 @@ const V2Signup = () => {
 
       history.replace('/onboarding');
     } catch (err) {
-      console.error('Google Signup error:', err);
-      alertError('Error', 'No se pudo registrar con Google');
+      console.error('Google Signup error', err?.response?.status ?? 'sin estado');
+      setFormError(getErrorMessage(err, 'No se pudo registrar con Google.'));
     } finally {
       setLoading(false);
     }
@@ -100,6 +104,7 @@ const V2Signup = () => {
   const handleSignup = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setFormError(null);
     try {
       const response = await UserService.createUser(formData);
       Auth.authenticateUser(response.data.token);
@@ -112,12 +117,12 @@ const V2Signup = () => {
       });
       history.push('/onboarding');
     } catch (err) {
-      console.error(err);
+      console.error('Error al registrarse', err?.response?.status ?? 'sin estado');
       // 409 = el correo ya existe (enarmapi#146 responde sin token)
       const errorMsg = err.response?.status === 409
         ? 'Ese correo ya está registrado'
-        : err.response?.data?.error || 'Error al registrarse';
-      alertError('Error!', errorMsg);
+        : getErrorMessage(err, 'No se pudo completar el registro. Intenta de nuevo.');
+      setFormError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -175,6 +180,14 @@ const V2Signup = () => {
         </div>
 
         <form onSubmit={handleSignup} className='v2-flex-col v2-gap-16 v2-text-left'>
+          {formError && (
+            <V2AlertBanner
+              variant='error'
+              message={formError}
+              onDismiss={() => setFormError(null)}
+            />
+          )}
+
           <div className='v2-auth-form-row'>
             <div className='v2-input-outlined'>
               <label htmlFor='name'>Nombre Completo</label>
