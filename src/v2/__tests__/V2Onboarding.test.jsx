@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2Onboarding from '../pages/V2Onboarding';
 import ExamService from '../../services/ExamService';
 import UserService from '../../services/UserService';
@@ -22,11 +23,14 @@ const mockCategories = [
   { id: 3, name: 'General' },
 ];
 
-const renderPage = () => render(
-  <MemoryRouter>
-    <V2Onboarding />
-  </MemoryRouter>
-);
+const renderPage = (history = createMemoryHistory({ initialEntries: ['/onboarding'] })) => ({
+  history,
+  ...render(
+    <Router history={history}>
+      <V2Onboarding />
+    </Router>
+  ),
+});
 
 describe('V2Onboarding', () => {
   beforeEach(() => {
@@ -46,16 +50,19 @@ describe('V2Onboarding', () => {
     expect(screen.getByText('General')).toBeTruthy();
     expect(screen.queryByText('Medicina Interna')).toBeNull();
     expect(screen.queryByText('Cirugía General')).toBeNull();
+    expect(screen.getByRole('link', { name: /Saltar por ahora/i }).getAttribute('href')).toBe('/dashboard');
   });
 
-  it('persists selected priority specialty and exam year with updateUser', async () => {
-    renderPage();
+  it('persists selected priority specialty and exam year and launches first practice case', async () => {
+    const { history } = renderPage();
 
     fireEvent.click(await screen.findByRole('button', { name: /Urgencias/i }));
     fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
     const year = new Date().getFullYear();
-    fireEvent.click(screen.getByRole('button', { name: String(year) }));
-    fireEvent.click(screen.getByRole('button', { name: /Empezar ahora/i }));
+    const yearButton = screen.getByRole('button', { name: String(year) });
+    expect(yearButton.className).toContain('v2-onboarding-year-btn');
+    fireEvent.click(yearButton);
+    fireEvent.click(screen.getByRole('button', { name: /Practicar primer caso/i }));
 
     await waitFor(() => {
       expect(UserService.updateUser).toHaveBeenCalledWith(7, {
@@ -68,6 +75,21 @@ describe('V2Onboarding', () => {
       });
     });
     expect(Auth.saveUserInfo).toHaveBeenCalled();
+    expect(history.location.pathname).toBe('/caso/random');
+    expect(history.location.search).toBe('?category_id=1');
+  });
+
+  it('saves preferences and navigates to /dashboard when clicking Ir al inicio', async () => {
+    const { history } = renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Urgencias/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
+    const year = new Date().getFullYear();
+    fireEvent.click(screen.getByRole('button', { name: String(year) }));
+    fireEvent.click(screen.getByRole('button', { name: /Ir al inicio/i }));
+
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalled());
+    expect(history.location.pathname).toBe('/dashboard');
   });
 
   it('shows error state if categories fail to load and retries', async () => {
