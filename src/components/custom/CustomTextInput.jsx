@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { Forms, CharacterCounter } from '@materializecss/materialize';
+import { useState } from 'react';
 
 const CustomTextInput = ({
   id,
@@ -27,8 +26,6 @@ const CustomTextInput = ({
   helperText,
   ...props
 }) => {
-  const inputRef = useRef(null);
-  const counterInstance = useRef(null);
   const [showPassword, setShowPassword] = useState(false);
 
   // Determinar tipo de input
@@ -37,29 +34,6 @@ const CustomTextInput = ({
 
   // Determinar si es controlado o no
   const isControlled = value !== undefined && onChange !== undefined;
-
-  useEffect(() => {
-    // Initialize Character Counter if maxLength is present
-    const hasLengthLimit = maxLength || dataLength;
-    if (inputRef.current && CharacterCounter && hasLengthLimit) {
-      if (counterInstance.current) {
-        counterInstance.current.destroy();
-      }
-      counterInstance.current = CharacterCounter.init(inputRef.current);
-    }
-    return () => {
-      if (counterInstance.current) {
-        counterInstance.current.destroy();
-        counterInstance.current = null;
-      }
-    };
-  }, [maxLength, dataLength]);
-
-  useEffect(() => {
-    if (Forms && Forms.updateTextFields) {
-      Forms.updateTextFields();
-    }
-  }, [value, props.defaultValue]);
 
   const togglePasswordVisibility = () => {
     setShowPassword(prev => !prev);
@@ -87,7 +61,6 @@ const CustomTextInput = ({
       {icon && <i className={`material-icons prefix ${iconClassName}`.trim()} aria-hidden="true">{icon}</i>}
       
       <input
-        ref={inputRef}
         id={id}
         type={inputType}
         className={finalInputClassName}

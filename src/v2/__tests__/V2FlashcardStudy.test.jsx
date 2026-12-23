@@ -237,6 +237,13 @@ describe('V2FlashcardStudy', () => {
     await screen.findByText('2-3 días');
     await screen.findByText('4-6 días');
     await screen.findByText('7+ días');
+
+    const grid = document.querySelector('.v2-rating-grid');
+    expect(grid).not.toBeNull();
+    const icons = grid.querySelectorAll('i.material-icons');
+    expect(icons.length).toBe(4);
+    expect(icons[0].style.color).toBe('var(--v2-rating-again)');
+    expect(icons[2].style.color).toBe('var(--v2-rating-good)');
   });  // Empty state behavior tested in "shows empty state when API returns empty array (no due cards)"
 
   it('calls reviewFlashcard API when rating a card', async () => {

@@ -61,7 +61,7 @@ const V2KnowledgeBase = () => {
                 </div>
                 <p className='v2-body-large v2-opacity-60'>{error}</p>
                 <button 
-                    className='v2-button-primary v2-mt-16'
+                    className='v2-btn-filled v2-mt-16'
                     onClick={loadTopics}
                 >
                     Reintentar

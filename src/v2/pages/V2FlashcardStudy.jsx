@@ -264,14 +264,14 @@ const Flashcard = ({ card, isFlipped, onFlip }) => (
 // Quality rating buttons (SM-2 mapped to UI)
 const QualityButtons = ({ onRate, disabled }) => {
   const buttons = [
-    { quality: 1, label: 'Otra vez', shortcut: '1', sublabel: '< 1 día', variant: 'again', icon: 'replay' },
-    { quality: 3, label: 'Difícil', shortcut: '2', sublabel: '2-3 días', variant: 'hard', icon: 'schedule' },
-    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', sublabel: '4-6 días', variant: 'good', icon: 'check_circle' },
-    { quality: 5, label: 'Fácil', shortcut: '4', sublabel: '7+ días', variant: 'easy', icon: 'bolt' },
+    { quality: 1, label: 'Otra vez', shortcut: '1', sublabel: '< 1 día', variant: 'again', color: 'var(--v2-rating-again)', icon: 'replay' },
+    { quality: 3, label: 'Difícil', shortcut: '2', sublabel: '2-3 días', variant: 'hard', color: 'var(--v2-rating-hard)', icon: 'schedule' },
+    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', sublabel: '4-6 días', variant: 'good', color: 'var(--v2-rating-good)', icon: 'check_circle' },
+    { quality: 5, label: 'Fácil', shortcut: '4', sublabel: '7+ días', variant: 'easy', color: 'var(--v2-rating-easy)', icon: 'bolt' },
   ];
 
   return (
-    <section aria-label='Calificar repaso' className='v2-flashcard-quality-grid'>
+    <section aria-label='Calificar repaso' className='v2-rating-grid v2-flashcard-quality-grid'>
       {buttons.map((btn) => (
         <button
           key={btn.quality}
@@ -283,7 +283,7 @@ const QualityButtons = ({ onRate, disabled }) => {
           title={`Atajo: ${btn.shortcut}`}
         >
           <span className='v2-flashcard-quality-icon'>
-            <i className='material-icons' aria-hidden='true'>
+            <i className='material-icons' style={{ color: btn.color }} aria-hidden='true'>
               {btn.icon}
             </i>
           </span>
