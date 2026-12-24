@@ -1,12 +1,15 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useHistory, Link } from 'react-router-dom';
+import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const V2PlayerDashboard = () => {
   const history = useHistory();
+  const location = useLocation();
   const [loading, setLoading] = useState(true);
+  const [paymentReturnPending, setPaymentReturnPending] = useState(false);
   const [stats, setStats] = useState({
     accuracy: 0,
     questionsAnswered: 0,
@@ -62,6 +65,14 @@ const V2PlayerDashboard = () => {
   }, [user?.id]);
 
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('payment') === 'success') {
+      setPaymentReturnPending(true);
+      history.replace('/dashboard');
+    }
+  }, [location.search, history]);
+
+  useEffect(() => {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
@@ -109,6 +120,23 @@ const V2PlayerDashboard = () => {
           )}
         </div>
       </header>
+
+      {paymentReturnPending && (
+        <V2AlertBanner
+          variant='info'
+          title='Pago en proceso de confirmación'
+          message='Regresaste desde el pago. Tu suscripción se actualizará cuando Stripe confirme el cargo; puedes revisar su estado en Suscripción.'
+          onDismiss={() => setPaymentReturnPending(false)}
+          className='v2-mb-24'
+        >
+          <Link
+            to='/suscripcion'
+            className='v2-btn-filled v2-alert-banner-retry v2-text-decoration-none'
+          >
+            Ver mi suscripción
+          </Link>
+        </V2AlertBanner>
+      )}
 
       {error && (
         <div className='v2-card-tonal v2-flex-align-center v2-gap-12 v2-mb-24 v2-p-16' role='alert'>

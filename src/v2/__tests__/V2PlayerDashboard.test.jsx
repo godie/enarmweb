@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2PlayerDashboard from '../pages/V2PlayerDashboard';
 import UserService from '../../services/UserService';
 
@@ -114,5 +115,36 @@ describe('V2PlayerDashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     await waitFor(() => expect(UserService.getUserStats).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('75%')).toBeDefined();
+  });
+
+  it('shows a dismissible neutral payment return notice with /suscripcion link and clears query string on /dashboard?payment=success', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/dashboard?payment=success'] });
+    const replaceSpy = vi.spyOn(history, 'replace');
+
+    render(
+      <Router history={history}>
+        <V2PlayerDashboard />
+      </Router>
+    );
+
+    expect(await screen.findByText(/Pago en proceso de confirmación/i)).toBeDefined();
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveTextContent(/Tu suscripción se actualizará cuando Stripe confirme el cargo/i);
+    expect(banner).not.toHaveTextContent(/Pago confirmado|se procesó correctamente/i);
+    const subLink = screen.getByRole('link', { name: /Ver mi suscripción/i });
+    expect(subLink).toHaveAttribute('href', '/suscripcion');
+    expect(replaceSpy).toHaveBeenCalledWith('/dashboard');
+    expect(history.location.pathname).toBe('/dashboard');
+    expect(history.location.search).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar mensaje/i }));
+    expect(screen.queryByText(/Pago en proceso de confirmación/i)).toBeNull();
+  });
+
+  it('does not show the payment return notice when payment query param is absent', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/Dr. García/)).toBeDefined();
+    expect(screen.queryByText(/Pago en proceso de confirmación/i)).toBeNull();
   });
 });

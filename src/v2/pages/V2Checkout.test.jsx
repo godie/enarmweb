@@ -8,16 +8,19 @@ import CouponService from '../../services/CouponService';
 
 const mockGoBack = vi.fn();
 const mockPush = vi.fn();
+const mockReplace = vi.fn();
 let mockHistoryIndex = 1;
+const mockHistory = {
+  get index() { return mockHistoryIndex; },
+  goBack: mockGoBack,
+  push: mockPush,
+  replace: mockReplace,
+};
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
-    useHistory: () => ({
-      get index() { return mockHistoryIndex; },
-      goBack: mockGoBack,
-      push: mockPush,
-    }),
+    useHistory: () => mockHistory,
   };
 });
 
@@ -565,5 +568,34 @@ describe('V2Checkout', () => {
     const homeButton = await screen.findByRole('button', { name: /Volver al inicio/i });
     fireEvent.click(homeButton);
     expect(mockPush).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('shows a dismissible neutral payment return notice and clears the query string on /checkout?payment=cancelled', async () => {
+    render(
+      <MemoryRouter initialEntries={['/checkout?payment=cancelled']}>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveTextContent(/Regresaste del proceso de pago/i);
+    expect(notice).toHaveTextContent(/No podemos confirmar desde aquí si el pago se completó/i);
+    expect(notice).not.toHaveTextContent(/No se realizó ningún cargo/i);
+    expect(mockReplace).toHaveBeenCalledWith('/checkout');
+
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar mensaje/i }));
+    expect(screen.queryByText(/Regresaste del proceso de pago/i)).toBeNull();
+  });
+
+  it('does not show the payment return notice when payment query param is absent', async () => {
+    render(
+      <MemoryRouter initialEntries={['/checkout']}>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/\$99\.00 MXN \/ mes/);
+    expect(screen.queryByText(/Regresaste del proceso de pago/i)).toBeNull();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,97 @@ import { goBackOrFallback } from '../utils/navigation';
 import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import '../styles/v2-theme.css';
 
+const PLAN_NAMES = {
+    premium_monthly: 'ENARM Premium Mensual',
+};
+
+const STATUS_META = {
+    active: {
+        label: 'Activa',
+        eyebrow: 'Plan Actual',
+        dateCaption: 'Próximo cobro',
+        badgeClass: 'v2-badge v2-bg-primary',
+        cardClass: 'v2-card v2-card-elevated v2-bg-primary-container v2-mb-24',
+        isActiveStyle: true,
+    },
+    trialing: {
+        label: 'En prueba',
+        eyebrow: 'Plan Actual',
+        dateCaption: 'Fin de prueba',
+        badgeClass: 'v2-badge v2-bg-primary',
+        cardClass: 'v2-card v2-card-elevated v2-bg-primary-container v2-mb-24',
+        isActiveStyle: true,
+    },
+    canceled: {
+        label: 'Cancelada',
+        eyebrow: 'Último plan',
+        dateCaption: 'Finalizó el',
+        badgeClass: 'v2-badge v2-badge-secondary',
+        cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
+        recoveryTitle: 'Reactiva tu acceso Premium',
+        recoveryDescription: 'Tu suscripción ha finalizado. Renueva cuando quieras para volver a acceder a simulacros completos, bancos de preguntas y analíticas.',
+        ctaLabel: 'Renovar suscripción',
+    },
+    past_due: {
+        label: 'Pago vencido',
+        eyebrow: 'Plan con pago pendiente',
+        dateCaption: 'Último periodo',
+        badgeClass: 'v2-badge v2-badge-error',
+        cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
+        recoveryTitle: 'Pago pendiente de regularizar',
+        recoveryDescription: 'Tu suscripción tiene un cobro pendiente. Por ahora no es posible regularizarlo desde esta pantalla; no se iniciará una nueva suscripción.',
+    },
+    unpaid: {
+        label: 'Impaga',
+        eyebrow: 'Plan con pago pendiente',
+        dateCaption: 'Último periodo',
+        badgeClass: 'v2-badge v2-badge-error',
+        cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
+        recoveryTitle: 'Pago pendiente de regularizar',
+        recoveryDescription: 'Tu suscripción fue suspendida por un pago pendiente. Por ahora no es posible regularizarlo desde esta pantalla; no se iniciará una nueva suscripción.',
+    },
+    incomplete: {
+        label: 'Pago pendiente',
+        eyebrow: 'Plan pendiente',
+        dateCaption: 'Pago pendiente',
+        badgeClass: 'v2-badge v2-badge-tertiary',
+        cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
+        recoveryTitle: 'Pago pendiente de finalizar',
+        recoveryDescription: 'Tu intento de suscripción no se completó. Por ahora no es posible finalizar ese pago desde esta pantalla; no se iniciará una nueva suscripción.',
+    },
+    incomplete_expired: {
+        label: 'Expirada',
+        eyebrow: 'Último plan',
+        dateCaption: 'Expiró el',
+        badgeClass: 'v2-badge v2-badge-secondary',
+        cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
+        recoveryTitle: 'Reactiva tu acceso Premium',
+        recoveryDescription: 'Tu intento de suscripción expiró antes de completarse. Inicia un nuevo pago para activar tu acceso Premium.',
+        ctaLabel: 'Renovar suscripción',
+    },
+    paused: {
+        label: 'Pausada',
+        eyebrow: 'Plan pausado',
+        dateCaption: 'Pausada hasta',
+        badgeClass: 'v2-badge v2-badge-secondary',
+        cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
+        recoveryTitle: 'Reactiva tu acceso Premium',
+        recoveryDescription: 'Tu suscripción está pausada. Renueva tu plan cuando quieras volver a acceder a simulacros completos, bancos de preguntas y analíticas.',
+        ctaLabel: 'Renovar suscripción',
+    },
+};
+
+const DEFAULT_STATUS_META = {
+    label: 'Inactiva',
+    eyebrow: 'Último plan',
+    dateCaption: 'Último periodo',
+    badgeClass: 'v2-badge v2-badge-secondary',
+    cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
+    recoveryTitle: 'Reactiva tu acceso Premium',
+    recoveryDescription: 'Tu suscripción no está activa. Renueva tu plan para acceder a simulacros completos, bancos de preguntas y analíticas.',
+    ctaLabel: 'Renovar suscripción',
+};
+
 const formatDate = (dateValue) => {
     if (!dateValue) return null;
     const parsed = new Date(dateValue);
@@ -107,11 +198,21 @@ const V2SubscriptionManagement = () => {
         }
     };
 
-    const isCancellable =
+    const isCancellable = Boolean(
         subscription &&
-        (subscription.status === 'active' || subscription.status === 'trialing');
-    const isCancellationScheduled = Boolean(subscription?.cancel_at_period_end);
+        (subscription.status === 'active' || subscription.status === 'trialing')
+    );
+    const isCancellationScheduled = Boolean(isCancellable && subscription?.cancel_at_period_end);
     const formattedEndDate = formatDate(subscription?.current_period_end);
+    const statusMeta = STATUS_META[subscription?.status] || DEFAULT_STATUS_META;
+    const planDisplayName =
+        subscription?.plan_name ||
+        PLAN_NAMES[subscription?.plan] ||
+        subscription?.plan ||
+        '';
+    const billingDateLabel = isCancellationScheduled
+        ? 'Acceso disponible hasta'
+        : statusMeta.dateCaption;
 
     if (flagsLoading) {
         return (
@@ -203,17 +304,17 @@ const V2SubscriptionManagement = () => {
             {subscription && (
                 <>
                     {/* Plan Info Card */}
-                    <section className='v2-card v2-card-elevated v2-bg-primary-container v2-mb-24'>
-                        <div className='v2-flex-justify-between' style={{ alignItems: 'flex-start' }}>
+                    <section className={statusMeta.cardClass}>
+                        <div className='v2-flex-justify-between' style={{ alignItems: 'center', gap: '16px' }}>
                             <div>
-                                <div className='v2-label-large v2-opacity-80 v2-mb-4'>Plan Actual</div>
-                                <h2 className='v2-headline-small v2-mb-8' style={{ margin: 0 }}>{subscription.plan}</h2>
-                                <div className='v2-flex-align-center v2-gap-8'>
-                                    <span style={{
-                                        backgroundColor: 'var(--md-sys-color-primary)', color: 'var(--md-sys-color-on-primary)',
-                                        padding: '2px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold'
-                                    }}>
-                                        {subscription.status}
+                                <div className='v2-label-medium v2-opacity-80 v2-mb-4'>{statusMeta.eyebrow}</div>
+                                <div className='v2-flex-align-center v2-gap-12 v2-flex-wrap'>
+                                    <h2 className='v2-headline-small v2-m-0'>{planDisplayName}</h2>
+                                    <span
+                                        className={`${statusMeta.badgeClass} v2-label-medium`}
+                                        style={{ borderRadius: 'var(--md-sys-shape-corner-full)' }}
+                                    >
+                                        {statusMeta.label}
                                     </span>
                                     {isCancellationScheduled && (
                                         <span className="v2-label-large" style={{ color: 'var(--md-sys-color-on-primary-container)' }}>
@@ -222,7 +323,7 @@ const V2SubscriptionManagement = () => {
                                     )}
                                 </div>
                             </div>
-                            <i className="material-icons" style={{ fontSize: '48px', opacity: 0.3 }}>workspace_premium</i>
+                            <i className="material-icons" style={{ fontSize: '44px', opacity: 0.35 }} aria-hidden="true">workspace_premium</i>
                         </div>
                     </section>
 
@@ -231,14 +332,12 @@ const V2SubscriptionManagement = () => {
                         <section className="v2-card">
                             <h2 className='v2-title-large v2-mb-16'>Facturación</h2>
                             <div className='v2-flex-col v2-gap-12'>
-                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span className='v2-label-large v2-opacity-70'>
-                                        {isCancellationScheduled ? 'Acceso disponible hasta' : 'Próximo cobro'}
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingTop: '12px', borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>
+                                    <span className='v2-body-medium v2-opacity-70'>
+                                        {billingDateLabel}
                                     </span>
-                                    <span className="v2-body-large">
-                                        {subscription.current_period_end
-                                            ? new Date(subscription.current_period_end).toLocaleDateString('es-MX')
-                                            : '—'}
+                                    <span className="v2-label-large">
+                                        {formattedEndDate || '—'}
                                     </span>
                                 </div>
                             </div>
@@ -246,13 +345,13 @@ const V2SubscriptionManagement = () => {
 
                         <section className="v2-card">
                             <h2 className='v2-title-large v2-mb-16'>Historial</h2>
-                            <p className='v2-body-medium v2-opacity-70'>
+                            <p className='v2-body-medium v2-opacity-70 v2-m-0' style={{ paddingTop: '12px', borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>
                                 El historial de facturas aún no está disponible.
                             </p>
                         </section>
                     </div>
 
-                    {/* Scheduled Cancellation Banner or Danger Zone */}
+                    {/* Scheduled Cancellation Banner, Danger Zone, or Recovery Card */}
                     {isCancellationScheduled ? (
                         <section className="v2-card-tonal" role="status">
                             <div className="v2-flex-align-center v2-gap-8 v2-mb-8">
@@ -281,7 +380,24 @@ const V2SubscriptionManagement = () => {
                                 Cancelar Suscripción
                             </button>
                         </section>
-                    ) : null}
+                    ) : (
+                        <section className='v2-card-tonal v2-p-24'>
+                            <h2 className='v2-headline-small v2-m-0 v2-mb-8'>{statusMeta.recoveryTitle}</h2>
+                            <p className='v2-body-medium v2-opacity-80 v2-mb-20' style={{ maxWidth: '580px' }}>
+                                {statusMeta.recoveryDescription}
+                            </p>
+                            {statusMeta.ctaLabel && (
+                                <button
+                                    type='button'
+                                    className='v2-btn-filled'
+                                    onClick={() => history.push('/checkout')}
+                                >
+                                    {statusMeta.ctaLabel}
+                                    <i className='material-icons' aria-hidden='true'>arrow_forward</i>
+                                </button>
+                            )}
+                        </section>
+                    )}
                 </>
             )}
 
