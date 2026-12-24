@@ -51,7 +51,7 @@ const buildSecondaryGroups = (isAdmin) => [
     items: [
       { label: 'Perfil', icon: 'person', path: '/perfil' },
       { label: 'Suscripción', icon: 'card_membership', path: '/suscripcion', requiresStripe: true },
-      { label: 'Cupones', icon: 'confirmation_number', path: '/cupones', requiresStripe: true },
+      { label: 'Cupones', icon: 'confirmation_number', path: '/cupones', requiresCoupons: true },
       ...(isAdmin ? [{ label: 'Admin', icon: 'admin_panel_settings', path: '/admin' }] : []),
       { label: 'Cerrar sesión', icon: 'logout', path: '/logout', variant: 'danger' },
     ],
@@ -68,6 +68,7 @@ const V2Navi = () => {
   const location = useLocation();
   const { features } = useFeatureFlags();
   const stripeEnabled = features.stripeEnabled === true;
+  const couponsEnabled = features.couponsEnabled === true;
   const [theme, setTheme] = useState(document.documentElement.getAttribute('theme') || 'light');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(getInitialIsMobile);
@@ -97,16 +98,24 @@ const V2Navi = () => {
   const baseSecondaryGroups = useMemo(() => buildSecondaryGroups(isAdmin), [isAdmin]);
   const secondaryGroups = useMemo(() => baseSecondaryGroups.map((group) => ({
     ...group,
-    items: group.items.map((item) => (
-      item.requiresStripe
-        ? {
+    items: group.items.map((item) => {
+      if (item.requiresStripe) {
+        return {
           ...item,
           disabled: !stripeEnabled,
           badge: stripeEnabled ? item.badge : 'Próximamente',
-        }
-        : item
-    )),
-  })), [baseSecondaryGroups, stripeEnabled]);
+        };
+      }
+      if (item.requiresCoupons) {
+        return {
+          ...item,
+          disabled: !couponsEnabled,
+          badge: couponsEnabled ? item.badge : 'Próximamente',
+        };
+      }
+      return item;
+    }),
+  })), [baseSecondaryGroups, stripeEnabled, couponsEnabled]);
   const visibleSecondaryGroups = useMemo(() => {
     if (isMobile) {
       return secondaryGroups;

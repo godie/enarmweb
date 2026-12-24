@@ -26,7 +26,7 @@ const formatExpiration = (value) => {
 const V2CouponCenter = () => {
     const history = useHistory();
     const { features, loading: flagsLoading } = useFeatureFlags();
-    const stripeEnabled = features.stripeEnabled === true;
+    const couponsEnabled = features.couponsEnabled === true;
     const [coupons, setCoupons] = useState(EMPTY_COUPONS);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -52,14 +52,14 @@ const V2CouponCenter = () => {
 
     useEffect(() => {
         if (flagsLoading) return;
-        if (!stripeEnabled) {
+        if (!couponsEnabled) {
             setLoading(false);
             setError(null);
             setCoupons(EMPTY_COUPONS);
             return;
         }
         fetchCoupons();
-    }, [flagsLoading, stripeEnabled, fetchCoupons]);
+    }, [flagsLoading, couponsEnabled, fetchCoupons]);
 
     const copyToClipboard = (code) => {
         navigator.clipboard.writeText(code);
@@ -90,7 +90,7 @@ const V2CouponCenter = () => {
                 <div className='v2-center-state v2-p-40' role='status'>
                     <V2Spinner size="big" />
                 </div>
-            ) : !stripeEnabled ? (
+            ) : !couponsEnabled ? (
                 <V2UnderConstruction
                     icon='confirmation_number'
                     title='Próximamente'

@@ -24,10 +24,10 @@ vi.mock('react-router-dom', async () => {
 vi.mock('../../services/PaymentService');
 vi.mock('../../services/CouponService');
 
-const featureState = vi.hoisted(() => ({ stripeEnabled: true, loading: false }));
+const featureState = vi.hoisted(() => ({ stripeEnabled: true, couponsEnabled: true, loading: false }));
 vi.mock('../hooks/useFeatureFlags', () => ({
   default: () => ({
-    features: { stripeEnabled: featureState.stripeEnabled, specialistsEnabled: false },
+    features: { stripeEnabled: featureState.stripeEnabled, couponsEnabled: featureState.couponsEnabled, specialistsEnabled: false },
     loading: featureState.loading,
   }),
 }));
@@ -74,6 +74,7 @@ describe('V2Checkout', () => {
     vi.clearAllMocks();
     mockHistoryIndex = 1;
     featureState.stripeEnabled = true;
+    featureState.couponsEnabled = true;
     featureState.loading = false;
     PaymentService.getPlans.mockResolvedValue({ data: { plans: [premiumPlan] } });
     CouponService.getCoupons.mockResolvedValue({ data: { active: [], used: [] } });
@@ -116,6 +117,60 @@ describe('V2Checkout', () => {
     expect(PaymentService.getPlans).not.toHaveBeenCalled();
     expect(CouponService.getCoupons).not.toHaveBeenCalled();
     expect(PaymentService.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('hides coupon UI and keeps checkout working when couponsEnabled is false', async () => {
+    featureState.couponsEnabled = false;
+    const originalLocation = window.location;
+    delete window.location;
+    window.location = { ...originalLocation, href: '' };
+    PaymentService.createCheckoutSession.mockResolvedValueOnce({
+      data: { url: 'https://checkout.stripe.com/no-coupon' },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/\$99\.00 MXN \/ mes/)).toBeTruthy();
+    expect(screen.queryByText('Cupón de descuento y pago')).toBeNull();
+    expect(screen.queryByLabelText('Código de cupón')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aplicar' })).toBeNull();
+    expect(screen.getByText('Cupones: Próximamente')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Continuar con Stripe/i })).not.toBeDisabled();
+    expect(CouponService.getCoupons).not.toHaveBeenCalled();
+    expect(CouponService.validateCoupon).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Continuar con Stripe/i }));
+    await waitFor(() => {
+      expect(PaymentService.createCheckoutSession).toHaveBeenCalledWith({
+        planId: premiumPlan.id,
+        successUrl: window.location.origin + '/dashboard?payment=success',
+        cancelUrl: window.location.origin + '/checkout?payment=cancelled',
+      });
+      expect(window.location.href).toBe('https://checkout.stripe.com/no-coupon');
+    });
+    window.location = originalLocation;
+  });
+
+  it('ignores coupon deep links without validation when couponsEnabled is false', async () => {
+    featureState.couponsEnabled = false;
+
+    render(
+      <MemoryRouter initialEntries={['/checkout?coupon=ENARM20']}>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/\$99\.00 MXN \/ mes/)).toBeTruthy();
+    expect(screen.queryByText(/Cupón ENARM20/)).toBeNull();
+    expect(screen.queryByLabelText('Código de cupón')).toBeNull();
+    expect(screen.getByText('Cupones: Próximamente')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Continuar con Stripe/i })).not.toBeDisabled();
+    expect(CouponService.validateCoupon).not.toHaveBeenCalled();
+    expect(CouponService.getCoupons).not.toHaveBeenCalled();
   });
 
   it('renders real plan name, MXN price, coupon form, and no static payment cards or Wikimedia logo', async () => {

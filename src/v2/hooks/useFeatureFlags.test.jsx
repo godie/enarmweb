@@ -11,19 +11,25 @@ describe('useFeatureFlags', () => {
   });
 
   it('normalizes only explicit true flags', () => {
-    expect(normalizeFeatureFlags({ stripeEnabled: true, specialistsEnabled: 'true' })).toEqual({
+    expect(normalizeFeatureFlags({
+      stripeEnabled: true,
+      specialistsEnabled: 'true',
+      couponsEnabled: 1,
+    })).toEqual({
       stripeEnabled: true,
       specialistsEnabled: false,
+      couponsEnabled: false,
     });
     expect(normalizeFeatureFlags(null)).toEqual({
       stripeEnabled: false,
       specialistsEnabled: false,
+      couponsEnabled: false,
     });
   });
 
-  it('loads stripeEnabled and specialistsEnabled from GET /v2/features', async () => {
+  it('loads stripeEnabled, specialistsEnabled and couponsEnabled from GET /v2/features', async () => {
     FeatureService.getFeatures.mockResolvedValue({
-      data: { stripeEnabled: true, specialistsEnabled: false },
+      data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: true },
     });
 
     const { result } = renderHook(() => useFeatureFlags());
@@ -33,6 +39,7 @@ describe('useFeatureFlags', () => {
     expect(result.current.features).toEqual({
       stripeEnabled: true,
       specialistsEnabled: false,
+      couponsEnabled: true,
     });
   });
 
@@ -45,6 +52,7 @@ describe('useFeatureFlags', () => {
     expect(result.current.features).toEqual({
       stripeEnabled: false,
       specialistsEnabled: false,
+      couponsEnabled: false,
     });
   });
 
@@ -59,6 +67,7 @@ describe('useFeatureFlags', () => {
     expect(result.current.features).toEqual({
       stripeEnabled: false,
       specialistsEnabled: false,
+      couponsEnabled: false,
     });
   });
 });

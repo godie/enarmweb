@@ -63,6 +63,7 @@ const V2Checkout = () => {
     const location = useLocation();
     const { features, loading: flagsLoading } = useFeatureFlags();
     const stripeEnabled = features.stripeEnabled === true;
+    const couponsEnabled = features.couponsEnabled === true;
 
     const initialQueryCoupon = new URLSearchParams(location.search).get('coupon')?.trim() || '';
 
@@ -146,6 +147,10 @@ const V2Checkout = () => {
         };
 
         const loadActiveCoupons = async () => {
+            if (!couponsEnabled) {
+                if (active) setAvailableCoupons([]);
+                return;
+            }
             try {
                 const response = await CouponService.getCoupons();
                 const activeList = Array.isArray(response.data?.active) ? response.data.active : [];
@@ -165,7 +170,7 @@ const V2Checkout = () => {
         return () => {
             active = false;
         };
-    }, [flagsLoading, stripeEnabled]);
+    }, [flagsLoading, stripeEnabled, couponsEnabled]);
 
     useEffect(() => {
         if (flagsLoading || !stripeEnabled) return undefined;
@@ -173,6 +178,11 @@ const V2Checkout = () => {
         setAppliedCoupon(null);
         setCouponPreview(null);
         setCouponError(null);
+        if (!couponsEnabled) {
+            setCouponLoading(false);
+            setCouponInput('');
+            return undefined;
+        }
         setCouponLoading(Boolean(initialQueryCoupon));
         if (!initialQueryCoupon) {
             setCouponInput('');
@@ -183,7 +193,7 @@ const V2Checkout = () => {
         return () => {
             couponRequestIdRef.current += 1;
         };
-    }, [flagsLoading, stripeEnabled, initialQueryCoupon, validateAndApplyCoupon]);
+    }, [flagsLoading, stripeEnabled, couponsEnabled, initialQueryCoupon, validateAndApplyCoupon]);
 
     const handleCouponSubmit = (event) => {
         event.preventDefault();
@@ -218,8 +228,10 @@ const V2Checkout = () => {
         : baseAmountCents;
     const finalTotalFormatted = formatCurrencyCents(finalTotalCents, currency);
 
+    const couponPending = couponsEnabled && couponLoading;
+
     const handlePayment = async () => {
-        if (loading || couponLoading) return;
+        if (loading || couponPending) return;
         try {
             setLoading(true);
             setError(null);
@@ -229,7 +241,7 @@ const V2Checkout = () => {
                 successUrl: window.location.origin + '/dashboard?payment=success',
                 cancelUrl: window.location.origin + '/checkout?payment=cancelled'
             };
-            if (appliedCoupon?.code) {
+            if (couponsEnabled && appliedCoupon?.code) {
                 payload.couponCode = appliedCoupon.code;
             }
 
@@ -244,7 +256,7 @@ const V2Checkout = () => {
             console.error('Payment error:', { status: err?.response?.status ?? 'network_error' });
             if (err.response?.status === 503) {
                 setNotAvailable(true);
-            } else if (err.response?.status === 422) {
+            } else if (err.response?.status === 422 && couponsEnabled) {
                 setCouponError(getErrorMessage(err, 'El cupón ya no es válido. Revísalo e inténtalo de nuevo.'));
                 setAppliedCoupon(null);
                 setCouponPreview(null);
@@ -356,82 +368,90 @@ const V2Checkout = () => {
 
                         {/* Coupon & Stripe CTA */}
                         <section className='v2-card v2-flex-col v2-gap-20'>
-                            <h2 className='v2-title-large v2-m-0'>Cupón de descuento y pago</h2>
+                            <h2 className='v2-title-large v2-m-0'>
+                                {couponsEnabled ? 'Cupón de descuento y pago' : 'Pago'}
+                            </h2>
 
-                            <form className='v2-flex-col v2-gap-8' onSubmit={handleCouponSubmit} noValidate>
-                                <label className='v2-label-medium v2-text-secondary' htmlFor='checkout-coupon-input'>
-                                    Código de cupón
-                                </label>
-                                <div className='v2-checkout-coupon-row'>
-                                    <input
-                                        id='checkout-coupon-input'
-                                        type='text'
-                                        className='v2-checkout-coupon-input'
-                                        placeholder='Ingresa tu código'
-                                        value={couponInput}
-                                        onChange={(e) => {
-                                            setCouponInput(e.target.value);
-                                            if (couponError) setCouponError(null);
-                                        }}
-                                        disabled={couponLoading || loading}
-                                        autoComplete='off'
-                                    />
-                                    <button
-                                        type='submit'
-                                        className='v2-btn-tonal v2-flex-shrink-0'
-                                        disabled={couponLoading || loading}
-                                    >
-                                        {couponLoading ? 'Validando...' : 'Aplicar'}
-                                    </button>
-                                </div>
+                            {couponsEnabled ? (
+                                <>
+                                    <form className='v2-flex-col v2-gap-8' onSubmit={handleCouponSubmit} noValidate>
+                                        <label className='v2-label-medium v2-text-secondary' htmlFor='checkout-coupon-input'>
+                                            Código de cupón
+                                        </label>
+                                        <div className='v2-checkout-coupon-row'>
+                                            <input
+                                                id='checkout-coupon-input'
+                                                type='text'
+                                                className='v2-checkout-coupon-input'
+                                                placeholder='Ingresa tu código'
+                                                value={couponInput}
+                                                onChange={(e) => {
+                                                    setCouponInput(e.target.value);
+                                                    if (couponError) setCouponError(null);
+                                                }}
+                                                disabled={couponLoading || loading}
+                                                autoComplete='off'
+                                            />
+                                            <button
+                                                type='submit'
+                                                className='v2-btn-tonal v2-flex-shrink-0'
+                                                disabled={couponLoading || loading}
+                                            >
+                                                {couponLoading ? 'Validando...' : 'Aplicar'}
+                                            </button>
+                                        </div>
 
-                                {appliedCoupon && (
-                                    <div className='v2-checkout-coupon-feedback v2-text-primary' role='status'>
-                                        <span className='v2-flex-align-center v2-gap-8'>
-                                            <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>check_circle</i>
-                                            <span className='v2-body-small v2-text-bold'>
-                                                Cupón {appliedCoupon.code} aplicado: {formatCouponDiscountSummary(appliedCoupon, couponPreview)}
-                                            </span>
-                                        </span>
-                                        <button
-                                            type='button'
-                                            className='v2-btn-ghost v2-label-small'
-                                            onClick={handleRemoveCoupon}
-                                            disabled={loading}
-                                        >
-                                            Quitar
-                                        </button>
-                                    </div>
-                                )}
+                                        {appliedCoupon && (
+                                            <div className='v2-checkout-coupon-feedback v2-text-primary' role='status'>
+                                                <span className='v2-flex-align-center v2-gap-8'>
+                                                    <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>check_circle</i>
+                                                    <span className='v2-body-small v2-text-bold'>
+                                                        Cupón {appliedCoupon.code} aplicado: {formatCouponDiscountSummary(appliedCoupon, couponPreview)}
+                                                    </span>
+                                                </span>
+                                                <button
+                                                    type='button'
+                                                    className='v2-btn-ghost v2-label-small'
+                                                    onClick={handleRemoveCoupon}
+                                                    disabled={loading}
+                                                >
+                                                    Quitar
+                                                </button>
+                                            </div>
+                                        )}
 
-                                {couponError && (
-                                    <div className='v2-checkout-coupon-feedback v2-text-error' role='alert'>
-                                        <span className='v2-flex-align-center v2-gap-8'>
-                                            <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>error_outline</i>
-                                            <span className='v2-body-small'>{couponError}</span>
-                                        </span>
-                                    </div>
-                                )}
-                            </form>
+                                        {couponError && (
+                                            <div className='v2-checkout-coupon-feedback v2-text-error' role='alert'>
+                                                <span className='v2-flex-align-center v2-gap-8'>
+                                                    <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>error_outline</i>
+                                                    <span className='v2-body-small'>{couponError}</span>
+                                                </span>
+                                            </div>
+                                        )}
+                                    </form>
 
-                            {availableCoupons.length > 0 && (
-                                <div className='v2-flex v2-flex-wrap v2-gap-8'>
-                                    {availableCoupons.map((coupon, index) => (
-                                        <button
-                                            key={coupon.id}
-                                            type='button'
-                                            className={`v2-checkout-coupon-chip${appliedCoupon?.code === coupon.code ? ' is-selected' : ''}`}
-                                            onClick={() => handleChipClick(coupon.code)}
-                                            disabled={couponLoading || loading}
-                                        >
-                                            <i className='material-icons' style={{ fontSize: '16px' }} aria-hidden='true'>local_offer</i>
-                                            <span>
-                                                {index === 0 ? `Mis cupones disponibles: ${coupon.code}` : coupon.code}
-                                                {formatCouponChipSuffix(coupon)}
-                                            </span>
-                                        </button>
-                                    ))}
-                                </div>
+                                    {availableCoupons.length > 0 && (
+                                        <div className='v2-flex v2-flex-wrap v2-gap-8'>
+                                            {availableCoupons.map((coupon, index) => (
+                                                <button
+                                                    key={coupon.id}
+                                                    type='button'
+                                                    className={`v2-checkout-coupon-chip${appliedCoupon?.code === coupon.code ? ' is-selected' : ''}`}
+                                                    onClick={() => handleChipClick(coupon.code)}
+                                                    disabled={couponLoading || loading}
+                                                >
+                                                    <i className='material-icons' style={{ fontSize: '16px' }} aria-hidden='true'>local_offer</i>
+                                                    <span>
+                                                        {index === 0 ? `Mis cupones disponibles: ${coupon.code}` : coupon.code}
+                                                        {formatCouponChipSuffix(coupon)}
+                                                    </span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                <p className='v2-body-medium v2-opacity-70 v2-m-0'>Cupones: Próximamente</p>
                             )}
 
                             <hr className='v2-checkout-divider' />
@@ -441,7 +461,7 @@ const V2Checkout = () => {
                                     type='button'
                                     className='v2-btn-primary v2-btn-h-56 v2-btn-full'
                                     onClick={handlePayment}
-                                    disabled={loading || couponLoading}
+                                    disabled={loading || couponPending}
                                 >
                                     {loading ? <V2Spinner /> : 'Continuar con Stripe'}
                                 </button>
@@ -469,7 +489,7 @@ const V2Checkout = () => {
                                         </span>
                                     </div>
 
-                                    {discountFormatted && appliedCoupon && (
+                                    {couponsEnabled && discountFormatted && appliedCoupon && (
                                         <div className='v2-flex-justify-between v2-flex-align-center v2-gap-16'>
                                             <span className='v2-body-medium v2-text-secondary'>
                                                 Descuento ({appliedCoupon.code})
@@ -489,7 +509,9 @@ const V2Checkout = () => {
                                         </span>
                                     </div>
                                     <p className='v2-label-small v2-text-secondary v2-m-0'>
-                                        La renovación y la vigencia del descuento se confirman en Stripe antes de pagar.
+                                        {couponsEnabled
+                                            ? 'La renovación y la vigencia del descuento se confirman en Stripe antes de pagar.'
+                                            : 'La renovación se confirma en Stripe antes de pagar.'}
                                     </p>
                                 </>
                             ) : (

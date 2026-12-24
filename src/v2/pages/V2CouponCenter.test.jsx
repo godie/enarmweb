@@ -22,10 +22,10 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../services/CouponService');
 
-const featureState = vi.hoisted(() => ({ stripeEnabled: true, loading: false }));
+const featureState = vi.hoisted(() => ({ stripeEnabled: true, couponsEnabled: true, loading: false }));
 vi.mock('../hooks/useFeatureFlags', () => ({
   default: () => ({
-    features: { stripeEnabled: featureState.stripeEnabled, specialistsEnabled: false },
+    features: { stripeEnabled: featureState.stripeEnabled, couponsEnabled: featureState.couponsEnabled, specialistsEnabled: false },
     loading: featureState.loading,
   }),
 }));
@@ -67,6 +67,7 @@ describe('V2CouponCenter', () => {
     vi.clearAllMocks();
     mockHistoryIndex = 1;
     featureState.stripeEnabled = true;
+    featureState.couponsEnabled = true;
     featureState.loading = false;
   });
 
@@ -213,8 +214,8 @@ describe('V2CouponCenter', () => {
     expect(mockPush).toHaveBeenCalledWith('/perfil');
   });
 
-  it('shows Próximamente and does not fetch coupons when stripeEnabled is false', async () => {
-    featureState.stripeEnabled = false;
+  it('shows Próximamente and does not fetch coupons when couponsEnabled is false', async () => {
+    featureState.couponsEnabled = false;
     render(
       <MemoryRouter>
         <V2CouponCenter />
@@ -224,5 +225,20 @@ describe('V2CouponCenter', () => {
     expect(await screen.findByText('Próximamente')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Centro de Cupones' })).toBeTruthy();
     expect(CouponService.getCoupons).not.toHaveBeenCalled();
+  });
+
+  it('still renders coupons when couponsEnabled is true even if Stripe is disabled', async () => {
+    featureState.stripeEnabled = false;
+    featureState.couponsEnabled = true;
+    CouponService.getCoupons.mockResolvedValue({ data: { active: [activeCoupon], used: [] } });
+
+    render(
+      <MemoryRouter>
+        <V2CouponCenter />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('DESC10')).toBeTruthy();
+    expect(CouponService.getCoupons).toHaveBeenCalledTimes(1);
   });
 });
