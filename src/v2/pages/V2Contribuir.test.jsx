@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import V2Contribuir from './V2Contribuir';
 import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import ExamService from '../../services/ExamService';
@@ -34,7 +35,11 @@ describe('V2Contribuir Component', () => {
   });
 
   it('renders title, section headers, category select and form inputs', async () => {
-    render(<V2Contribuir />);
+    render(
+      <MemoryRouter>
+        <V2Contribuir />
+      </MemoryRouter>
+    );
 
     expect(screen.getByRole('heading', { level: 1, name: /Contribuir Caso Clínico/i })).toBeTruthy();
     expect(await screen.findByLabelText(/Especialidad \/ Categoría/i)).toBeTruthy();
@@ -51,7 +56,11 @@ describe('V2Contribuir Component', () => {
   });
 
   it('allows user to select radio options and type into inputs', async () => {
-    render(<V2Contribuir />);
+    render(
+      <MemoryRouter>
+        <V2Contribuir />
+      </MemoryRouter>
+    );
     await screen.findByLabelText(/Especialidad \/ Categoría/i);
 
     const radioB = screen.getByLabelText(/Marcar Opción B como correcta/i);
@@ -66,9 +75,11 @@ describe('V2Contribuir Component', () => {
 
   it('submits a real POST /clinical_cases payload and shows success', async () => {
     render(
-      <V2FeedbackProvider>
-        <V2Contribuir />
-      </V2FeedbackProvider>
+      <MemoryRouter>
+        <V2FeedbackProvider>
+          <V2Contribuir />
+        </V2FeedbackProvider>
+      </MemoryRouter>
     );
     await screen.findByLabelText(/Especialidad \/ Categoría/i);
     fireEvent.click(screen.getByLabelText(/Marcar Opción B como correcta/i));
@@ -105,9 +116,11 @@ describe('V2Contribuir Component', () => {
       response: { status: 500, data: { error: 'Raw server error' } },
     });
     render(
-      <V2FeedbackProvider>
-        <V2Contribuir />
-      </V2FeedbackProvider>
+      <MemoryRouter>
+        <V2FeedbackProvider>
+          <V2Contribuir />
+        </V2FeedbackProvider>
+      </MemoryRouter>
     );
     await screen.findByLabelText(/Especialidad \/ Categoría/i);
     fillForm();
@@ -121,10 +134,57 @@ describe('V2Contribuir Component', () => {
 
   it('shows categories error with Reintentar and retries loading', async () => {
     ExamService.loadCategories.mockRejectedValueOnce(new Error('Network'));
-    render(<V2Contribuir />);
+    render(
+      <MemoryRouter>
+        <V2Contribuir />
+      </MemoryRouter>
+    );
 
     expect(await screen.findByText('No se pudieron cargar las especialidades.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     expect(await screen.findByLabelText(/Especialidad \/ Categoría/i)).toBeTruthy();
   });
+
+  it('prefills clinical scenario description and matching specialty from navigation state', async () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/contribuir',
+            state: {
+              prefill: {
+                description: 'Paciente pediátrico con fiebre y exantema.',
+                categoryName: 'Pediatría',
+              },
+            },
+          },
+        ]}
+      >
+        <V2Contribuir />
+      </MemoryRouter>
+    );
+
+    const select = await screen.findByLabelText(/Especialidad \/ Categoría/i);
+    expect(select.value).toBe('2');
+    expect(screen.getByLabelText(/Descripción detallada/i).value).toBe(
+      'Paciente pediátrico con fiebre y exantema.'
+    );
+  });
+
+  it('shows a dismissible notice when visiting /contribuir?id= directly', async () => {
+    render(
+      <MemoryRouter initialEntries={['/contribuir?id=42']}>
+        <V2Contribuir />
+      </MemoryRouter>
+    );
+
+    await screen.findByLabelText(/Especialidad \/ Categoría/i);
+
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent(/No es posible editar una contribución existente desde este enlace/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar mensaje/i }));
+    expect(screen.queryByText(/No es posible editar una contribución existente desde este enlace/i)).toBeNull();
+  });
 });
+

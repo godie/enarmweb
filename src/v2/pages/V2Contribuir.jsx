@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { getErrorMessage } from '../utils/errorMessages';
 import { useFeedback } from '../components/V2FeedbackProvider';
@@ -15,8 +16,26 @@ const EMPTY_FORM = {
     perla: ''
 };
 
+const normalizeCategoryName = (value) =>
+    String(value || '')
+        .trim()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+
 const V2Contribuir = () => {
-    const [form, setForm] = useState(EMPTY_FORM);
+    const location = useLocation();
+    const prefill = location.state?.prefill || null;
+    const prefillDescription = typeof prefill?.description === 'string' ? prefill.description : '';
+    const prefillCategoryName = typeof prefill?.categoryName === 'string' ? prefill.categoryName : '';
+    const prefillCategoryId = prefill?.categoryId != null ? String(prefill.categoryId) : '';
+    const hasDirectIdParam = Boolean(new URLSearchParams(location.search).get('id')?.trim());
+
+    const [form, setForm] = useState(() => ({
+        ...EMPTY_FORM,
+        caso: prefillDescription,
+    }));
+    const [dismissedDirectIdNotice, setDismissedDirectIdNotice] = useState(false);
     const [categories, setCategories] = useState([]);
     const [categoriesLoading, setCategoriesLoading] = useState(true);
     const [categoriesError, setCategoriesError] = useState(null);
@@ -32,16 +51,22 @@ const V2Contribuir = () => {
             const data = Array.isArray(res.data) ? res.data : [];
             setCategories(data);
             if (data.length > 0) {
-                setForm(prev => ({ ...prev, categoria: prev.categoria || String(data[0].id) }));
+                const matchedCategory = prefillCategoryId
+                    ? data.find((cat) => String(cat.id) === prefillCategoryId)
+                    : prefillCategoryName
+                        ? data.find((cat) => normalizeCategoryName(cat.name) === normalizeCategoryName(prefillCategoryName))
+                        : null;
+                const defaultCategoryId = String(matchedCategory?.id ?? data[0].id);
+                setForm(prev => ({ ...prev, categoria: prev.categoria || defaultCategoryId }));
             }
         } catch (err) {
-            console.error('Error loading categories:', err);
+            console.error('Error loading categories:', { status: err?.response?.status ?? 'network_error' });
             setCategories([]);
             setCategoriesError('No se pudieron cargar las especialidades.');
         } finally {
             setCategoriesLoading(false);
         }
-    }, []);
+    }, [prefillCategoryId, prefillCategoryName]);
 
     useEffect(() => {
         loadCategories();
@@ -92,6 +117,7 @@ const V2Contribuir = () => {
     };
 
     const submitDisabled = loading || categoriesLoading || !form.categoria || categories.length === 0;
+    const showDirectIdNotice = hasDirectIdParam && !dismissedDirectIdNotice;
 
     return (
         <main className='v2-page-container'>
@@ -99,6 +125,16 @@ const V2Contribuir = () => {
                 <h1 className='v2-headline-medium'>Contribuir Caso Clínico</h1>
                 <p className='v2-body-large v2-opacity-70'>Tu aporte mejora la preparación de miles de colegas aspirantes.</p>
             </header>
+
+            {showDirectIdNotice && (
+                <V2AlertBanner
+                    variant="info"
+                    title="Edición directa no disponible"
+                    message="No es posible editar una contribución existente desde este enlace. Puedes consultar el estado y los comentarios de tus aportes en Mis Contribuciones o enviar un nuevo caso clínico."
+                    onDismiss={() => setDismissedDirectIdNotice(true)}
+                    className="v2-mb-24"
+                />
+            )}
 
             <form onSubmit={handleSubmit} className='v2-split-grid-main'>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
