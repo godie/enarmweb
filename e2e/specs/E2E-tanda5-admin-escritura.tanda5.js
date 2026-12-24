@@ -55,16 +55,14 @@ async function expectResourceDeleted(type, id) {
   await expect.poll(async () => (await getResourceById(type, id)).status, { timeout: 10000 }).toBe(404);
 }
 
-async function confirmSwal(page) {
-  const popup = page.locator('.swal2-popup');
-  await expect(popup).toBeVisible({ timeout: 15000 });
-  await popup.locator('.swal2-confirm').click();
+async function confirmV2Dialog(page) {
+  const dialog = page.locator('.v2-confirm-dialog');
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await dialog.getByRole('button', { name: 'Sí, continuar' }).click();
 }
 
-async function dismissSwal(page, text) {
-  const popup = page.locator('.swal2-popup');
-  await expect(popup).toContainText(text, { timeout: 25000 });
-  await popup.locator('.swal2-confirm').click();
+async function expectSavedSnackbar(page, text) {
+  await expect(page.locator('.v2-snackbar')).toContainText(text, { timeout: 25000 });
 }
 
 function rowWithText(page, text) {
@@ -138,7 +136,7 @@ async function createCaseThroughUi(page, registry, { name, description, status, 
     pathname: '/clinical_cases',
     action: () => page.getByRole('button', { name: /GUARDAR CASO CLÍNICO/i }).click(),
   });
-  await dismissSwal(page, 'Se ha guardado correctamente');
+  await expectSavedSnackbar(page, 'Se ha guardado correctamente');
   await expect(page).toHaveURL(/\/admin\/casos\/1$/, { timeout: 20000 });
   return created;
 }
@@ -209,7 +207,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       pathname: `/users/${created.id}`,
       action: async () => {
         await page.getByRole('menuitem', { name: `Eliminar usuario ${editedEmail}` }).click();
-        await confirmSwal(page);
+        await confirmV2Dialog(page);
       },
     });
     await expect(rowWithText(page, editedEmail)).toHaveCount(0, { timeout: 15000 });
@@ -275,7 +273,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       pathname: `/v2/admin/flashcards/${created.id}`,
       action: async () => {
         await page.getByRole('button', { name: `Eliminar flashcard ${front}` }).click();
-        await confirmSwal(page);
+        await confirmV2Dialog(page);
       },
     });
     await expect(rowWithText(page, front)).toHaveCount(0, { timeout: 15000 });
@@ -321,7 +319,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       pathname: `/clinical_cases/${created.id}`,
       action: () => page.getByRole('button', { name: /GUARDAR CASO CLÍNICO/i }).click(),
     });
-    await dismissSwal(page, 'Se ha guardado correctamente');
+    await expectSavedSnackbar(page, 'Se ha guardado correctamente');
     await expect(page).toHaveURL(/\/admin\/casos\/1$/, { timeout: 20000 });
 
     const detailEdited = await getResourceById('clinical_case', created.id);
@@ -340,7 +338,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       pathname: `/clinical_cases/${created.id}`,
       action: async () => {
         await page.getByRole('button', { name: `Eliminar caso ${name}` }).click();
-        await confirmSwal(page);
+        await confirmV2Dialog(page);
       },
     });
     await expect(rowWithText(page, name)).toHaveCount(0, { timeout: 15000 });
@@ -495,7 +493,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       pathname: `/exams/${createdExam.id}`,
       action: async () => {
         await page.getByRole('button', { name: `Eliminar examen ${name}` }).click();
-        await confirmSwal(page);
+        await confirmV2Dialog(page);
       },
     });
     await expect(rowWithText(page, name)).toHaveCount(0, { timeout: 15000 });
@@ -601,7 +599,7 @@ test.describe('E2E tanda5: admin escritura en producción', () => {
       pathname: `/achievements/${created.id}`,
       action: async () => {
         await page.getByRole('button', { name: `Eliminar logro ${name}` }).click();
-        await confirmSwal(page);
+        await confirmV2Dialog(page);
       },
     });
     await expect(rowWithText(page, name)).toHaveCount(0, { timeout: 15000 });
