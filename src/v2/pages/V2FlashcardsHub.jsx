@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import Auth from '../../modules/Auth';
 import useMySpecialties from '../hooks/useMySpecialties';
-import { getErrorStatus, loadPendingReviews } from '../utils/flashcardReviewQueue';
+import { getErrorStatus, loadPendingReviews } from '../../utils/flashcardReviewQueue';
 import '../styles/v2-theme.css';
 
 const HUB_SPECIALTIES_STORAGE_PREFIX = 'enarm_flashcard_hub_specialties_v1';

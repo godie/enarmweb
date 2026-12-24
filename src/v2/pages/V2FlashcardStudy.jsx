@@ -8,7 +8,7 @@ import {
   isDiscardableReviewError,
   loadPendingReviews,
   removePendingReview,
-} from '../utils/flashcardReviewQueue';
+} from '../../utils/flashcardReviewQueue';
 import '../styles/v2-theme.css';
 
 // Loading skeleton

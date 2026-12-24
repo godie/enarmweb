@@ -1,4 +1,4 @@
-import { PENDING_REVIEWS_STORAGE_KEY_PREFIX } from '../v2/utils/flashcardReviewQueue';
+import { PENDING_REVIEWS_STORAGE_KEY_PREFIX } from '../utils/flashcardReviewQueue';
 import Auth from './Auth';
 import { describe, beforeEach, it, expect } from 'vitest';
 
