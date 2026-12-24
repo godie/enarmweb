@@ -27,7 +27,6 @@ export default [
                 ...globals.browser,
                 ...globals.es2021,
                 ...globals.node, // Útil si tienes archivos de config en node
-                M: 'readonly',
                 google: 'readonly',
                 FB: 'readonly',
             },
