@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getErrorMessage, isRetryable } from './errorMessages';
+import { getErrorMessage, isRetryable, ERROR_CODE_MESSAGES } from './errorMessages';
 
 describe('getErrorMessage', () => {
   it('explains a network failure (no response)', () => {
@@ -74,5 +74,21 @@ describe('isRetryable', () => {
     expect(isRetryable({ response: { status: 401 } })).toBe(false);
     expect(isRetryable({ response: { status: 404 } })).toBe(false);
     expect(isRetryable({ response: { status: 422 } })).toBe(false);
+  });
+});
+
+describe('ERROR_CODE_MESSAGES coverage', () => {
+  it.each([
+    ['invalid_key', /una sola respuesta correcta/i],
+    ['ai_api_key_required_on_endpoint_change', /clave de API/i],
+  ])('maps %s to plain Spanish copy', (code, pattern) => {
+    expect(ERROR_CODE_MESSAGES[code]).toMatch(pattern);
+    const err = {
+      response: {
+        status: 422,
+        data: { error_code: code, error: 'Raw English/technical message' },
+      },
+    };
+    expect(getErrorMessage(err)).toMatch(pattern);
   });
 });
