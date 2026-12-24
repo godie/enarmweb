@@ -22,6 +22,14 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../services/PaymentService');
 
+const featureState = vi.hoisted(() => ({ stripeEnabled: true, loading: false }));
+vi.mock('../hooks/useFeatureFlags', () => ({
+  default: () => ({
+    features: { stripeEnabled: featureState.stripeEnabled, specialistsEnabled: false },
+    loading: featureState.loading,
+  }),
+}));
+
 const premiumPlan = {
   id: 'premium_monthly',
   name: 'ENARM Premium Mensual',
@@ -35,7 +43,8 @@ describe('V2Checkout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockHistoryIndex = 1;
-    vi.stubEnv('VITE_STRIPE_ENABLED', 'true');
+    featureState.stripeEnabled = true;
+    featureState.loading = false;
     PaymentService.getPlans.mockResolvedValue({ data: { plans: [premiumPlan] } });
   });
 
@@ -43,8 +52,8 @@ describe('V2Checkout', () => {
     vi.unstubAllEnvs();
   });
 
-  it('shows pagos no disponibles aún with disabled CTA when Stripe is not enabled', () => {
-    vi.stubEnv('VITE_STRIPE_ENABLED', '');
+  it('shows Próximamente with disabled CTA when stripeEnabled is false', () => {
+    featureState.stripeEnabled = false;
     render(
       <MemoryRouter>
         <V2Checkout />
@@ -52,10 +61,25 @@ describe('V2Checkout', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Pago Seguro' })).toBeTruthy();
-    expect(screen.getByText('Pagos no disponibles aún')).toBeTruthy();
+    expect(screen.getByText('Próximamente')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Continuar con Stripe/i }).disabled).toBe(true);
     expect(screen.queryByText(/Transacción cifrada/i)).toBeNull();
     expect(screen.queryByText('Método de Pago')).toBeNull();
+    expect(PaymentService.getPlans).not.toHaveBeenCalled();
+    expect(PaymentService.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('waits for feature flags without rendering checkout CTAs while loading', () => {
+    featureState.loading = true;
+    render(
+      <MemoryRouter>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando...');
+    expect(screen.getByRole('heading', { name: 'Pago Seguro' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Continuar con Stripe/i })).toBeNull();
     expect(PaymentService.getPlans).not.toHaveBeenCalled();
     expect(PaymentService.createCheckoutSession).not.toHaveBeenCalled();
   });
@@ -197,7 +221,7 @@ describe('V2Checkout', () => {
 
   it('falls back to /suscripcion from disabled payments state on deep link', () => {
     mockHistoryIndex = 0;
-    vi.stubEnv('VITE_STRIPE_ENABLED', '');
+    featureState.stripeEnabled = false;
     render(
       <MemoryRouter>
         <V2Checkout />

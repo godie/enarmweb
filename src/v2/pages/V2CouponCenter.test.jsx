@@ -22,6 +22,14 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../services/CouponService');
 
+const featureState = vi.hoisted(() => ({ stripeEnabled: true, loading: false }));
+vi.mock('../hooks/useFeatureFlags', () => ({
+  default: () => ({
+    features: { stripeEnabled: featureState.stripeEnabled, specialistsEnabled: false },
+    loading: featureState.loading,
+  }),
+}));
+
 const activeCoupon = {
   id: 1,
   code: 'DESC10',
@@ -56,6 +64,8 @@ describe('V2CouponCenter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockHistoryIndex = 1;
+    featureState.stripeEnabled = true;
+    featureState.loading = false;
   });
 
   it('renders loading state initially', () => {
@@ -170,5 +180,18 @@ describe('V2CouponCenter', () => {
     mockHistoryIndex = 0;
     fireEvent.click(screen.getByLabelText('Volver'));
     expect(mockPush).toHaveBeenCalledWith('/perfil');
+  });
+
+  it('shows Próximamente and does not fetch coupons when stripeEnabled is false', async () => {
+    featureState.stripeEnabled = false;
+    render(
+      <MemoryRouter>
+        <V2CouponCenter />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Próximamente')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Centro de Cupones' })).toBeTruthy();
+    expect(CouponService.getCoupons).not.toHaveBeenCalled();
   });
 });

@@ -7,9 +7,19 @@ import PaymentService from '../../services/PaymentService';
 
 vi.mock('../../services/PaymentService');
 
+const featureState = vi.hoisted(() => ({ stripeEnabled: true, loading: false }));
+vi.mock('../hooks/useFeatureFlags', () => ({
+  default: () => ({
+    features: { stripeEnabled: featureState.stripeEnabled, specialistsEnabled: false },
+    loading: featureState.loading,
+  }),
+}));
+
 describe('V2SubscriptionManagement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    featureState.stripeEnabled = true;
+    featureState.loading = false;
   });
 
   it('renders the subscription returned by the backend', async () => {
@@ -338,5 +348,18 @@ describe('V2SubscriptionManagement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
     expect(inAppHistory.location.pathname).toBe('/dashboard');
     await waitFor(() => {});
+  });
+
+  it('shows Próximamente and does not fetch subscription when stripeEnabled is false', async () => {
+    featureState.stripeEnabled = false;
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Próximamente')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Gestionar Suscripción' })).toBeTruthy();
+    expect(PaymentService.getSubscription).not.toHaveBeenCalled();
   });
 });

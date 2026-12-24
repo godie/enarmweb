@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import CouponService from '../../services/CouponService';
 import { showSnackbar } from '../services/feedbackBus';
 import V2Spinner from '../components/V2Spinner';
+import V2UnderConstruction from '../components/V2UnderConstruction';
+import useFeatureFlags from '../hooks/useFeatureFlags';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
@@ -23,15 +25,13 @@ const formatExpiration = (value) => {
 
 const V2CouponCenter = () => {
     const history = useHistory();
+    const { features, loading: flagsLoading } = useFeatureFlags();
+    const stripeEnabled = features.stripeEnabled === true;
     const [coupons, setCoupons] = useState(EMPTY_COUPONS);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    useEffect(() => {
-        fetchCoupons();
-    }, []);
-
-    const fetchCoupons = async () => {
+    const fetchCoupons = useCallback(async () => {
         try {
             setLoading(true);
             setError(null);
@@ -48,7 +48,18 @@ const V2CouponCenter = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        if (flagsLoading) return;
+        if (!stripeEnabled) {
+            setLoading(false);
+            setError(null);
+            setCoupons(EMPTY_COUPONS);
+            return;
+        }
+        fetchCoupons();
+    }, [flagsLoading, stripeEnabled, fetchCoupons]);
 
     const copyToClipboard = (code) => {
         navigator.clipboard.writeText(code);
@@ -75,7 +86,21 @@ const V2CouponCenter = () => {
                 <h1 className="v2-headline-small">Centro de Cupones</h1>
             </header>
 
-            {loading ? (
+            {flagsLoading ? (
+                <div className='v2-center-state v2-p-40' role='status'>
+                    <V2Spinner size="big" />
+                </div>
+            ) : !stripeEnabled ? (
+                <V2UnderConstruction
+                    icon='confirmation_number'
+                    title='Próximamente'
+                    description='Los cupones de descuento estarán disponibles pronto.'
+                >
+                    <button type='button' className='v2-btn-tonal' onClick={() => history.push('/dashboard')}>
+                        Volver al inicio
+                    </button>
+                </V2UnderConstruction>
+            ) : loading ? (
                 <div className='v2-center-state v2-p-40'>
                     <V2Spinner size="big" />
                 </div>

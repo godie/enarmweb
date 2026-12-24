@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
+import V2UnderConstruction from '../components/V2UnderConstruction';
+import useFeatureFlags from '../hooks/useFeatureFlags';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
 import useModalFocusTrap from '../hooks/useModalFocusTrap';
@@ -19,6 +21,8 @@ const formatDate = (dateValue) => {
 
 const V2SubscriptionManagement = () => {
     const history = useHistory();
+    const { features, loading: flagsLoading } = useFeatureFlags();
+    const stripeEnabled = features.stripeEnabled === true;
     const [showCancelDialog, setShowCancelDialog] = useState(false);
     const [subscription, setSubscription] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -45,8 +49,15 @@ const V2SubscriptionManagement = () => {
     }, []);
 
     useEffect(() => {
+        if (flagsLoading) return;
+        if (!stripeEnabled) {
+            setLoading(false);
+            setError(null);
+            setSubscription(null);
+            return;
+        }
         fetchSubscription();
-    }, [fetchSubscription]);
+    }, [flagsLoading, stripeEnabled, fetchSubscription]);
 
     const openCancelDialog = () => {
         setCancelError(null);
@@ -101,6 +112,50 @@ const V2SubscriptionManagement = () => {
         (subscription.status === 'active' || subscription.status === 'trialing');
     const isCancellationScheduled = Boolean(subscription?.cancel_at_period_end);
     const formattedEndDate = formatDate(subscription?.current_period_end);
+
+    if (flagsLoading) {
+        return (
+            <div className='v2-page-medium'>
+                <header className='v2-page-header-back v2-gap-16'>
+                    <button
+                        className='v2-btn-icon'
+                        onClick={() => goBackOrFallback(history, '/perfil')}
+                        aria-label='Volver'
+                    >
+                        <i className="material-icons">arrow_back</i>
+                    </button>
+                    <h1 className='v2-headline-medium v2-m-0'>Gestionar Suscripción</h1>
+                </header>
+                <p className="v2-body-medium v2-opacity-70" role="status">Cargando...</p>
+            </div>
+        );
+    }
+
+    if (!stripeEnabled) {
+        return (
+            <div className='v2-page-medium'>
+                <header className='v2-page-header-back v2-gap-16'>
+                    <button
+                        className='v2-btn-icon'
+                        onClick={() => goBackOrFallback(history, '/perfil')}
+                        aria-label='Volver'
+                    >
+                        <i className="material-icons">arrow_back</i>
+                    </button>
+                    <h1 className='v2-headline-medium v2-m-0'>Gestionar Suscripción</h1>
+                </header>
+                <V2UnderConstruction
+                    icon='card_membership'
+                    title='Próximamente'
+                    description='La gestión de suscripción y pagos estará disponible pronto.'
+                >
+                    <button type='button' className='v2-btn-tonal' onClick={() => history.push('/dashboard')}>
+                        Volver al inicio
+                    </button>
+                </V2UnderConstruction>
+            </div>
+        );
+    }
 
     return (
         <div className='v2-page-medium'>
