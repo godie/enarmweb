@@ -8,6 +8,8 @@ const { mockPosthog } = vi.hoisted(() => ({
     reset: vi.fn(),
     capture: vi.fn(),
     onFeatureFlags: vi.fn(),
+    opt_out_capturing: vi.fn(),
+    opt_in_capturing: vi.fn(),
   },
 }));
 
@@ -32,6 +34,11 @@ const loadAnalytics = async () => {
   return import('./analytics');
 };
 
+const acceptAndInit = async (analytics) => {
+  expect(analytics.setAnalyticsConsent('accepted')).toBe(true);
+  await expect(analytics.initAnalytics()).resolves.toBe(true);
+};
+
 describe('analytics wrapper', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -53,9 +60,76 @@ describe('analytics wrapper', () => {
     window.localStorage.clear();
   });
 
-  it('is a no-op when PostHog env vars are missing and never initializes the SDK', async () => {
+  it('never initializes, identifies, or captures before explicit consent', async () => {
+    stubConfiguredEnv();
     const analytics = await loadAnalytics();
 
+    expect(analytics.getAnalyticsConsent()).toBe('unset');
+    await expect(analytics.initAnalytics()).resolves.toBe(false);
+    expect(analytics.identifyUser(123)).toBe(false);
+    expect(analytics.captureEvent('safe_event', { ok: 1 })).toBe(false);
+    expect(analytics.capturePageview('/practica?token=secret')).toBe(false);
+    expect(mockPosthog.init).not.toHaveBeenCalled();
+    expect(mockPosthog.identify).not.toHaveBeenCalled();
+    expect(mockPosthog.capture).not.toHaveBeenCalled();
+  });
+
+  it('persists accept/reject choices and reopens consent while stopping the SDK', async () => {
+    stubConfiguredEnv();
+    const analytics = await loadAnalytics();
+    expect(analytics.isAnalyticsConfigured()).toBe(true);
+
+    await acceptAndInit(analytics);
+    expect(analytics.identifyUser(55)).toBe(true);
+    expect(window.localStorage.getItem('enarm_analytics_consent')).toBe('accepted');
+
+    expect(analytics.clearAnalyticsConsent()).toBe(true);
+    expect(window.localStorage.getItem('enarm_analytics_consent')).toBeNull();
+    expect(window.localStorage.getItem('enarm_analytics_opt_out')).toBeNull();
+    expect(analytics.getAnalyticsConsent()).toBe('unset');
+    expect(mockPosthog.opt_out_capturing).toHaveBeenCalledTimes(1);
+    expect(mockPosthog.reset).toHaveBeenCalledTimes(1);
+    expect(analytics.captureEvent('safe_event', {})).toBe(false);
+
+    expect(analytics.setAnalyticsConsent('rejected')).toBe(true);
+    expect(window.localStorage.getItem('enarm_analytics_consent')).toBe('rejected');
+    expect(analytics.getAnalyticsConsent()).toBe('rejected');
+    expect(mockPosthog.opt_out_capturing).toHaveBeenCalledTimes(2);
+    expect(analytics.captureEvent('safe_event', {})).toBe(false);
+
+    expect(analytics.setAnalyticsConsent('accepted')).toBe(true);
+    expect(mockPosthog.opt_in_capturing).toHaveBeenCalledTimes(1);
+    expect(analytics.captureEvent('safe_event', { ok: 1 })).toBe(true);
+    expect(mockPosthog.init).toHaveBeenCalledTimes(1);
+
+    expect(analytics.setAnalyticsConsent('rejected')).toBe(true);
+    vi.resetModules();
+    const reloaded = await import('./analytics');
+    expect(reloaded.getAnalyticsConsent()).toBe('rejected');
+  });
+
+  it('allows accepting again after consent is revoked while init is in flight', async () => {
+    stubConfiguredEnv();
+    const analytics = await loadAnalytics();
+
+    analytics.setAnalyticsConsent('accepted');
+    const inflight = analytics.initAnalytics();
+    analytics.setAnalyticsConsent('rejected');
+    await expect(inflight).resolves.toBe(false);
+    expect(mockPosthog.init).not.toHaveBeenCalled();
+
+    analytics.setAnalyticsConsent('accepted');
+    await expect(analytics.initAnalytics()).resolves.toBe(true);
+    expect(mockPosthog.init).toHaveBeenCalledTimes(1);
+    expect(analytics.captureEvent('safe_event', {})).toBe(true);
+  });
+
+  it('is a no-op when PostHog env vars are missing and never initializes the SDK', async () => {
+    const analytics = await loadAnalytics();
+    expect(analytics.isAnalyticsConfigured()).toBe(false);
+
+    await expect(analytics.initAnalytics()).resolves.toBe(false);
+    expect(analytics.setAnalyticsConsent('accepted')).toBe(true);
     await expect(analytics.initAnalytics()).resolves.toBe(false);
     expect(mockPosthog.init).not.toHaveBeenCalled();
     expect(analytics.identifyUser(123)).toBe(false);
@@ -68,7 +142,7 @@ describe('analytics wrapper', () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
 
-    await expect(analytics.initAnalytics()).resolves.toBe(true);
+    await acceptAndInit(analytics);
     await expect(analytics.initAnalytics()).resolves.toBe(true);
 
     expect(mockPosthog.init).toHaveBeenCalledTimes(1);
@@ -89,7 +163,7 @@ describe('analytics wrapper', () => {
   it('sanitizes URLs and sensitive properties through the PostHog sanitizer', async () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
-    await analytics.initAnalytics();
+    await acceptAndInit(analytics);
 
     const sanitize = mockPosthog.init.mock.calls[0][1].sanitize_properties;
     const sanitized = sanitize({
@@ -128,14 +202,17 @@ describe('analytics wrapper', () => {
   });
 
   it.each([
-    ['test mode', () => vi.stubEnv('MODE', 'test')],
-    ['navigator.webdriver', () => Object.defineProperty(window.navigator, 'webdriver', { value: true, configurable: true })],
-    ['runtime disable flag', () => { window.__ENARM_DISABLE_ANALYTICS__ = true; }],
-    ['localStorage opt-out', () => window.localStorage.setItem('enarm_analytics_opt_out', '1')],
-  ])('is disabled and never initializes under %s', async (_label, disable) => {
+    ['test mode', () => vi.stubEnv('MODE', 'test'), true],
+    ['navigator.webdriver', () => Object.defineProperty(window.navigator, 'webdriver', { value: true, configurable: true }), true],
+    ['runtime disable flag', () => { window.__ENARM_DISABLE_ANALYTICS__ = true; }, true],
+    ['localStorage opt-out', () => window.localStorage.setItem('enarm_analytics_opt_out', '1'), false],
+  ])('is disabled and never initializes under %s', async (_label, disable, canAcceptConsent) => {
     stubConfiguredEnv();
     disable();
     const analytics = await loadAnalytics();
+    if (canAcceptConsent) {
+      expect(analytics.setAnalyticsConsent('accepted')).toBe(true);
+    }
 
     await expect(analytics.initAnalytics()).resolves.toBe(false);
     expect(mockPosthog.init).not.toHaveBeenCalled();
@@ -147,6 +224,7 @@ describe('analytics wrapper', () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
 
+    expect(analytics.setAnalyticsConsent('accepted')).toBe(true);
     expect(analytics.identifyUser(42)).toBe(true);
     expect(analytics.identifyUser(' 77 ')).toBe(true);
     expect(analytics.identifyUser('user@example.com')).toBe(false);
@@ -155,7 +233,7 @@ describe('analytics wrapper', () => {
     expect(analytics.identifyUser(-5)).toBe(false);
     expect(analytics.identifyUser({ id: 5 })).toBe(false);
 
-    await analytics.initAnalytics();
+    await expect(analytics.initAnalytics()).resolves.toBe(true);
 
     expect(mockPosthog.identify).toHaveBeenCalledTimes(1);
     expect(mockPosthog.identify).toHaveBeenCalledWith('77');
@@ -164,13 +242,16 @@ describe('analytics wrapper', () => {
     analytics.identifyUser(123);
     expect(mockPosthog.identify).toHaveBeenLastCalledWith('123');
     expect(mockPosthog.identify.mock.calls.at(-1)).toHaveLength(1);
+    analytics.identifyUser(' 123 ');
+    expect(mockPosthog.identify).toHaveBeenCalledTimes(2);
   });
 
   it('resets the SDK and clears flags on reset', async () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
     const { result } = renderHook(() => analytics.useFeatureFlag('beta_screen'));
-    await analytics.initAnalytics();
+    await acceptAndInit(analytics);
+    analytics.identifyUser(77);
 
     act(() => flagsCallback(['beta_screen'], { beta_screen: true }));
     expect(result.current).toBe(true);
@@ -181,6 +262,9 @@ describe('analytics wrapper', () => {
 
     expect(mockPosthog.reset).toHaveBeenCalledTimes(1);
     expect(result.current).toBe(false);
+
+    analytics.identifyUser(77);
+    expect(mockPosthog.identify).toHaveBeenCalledTimes(2);
   });
 
   it('keeps feature flags OFF until loaded, updates on callback changes and ignores errors', async () => {
@@ -189,7 +273,7 @@ describe('analytics wrapper', () => {
     const { result } = renderHook(() => analytics.useFeatureFlag('beta_screen'));
 
     expect(result.current).toBe(false);
-    await analytics.initAnalytics();
+    await acceptAndInit(analytics);
     expect(result.current).toBe(false);
 
     act(() => flagsCallback([], { beta_screen: false }));
@@ -205,7 +289,7 @@ describe('analytics wrapper', () => {
   it('sanitizes manual events and captures sanitized SPA pageviews', async () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
-    await analytics.initAnalytics();
+    await acceptAndInit(analytics);
 
     expect(analytics.captureEvent('case_reviewed', {
       case_id: 9,
@@ -232,6 +316,9 @@ describe('analytics wrapper', () => {
 
     expect(analytics.capturePageview('/practica?token=secret#frag')).toBe(true);
     expect(mockPosthog.capture).toHaveBeenLastCalledWith('$pageview', { $pathname: '/practica' });
+
+    expect(analytics.capturePageview('/reset-password?token=secret#frag')).toBe(true);
+    expect(mockPosthog.capture).toHaveBeenLastCalledWith('$pageview', { $pathname: '/reset-password' });
   });
 
   it('disables safely if the SDK fails to initialize', async () => {
@@ -239,6 +326,7 @@ describe('analytics wrapper', () => {
     mockPosthog.init.mockImplementation(() => { throw new Error('blocked'); });
     const analytics = await loadAnalytics();
 
+    expect(analytics.setAnalyticsConsent('accepted')).toBe(true);
     await expect(analytics.initAnalytics()).resolves.toBe(false);
     expect(analytics.captureEvent('safe_event', {})).toBe(false);
     expect(analytics.identifyUser(123)).toBe(false);

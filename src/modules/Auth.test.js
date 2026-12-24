@@ -1,10 +1,19 @@
 import { PENDING_REVIEWS_STORAGE_KEY_PREFIX } from '../utils/flashcardReviewQueue';
 import Auth from './Auth';
-import { describe, beforeEach, it, expect } from 'vitest';
+import { describe, beforeEach, it, expect, vi } from 'vitest';
+
+const { resetAnalyticsMock } = vi.hoisted(() => ({
+  resetAnalyticsMock: vi.fn(),
+}));
+
+vi.mock('../services/analytics', () => ({
+  resetAnalytics: resetAnalyticsMock,
+}));
 
 describe('Auth', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetAnalyticsMock.mockClear();
   });
 
   describe('authenticateUser', () => {
@@ -46,13 +55,14 @@ describe('Auth', () => {
   });
 
   describe('deauthenticateUser', () => {
-    it('should remove the token and user info from localStorage', () => {
+    it('should remove the token and user info from localStorage and reset analytics', () => {
       const token = 'test-token';
       localStorage.setItem('token', token);
       localStorage.setItem('userInfo', JSON.stringify({ name: 'Test' }));
       Auth.deauthenticateUser();
       expect(localStorage.getItem('token')).toBeNull();
       expect(localStorage.getItem('userInfo')).toBeNull();
+      expect(resetAnalyticsMock).toHaveBeenCalledTimes(1);
     });
 
     it('should clear scoped pending flashcard reviews without touching unrelated keys', () => {

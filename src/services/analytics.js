@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
+export const ANALYTICS_CONSENT_KEY = 'enarm_analytics_consent';
 const OPT_OUT_KEY = 'enarm_analytics_opt_out';
+const CONSENT_VALUES = new Set(['accepted', 'rejected']);
 const BLOCKED_PROPERTY_PATTERN = /(^|[^a-z])(password|passcode|secret|token|email|correo|username|user_name|first_name|last_name|full_name|name|nombre|apellido|answer|respuesta|question|pregunta|clinical|vignette|message|mensaje|note|nota|rejection|phone|telefono)([^a-z]|$)/i;
 const URL_PROPERTY_PATTERN = /(url|referrer|path)/i;
 const EMAIL_PATTERN = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
@@ -10,10 +12,35 @@ const EMPTY_FLAGS = Object.freeze({});
 let flagsSnapshot = EMPTY_FLAGS;
 const flagListeners = new Set();
 
+const readStoredConsent = () => {
+    if (typeof window === 'undefined' || !window.localStorage) return 'unset';
+    try {
+        if (window.localStorage.getItem(OPT_OUT_KEY) === '1') return 'rejected';
+        const stored = window.localStorage.getItem(ANALYTICS_CONSENT_KEY);
+        return CONSENT_VALUES.has(stored) ? stored : 'unset';
+    } catch {
+        return 'unset';
+    }
+};
+
+let consentSnapshot = readStoredConsent();
+const consentListeners = new Set();
+
+const emitConsent = () => {
+    consentListeners.forEach((listener) => {
+        try {
+            listener();
+        } catch {
+            // Un suscriptor roto no debe afectar a la app ni al SDK.
+        }
+    });
+};
+
 let status = 'idle';
 let initPromise = null;
 let client = null;
 let pendingUserId = null;
+let currentUserId = null;
 
 const readConfig = () => {
     const env = import.meta.env || {};
@@ -23,11 +50,17 @@ const readConfig = () => {
     return { key, host };
 };
 
-const isRuntimeDisabled = () => {
+const isEnvironmentBlocked = () => {
     const env = import.meta.env || {};
     if (env.MODE === 'test') return true;
     if (typeof navigator !== 'undefined' && navigator.webdriver === true) return true;
     if (typeof window !== 'undefined' && window.__ENARM_DISABLE_ANALYTICS__ === true) return true;
+    return false;
+};
+
+const isRuntimeDisabled = () => {
+    if (consentSnapshot !== 'accepted') return true;
+    if (isEnvironmentBlocked()) return true;
     try {
         if (typeof window !== 'undefined' && window.localStorage.getItem(OPT_OUT_KEY) === '1') return true;
     } catch {
@@ -35,6 +68,10 @@ const isRuntimeDisabled = () => {
     }
     return false;
 };
+
+export function isAnalyticsConfigured() {
+    return Boolean(readConfig()) && !isEnvironmentBlocked();
+}
 
 const URL_LIKE_VALUE_PATTERN = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 const sanitizeUrlLike = (value) => {
@@ -147,7 +184,78 @@ const handleFeatureFlags = (enabledFlags, variants, context) => {
     setFlags(next);
 };
 
+export function getAnalyticsConsent() {
+    return consentSnapshot;
+}
+
+const subscribeConsent = (listener) => {
+    consentListeners.add(listener);
+    return () => consentListeners.delete(listener);
+};
+
+const getServerConsentSnapshot = () => 'unset';
+
+export function useAnalyticsConsent() {
+    return useSyncExternalStore(subscribeConsent, getAnalyticsConsent, getServerConsentSnapshot);
+}
+
+const optOutSdk = () => {
+    if (!client || typeof client.opt_out_capturing !== 'function') return;
+    try {
+        client.opt_out_capturing();
+    } catch {
+        // El opt-out del SDK no debe romper la revocación de consentimiento.
+    }
+};
+
+const optInSdk = () => {
+    if (!client || typeof client.opt_in_capturing !== 'function') return;
+    try {
+        client.opt_in_capturing();
+    } catch {
+        // Si el SDK no puede reanudar, captureEvent/capturePageview seguirán protegidos por consentimiento.
+    }
+};
+
+export function setAnalyticsConsent(nextConsent) {
+    if (!CONSENT_VALUES.has(nextConsent)) return false;
+    try {
+        if (typeof window === 'undefined' || !window.localStorage) return false;
+        window.localStorage.setItem(ANALYTICS_CONSENT_KEY, nextConsent);
+        window.localStorage.removeItem(OPT_OUT_KEY);
+    } catch {
+        return false;
+    }
+    consentSnapshot = nextConsent;
+    if (nextConsent === 'accepted') {
+        optInSdk();
+        emitConsent();
+        initAnalytics();
+    } else {
+        optOutSdk();
+        resetAnalytics();
+        emitConsent();
+    }
+    return true;
+}
+
+export function clearAnalyticsConsent() {
+    try {
+        if (typeof window === 'undefined' || !window.localStorage) return false;
+        window.localStorage.removeItem(ANALYTICS_CONSENT_KEY);
+        window.localStorage.removeItem(OPT_OUT_KEY);
+    } catch {
+        return false;
+    }
+    consentSnapshot = 'unset';
+    optOutSdk();
+    resetAnalytics();
+    emitConsent();
+    return true;
+}
+
 export function initAnalytics() {
+    if (consentSnapshot !== 'accepted') return Promise.resolve(false);
     if (initPromise) return initPromise;
 
     const config = readConfig();
@@ -161,6 +269,7 @@ export function initAnalytics() {
         .then((module) => {
             if (isRuntimeDisabled()) {
                 status = 'disabled';
+                initPromise = null;
                 return false;
             }
             const posthog = module.default || module.posthog;
@@ -188,12 +297,14 @@ export function initAnalytics() {
                 const userId = pendingUserId;
                 pendingUserId = null;
                 posthog.identify(String(userId));
+                currentUserId = userId;
             }
             return true;
         })
         .catch(() => {
             status = 'failed';
             client = null;
+            initPromise = null;
             setFlags(EMPTY_FLAGS);
             return false;
         });
@@ -205,10 +316,12 @@ export function identifyUser(id) {
     const normalized = normalizeUserId(id);
     if (normalized == null || status === 'failed' || status === 'disabled') return false;
     if (!readConfig() || isRuntimeDisabled()) return false;
+    if (currentUserId === normalized) return true;
 
     if (client && status === 'ready') {
         try {
             client.identify(String(normalized));
+            currentUserId = normalized;
             return true;
         } catch {
             return false;
@@ -221,6 +334,7 @@ export function identifyUser(id) {
 
 export function resetAnalytics() {
     pendingUserId = null;
+    currentUserId = null;
     setFlags(EMPTY_FLAGS);
     if (client) {
         try {

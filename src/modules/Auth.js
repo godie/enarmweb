@@ -1,4 +1,5 @@
 import { clearPendingReviews } from '../utils/flashcardReviewQueue';
+import { resetAnalytics } from '../services/analytics';
 
 class Auth {
 
@@ -36,6 +37,7 @@ class Auth {
     localStorage.removeItem(Auth.TOKEN_KEY);
     localStorage.removeItem(Auth.USER_INFO_KEY);
     clearPendingReviews();
+    resetAnalytics();
   }
 
   /**
