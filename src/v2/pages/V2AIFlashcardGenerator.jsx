@@ -120,8 +120,8 @@ const V2AIFlashcardGenerator = () => {
                             {suggestions.map((s, idx) => (
                                 <div key={idx} className="v2-card-tonal" style={{ position: 'relative' }}>
                                 <div className='v2-label-medium v2-opacity-70 v2-mb-8'>Flashcard {idx + 1}</div>
-                                <div className='v2-body-large v2-text-bold v2-mb-8'>Q: {s.front}</div>
-                                    <div className="v2-body-medium">A: {s.back}</div>
+                                <div className='v2-body-large v2-text-bold v2-mb-8'>Pregunta: {s.front}</div>
+                                    <div className="v2-body-medium">Respuesta: {s.back}</div>
                                 </div>
                             ))}
                         </div>

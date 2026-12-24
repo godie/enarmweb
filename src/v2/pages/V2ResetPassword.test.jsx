@@ -169,7 +169,7 @@ describe('V2ResetPassword', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     PasswordService.validateToken.mockResolvedValue({ data: { valid: true } });
     const sensitiveError = {
-      response: { status: 422, data: { error: 'Token expirado' } },
+      response: { status: 400, data: { error: 'El enlace es inválido o ya expiró' } },
       config: {
         data: JSON.stringify({
           token: 'secret-submit-token',
@@ -195,10 +195,11 @@ describe('V2ResetPassword', () => {
     fireEvent.click(screen.getByRole('button', { name: /Guardar contraseña/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Token expirado/i)).toBeTruthy();
+      expect(screen.getByText(/No pudimos restablecer tu contraseña/i)).toBeTruthy();
     });
+    expect(screen.queryByText(/El enlace es inválido o ya expiró/i)).toBeNull();
 
-    expect(errorSpy).toHaveBeenCalledWith('Error resetting password', { status: 422 });
+    expect(errorSpy).toHaveBeenCalledWith('Error resetting password', { status: 400 });
     const logged = JSON.stringify(errorSpy.mock.calls);
     expect(logged).not.toContain('secret-submit-token');
     expect(logged).not.toContain('SuperSecretPassword123!');

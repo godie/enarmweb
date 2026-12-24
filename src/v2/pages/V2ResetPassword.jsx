@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useHistory, useLocation, Link } from 'react-router-dom';
 import PasswordService from '../../services/PasswordService';
-import { getRateLimitMessage } from '../utils/errorMessages';
+import { getErrorMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -70,7 +70,7 @@ const V2ResetPassword = () => {
       setDone(true);
     } catch (err) {
       console.error('Error resetting password', { status: err?.response?.status ?? 'network_error' });
-      setError(getRateLimitMessage(err) || err.response?.data?.error || 'No pudimos restablecer tu contraseña. Intenta más tarde.');
+      setError(getErrorMessage(err, 'No pudimos restablecer tu contraseña. Intenta más tarde.'));
     } finally {
       setLoading(false);
     }
@@ -109,7 +109,7 @@ const V2ResetPassword = () => {
             Ya puedes iniciar sesión con tu nueva contraseña.
           </p>
           <button className='v2-btn-primary' onClick={() => history.push('/login')}>
-            Ir al inicio de sesión
+            Volver al inicio de sesión
           </button>
         </div>
       );
@@ -187,7 +187,7 @@ const V2ResetPassword = () => {
 
         <div className='v2-mt-32 v2-border-top v2-pt-24'>
           <Link to='/login' className='v2-text-primary v2-text-decoration-none v2-text-bold'>
-            Regresar al Login
+            Volver al inicio de sesión
           </Link>
         </div>
       </div>
