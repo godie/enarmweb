@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2Signup from '../pages/V2Signup';
 import UserService from '../../services/UserService';
+import Auth from '../../modules/Auth';
 
 // Mock UserService
 vi.mock('../../services/UserService', () => ({
@@ -198,5 +200,121 @@ describe('V2Signup', () => {
       </MemoryRouter>
     );
     expect(screen.getByText('Inicia sesión')).toBeDefined();
+  });
+
+  it('persists preferences and navigates to /onboarding on Google signup success', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/signup'] });
+    const payload = btoa(JSON.stringify({ sub: 'g-signup-1', email: 'newdoc@example.com', name: 'Dr. Nuevo' }));
+    const credential = `header.${payload}.sig`;
+    const preferences = { specialties: [2, 5], priority_category_id: 2 };
+
+    UserService.googleLogin.mockResolvedValueOnce({
+      data: {
+        token: 'google-signup-token',
+        id: 88,
+        role: 'player',
+        preferences,
+      },
+    });
+
+    render(
+      <Router history={history}>
+        <V2Signup />
+      </Router>
+    );
+
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    const initArgs = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+    expect(initArgs.context).toBe('signup');
+
+    await act(async () => {
+      await initArgs.callback({ credential });
+    });
+
+    await waitFor(() => expect(UserService.googleLogin).toHaveBeenCalledWith({
+      google_id: 'g-signup-1',
+      email: 'newdoc@example.com',
+      name: 'Dr. Nuevo',
+      id_token: credential,
+    }));
+    expect(Auth.authenticateUser).toHaveBeenCalledWith('google-signup-token');
+    expect(Auth.saveUserInfo).toHaveBeenCalledWith({
+      name: 'Dr. Nuevo',
+      email: 'newdoc@example.com',
+      id: 88,
+      role: 'player',
+      preferences,
+    });
+    expect(history.location.pathname).toBe('/onboarding');
+  });
+
+  it('shows a friendly rate limit message on Google signup 429 without V2FeedbackProvider', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const credential = 'header.eyJzdWIiOiJnLTQyOSIsImVtYWlsIjoiZG9jQGV4YW1wbGUuY29tIiwibmFtZSI6IkRyLiBUZXN0In0=.sig';
+    UserService.googleLogin.mockRejectedValueOnce({
+      response: { status: 429, headers: { 'Retry-After': '25' }, data: { error: 'Too Many Requests' } },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2Signup />
+      </MemoryRouter>
+    );
+
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(
+      'Demasiados intentos, espera un momento e intenta de nuevo en 25 segundos.'
+    ));
+    expect(screen.queryByText('No se pudo registrar con Google.')).toBeNull();
+    expect(consoleSpy).toHaveBeenCalledWith('Google Signup error', 429);
+    consoleSpy.mockRestore();
+  });
+
+  it('does not log sensitive axios config on Google signup errors', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fakeToken = 'header.eyJzdWIiOiJmYWtlLWdvb2dsZS1pZCIsImVtYWlsIjoiZmFrZUBleGFtcGxlLmNvbSIsIm5hbWUiOiJGYWtlIn0=.sig';
+    const googleError = {
+      message: 'Request failed with status code 401',
+      config: {
+        data: JSON.stringify({ google_id: 'fake-google-id', id_token: fakeToken, email: 'fake@example.com' }),
+        headers: { Authorization: 'bearer google-secret-token' },
+      },
+      response: { status: 401, data: { error: 'Unauthorized' } },
+    };
+    UserService.googleLogin.mockRejectedValueOnce(googleError);
+
+    render(
+      <MemoryRouter>
+        <V2Signup />
+      </MemoryRouter>
+    );
+
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential: fakeToken });
+    });
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No se pudo registrar con Google.'));
+    const serialized = JSON.stringify(consoleSpy.mock.calls);
+    expect(serialized).not.toContain(fakeToken);
+    expect(serialized).not.toContain('fake-google-id');
+    expect(serialized).not.toContain('fake@example.com');
+    expect(serialized).not.toContain('google-secret-token');
+    expect(consoleSpy.mock.calls.flat()).not.toContain(googleError);
+    consoleSpy.mockRestore();
   });
 });
