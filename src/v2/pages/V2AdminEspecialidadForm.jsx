@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import CategoryAdminService from '../../services/CategoryAdminService';
+import { getErrorMessage } from '../utils/errorMessages';
 import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
 import '../styles/v2-theme.css';
 
@@ -68,7 +69,7 @@ const V2AdminEspecialidadForm = () => {
             if (status === 401 || status === 403) {
                 setDialogError('Contraseña de administrador incorrecta.');
             } else {
-                setError(err.response?.data?.error || "Ocurrió un error al guardar la especialidad.");
+                setError(getErrorMessage(err, 'Ocurrió un error al guardar la especialidad.'));
                 setConfirmOpen(false);
                 setPassword('');
             }

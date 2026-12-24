@@ -112,12 +112,11 @@ export default [
     {
         // Guardrail: las páginas V2 deben usar getErrorMessage() en lugar de leer
         // cadenas crudas de response.data.error o response.data.errors directamente.
-        // Severidad warn mientras se migran las páginas (PRs B y C de #297).
         files: ['src/v2/pages/**/*.{js,jsx}'],
         ignores: ['src/v2/pages/**/*.test.{js,jsx}'],
         rules: {
             'no-restricted-syntax': [
-                'warn',
+                'error',
                 {
                     selector: 'MemberExpression[property.name=/^errors?$/][object.property.name="data"]',
                     message: 'No leas response.data.error o response.data.errors directamente en páginas V2; usa getErrorMessage() de src/v2/utils/errorMessages.js.',

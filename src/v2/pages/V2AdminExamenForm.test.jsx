@@ -526,7 +526,7 @@ describe('V2AdminExamenForm', () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it('shows API 422 errors clearly before the generic fallback', async () => {
+  it('maps API 422 error_code through getErrorMessage without leaking raw strings', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Nuevo examen' });
     await waitFor(() => expect(screen.getByLabelText('Especialidad *')).toHaveValue(''));
@@ -538,19 +538,20 @@ describe('V2AdminExamenForm', () => {
     ExamService.saveExam.mockRejectedValueOnce({
       response: {
         status: 422,
-        data: { active: ['no se puede activar con preguntas sin clave confirmada'] },
+        data: { error_code: 'invalid_key', active: ['Raw raw raw'] },
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear examen' }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Exámenes', 'no se puede activar con preguntas sin clave confirmada'));
+    const expected = 'Cada pregunta debe tener una sola respuesta correcta confirmada.';
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Exámenes', expected));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('No se pudo guardar el examen: no se puede activar con preguntas sin clave confirmada');
-    expect(alert).not.toHaveTextContent('No se pudo guardar el examen. Intenta de nuevo.');
+    expect(alert).toHaveTextContent(expected);
+    expect(alert).not.toHaveTextContent('Raw raw raw');
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('shows the generic save error when the API gives no detail', async () => {
+  it('shows a clear network error message when the API fails without response', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Nuevo examen' });
     await waitFor(() => expect(screen.getByLabelText('Especialidad *')).toHaveValue(''));
@@ -558,9 +559,10 @@ describe('V2AdminExamenForm', () => {
     ExamService.saveExam.mockRejectedValueOnce(new Error('network'));
     fireEvent.click(screen.getByRole('button', { name: 'Crear examen' }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Exámenes', 'No se pudo guardar el examen.'));
+    const expected = 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.';
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Exámenes', expected));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('No se pudo guardar el examen. Intenta de nuevo.');
+    expect(alert).toHaveTextContent(expected);
     expect(mockPush).not.toHaveBeenCalled();
   });
 

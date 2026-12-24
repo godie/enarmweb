@@ -189,17 +189,21 @@ describe('V2AdminAISettings', () => {
     expect(screen.getByText('Clave configurada')).toBeTruthy();
   });
 
-  it('shows 422 errors inside the main card, clears the key and never echoes it', async () => {
+  it('shows mapped 422 endpoint-change error inside the main card, clears the key and never echoes it', async () => {
     AIService.updateAdminAISettings.mockRejectedValueOnce({
-      response: { status: 422, data: { error: 'Configuración de IA inválida' } },
+      response: {
+        status: 422,
+        data: { error_code: 'ai_api_key_required_on_endpoint_change', error: 'Raw backend AI error' },
+      },
     });
     await loadPage();
     fireEvent.change(screen.getByLabelText('Reemplazar clave'), { target: { value: 'sk-secret-422' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar configuración/i }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Configuración de IA inválida');
-    expect(within(configSection()).getByText('Configuración de IA inválida')).toBeTruthy();
+    expect(alert).toHaveTextContent('Debes ingresar una clave de API al cambiar el proveedor o la URL base.');
+    expect(within(configSection()).getByText('Debes ingresar una clave de API al cambiar el proveedor o la URL base.')).toBeTruthy();
+    expect(alert).not.toHaveTextContent('Raw backend AI error');
     expect(screen.getByLabelText('Reemplazar clave')).toHaveValue('');
     expect(document.body.textContent).not.toContain('sk-secret-422');
     expect(JSON.stringify(console.error.mock.calls)).not.toContain('sk-secret-422');
