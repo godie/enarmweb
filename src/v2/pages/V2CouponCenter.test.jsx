@@ -36,6 +36,8 @@ const activeCoupon = {
   description: '10% de descuento',
   expiration_date: '2027-01-15T12:00:00.000Z',
   coupon_type: 'percentage',
+  percent_off: 10,
+  redeemable: true,
   used: false,
   expired: false,
 };
@@ -110,6 +112,35 @@ describe('V2CouponCenter', () => {
     expect(copyButtons[0].disabled).toBe(false);
     expect(copyButtons[1].disabled).toBe(true);
     expect(copyButtons[2].disabled).toBe(true);
+  });
+
+  it('shows Usar en el pago only for explicitly redeemable coupons and keeps copy independent', async () => {
+    CouponService.getCoupons.mockResolvedValue({
+      data: {
+        active: [
+          activeCoupon,
+          { ...activeCoupon, id: 9, code: 'SINPAGO', redeemable: false },
+          { ...activeCoupon, id: 10, code: 'LEGACY', redeemable: undefined },
+        ],
+        used: [],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2CouponCenter />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('DESC10');
+    const useButtons = screen.getAllByRole('button', { name: /Usar en el pago/i });
+    expect(useButtons).toHaveLength(1);
+    fireEvent.click(useButtons[0]);
+    expect(mockPush).toHaveBeenCalledWith('/checkout?coupon=DESC10');
+
+    const copyButtons = screen.getAllByRole('button', { name: /Copiar Código/i });
+    expect(copyButtons).toHaveLength(3);
+    copyButtons.forEach((button) => expect(button).not.toBeDisabled());
   });
 
   it('shows empty state when active and used are empty', async () => {
