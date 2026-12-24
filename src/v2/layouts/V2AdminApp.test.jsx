@@ -71,6 +71,7 @@ describe('V2AdminApp', () => {
 
     const backLink = screen.getByRole('link', { name: 'Volver a la app' });
     expect(backLink.getAttribute('href')).toBe('/dashboard');
+    expect(container.querySelector('.v2-admin-sidebar-footer')).toContainElement(screen.getByAltText('Pixcomp'));
     expect(screen.getByTestId('admin-child')).toBeTruthy();
     expect(container.querySelector('.v2-content-wrapper.v2-admin-content')).toBeTruthy();
   });

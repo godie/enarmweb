@@ -33,7 +33,7 @@ test.describe('E2E tanda2: práctica', () => {
     await expectNoHorizontalOverflow(page);
 
     await page.getByRole('button', { name: /Comenzar/i }).click();
-    await expect(page).toHaveURL(/\/caso\/random$/);
+    await expect(page).toHaveURL(/\/caso\/random\?(?=.*modo=aprendizaje)/);
   });
 
   test('E2E tanda2 practica: especialidades mostradas son las reales de /categories', async ({ page }) => {
@@ -46,7 +46,7 @@ test.describe('E2E tanda2: práctica', () => {
     expect(Array.isArray(api.data), 'GET /categories debe devolver un arreglo').toBe(true);
     const apiNames = api.data.map((c) => c.name).sort();
 
-    await expect(page.locator('.v2-specialties-grid .v2-body-large').first()).toBeVisible({ timeout: 12_000 });
+    await expect(page.locator('#practica-specialties-list .v2-body-large').first()).toBeVisible({ timeout: 12_000 });
     const showAll = page.getByRole('button', { name: 'Ver todas las especialidades' });
     if (await showAll.count()) await showAll.click();
 
@@ -54,7 +54,7 @@ test.describe('E2E tanda2: práctica', () => {
     await expect
       .poll(
         async () =>
-          (await page.locator('.v2-specialties-grid .v2-body-large').allTextContents())
+          (await page.locator('#practica-specialties-list .v2-body-large').allTextContents())
             .map((t) => t.trim())
             .sort()
             .join('|'),
@@ -187,7 +187,10 @@ test.describe('E2E tanda2: práctica', () => {
       localStorage.setItem('theme', 'dark');
     });
     await expect.poll(async () => (await measureContrast()).rawBg.r).not.toBe(light.rawBg.r);
-    await page.waitForTimeout(100);
+    await expect.poll(async () => {
+      const { rawFg, rawBg } = await measureContrast();
+      return [rawFg.r, rawFg.g, rawFg.b, rawBg.r, rawBg.g, rawBg.b].map((v) => Math.round(v)).join(',');
+    }, { timeout: 3000 }).toBe('0,55,51,129,211,201');
     const dark = await measureContrast();
     expect(dark.filter).toContain('brightness');
     expect(dark.ratio, 'contraste seleccionado con hover en tema oscuro').toBeGreaterThanOrEqual(4.5);

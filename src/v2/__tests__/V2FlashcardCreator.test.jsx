@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2FlashcardCreator from '../pages/V2FlashcardCreator';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
@@ -305,5 +306,33 @@ describe('V2FlashcardCreator', () => {
     fireEvent.click(screen.getByRole('button', { name: /Guardar Flashcard/i }));
     expect(FlashcardService.createFlashcard).not.toHaveBeenCalled();
     expect(AIService.generateFlashcards).not.toHaveBeenCalled();
+  });
+
+  it('falls back to /flashcards/repaso on deep link and goes back when prior history exists', async () => {
+    const deepLinkHistory = createMemoryHistory({ initialEntries: ['/flashcards/crear'] });
+    const { unmount } = render(
+      <Router history={deepLinkHistory}>
+        <V2FlashcardCreator />
+      </Router>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver atrás' }));
+    expect(deepLinkHistory.location.pathname).toBe('/flashcards/repaso');
+    unmount();
+
+    const inAppHistory = createMemoryHistory({
+      initialEntries: ['/flashcards', '/flashcards/crear'],
+      initialIndex: 1,
+    });
+    render(
+      <Router history={inAppHistory}>
+        <V2FlashcardCreator />
+      </Router>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver atrás' }));
+    expect(inAppHistory.location.pathname).toBe('/flashcards');
   });
 });

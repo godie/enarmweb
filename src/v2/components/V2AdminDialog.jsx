@@ -1,14 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
-
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
+import useModalFocusTrap from '../hooks/useModalFocusTrap';
 
 const overlayStyle = {
   position: 'fixed',
@@ -36,60 +28,19 @@ const cardStyle = {
 
 const V2AdminDialog = ({ labelledBy, onClose, children }) => {
     const dialogRef = useRef(null);
-    const onCloseRef = useRef(onClose);
-    onCloseRef.current = onClose;
 
-    useEffect(() => {
-        const previousFocus = document.activeElement;
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-
-        const dialog = dialogRef.current;
-        const getFocusable = () => Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR));
-        const initial = dialog.querySelector('[data-autofocus]') || getFocusable()[0] || dialog;
-        initial.focus?.();
-
-        const handleKeyDown = (event) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                onCloseRef.current?.();
-                return;
-            }
-            if (event.key !== 'Tab') return;
-            const focusable = getFocusable();
-            if (focusable.length === 0) {
-                event.preventDefault();
-                dialog.focus();
-                return;
-            }
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            const active = document.activeElement;
-            if (!dialog.contains(active)) {
-                event.preventDefault();
-                (event.shiftKey ? last : first).focus();
-            } else if (event.shiftKey && active === first) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && active === last) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('keydown', handleKeyDown);
-            document.body.style.overflow = previousOverflow;
-            previousFocus?.focus?.();
-        };
-    }, []);
+    useModalFocusTrap({
+        isOpen: true,
+        containerRef: dialogRef,
+        onEscape: onClose,
+        lockScroll: true,
+    });
 
     return createPortal(
         <div
             style={overlayStyle}
             onMouseDown={(event) => {
-                if (event.target === event.currentTarget) onCloseRef.current?.();
+                if (event.target === event.currentTarget) onClose?.();
             }}
         >
             <div

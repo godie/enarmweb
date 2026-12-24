@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { matchesPrefix } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
 /**
@@ -122,7 +123,10 @@ const V2NavDrawer = ({
                 </h3>
                 <div className="v2-nav-drawer-list">
                   {group.items.map((item) => {
-                    const isActive = item.path !== '/logout' && location.pathname === item.path;
+                    const isActive = (
+                      item.path !== '/logout'
+                      && matchesPrefix(location.pathname, item.activePrefixes || [item.path])
+                    );
                     const isDanger = item.variant === 'danger';
                     return (
                       <Link

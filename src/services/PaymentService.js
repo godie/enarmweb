@@ -12,6 +12,10 @@ class PaymentService extends BaseService {
   static getSubscription() {
     return this.get("v2/payments/subscription");
   }
+
+  static cancelSubscription() {
+    return this.post("v2/payments/subscription/cancel", {});
+  }
 }
 
 export default PaymentService;

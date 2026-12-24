@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { loadE2EEnv } from './helpers/env.js';
-import { getT5WebUrl, getT5ApiUrl, assertExpectedEnvironment, isIsolatedEnv } from './helpers/tanda5.js';
+import { getT5WebUrl, getT5ApiUrl, assertExpectedEnvironment } from './helpers/tanda5.js';
 
 loadE2EEnv();
 

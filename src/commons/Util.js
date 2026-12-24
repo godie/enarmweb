@@ -6,7 +6,7 @@ const stripHtmlTags = (value) => String(value ?? '').replace(/<[^>]*>/g, ' ').re
 class Util {
 
   static isEmpty(obj) {
-    for (var prop in obj) {
+    for (const prop in obj) {
       if (Object.prototype.hasOwnProperty.call(obj, prop)) return false;
     }
     return JSON.stringify(obj) === JSON.stringify({});
@@ -17,10 +17,10 @@ class Util {
   * Using Durstenfeld shuffle algorithm.
   */
   static shuffleArray(array) {
-    let suffle = array.slice(0);
-    for (var i = suffle.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var temp = suffle[i];
+    const suffle = array.slice(0);
+    for (let i = suffle.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const temp = suffle[i];
       suffle[i] = suffle[j];
       suffle[j] = temp;
     }

@@ -5,13 +5,16 @@ import V2AIFlashcardGenerator from './V2AIFlashcardGenerator';
 import AIService from '../../services/AIService';
 
 const mockPush = vi.fn();
+const mockGoBack = vi.fn();
+let mockHistoryIndex = 1;
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useHistory: () => ({
+      get index() { return mockHistoryIndex; },
       push: mockPush,
-      goBack: vi.fn()
+      goBack: mockGoBack
     })
   };
 });
@@ -21,6 +24,7 @@ vi.mock('../../services/AIService');
 describe('V2AIFlashcardGenerator', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockHistoryIndex = 1;
   });
 
   it('generates suggestions on form submit', async () => {
@@ -131,5 +135,20 @@ describe('V2AIFlashcardGenerator', () => {
       expect(screen.getByText('Pregunta: Retry Q')).toBeTruthy();
     });
     alertSpy.mockRestore();
+  });
+
+  it('navigates back when in-app history exists and falls back to /flashcards/repaso on deep link', () => {
+    render(
+      <MemoryRouter>
+        <V2AIFlashcardGenerator />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+
+    mockHistoryIndex = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(mockPush).toHaveBeenCalledWith('/flashcards/repaso');
   });
 });

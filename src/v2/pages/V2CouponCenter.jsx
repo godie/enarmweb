@@ -4,6 +4,7 @@ import CouponService from '../../services/CouponService';
 import { showSnackbar } from '../services/feedbackBus';
 import V2Spinner from '../components/V2Spinner';
 import { getErrorMessage } from '../utils/errorMessages';
+import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
 const EMPTY_COUPONS = { active: [], used: [] };
@@ -66,7 +67,7 @@ const V2CouponCenter = () => {
             <header className='v2-page-header-back v2-gap-16'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => goBackOrFallback(history, '/perfil')}
                     aria-label='Volver'
                 >
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>

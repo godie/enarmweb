@@ -1,14 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
+import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import '../styles/v2-theme.css';
-
-const FOCUSABLE_SELECTOR = [
-    'button:not([disabled])',
-    'input:not([disabled])',
-    'select:not([disabled])',
-    'textarea:not([disabled])',
-    '[tabindex]:not([tabindex="-1"])',
-].join(', ');
 
 const V2AdminPasswordDialog = ({
     open,
@@ -24,50 +17,15 @@ const V2AdminPasswordDialog = ({
 }) => {
     const dialogRef = useRef(null);
     const inputRef = useRef(null);
-    const onCancelRef = useRef(onCancel);
-    onCancelRef.current = onCancel;
-    const loadingRef = useRef(loading);
-    loadingRef.current = loading;
 
-    useEffect(() => {
-        if (!open) return undefined;
-        const previousFocus = document.activeElement;
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-        const dialog = dialogRef.current;
-        inputRef.current?.focus();
-
-        const handleKeyDown = (event) => {
-            if (event.key === 'Escape' && !loadingRef.current) {
-                event.preventDefault();
-                onCancelRef.current?.();
-                return;
-            }
-            if (event.key !== 'Tab') return;
-            const focusable = Array.from(dialog?.querySelectorAll(FOCUSABLE_SELECTOR) || []);
-            if (focusable.length === 0) return;
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            const active = document.activeElement;
-            if (!dialog.contains(active)) {
-                event.preventDefault();
-                (event.shiftKey ? last : first).focus();
-            } else if (event.shiftKey && active === first) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && active === last) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('keydown', handleKeyDown);
-            document.body.style.overflow = previousOverflow;
-            previousFocus?.focus?.();
-        };
-    }, [open]);
+    useModalFocusTrap({
+        isOpen: open,
+        containerRef: dialogRef,
+        onEscape: onCancel,
+        canEscape: !loading,
+        initialFocusRef: inputRef,
+        lockScroll: true,
+    });
 
     if (!open) return null;
 
@@ -79,6 +37,7 @@ const V2AdminPasswordDialog = ({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="v2-admin-password-dialog-title"
+                tabIndex={-1}
             >
                 <h2 id="v2-admin-password-dialog-title" className="v2-title-large v2-mb-8">{title}</h2>
                 <p className="v2-body-medium v2-opacity-70 v2-mb-16">{message}</p>

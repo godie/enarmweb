@@ -3,6 +3,7 @@ import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import AIService from '../../services/AIService';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
+import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
 // Loading skeleton for specialties
@@ -195,7 +196,7 @@ const V2FlashcardCreator = () => {
 
   // Handle back navigation
   const handleBack = () => {
-    history.goBack();
+    goBackOrFallback(history, '/flashcards/repaso');
   };
 
   // Toggle preview

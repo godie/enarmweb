@@ -3,6 +3,7 @@ import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
+import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
 const FALLBACK_PLAN_NAME = 'Suscripción Premium Mensual';
@@ -89,7 +90,7 @@ const V2Checkout = () => {
                 <header className='v2-page-header-back v2-gap-16'>
                     <button
                         className='v2-btn-icon'
-                        onClick={() => history.goBack()}
+                        onClick={() => goBackOrFallback(history, '/suscripcion')}
                         aria-label='Volver'
                     >
                         <i className='material-icons' aria-hidden='true'>arrow_back</i>
@@ -120,7 +121,7 @@ const V2Checkout = () => {
             <header className='v2-page-header-back v2-gap-16'>
                 <button
                     className='v2-btn-icon'
-                    onClick={() => history.goBack()}
+                    onClick={() => goBackOrFallback(history, '/suscripcion')}
                     aria-label='Volver'
                 >
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>

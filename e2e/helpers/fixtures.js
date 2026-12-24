@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
 import { loadE2EEnv } from './env.js';
+import { installAnalyticsGuard } from './analytics-guard.js';
 
 loadE2EEnv();
 
@@ -53,6 +54,7 @@ function slug(text) {
 export const test = base.extend({
   flowLog: [
     async ({ page }, use, testInfo) => {
+      await installAnalyticsGuard(page);
       const events = {
         consoleErrors: [],
         pageErrors: [],

@@ -3,7 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { getErrorMessage, isRetryable, ERROR_CODE_MESSAGES } from './errorMessages';
-
 const RAW_ERROR_ACCESS_PATTERN = /\b(?:response\??\.data|data)\??\.errors?\b/;
 
 describe('getErrorMessage', () => {
@@ -109,7 +108,6 @@ describe('ERROR_CODE_MESSAGES coverage', () => {
     expect(getErrorMessage(err)).toMatch(pattern);
   });
 });
-
 describe('V2 pages raw API error guardrail', () => {
   it('detects direct response.data.error and data.errors reads', () => {
     expect(RAW_ERROR_ACCESS_PATTERN.test('err.response?.data?.error')).toBe(true);

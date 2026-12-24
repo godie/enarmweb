@@ -16,6 +16,9 @@ export default defineConfig({
   use: {
     browserName: 'chromium',
     headless: true,
+    video: 'off',
+    screenshot: 'off',
+    trace: 'off',
     launchOptions: {
       ...(hasSystemChrome ? { executablePath: systemChromePath } : {}),
       args: ['--no-sandbox', '--disable-dev-shm-usage'],

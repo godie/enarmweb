@@ -6,12 +6,14 @@ import ExamService from '../../services/ExamService';
 
 const mockGoBack = vi.fn();
 const mockPush = vi.fn();
+let mockHistoryIndex = 1;
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
     useHistory: () => ({
+      get index() { return mockHistoryIndex; },
       goBack: mockGoBack,
       push: mockPush
     }),
@@ -42,6 +44,7 @@ const mockCase = {
 describe('V2CaseStudy', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockHistoryIndex = 1;
     ExamService.getCaso.mockResolvedValue({ data: mockCase });
   });
 
@@ -136,7 +139,7 @@ describe('V2CaseStudy', () => {
     expect(saveButton.disabled).toBe(true);
   });
 
-  it('navigates back and to practice', async () => {
+  it('navigates back when in-app history exists and falls back to /practica on deep link', async () => {
     render(
       <MemoryRouter>
         <V2CaseStudy />
@@ -145,7 +148,12 @@ describe('V2CaseStudy', () => {
 
     await screen.findByText('Siguiente Caso');
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    expect(mockGoBack).toHaveBeenCalled();
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+
+    mockHistoryIndex = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(mockPush).toHaveBeenCalledWith('/practica');
+
     fireEvent.click(screen.getByText('Siguiente Caso'));
     expect(mockPush).toHaveBeenCalledWith('/practica');
   });

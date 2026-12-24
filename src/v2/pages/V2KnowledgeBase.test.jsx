@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import V2KnowledgeBase from './V2KnowledgeBase';
-import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
 
 vi.mock('../../services/KnowledgeBaseService', () => ({
   default: {
-    getTopics: vi.fn()
+    getTopics: vi.fn(),
+    getArticle: vi.fn()
   }
 }));
 
@@ -17,22 +17,51 @@ describe('V2KnowledgeBase', () => {
       data: {
         topics: [
           {
-            id: 1,
+            id: 't1',
             title: 'Guías de Práctica Clínica',
             articles: [
-              { id: 101, title: 'GPC Hipertensión Arterial Sistémica' },
-              { id: 102, title: 'GPC Diabetes Mellitus Tipo 2' }
+              { id: 'a101', title: 'GPC Hipertensión Arterial Sistémica', has_content: true },
+              { id: 'a102', title: 'GPC Diabetes Mellitus Tipo 2', has_content: true }
             ]
           },
           {
-            id: 2,
+            id: 't2',
             title: 'Esquemas de Vacunación',
             articles: [
-              { id: 201, title: 'Vacunación Infantil' }
+              { id: 'a201', title: 'Vacunación Infantil', has_content: false }
             ]
           }
         ]
       }
+    });
+  });
+
+  it('uses v2-spin animation while loading topics', () => {
+    KnowledgeBaseService.getTopics.mockReturnValue(new Promise(() => {}));
+    const { container } = render(<V2KnowledgeBase />);
+
+    const spinner = container.querySelector('.material-icons');
+    expect(spinner.style.animation).toContain('v2-spin');
+  });
+
+  it('renders v2-btn-filled retry button when loading topics fails', async () => {
+    KnowledgeBaseService.getTopics
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce({ data: { topics: [] } });
+
+    render(<V2KnowledgeBase />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Reintentar/i })).toBeTruthy();
+    });
+
+    const retryButton = screen.getByRole('button', { name: /Reintentar/i });
+    expect(retryButton.className).toContain('v2-btn-filled');
+
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(KnowledgeBaseService.getTopics).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -62,6 +91,63 @@ describe('V2KnowledgeBase', () => {
     expect(screen.getByText('GPC Diabetes Mellitus Tipo 2')).toBeTruthy();
   });
 
+  it('fetches and renders article content safely when an article row is clicked', async () => {
+    KnowledgeBaseService.getArticle.mockResolvedValue({
+      data: {
+        id: 'a102',
+        title: 'GPC Diabetes Mellitus Tipo 2',
+        topic_title: 'Guías de Práctica Clínica',
+        updated_at: '2026-11-15T12:00:00Z',
+        content: '## Criterios diagnósticos\n- HbA1c >= 6.5%\n- <script>alert("xss")</script>Texto seguro'
+      }
+    });
+
+    const { container } = render(<V2KnowledgeBase />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Guías de Práctica Clínica')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText('Guías de Práctica Clínica'));
+    fireEvent.click(screen.getByText('GPC Diabetes Mellitus Tipo 2'));
+
+    await waitFor(() => {
+      expect(KnowledgeBaseService.getArticle).toHaveBeenCalledWith('a102');
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Criterios diagnósticos')).toBeTruthy();
+    });
+    expect(screen.getByText('HbA1c >= 6.5%')).toBeTruthy();
+    // Script tag is escaped as plain text and never injected into DOM
+    expect(container.querySelector('script')).toBeNull();
+    expect(screen.getByText(/<script>alert\("xss"\)<\/script>Texto seguro/)).toBeTruthy();
+  });
+
+  it('shows an empty-content notice when an article has no body', async () => {
+    KnowledgeBaseService.getArticle.mockResolvedValue({
+      data: {
+        id: 'a201',
+        title: 'Vacunación Infantil',
+        topic_title: 'Esquemas de Vacunación',
+        updated_at: '2026-11-12T12:00:00Z',
+        content: '   '
+      }
+    });
+
+    render(<V2KnowledgeBase />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Esquemas de Vacunación')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText('Esquemas de Vacunación'));
+    fireEvent.click(screen.getByText('Vacunación Infantil'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Este artículo aún no tiene contenido disponible/i)).toBeTruthy();
+    });
+  });
+
   it('searches for topics correctly', async () => {
     render(<V2KnowledgeBase />);
 
@@ -89,7 +175,6 @@ describe('V2KnowledgeBase', () => {
 
     expect(screen.getByText('No se encontraron temas que coincidan con tu búsqueda')).toBeTruthy();
   });
-
   it('uses v2-btn-filled class on the error retry button', async () => {
     KnowledgeBaseService.getTopics.mockRejectedValueOnce(new Error('Network error'));
     render(<V2KnowledgeBase />);
@@ -105,23 +190,5 @@ describe('V2KnowledgeBase', () => {
 
     expect(await screen.findByText('Aún no hay guías disponibles')).toBeTruthy();
     expect(screen.queryByText('No se encontraron temas que coincidan con tu búsqueda')).toBeNull();
-  });
-
-  it('shows a non-blocking snackbar when clicking an unavailable article', async () => {
-    render(
-      <V2FeedbackProvider>
-        <V2KnowledgeBase />
-      </V2FeedbackProvider>
-    );
-
-    const categoryTitle = await screen.findByText('Guías de Práctica Clínica');
-    fireEvent.click(categoryTitle);
-
-    const article = await screen.findByText('GPC Hipertensión Arterial Sistémica');
-    fireEvent.click(article);
-
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Próximamente: GPC Hipertensión Arterial Sistémica estará disponible pronto.'
-    );
   });
 });
