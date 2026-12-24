@@ -5519,3 +5519,91 @@ button:focus-visible,
   background-color: var(--v2-primary-tint);
 }
 
+
+
+/* ═══════════════════════════════════════════
+   PIXCOMP BADGE
+   ═══════════════════════════════════════════ */
+.v2-pixcomp-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12px;
+  line-height: 16px;
+}
+.v2-pixcomp-badge a {
+  color: inherit;
+  text-decoration: none;
+}
+.v2-pixcomp-badge-logo {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+}
+.v2-pixcomp-badge-logo img {
+  display: block;
+  height: 16px;
+  width: auto;
+}
+.v2-pixcomp-badge-social {
+  font-weight: 600;
+  padding: 2px;
+  border-radius: 4px;
+}
+.v2-pixcomp-badge-social:hover {
+  color: var(--md-sys-color-primary);
+}
+.v2-pixcomp-badge--inverse {
+  color: var(--md-sys-color-background);
+}
+.v2-pixcomp-badge--inverse .v2-pixcomp-badge-social:hover {
+  color: var(--md-sys-color-primary-container);
+}
+.v2-app-content {
+  display: flex;
+  flex-direction: column;
+}
+.v2-app-main {
+  flex: 1;
+  min-width: 0;
+}
+.v2-app-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+.v2-admin-sidebar-badge {
+  display: flex;
+  margin-top: 12px;
+  padding: 0 8px 4px;
+}
+.v2-admin-sidebar-badge .v2-pixcomp-badge {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.v2-landing-footer-badge {
+  display: flex;
+  justify-content: center;
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-background) 20%, transparent);
+}
+.v2-auth-stack {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.v2-auth-footer {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 8px;
+}
