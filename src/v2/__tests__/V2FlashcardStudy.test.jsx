@@ -311,6 +311,44 @@ describe('V2FlashcardStudy', () => {
     });
   });
 
+  it('ignores keyboard shortcuts when dispatched from INPUT or TEXTAREA elements', async () => {
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/tríada de Virchow/);
+
+    const input = document.createElement('input');
+    const textarea = document.createElement('textarea');
+    document.body.appendChild(input);
+    document.body.appendChild(textarea);
+
+    try {
+      // Should not flip while typing in input or textarea
+      fireEvent.keyDown(input, { key: ' ' });
+      fireEvent.keyDown(textarea, { key: 'Enter' });
+      expect(screen.queryByText('Otra vez')).toBeNull();
+      expect(screen.getByText('Mostrar Respuesta')).toBeDefined();
+
+      // Flip the card via button, then verify rating shortcuts are ignored in input/textarea
+      fireEvent.click(screen.getByText('Mostrar Respuesta'));
+      await screen.findByText('Otra vez');
+
+      fireEvent.keyDown(input, { key: '4' });
+      fireEvent.keyDown(textarea, { key: ' ' });
+      fireEvent.keyDown(textarea, { key: 'Enter' });
+
+      expect(FlashcardService.reviewFlashcard).not.toHaveBeenCalled();
+      expect(screen.getByText(/Estasis venosa/)).toBeDefined();
+      expect(screen.getByText(/1 \/ 2/)).toBeDefined();
+    } finally {
+      input.remove();
+      textarea.remove();
+    }
+  });
+
   it('queues failed review on 500/network error, shows sync banner, and retries successfully', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     FlashcardService.reviewFlashcard

@@ -525,30 +525,32 @@ const V2FlashcardStudy = () => {
   // Keyboard shortcuts: stable listener that reads the latest render via ref,
   // avoiding stale closures between a state update and passive effect re-binding.
   const keyHandlerRef = useRef(null);
-  keyHandlerRef.current = (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-    if (loading || isSubmitting || isSessionComplete || !currentCard) return;
+  useEffect(() => {
+    keyHandlerRef.current = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (loading || isSubmitting || isSessionComplete || !currentCard) return;
 
-    const { key } = e;
+      const { key } = e;
 
-    if (!isFlipped) {
-      if (key === ' ' || key === 'Enter') {
-        e.preventDefault();
-        handleFlip();
+      if (!isFlipped) {
+        if (key === ' ' || key === 'Enter') {
+          e.preventDefault();
+          handleFlip();
+        }
+      } else {
+        if (key === '1') {
+          handleRate(1);
+        } else if (key === '2') {
+          handleRate(3);
+        } else if (key === '3' || key === ' ' || key === 'Enter') {
+          e.preventDefault();
+          handleRate(4);
+        } else if (key === '4') {
+          handleRate(5);
+        }
       }
-    } else {
-      if (key === '1') {
-        handleRate(1);
-      } else if (key === '2') {
-        handleRate(3);
-      } else if (key === '3' || key === ' ' || key === 'Enter') {
-        e.preventDefault();
-        handleRate(4);
-      } else if (key === '4') {
-        handleRate(5);
-      }
-    }
-  };
+    };
+  });
 
   useEffect(() => {
     const handleKeyDown = (e) => keyHandlerRef.current?.(e);
