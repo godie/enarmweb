@@ -250,7 +250,7 @@ describe('V2Checkout', () => {
     expect(mockPush).toHaveBeenCalledWith('/dashboard');
   });
 
-  it('shows a dismissible cancellation notice and clears the query string on /checkout?payment=cancelled', async () => {
+  it('shows a dismissible neutral payment return notice and clears the query string on /checkout?payment=cancelled', async () => {
     render(
       <MemoryRouter initialEntries={['/checkout?payment=cancelled']}>
         <V2Checkout />
@@ -258,15 +258,16 @@ describe('V2Checkout', () => {
     );
 
     const notice = await screen.findByRole('status');
-    expect(notice).toHaveTextContent(/Pago cancelado/i);
-    expect(notice).toHaveTextContent(/No se realizó ningún cargo/i);
+    expect(notice).toHaveTextContent(/Regresaste del proceso de pago/i);
+    expect(notice).toHaveTextContent(/No podemos confirmar desde aquí si el pago se completó/i);
+    expect(notice).not.toHaveTextContent(/No se realizó ningún cargo/i);
     expect(mockReplace).toHaveBeenCalledWith('/checkout');
 
     fireEvent.click(screen.getByRole('button', { name: /Cerrar mensaje/i }));
-    expect(screen.queryByText(/Pago cancelado/i)).toBeNull();
+    expect(screen.queryByText(/Regresaste del proceso de pago/i)).toBeNull();
   });
 
-  it('does not show the cancellation notice when payment query param is absent', async () => {
+  it('does not show the payment return notice when payment query param is absent', async () => {
     render(
       <MemoryRouter initialEntries={['/checkout']}>
         <V2Checkout />
@@ -274,7 +275,7 @@ describe('V2Checkout', () => {
     );
 
     await screen.findByText(/Precio:.*99\.00 MXN/);
-    expect(screen.queryByText(/Pago cancelado/i)).toBeNull();
+    expect(screen.queryByText(/Regresaste del proceso de pago/i)).toBeNull();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 });

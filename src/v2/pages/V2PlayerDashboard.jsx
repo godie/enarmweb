@@ -9,7 +9,7 @@ const V2PlayerDashboard = () => {
   const history = useHistory();
   const location = useLocation();
   const [loading, setLoading] = useState(true);
-  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [paymentReturnPending, setPaymentReturnPending] = useState(false);
   const [stats, setStats] = useState({
     accuracy: 0,
     questionsAnswered: 0,
@@ -67,7 +67,7 @@ const V2PlayerDashboard = () => {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (params.get('payment') === 'success') {
-      setPaymentSuccess(true);
+      setPaymentReturnPending(true);
       history.replace('/dashboard');
     }
   }, [location.search, history]);
@@ -121,12 +121,12 @@ const V2PlayerDashboard = () => {
         </div>
       </header>
 
-      {paymentSuccess && (
+      {paymentReturnPending && (
         <V2AlertBanner
-          variant='success'
-          title='¡Pago confirmado!'
-          message='Tu suscripción Premium se procesó correctamente. Ya puedes consultar y gestionar tu plan en cualquier momento.'
-          onDismiss={() => setPaymentSuccess(false)}
+          variant='info'
+          title='Pago en proceso de confirmación'
+          message='Regresaste desde el pago. Tu suscripción se actualizará cuando Stripe confirme el cargo; puedes revisar su estado en Suscripción.'
+          onDismiss={() => setPaymentReturnPending(false)}
           className='v2-mb-24'
         >
           <Link

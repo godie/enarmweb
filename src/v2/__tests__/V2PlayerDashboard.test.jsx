@@ -117,7 +117,7 @@ describe('V2PlayerDashboard', () => {
     expect(await screen.findByText('75%')).toBeDefined();
   });
 
-  it('shows a dismissible confirmation banner with /suscripcion link and clears query string on /dashboard?payment=success', async () => {
+  it('shows a dismissible neutral payment return notice with /suscripcion link and clears query string on /dashboard?payment=success', async () => {
     const history = createMemoryHistory({ initialEntries: ['/dashboard?payment=success'] });
     const replaceSpy = vi.spyOn(history, 'replace');
 
@@ -127,9 +127,10 @@ describe('V2PlayerDashboard', () => {
       </Router>
     );
 
-    expect(await screen.findByText(/¡Pago confirmado!/i)).toBeDefined();
+    expect(await screen.findByText(/Pago en proceso de confirmación/i)).toBeDefined();
     const banner = screen.getByRole('status');
-    expect(banner).toHaveTextContent(/Tu suscripción Premium se procesó correctamente/i);
+    expect(banner).toHaveTextContent(/Tu suscripción se actualizará cuando Stripe confirme el cargo/i);
+    expect(banner).not.toHaveTextContent(/Pago confirmado|se procesó correctamente/i);
     const subLink = screen.getByRole('link', { name: /Ver mi suscripción/i });
     expect(subLink).toHaveAttribute('href', '/suscripcion');
     expect(replaceSpy).toHaveBeenCalledWith('/dashboard');
@@ -137,13 +138,13 @@ describe('V2PlayerDashboard', () => {
     expect(history.location.search).toBe('');
 
     fireEvent.click(screen.getByRole('button', { name: /Cerrar mensaje/i }));
-    expect(screen.queryByText(/¡Pago confirmado!/i)).toBeNull();
+    expect(screen.queryByText(/Pago en proceso de confirmación/i)).toBeNull();
   });
 
-  it('does not show the payment confirmation banner when payment query param is absent', async () => {
+  it('does not show the payment return notice when payment query param is absent', async () => {
     renderPage();
 
     expect(await screen.findByText(/Dr. García/)).toBeDefined();
-    expect(screen.queryByText(/¡Pago confirmado!/i)).toBeNull();
+    expect(screen.queryByText(/Pago en proceso de confirmación/i)).toBeNull();
   });
 });

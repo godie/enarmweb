@@ -45,9 +45,8 @@ const STATUS_META = {
         dateCaption: 'Último periodo',
         badgeClass: 'v2-badge v2-badge-error',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
-        recoveryTitle: 'Regulariza tu suscripción',
-        recoveryDescription: 'Hubo un problema con el cobro de tu plan. Completa tu pago para mantener el acceso a simulacros, bancos de preguntas y analíticas.',
-        ctaLabel: 'Completar pago',
+        recoveryTitle: 'Pago pendiente de regularizar',
+        recoveryDescription: 'Tu suscripción tiene un cobro pendiente. Por ahora no es posible regularizarlo desde esta pantalla; no se iniciará una nueva suscripción.',
     },
     unpaid: {
         label: 'Impaga',
@@ -55,9 +54,8 @@ const STATUS_META = {
         dateCaption: 'Último periodo',
         badgeClass: 'v2-badge v2-badge-error',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
-        recoveryTitle: 'Completa tu pago pendiente',
-        recoveryDescription: 'Tu suscripción fue suspendida por falta de pago. Completa el pago para recuperar tu acceso Premium.',
-        ctaLabel: 'Completar pago',
+        recoveryTitle: 'Pago pendiente de regularizar',
+        recoveryDescription: 'Tu suscripción fue suspendida por un pago pendiente. Por ahora no es posible regularizarlo desde esta pantalla; no se iniciará una nueva suscripción.',
     },
     incomplete: {
         label: 'Pago pendiente',
@@ -65,9 +63,8 @@ const STATUS_META = {
         dateCaption: 'Pago pendiente',
         badgeClass: 'v2-badge v2-badge-tertiary',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
-        recoveryTitle: 'Completa tu pago',
-        recoveryDescription: 'Tu intento de suscripción aún no se ha completado. Finaliza el pago para activar tu acceso Premium.',
-        ctaLabel: 'Completar pago',
+        recoveryTitle: 'Pago pendiente de finalizar',
+        recoveryDescription: 'Tu intento de suscripción no se completó. Por ahora no es posible finalizar ese pago desde esta pantalla; no se iniciará una nueva suscripción.',
     },
     incomplete_expired: {
         label: 'Expirada',
@@ -389,14 +386,16 @@ const V2SubscriptionManagement = () => {
                             <p className='v2-body-medium v2-opacity-80 v2-mb-20' style={{ maxWidth: '580px' }}>
                                 {statusMeta.recoveryDescription}
                             </p>
-                            <button
-                                type='button'
-                                className='v2-btn-filled'
-                                onClick={() => history.push('/checkout')}
-                            >
-                                {statusMeta.ctaLabel}
-                                <i className='material-icons' aria-hidden='true'>arrow_forward</i>
-                            </button>
+                            {statusMeta.ctaLabel && (
+                                <button
+                                    type='button'
+                                    className='v2-btn-filled'
+                                    onClick={() => history.push('/checkout')}
+                                >
+                                    {statusMeta.ctaLabel}
+                                    <i className='material-icons' aria-hidden='true'>arrow_forward</i>
+                                </button>
+                            )}
                         </section>
                     )}
                 </>

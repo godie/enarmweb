@@ -392,29 +392,30 @@ describe('V2SubscriptionManagement', () => {
     expect(screen.getByRole('button', { name: /Cancelar Suscripción/i })).toBeTruthy();
   });
 
+  const mockEndedSubscription = (status) => {
+    PaymentService.getSubscription.mockResolvedValue({
+      data: {
+        has_subscription: false,
+        subscription: {
+          id: 10,
+          plan: 'premium_monthly',
+          plan_name: 'ENARM Premium Mensual',
+          status,
+          cancel_at_period_end: status === 'canceled',
+          current_period_end: '2026-11-15T12:00:00Z',
+        },
+      },
+    });
+  };
+
   it.each([
     ['canceled', 'Cancelada', 'Último plan', 'Finalizó el', 'Renovar suscripción'],
-    ['past_due', 'Pago vencido', 'Plan con pago pendiente', 'Último periodo', 'Completar pago'],
-    ['incomplete', 'Pago pendiente', 'Plan pendiente', 'Pago pendiente', 'Completar pago'],
     ['incomplete_expired', 'Expirada', 'Último plan', 'Expiró el', 'Renovar suscripción'],
-    ['unpaid', 'Impaga', 'Plan con pago pendiente', 'Último periodo', 'Completar pago'],
     ['paused', 'Pausada', 'Plan pausado', 'Pausada hasta', 'Renovar suscripción'],
   ])(
-    'renders localized status, date caption, and /checkout recovery CTA for %s subscriptions',
+    'renders localized status, date caption, and /checkout renewal CTA for ended %s subscriptions',
     async (status, expectedLabel, expectedEyebrow, expectedDateCaption, expectedCta) => {
-      PaymentService.getSubscription.mockResolvedValue({
-        data: {
-          has_subscription: false,
-          subscription: {
-            id: 10,
-            plan: 'premium_monthly',
-            plan_name: 'ENARM Premium Mensual',
-            status,
-            cancel_at_period_end: status === 'canceled',
-            current_period_end: '2026-11-15T12:00:00Z',
-          },
-        },
-      });
+      mockEndedSubscription(status);
 
       const history = createMemoryHistory({ initialEntries: ['/suscripcion'] });
       render(
@@ -432,6 +433,35 @@ describe('V2SubscriptionManagement', () => {
       const ctaButton = screen.getByRole('button', { name: new RegExp(expectedCta, 'i') });
       fireEvent.click(ctaButton);
       expect(history.location.pathname).toBe('/checkout');
+    }
+  );
+
+  it.each([
+    ['past_due', 'Pago vencido', 'Plan con pago pendiente', 'Último periodo', 'Pago pendiente de regularizar'],
+    ['incomplete', 'Pago pendiente', 'Plan pendiente', 'Pago pendiente', 'Pago pendiente de finalizar'],
+    ['unpaid', 'Impaga', 'Plan con pago pendiente', 'Último periodo', 'Pago pendiente de regularizar'],
+  ])(
+    'renders localized status and informational note without checkout CTA for pending-payment %s subscriptions',
+    async (status, expectedLabel, expectedEyebrow, expectedDateCaption, expectedRecoveryTitle) => {
+      mockEndedSubscription(status);
+
+      const history = createMemoryHistory({ initialEntries: ['/suscripcion'] });
+      render(
+        <Router history={history}>
+          <V2SubscriptionManagement />
+        </Router>
+      );
+
+      expect(await screen.findByText('ENARM Premium Mensual')).toBeTruthy();
+      expect(screen.getAllByText(expectedLabel).length).toBeGreaterThan(0);
+      expect(screen.getByText(expectedEyebrow)).toBeTruthy();
+      expect(screen.getAllByText(expectedDateCaption).length).toBeGreaterThan(0);
+      expect(screen.getByText(expectedRecoveryTitle)).toBeTruthy();
+      expect(screen.getByText(/no se iniciará una nueva suscripción/i)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Completar pago/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Renovar suscripción/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Cancelar Suscripción/i })).toBeNull();
+      expect(history.location.pathname).toBe('/suscripcion');
     }
   );
 });

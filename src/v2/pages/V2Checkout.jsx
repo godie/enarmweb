@@ -33,12 +33,12 @@ const V2Checkout = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [notAvailable, setNotAvailable] = useState(false);
-    const [paymentCancelled, setPaymentCancelled] = useState(false);
+    const [paymentReturnNotice, setPaymentReturnNotice] = useState(false);
 
     useEffect(() => {
         const params = new URLSearchParams(location.search);
         if (params.get('payment') === 'cancelled') {
-            setPaymentCancelled(true);
+            setPaymentReturnNotice(true);
             history.replace('/checkout');
         }
     }, [location.search, history]);
@@ -166,12 +166,12 @@ const V2Checkout = () => {
                 <h1 className='v2-headline-medium v2-m-0'>Pago Seguro</h1>
             </header>
 
-            {paymentCancelled && (
+            {paymentReturnNotice && (
                 <V2AlertBanner
                     variant='info'
-                    title='Pago cancelado'
-                    message='Cancelaste el proceso de pago. No se realizó ningún cargo a tu tarjeta.'
-                    onDismiss={() => setPaymentCancelled(false)}
+                    title='Regresaste del proceso de pago'
+                    message='No podemos confirmar desde aquí si el pago se completó. Revisa el estado de tu suscripción antes de intentarlo de nuevo; cualquier cargo se reflejará cuando se confirme.'
+                    onDismiss={() => setPaymentReturnNotice(false)}
                     className='v2-mb-24'
                 />
             )}
