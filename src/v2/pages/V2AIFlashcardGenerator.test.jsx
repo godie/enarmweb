@@ -44,8 +44,8 @@ describe('V2AIFlashcardGenerator', () => {
     fireEvent.click(screen.getByText('Generar Sugerencias'));
 
     await waitFor(() => {
-      expect(screen.getByText('Q: AI Question')).toBeTruthy();
-      expect(screen.getByText('A: AI Answer')).toBeTruthy();
+      expect(screen.getByText('Pregunta: AI Question')).toBeTruthy();
+      expect(screen.getByText('Respuesta: AI Answer')).toBeTruthy();
     });
   });
 
@@ -63,7 +63,7 @@ describe('V2AIFlashcardGenerator', () => {
     fireEvent.change(screen.getByPlaceholderText(/Diabetes Mellitus/i), { target: { value: 'Diabetes' } });
     fireEvent.click(screen.getByText('Generar Sugerencias'));
 
-    await waitFor(() => screen.getByText('Q: Q1'));
+    await waitFor(() => screen.getByText('Pregunta: Q1'));
     // El backend ya las guardo: no debe haber boton de guardar por sugerencia.
     expect(screen.queryByText('Guardar')).toBeNull();
     expect(screen.queryByText('Guardar Todas')).toBeNull();
@@ -132,7 +132,7 @@ describe('V2AIFlashcardGenerator', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Q: Retry Q')).toBeTruthy();
+      expect(screen.getByText('Pregunta: Retry Q')).toBeTruthy();
     });
     alertSpy.mockRestore();
   });

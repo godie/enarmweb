@@ -305,12 +305,12 @@ describe('V2Profile', () => {
       </Router>
     );
 
-    expect(await screen.findByText('No se pudo cargar tu usuario actual.')).toBeTruthy();
+    expect(await screen.findByText(/El servidor tuvo un problema al procesar la solicitud/i)).toBeTruthy();
     fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
 
     expect(await screen.findByText('Contraseña actualizada.')).toBeTruthy();
-    expect(screen.queryByText('No se pudo cargar tu usuario actual.')).toBeNull();
+    expect(screen.queryByText(/El servidor tuvo un problema al procesar la solicitud/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
     await waitFor(() => expect(history.location.state).toBeUndefined());
   });
@@ -386,9 +386,9 @@ describe('V2Profile', () => {
     expect(screen.getByLabelText('Contraseña actual').value).toBe('');
   });
 
-  it('shows API error for wrong current password', async () => {
+  it('shows mapped Spanish error for wrong current password', async () => {
     UserService.changePassword.mockRejectedValueOnce({
-      response: { status: 403, data: { error: 'La contrasena actual no es correcta' } },
+      response: { status: 403, data: { error_code: 'current_password_incorrect', error: 'Raw backend password error' } },
     });
     renderPage();
     await screen.findByText('Urgencias');
@@ -396,7 +396,8 @@ describe('V2Profile', () => {
     fireEvent.change(screen.getByLabelText('Nueva contraseña'), { target: { value: 'Nueva123!' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'Nueva123!' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
-    expect(await screen.findByText('La contrasena actual no es correcta')).toBeTruthy();
+    expect(await screen.findByText('La contraseña actual es incorrecta.')).toBeTruthy();
+    expect(screen.queryByText('Raw backend password error')).toBeNull();
     expect(screen.getByLabelText('Contraseña actual').value).toBe('');
     expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
     expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
@@ -419,18 +420,19 @@ describe('V2Profile', () => {
     expect(await screen.findByText(/El cambio de nombre de usuario todavía no está disponible/)).toBeTruthy();
   });
 
-  it('updates cooldown and shows username validation errors from API', async () => {
+  it('updates cooldown and hides raw username validation errors from API', async () => {
     UserService.changeUsername.mockRejectedValueOnce({
       response: {
         status: 422,
-        data: { error: 'El username solo se puede cambiar cada 30 días', next_change_at: '2099-02-20T12:00:00Z' },
+        data: { error: 'Raw cooldown message', next_change_at: '2099-02-20T12:00:00Z' },
       },
     });
     renderPage();
     await screen.findByText('Urgencias');
     fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'otro_usuario' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
-    expect(await screen.findByText('El username solo se puede cambiar cada 30 días')).toBeTruthy();
+    expect(await screen.findByText('No se pudo cambiar el nombre de usuario.')).toBeTruthy();
+    expect(screen.queryByText('Raw cooldown message')).toBeNull();
     expect(screen.getByText(/Podrás cambiar tu usuario de nuevo el .*2099/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cambiar usuario' }).disabled).toBe(true);
   });
@@ -441,7 +443,7 @@ describe('V2Profile', () => {
     const cases = [
       ['Actual1!', 'Nueva123!', 'Otra123!', /no coincide/i],
       ['Actual1!', '12345', '12345', /al menos 6/i],
-      ['Actual1!', 'é'.repeat(37), 'é'.repeat(37), /72 bytes/i],
+      ['Actual1!', 'é'.repeat(37), 'é'.repeat(37), /demasiado larga.*menos caracteres/i],
       ['Actual1!', 'abc\0def', 'abc\0def', /caracteres nulos/i],
     ];
     for (const [currentPwd, newPwd, confirmationPwd, expected] of cases) {
@@ -483,9 +485,9 @@ describe('V2Profile', () => {
     await screen.findByText('Urgencias');
     const failures = [
       { error: { response: { status: 401, data: {} } }, text: /Tu sesión expiró/ },
-      { error: { response: { status: 422, data: { errors: { password: 'demasiado corta' } } } }, text: /demasiado corta/ },
+      { error: { response: { status: 422, data: { errors: { password: 'demasiado corta' } } } }, text: /No se pudo cambiar la contraseña/ },
       { error: { response: { status: 404, data: {} } }, text: /todavía no está disponible/ },
-      { error: new Error('Network Error'), text: /No se pudo cambiar la contraseña/ },
+      { error: new Error('Network Error'), text: /No se pudo conectar con el servidor/ },
     ];
     for (const failure of failures) {
       UserService.changePassword.mockRejectedValueOnce(failure.error);
@@ -562,14 +564,14 @@ describe('V2Profile', () => {
     UserService.changeUsername.mockRejectedValueOnce({
       response: {
         status: 422,
-        data: { error: 'El username solo se puede cambiar cada 30 días', next_change_at: '2099-02-20T12:00:00Z' },
+        data: { error: 'Raw cooldown message', next_change_at: '2099-02-20T12:00:00Z' },
       },
     });
     renderPage();
     expect(await screen.findByText('doctor_viejo')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Nuevo nombre de usuario'), { target: { value: 'otro_usuario' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
-    expect(await screen.findByText('El username solo se puede cambiar cada 30 días')).toBeTruthy();
+    expect(await screen.findByText('No se pudo cambiar el nombre de usuario.')).toBeTruthy();
     expect(activeSession()).toEqual(expect.objectContaining({
       id: 123,
       name: 'Test Doctor',
@@ -582,7 +584,7 @@ describe('V2Profile', () => {
   it('shows GET profile failure warning with retry instead of No asignado', async () => {
     UserService.getUser.mockRejectedValueOnce(new Error('Network'));
     renderPage();
-    expect(await screen.findByText('No se pudo cargar tu usuario actual.')).toBeTruthy();
+    expect(await screen.findByText(/No se pudo conectar con el servidor/i)).toBeTruthy();
     expect(screen.queryByText('No asignado')).toBeNull();
     expect(screen.getByText(/No disponible/)).toBeTruthy();
     expect(screen.getByLabelText('Nuevo nombre de usuario').disabled).toBe(true);
@@ -719,7 +721,7 @@ describe('V2Profile', () => {
       config: { headers: { Authorization: 'Bearer FAKE_HEADER' }, data: 'FAKE_BODY' },
     });
     renderPage();
-    expect(await screen.findByText(/No se pudieron cargar las especialidades/)).toBeTruthy();
+    expect(await screen.findByText(/El servidor tuvo un problema al procesar la solicitud/i)).toBeTruthy();
     const logged = JSON.stringify(console.error.mock.calls);
     expect(logged).not.toContain('FAKE_HEADER');
     expect(logged).not.toContain('FAKE_BODY');
@@ -804,7 +806,7 @@ describe('V2Profile', () => {
       rejectProfile(new Error('Network'));
       await Promise.resolve();
     });
-    expect(await screen.findByText('No se pudo cargar tu usuario actual.')).toBeTruthy();
+    expect(await screen.findByText(/No se pudo conectar con el servidor/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
     expect(screen.queryByText('No asignado')).toBeNull();
   });

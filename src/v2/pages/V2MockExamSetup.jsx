@@ -3,6 +3,7 @@ import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import UserExamService from '../../services/UserExamService';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
+import { getErrorMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
 const getExamQuestionCount = (exam) => {
@@ -119,7 +120,7 @@ const V2MockExamSetup = () => {
       history.push(`/simulacro/sesion/${userExamId}`);
     } catch (err) {
       console.error('Error starting mock exam:', err);
-      setStartError(err.response?.data?.error || 'No se pudo iniciar el simulacro. Intenta de nuevo.');
+      setStartError(getErrorMessage(err, 'No se pudo iniciar el simulacro. Intenta de nuevo.'));
     } finally {
       setStarting(false);
     }
