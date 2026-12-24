@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import CouponService from '../../services/CouponService';
-import { showSnackbar } from '../services/feedbackBus';
+import { showSnackbar } from '../../services/feedbackBus';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';

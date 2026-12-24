@@ -1,5 +1,5 @@
 import Util from './Util';
-import { subscribeSnackbar } from '../v2/services/feedbackBus';
+import { subscribeSnackbar } from '../services/feedbackBus';
 import { describe, it, expect, vi } from 'vitest';
 
 

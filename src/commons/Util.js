@@ -1,5 +1,5 @@
 
-import { showSnackbar } from '../v2/services/feedbackBus';
+import { showSnackbar } from '../services/feedbackBus';
 
 const stripHtmlTags = (value) => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 

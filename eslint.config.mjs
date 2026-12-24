@@ -81,15 +81,11 @@ export default [
         },
     },
     {
-        // TODO(#311): mover feedbackBus y flashcardReviewQueue fuera de src/v2
-        // para eliminar estas excepciones documentadas de no-restricted-imports.
+        // TODO(#311): mover flashcardReviewQueue fuera de src/v2 para eliminar
+        // estas excepciones documentadas de no-restricted-imports.
         files: [
-            'src/commons/Util.js',
-            'src/commons/Util.test.js',
             'src/modules/Auth.js',
             'src/modules/Auth.test.js',
-            'src/services/AlertService.js',
-            'src/services/AlertService.test.js',
         ],
         rules: {
             'no-restricted-imports': 'off',

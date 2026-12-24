@@ -3,9 +3,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import V2FeedbackProvider from './V2FeedbackProvider';
 import V2AlertBanner from './V2AlertBanner';
-import { confirmAction, showSnackbar, subscribeConfirm } from '../services/feedbackBus';
+import { confirmAction, showSnackbar, subscribeConfirm } from '../../services/feedbackBus';
 
-vi.mock('../services/feedbackBus', async (importOriginal) => {
+vi.mock('../../services/feedbackBus', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
