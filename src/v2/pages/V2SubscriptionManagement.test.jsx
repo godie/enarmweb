@@ -43,9 +43,11 @@ describe('V2SubscriptionManagement', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('premium_monthly')).toBeTruthy();
+      expect(screen.getByText('ENARM Premium Mensual')).toBeTruthy();
     });
-    expect(screen.getByText('active')).toBeTruthy();
+    expect(screen.getByText('Activa')).toBeTruthy();
+    expect(screen.getByText('Plan Actual')).toBeTruthy();
+    expect(screen.getByText('Próximo cobro')).toBeTruthy();
     expect(PaymentService.getSubscription).toHaveBeenCalled();
   });
 
@@ -97,7 +99,7 @@ describe('V2SubscriptionManagement', () => {
     fireEvent.click(retryButton);
 
     await waitFor(() => {
-      expect(screen.getByText('premium_monthly')).toBeTruthy();
+      expect(screen.getByText('ENARM Premium Mensual')).toBeTruthy();
     });
     expect(PaymentService.getSubscription).toHaveBeenCalledTimes(2);
   });
@@ -362,4 +364,74 @@ describe('V2SubscriptionManagement', () => {
     expect(screen.getByRole('heading', { name: 'Gestionar Suscripción' })).toBeTruthy();
     expect(PaymentService.getSubscription).not.toHaveBeenCalled();
   });
+
+  it('renders localized label and Fin de prueba caption for trialing subscription with cancel option', async () => {
+    PaymentService.getSubscription.mockResolvedValue({
+      data: {
+        has_subscription: true,
+        subscription: {
+          id: 2,
+          plan: 'premium_monthly',
+          plan_name: 'ENARM Premium Mensual',
+          status: 'trialing',
+          cancel_at_period_end: false,
+          current_period_end: '2027-04-15T12:00:00Z',
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('En prueba')).toBeTruthy();
+    expect(screen.getByText('Plan Actual')).toBeTruthy();
+    expect(screen.getByText('Fin de prueba')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Cancelar Suscripción/i })).toBeTruthy();
+  });
+
+  it.each([
+    ['canceled', 'Cancelada', 'Último plan', 'Finalizó el', 'Renovar suscripción'],
+    ['past_due', 'Pago vencido', 'Plan con pago pendiente', 'Último periodo', 'Completar pago'],
+    ['incomplete', 'Pago pendiente', 'Plan pendiente', 'Pago pendiente', 'Completar pago'],
+    ['incomplete_expired', 'Expirada', 'Último plan', 'Expiró el', 'Renovar suscripción'],
+    ['unpaid', 'Impaga', 'Plan con pago pendiente', 'Último periodo', 'Completar pago'],
+    ['paused', 'Pausada', 'Plan pausado', 'Pausada hasta', 'Renovar suscripción'],
+  ])(
+    'renders localized status, date caption, and /checkout recovery CTA for %s subscriptions',
+    async (status, expectedLabel, expectedEyebrow, expectedDateCaption, expectedCta) => {
+      PaymentService.getSubscription.mockResolvedValue({
+        data: {
+          has_subscription: false,
+          subscription: {
+            id: 10,
+            plan: 'premium_monthly',
+            plan_name: 'ENARM Premium Mensual',
+            status,
+            cancel_at_period_end: status === 'canceled',
+            current_period_end: '2026-11-15T12:00:00Z',
+          },
+        },
+      });
+
+      const history = createMemoryHistory({ initialEntries: ['/suscripcion'] });
+      render(
+        <Router history={history}>
+          <V2SubscriptionManagement />
+        </Router>
+      );
+
+      expect(await screen.findByText('ENARM Premium Mensual')).toBeTruthy();
+      expect(screen.getAllByText(expectedLabel).length).toBeGreaterThan(0);
+      expect(screen.getByText(expectedEyebrow)).toBeTruthy();
+      expect(screen.getAllByText(expectedDateCaption).length).toBeGreaterThan(0);
+      expect(screen.queryByRole('button', { name: /Cancelar Suscripción/i })).toBeNull();
+
+      const ctaButton = screen.getByRole('button', { name: new RegExp(expectedCta, 'i') });
+      fireEvent.click(ctaButton);
+      expect(history.location.pathname).toBe('/checkout');
+    }
+  );
 });

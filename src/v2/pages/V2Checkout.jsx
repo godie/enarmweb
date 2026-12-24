@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
@@ -24,6 +25,7 @@ const formatPlanPrice = (plan) => {
 
 const V2Checkout = () => {
     const history = useHistory();
+    const location = useLocation();
     const { features, loading: flagsLoading } = useFeatureFlags();
     const stripeEnabled = features.stripeEnabled === true;
     const [plan, setPlan] = useState(null);
@@ -31,6 +33,15 @@ const V2Checkout = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [notAvailable, setNotAvailable] = useState(false);
+    const [paymentCancelled, setPaymentCancelled] = useState(false);
+
+    useEffect(() => {
+        const params = new URLSearchParams(location.search);
+        if (params.get('payment') === 'cancelled') {
+            setPaymentCancelled(true);
+            history.replace('/checkout');
+        }
+    }, [location.search, history]);
 
     useEffect(() => {
         if (flagsLoading) return undefined;
@@ -154,6 +165,16 @@ const V2Checkout = () => {
                 </button>
                 <h1 className='v2-headline-medium v2-m-0'>Pago Seguro</h1>
             </header>
+
+            {paymentCancelled && (
+                <V2AlertBanner
+                    variant='info'
+                    title='Pago cancelado'
+                    message='Cancelaste el proceso de pago. No se realizó ningún cargo a tu tarjeta.'
+                    onDismiss={() => setPaymentCancelled(false)}
+                    className='v2-mb-24'
+                />
+            )}
 
             {error && (
                 <div className='v2-card v2-bg-error-container v2-mb-24' role='alert'>

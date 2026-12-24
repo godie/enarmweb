@@ -7,16 +7,19 @@ import PaymentService from '../../services/PaymentService';
 // Mock useHistory
 const mockGoBack = vi.fn();
 const mockPush = vi.fn();
+const mockReplace = vi.fn();
 let mockHistoryIndex = 1;
+const mockHistory = {
+  get index() { return mockHistoryIndex; },
+  goBack: mockGoBack,
+  push: mockPush,
+  replace: mockReplace,
+};
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return {
     ...actual,
-    useHistory: () => ({
-      get index() { return mockHistoryIndex; },
-      goBack: mockGoBack,
-      push: mockPush,
-    }),
+    useHistory: () => mockHistory,
   };
 });
 
@@ -245,5 +248,33 @@ describe('V2Checkout', () => {
     const homeButton = await screen.findByRole('button', { name: /Volver al inicio/i });
     fireEvent.click(homeButton);
     expect(mockPush).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('shows a dismissible cancellation notice and clears the query string on /checkout?payment=cancelled', async () => {
+    render(
+      <MemoryRouter initialEntries={['/checkout?payment=cancelled']}>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveTextContent(/Pago cancelado/i);
+    expect(notice).toHaveTextContent(/No se realizó ningún cargo/i);
+    expect(mockReplace).toHaveBeenCalledWith('/checkout');
+
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar mensaje/i }));
+    expect(screen.queryByText(/Pago cancelado/i)).toBeNull();
+  });
+
+  it('does not show the cancellation notice when payment query param is absent', async () => {
+    render(
+      <MemoryRouter initialEntries={['/checkout']}>
+        <V2Checkout />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/Precio:.*99\.00 MXN/);
+    expect(screen.queryByText(/Pago cancelado/i)).toBeNull();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

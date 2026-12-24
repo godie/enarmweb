@@ -15,6 +15,7 @@ const V2AlertBanner = ({
   onRetry,
   retryLabel = 'Reintentar',
   className = '',
+  children,
 }) => {
   useEffect(() => {
     if (!onDismiss || !message) return undefined;
@@ -45,15 +46,18 @@ const V2AlertBanner = ({
       <div className='v2-alert-banner-body'>
         {title && <div className='v2-alert-banner-title'>{title}</div>}
         <p className='v2-alert-banner-message'>{message}</p>
-        {onRetry && (
-          <div className='v2-alert-banner-actions'>
-            <button
-              type='button'
-              className='v2-btn-tonal v2-alert-banner-retry'
-              onClick={onRetry}
-            >
-              {retryLabel}
-            </button>
+        {(onRetry || children) && (
+          <div className='v2-alert-banner-actions v2-flex v2-gap-8 v2-flex-wrap'>
+            {onRetry && (
+              <button
+                type='button'
+                className='v2-btn-tonal v2-alert-banner-retry'
+                onClick={onRetry}
+              >
+                {retryLabel}
+              </button>
+            )}
+            {children}
           </div>
         )}
       </div>
