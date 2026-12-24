@@ -4959,7 +4959,7 @@ button:focus-visible,
   color: var(--md-sys-color-on-surface);
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: var(--md-sys-shape-corner-small);
-  padding: 10px 14px 10px 44px;
+  padding: 10px 40px 10px 44px;
   font-family: inherit;
   font-size: 14px;
   line-height: 22px;
@@ -4970,6 +4970,48 @@ button:focus-visible,
   outline: none;
   border-color: var(--md-sys-color-primary);
   box-shadow: 0 0 0 1px var(--md-sys-color-primary);
+}
+
+.v2-kb-search-clear {
+  position: absolute;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.v2-kb-search-clear:hover {
+  background-color: var(--v2-primary-tint);
+  color: var(--md-sys-color-on-surface);
+}
+
+.v2-kb-search-clear .material-icons {
+  font-size: 18px;
+}
+
+.v2-kb-search-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--md-sys-color-on-surface-variant);
+  padding: 2px 4px;
+}
+
+.v2-kb-search-spinner {
+  font-size: 16px;
+  color: var(--md-sys-color-primary);
+  animation: v2-spin 1s linear infinite;
 }
 
 .v2-kb-topic-card {
@@ -5010,6 +5052,7 @@ button:focus-visible,
   width: 100%;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
   border-radius: var(--md-sys-shape-corner-small);
@@ -5022,7 +5065,43 @@ button:focus-visible,
   font-size: 14px;
   line-height: 20px;
   font-weight: 400;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+
+.v2-kb-article-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.v2-kb-article-row-title {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.v2-kb-article-row.is-stub {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.78;
+}
+
+.v2-kb-article-row.is-stub:hover,
+.v2-kb-article-row.is-stub.is-active {
+  opacity: 1;
+}
+
+.v2-kb-stub-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding: 2px 10px;
+  border-radius: 9999px;
 }
 
 .v2-kb-article-row:hover {

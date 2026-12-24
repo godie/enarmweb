@@ -1,8 +1,20 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useHistory, useLocation } from 'react-router-dom';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
 import { getErrorMessage } from '../utils/errorMessages';
 import { renderArticleContent } from '../utils/renderArticleContent';
 import '../styles/v2-theme.css';
+
+const SEARCH_DEBOUNCE_MS = 300;
+
+const buildQueryString = (qValue, articuloValue) => {
+    const params = new URLSearchParams();
+    const trimmed = (qValue || '').trim();
+    if (trimmed) params.set('q', trimmed);
+    if (articuloValue) params.set('articulo', articuloValue);
+    const serialized = params.toString();
+    return serialized ? `?${serialized}` : '';
+};
 
 const formatUpdatedDate = (dateValue) => {
     if (!dateValue) return null;
@@ -16,74 +28,212 @@ const formatUpdatedDate = (dateValue) => {
 };
 
 const V2KnowledgeBase = () => {
-    const [search, setSearch] = useState('');
+    const history = useHistory();
+    const location = useLocation();
+
+    const searchParams = new URLSearchParams(location.search);
+    const urlQuery = (searchParams.get('q') || '').trim();
+    const selectedArticleId = searchParams.get('articulo') || null;
+
+    const [search, setSearch] = useState(urlQuery);
+    const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+    const [activeSearch, setActiveSearch] = useState(urlQuery);
     const [expandedTopic, setExpandedTopic] = useState(null);
+    const [collapsedDuringSearch, setCollapsedDuringSearch] = useState({});
     const [topics, setTopics] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [searching, setSearching] = useState(false);
     const [error, setError] = useState(null);
+    const [searchError, setSearchError] = useState(null);
 
-    const [selectedArticleId, setSelectedArticleId] = useState(null);
     const [selectedArticle, setSelectedArticle] = useState(null);
     const [articleLoading, setArticleLoading] = useState(false);
     const [articleError, setArticleError] = useState(null);
-    const requestCounterRef = useRef(0);
+
+    const hasLoadedRef = useRef(false);
+    const topicsRequestCounterRef = useRef(0);
+    const articleRequestCounterRef = useRef(0);
+    const lastFetchedQueryRef = useRef(null);
+    const selectedArticleIdRef = useRef(selectedArticleId);
+    const topicsRef = useRef(topics);
+    const searchInputRef = useRef(null);
 
     useEffect(() => {
-        loadTopics();
-    }, []);
+        selectedArticleIdRef.current = selectedArticleId;
+    }, [selectedArticleId]);
 
-    const loadTopics = async () => {
-        try {
+    useEffect(() => {
+        topicsRef.current = topics;
+    }, [topics]);
+
+    if (urlQuery !== prevUrlQuery) {
+        setPrevUrlQuery(urlQuery);
+        if (search.trim() !== urlQuery) {
+            setSearch(urlQuery);
+        }
+    }
+
+    const fetchTopics = useCallback(async (queryValue, { isInitial = false } = {}) => {
+        const trimmed = (queryValue || '').trim();
+        const requestId = ++topicsRequestCounterRef.current;
+        lastFetchedQueryRef.current = trimmed;
+
+        if (isInitial || !hasLoadedRef.current) {
             setLoading(true);
             setError(null);
-            const response = await KnowledgeBaseService.getTopics();
-            setTopics(response.data.topics || []);
-        } catch (err) {
-            console.error('Error loading knowledge base:', err);
-            setError(getErrorMessage(err, 'Error al cargar la base de conocimientos'));
-            setTopics([]);
-        } finally {
-            setLoading(false);
+        } else {
+            setSearching(true);
+            setSearchError(null);
         }
-    };
 
-    const loadArticle = async (articleId) => {
-        const requestId = ++requestCounterRef.current;
-        setSelectedArticleId(articleId);
+        try {
+            const response = trimmed
+                ? await KnowledgeBaseService.searchTopics(trimmed)
+                : await KnowledgeBaseService.getTopics();
+            if (topicsRequestCounterRef.current !== requestId) return;
+
+            const fetchedTopics = response.data?.topics || [];
+            setTopics(fetchedTopics);
+            setActiveSearch(trimmed);
+            setCollapsedDuringSearch({});
+            hasLoadedRef.current = true;
+
+            const currentArticleId = selectedArticleIdRef.current;
+            if (currentArticleId) {
+                const parentTopic = fetchedTopics.find((topic) =>
+                    topic.articles?.some((article) => article.id === currentArticleId)
+                );
+                if (parentTopic) {
+                    setExpandedTopic(parentTopic.id);
+                }
+            }
+        } catch (err) {
+            if (topicsRequestCounterRef.current !== requestId) return;
+            console.error('Error loading knowledge base:', { status: err?.response?.status ?? 'network_error' });
+            const message = getErrorMessage(err, 'Error al cargar la base de conocimientos');
+            if (!hasLoadedRef.current) {
+                setError(message);
+                setTopics([]);
+            } else {
+                setSearchError(message);
+            }
+        } finally {
+            if (topicsRequestCounterRef.current === requestId) {
+                setLoading(false);
+                setSearching(false);
+            }
+        }
+    }, []);
+
+    const fetchArticle = useCallback(async (articleId) => {
+        const requestId = ++articleRequestCounterRef.current;
         setArticleLoading(true);
         setArticleError(null);
 
+        const parentTopic = topicsRef.current.find((topic) =>
+            topic.articles?.some((article) => article.id === articleId)
+        );
+        if (parentTopic) {
+            setExpandedTopic(parentTopic.id);
+        }
+
         try {
             const response = await KnowledgeBaseService.getArticle(articleId);
-            if (requestCounterRef.current !== requestId) return;
+            if (articleRequestCounterRef.current !== requestId) return;
             const data = response.data?.article || response.data;
             setSelectedArticle(data || null);
         } catch (err) {
-            if (requestCounterRef.current !== requestId) return;
-            console.error('Error loading article:', err);
+            if (articleRequestCounterRef.current !== requestId) return;
+            console.error('Error loading article:', { status: err?.response?.status ?? 'network_error' });
             setSelectedArticle(null);
             setArticleError(getErrorMessage(err, 'No se pudo cargar el artículo.'));
         } finally {
-            if (requestCounterRef.current === requestId) {
+            if (articleRequestCounterRef.current === requestId) {
                 setArticleLoading(false);
             }
+        }
+    }, []);
+
+    const trimmedSearch = search.trim();
+
+    useEffect(() => {
+        if (trimmedSearch === urlQuery) {
+            if (lastFetchedQueryRef.current !== urlQuery) {
+                fetchTopics(urlQuery, { isInitial: !hasLoadedRef.current });
+            }
+            return undefined;
+        }
+
+        const timerId = setTimeout(() => {
+            const nextSearch = buildQueryString(trimmedSearch, selectedArticleIdRef.current);
+            if (location.search !== nextSearch) {
+                history.replace({ pathname: location.pathname, search: nextSearch });
+            } else {
+                fetchTopics(trimmedSearch);
+            }
+        }, SEARCH_DEBOUNCE_MS);
+
+        return () => clearTimeout(timerId);
+    }, [trimmedSearch, urlQuery, location.pathname, location.search, history, fetchTopics]);
+
+    useEffect(() => {
+        if (!selectedArticleId) {
+            articleRequestCounterRef.current += 1;
+            return;
+        }
+        fetchArticle(selectedArticleId);
+    }, [selectedArticleId, fetchArticle]);
+
+    const handleSelectArticle = (articleId) => {
+        const parentTopic = topics.find((topic) =>
+            topic.articles?.some((article) => article.id === articleId)
+        );
+        if (parentTopic) {
+            setExpandedTopic(parentTopic.id);
+        }
+
+        const nextSearch = buildQueryString(search, articleId);
+        if (location.search !== nextSearch) {
+            history.push({ pathname: location.pathname, search: nextSearch });
+        } else if (articleError) {
+            fetchArticle(articleId);
         }
     };
 
     const handleBackToTopics = () => {
-        requestCounterRef.current += 1;
-        setSelectedArticleId(null);
+        articleRequestCounterRef.current += 1;
         setSelectedArticle(null);
         setArticleError(null);
         setArticleLoading(false);
+
+        const nextSearch = buildQueryString(search, null);
+        if (location.search !== nextSearch) {
+            history.push({ pathname: location.pathname, search: nextSearch });
+        }
     };
 
-    const filteredTopics = topics.filter(topic =>
-        topic.title.toLowerCase().includes(search.toLowerCase()) ||
-        topic.articles?.some(article =>
-            article.title.toLowerCase().includes(search.toLowerCase())
-        )
-    );
+    const handleClearSearch = () => {
+        setSearch('');
+        setSearchError(null);
+        const nextSearch = buildQueryString('', selectedArticleId);
+        if (location.search !== nextSearch) {
+            history.replace({ pathname: location.pathname, search: nextSearch });
+        }
+        searchInputRef.current?.focus();
+    };
+
+    const isSearchActive = Boolean(activeSearch);
+
+    const handleTopicToggle = (topicId, isExpanded) => {
+        if (isSearchActive) {
+            setCollapsedDuringSearch((prev) => ({
+                ...prev,
+                [topicId]: isExpanded
+            }));
+        } else {
+            setExpandedTopic(isExpanded ? null : topicId);
+        }
+    };
 
     if (loading) {
         return (
@@ -106,7 +256,7 @@ const V2KnowledgeBase = () => {
                 <button
                     type="button"
                     className='v2-btn-filled v2-mt-16'
-                    onClick={loadTopics}
+                    onClick={() => fetchTopics(urlQuery, { isInitial: true })}
                 >
                     Reintentar
                 </button>
@@ -136,6 +286,7 @@ const V2KnowledgeBase = () => {
                         <div className='v2-kb-search-wrapper'>
                             <i className="material-icons v2-kb-search-icon" aria-hidden="true">search</i>
                             <input
+                                ref={searchInputRef}
                                 id='kb-search'
                                 type="text"
                                 className='v2-kb-search-input'
@@ -143,19 +294,59 @@ const V2KnowledgeBase = () => {
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                             />
+                            {search && (
+                                <button
+                                    type="button"
+                                    className='v2-kb-search-clear'
+                                    aria-label="Limpiar búsqueda"
+                                    onClick={handleClearSearch}
+                                >
+                                    <i className="material-icons" aria-hidden="true">close</i>
+                                </button>
+                            )}
                         </div>
                     </div>
 
+                    {searching && (
+                        <div className='v2-kb-search-status' role="status" aria-live="polite">
+                            <i className="material-icons v2-kb-search-spinner" aria-hidden="true">sync</i>
+                            <span>Buscando guías...</span>
+                        </div>
+                    )}
+
+                    {searchError && (
+                        <div className='v2-alert-banner v2-alert-error' role="alert">
+                            <i className="material-icons" aria-hidden="true">error_outline</i>
+                            <div className='v2-flex-1'>
+                                <p className='v2-body-medium v2-m-0'>{searchError}</p>
+                                <button
+                                    type="button"
+                                    className='v2-btn-text'
+                                    style={{ paddingLeft: 0, marginTop: '4px' }}
+                                    onClick={() => fetchTopics(trimmedSearch)}
+                                >
+                                    Reintentar
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     <div className='v2-flex-col v2-gap-16'>
-                        {filteredTopics.map(topic => {
-                            const isExpanded = expandedTopic === topic.id;
+                        {topics.map(topic => {
+                            const isExpanded = isSearchActive
+                                ? !collapsedDuringSearch[topic.id]
+                                : expandedTopic === topic.id;
                             const count = topic.articles?.length || 0;
+                            const countLabel = isSearchActive
+                                ? `${count} coincidencia${count !== 1 ? 's' : ''}`
+                                : `${count} artículo${count !== 1 ? 's' : ''} disponible${count !== 1 ? 's' : ''}`;
+
                             return (
                                 <section key={topic.id} className='v2-kb-topic-card'>
                                     <button
                                         type="button"
                                         className='v2-kb-topic-toggle'
-                                        onClick={() => setExpandedTopic(isExpanded ? null : topic.id)}
+                                        onClick={() => handleTopicToggle(topic.id, isExpanded)}
                                         aria-expanded={isExpanded}
                                         aria-label={topic.title}
                                     >
@@ -164,7 +355,7 @@ const V2KnowledgeBase = () => {
                                                 {topic.title}
                                             </h2>
                                             <p className='v2-body-medium v2-opacity-60 v2-m-0' style={{ fontSize: '12px', marginTop: '2px' }}>
-                                                {count} artículo{count !== 1 ? 's' : ''} disponible{count !== 1 ? 's' : ''}
+                                                {countLabel}
                                             </p>
                                         </div>
                                         <i
@@ -181,16 +372,22 @@ const V2KnowledgeBase = () => {
                                             {count > 0 ? (
                                                 topic.articles.map(article => {
                                                     const isSelected = selectedArticleId === article.id;
+                                                    const isStub = article.has_content === false;
                                                     return (
                                                         <button
                                                             key={article.id}
                                                             type="button"
-                                                            className={`v2-kb-article-row${isSelected ? ' is-active' : ''}`}
+                                                            className={`v2-kb-article-row${isSelected ? ' is-active' : ''}${isStub ? ' is-stub' : ''}`}
                                                             aria-current={isSelected ? 'true' : undefined}
-                                                            onClick={() => loadArticle(article.id)}
+                                                            onClick={() => handleSelectArticle(article.id)}
                                                         >
-                                                            <i className="material-icons" aria-hidden="true">description</i>
-                                                            <span>{article.title}</span>
+                                                            <span className='v2-kb-article-row-main'>
+                                                                <i className="material-icons" aria-hidden="true">description</i>
+                                                                <span className='v2-kb-article-row-title'>{article.title}</span>
+                                                            </span>
+                                                            {isStub && (
+                                                                <span className='v2-kb-stub-badge'>Sin contenido</span>
+                                                            )}
                                                         </button>
                                                     );
                                                 })
@@ -206,15 +403,15 @@ const V2KnowledgeBase = () => {
                         })}
                     </div>
 
-                    {filteredTopics.length === 0 && (
+                    {topics.length === 0 && !searching && (
                         <div className='v2-text-center v2-opacity-50' style={{ marginTop: '32px' }}>
                             <i className="material-icons" aria-hidden="true" style={{ fontSize: '64px' }}>
-                                {topics.length === 0 ? 'menu_book' : 'find_in_page'}
+                                {isSearchActive ? 'find_in_page' : 'menu_book'}
                             </i>
                             <p className="v2-body-large">
-                                {topics.length === 0
-                                    ? 'Aún no hay guías disponibles'
-                                    : 'No se encontraron temas que coincidan con tu búsqueda'}
+                                {isSearchActive
+                                    ? 'No se encontraron temas que coincidan con tu búsqueda'
+                                    : 'Aún no hay guías disponibles'}
                             </p>
                         </div>
                     )}
@@ -267,7 +464,7 @@ const V2KnowledgeBase = () => {
                             <button
                                 type="button"
                                 className='v2-btn-primary'
-                                onClick={() => loadArticle(selectedArticleId)}
+                                onClick={() => fetchArticle(selectedArticleId)}
                             >
                                 Reintentar
                             </button>
