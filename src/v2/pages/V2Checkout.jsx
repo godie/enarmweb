@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
@@ -24,6 +25,7 @@ const formatPlanPrice = (plan) => {
 
 const V2Checkout = () => {
     const history = useHistory();
+    const location = useLocation();
     const { features, loading: flagsLoading } = useFeatureFlags();
     const stripeEnabled = features.stripeEnabled === true;
     const [plan, setPlan] = useState(null);
@@ -31,6 +33,15 @@ const V2Checkout = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [notAvailable, setNotAvailable] = useState(false);
+    const [paymentReturnNotice, setPaymentReturnNotice] = useState(false);
+
+    useEffect(() => {
+        const params = new URLSearchParams(location.search);
+        if (params.get('payment') === 'cancelled') {
+            setPaymentReturnNotice(true);
+            history.replace('/checkout');
+        }
+    }, [location.search, history]);
 
     useEffect(() => {
         if (flagsLoading) return undefined;
@@ -154,6 +165,16 @@ const V2Checkout = () => {
                 </button>
                 <h1 className='v2-headline-medium v2-m-0'>Pago Seguro</h1>
             </header>
+
+            {paymentReturnNotice && (
+                <V2AlertBanner
+                    variant='info'
+                    title='Regresaste del proceso de pago'
+                    message='No podemos confirmar desde aquí si el pago se completó. Revisa el estado de tu suscripción antes de intentarlo de nuevo; cualquier cargo se reflejará cuando se confirme.'
+                    onDismiss={() => setPaymentReturnNotice(false)}
+                    className='v2-mb-24'
+                />
+            )}
 
             {error && (
                 <div className='v2-card v2-bg-error-container v2-mb-24' role='alert'>
