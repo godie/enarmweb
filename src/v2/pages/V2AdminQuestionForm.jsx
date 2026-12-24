@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
+import { alertSuccess, alertError } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
+import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -77,10 +78,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
-  const isDirtyRef = useRef(false);
-  const markDirty = useCallback(() => {
-    isDirtyRef.current = true;
-  }, []);
+  const { markDirty, clearDirty, confirmLeave } = useUnsavedChangesGuard(history);
 
   const loadCategoriesData = useCallback(async () => {
     setCategoriesLoading(true);
@@ -108,12 +106,12 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       setCaseSuggestions([]);
       setSearchingCases(false);
       setCaseSearchCompleted(false);
-      isDirtyRef.current = false;
+      clearDirty();
     } catch (err) {
       console.error('Error loading question:', err?.response?.status ?? err?.message ?? 'sin estado');
       setLoadError('No se pudo cargar la pregunta.');
     }
-  }, [idParam, isEdit]);
+  }, [clearDirty, idParam, isEdit]);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,28 +157,6 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       clearTimeout(timeoutId);
     };
   }, [caseSearch, form.clinical_case_id, readOnly]);
-
-  useEffect(() => {
-    const handleBeforeUnload = (event) => {
-      if (!isDirtyRef.current) return undefined;
-      event.preventDefault();
-      event.returnValue = '';
-      return '';
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
-
-  useEffect(() => {
-    if (typeof history?.block !== 'function') return undefined;
-    const unblock = history.block(() => {
-      if (!isDirtyRef.current) return undefined;
-      return 'Tienes cambios sin guardar. ¿Deseas salir de esta página?';
-    });
-    return () => {
-      if (typeof unblock === 'function') unblock();
-    };
-  }, [history]);
 
   const categoryMap = useMemo(
     () => new Map(categories.map((category) => [String(category.id), category.name])),
@@ -345,7 +321,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     setSaving(true);
     try {
       await ExamService.saveQuestion(buildPayload());
-      isDirtyRef.current = false;
+      clearDirty();
       await alertSuccess(
         'Preguntas',
         isEdit ? 'Pregunta actualizada correctamente.' : 'Pregunta creada correctamente.'
@@ -361,17 +337,10 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     }
   };
 
-  const goToList = async () => {
-    if (isDirtyRef.current) {
-      const confirmed = await confirmDialog(
-        'Cambios sin guardar',
-        '¿Deseas salir sin guardar los cambios de esta pregunta?'
-      );
-      if (!confirmed) return;
-    }
-    isDirtyRef.current = false;
-    history.push('/admin/questions');
-  };
+  const goToList = () => confirmLeave(
+    '/admin/questions',
+    '¿Deseas salir sin guardar los cambios de esta pregunta?'
+  );
 
   const handleRetryLoad = async () => {
     setLoading(true);

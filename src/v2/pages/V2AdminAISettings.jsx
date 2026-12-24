@@ -3,6 +3,7 @@ import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
 import { confirmDialog } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
+import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -94,13 +95,9 @@ const V2AdminAISettings = () => {
   const [formError, setFormError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [testResult, setTestResult] = useState(null);
-  const isDirtyRef = useRef(false);
+  const { isDirtyRef, markDirty, clearDirty, confirmLeave } = useUnsavedChangesGuard(history);
   const isMountedRef = useRef(true);
   const loadSeqRef = useRef(0);
-
-  const markDirty = useCallback(() => {
-    isDirtyRef.current = true;
-  }, []);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -109,28 +106,6 @@ const V2AdminAISettings = () => {
       loadSeqRef.current += 1;
     };
   }, []);
-
-  useEffect(() => {
-    const handleBeforeUnload = (event) => {
-      if (!isDirtyRef.current) return undefined;
-      event.preventDefault();
-      event.returnValue = '';
-      return '';
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
-
-  useEffect(() => {
-    if (typeof history?.block !== 'function') return undefined;
-    const unblock = history.block(() => {
-      if (!isDirtyRef.current) return undefined;
-      return 'Tienes cambios sin guardar. ¿Deseas salir de esta página?';
-    });
-    return () => {
-      if (typeof unblock === 'function') unblock();
-    };
-  }, [history]);
 
   const clearMessages = () => {
     setFormError(null);
@@ -153,7 +128,7 @@ const V2AdminAISettings = () => {
       setFormError(null);
       setNotice(null);
       setTestResult(null);
-      isDirtyRef.current = false;
+      clearDirty();
     } catch (err) {
       if (!isMountedRef.current || loadSeqRef.current !== requestId) return;
       console.error('Error loading AI settings:', err?.response?.status ?? 'sin estado');
@@ -161,24 +136,16 @@ const V2AdminAISettings = () => {
     } finally {
       if (isMountedRef.current && loadSeqRef.current === requestId) setLoading(false);
     }
-  }, []);
+  }, [clearDirty]);
 
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
 
-  const goBack = async () => {
-    if (isDirtyRef.current) {
-      const confirmed = await confirmDialog(
-        'Cambios sin guardar',
-        '¿Deseas salir sin guardar los cambios de la configuración de IA?'
-      );
-      if (!isMountedRef.current || !confirmed) return;
-    }
-    if (!isMountedRef.current) return;
-    isDirtyRef.current = false;
-    history.push('/admin');
-  };
+  const goBack = () => confirmLeave(
+    '/admin',
+    '¿Deseas salir sin guardar los cambios de la configuración de IA?'
+  );
 
   const handleFieldChange = (field, value) => {
     markDirty();
@@ -210,7 +177,7 @@ const V2AdminAISettings = () => {
       const next = normalizeSettings(response?.data || {});
       setSettings(next);
       setForm({ provider: next.provider, base_url: next.base_url, model: next.model });
-      isDirtyRef.current = false;
+      clearDirty();
       setNotice('Configuración guardada.');
     } catch (err) {
       if (!isMountedRef.current) return;
@@ -247,7 +214,7 @@ const V2AdminAISettings = () => {
       setSettings(next);
       if (!hadUnsavedChanges) {
         setForm({ provider: next.provider, base_url: next.base_url, model: next.model });
-        isDirtyRef.current = false;
+        clearDirty();
       }
       setNotice(next.api_key_configured
         ? 'Clave de base de datos eliminada; sigue activa la configuración de entorno.'

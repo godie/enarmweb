@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
-import { alertError, confirmDialog } from '../../services/AlertService';
+import { alertError } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
+import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -81,11 +82,8 @@ const V2AdminExamenForm = () => {
   const [addingCaseId, setAddingCaseId] = useState(null);
   const [caseNotice, setCaseNotice] = useState(null);
 
-  const isDirtyRef = useRef(false);
+  const { markDirty, clearDirty, confirmLeave } = useUnsavedChangesGuard(history);
   const isMountedRef = useRef(true);
-  const markDirty = useCallback(() => {
-    isDirtyRef.current = true;
-  }, []);
   const updateSelected = useCallback((updater) => {
     const next = updater(selectedRef.current);
     selectedRef.current = next;
@@ -151,12 +149,12 @@ const V2AdminExamenForm = () => {
       setRemovedIds([]);
       setFormError(null);
       setLoadError(null);
-      isDirtyRef.current = false;
+      clearDirty();
     } catch (err) {
       console.error('Error loading exam form:', err?.response?.status ?? err?.message ?? 'sin estado');
       setLoadError('No se pudo cargar el examen.');
     }
-  }, [identificador, isEdit]);
+  }, [clearDirty, identificador, isEdit]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -182,28 +180,6 @@ const V2AdminExamenForm = () => {
       cancelled = true;
     };
   }, [isEdit, loadCategoriesData, loadExamData]);
-
-  useEffect(() => {
-    const handleBeforeUnload = (event) => {
-      if (!isDirtyRef.current) return undefined;
-      event.preventDefault();
-      event.returnValue = '';
-      return '';
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
-
-  useEffect(() => {
-    if (typeof history?.block !== 'function') return undefined;
-    const unblock = history.block(() => {
-      if (!isDirtyRef.current) return undefined;
-      return 'Tienes cambios sin guardar. ¿Deseas salir de esta página?';
-    });
-    return () => {
-      if (typeof unblock === 'function') unblock();
-    };
-  }, [history]);
 
   const loadAllCategoryQuestions = useCallback(async (categoryId) => {
     const key = categoryId || 'all';
@@ -472,7 +448,7 @@ const V2AdminExamenForm = () => {
     setSaving(true);
     try {
       await ExamService.saveExam(buildPayload());
-      isDirtyRef.current = false;
+      clearDirty();
       history.push('/admin/examenes');
     } catch (err) {
       console.error('Error saving exam:', err?.response?.status ?? err?.message ?? 'sin estado');
@@ -484,17 +460,10 @@ const V2AdminExamenForm = () => {
     }
   };
 
-  const goBackToExams = async () => {
-    if (isDirtyRef.current) {
-      const confirmed = await confirmDialog(
-        'Cambios sin guardar',
-        '¿Deseas salir sin guardar los cambios de este examen?'
-      );
-      if (!confirmed) return;
-    }
-    isDirtyRef.current = false;
-    history.push('/admin/examenes');
-  };
+  const goBackToExams = () => confirmLeave(
+    '/admin/examenes',
+    '¿Deseas salir sin guardar los cambios de este examen?'
+  );
 
   const handleRetryLoad = async () => {
     setLoading(true);
