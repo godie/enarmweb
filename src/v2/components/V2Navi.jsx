@@ -18,7 +18,7 @@ const PRIMARY_NAV_ITEMS = [
     activePrefixes: ['/practica', '/caso', '/caso-estudio'],
   },
   { label: 'Simulacro', icon: 'quiz', path: '/simulacro/setup', activePrefixes: ['/simulacro'] },
-  { label: 'Repaso', icon: 'style', path: '/flashcards/repaso', activePrefixes: ['/flashcards'] },
+  { label: 'Repaso', icon: 'style', path: '/flashcards', activePrefixes: ['/flashcards'] },
   { label: 'Errores', icon: 'error_outline', path: '/errores', activePrefixes: ['/errores'] },
 ];
 

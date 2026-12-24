@@ -1,10 +1,17 @@
-import { useState, useEffect } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { useState, useEffect, useMemo } from 'react';
+import { Link, useHistory, useLocation } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import AIService from '../../services/AIService';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import { goBackOrFallback } from '../utils/navigation';
+import { getErrorMessage } from '../utils/errorMessages';
+import V2AlertBanner from '../components/V2AlertBanner';
+import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
+
+const getModeFromSearch = (search) => (
+  new URLSearchParams(search).get('mode') === 'ai' ? 'ai' : 'manual'
+);
 
 // Loading skeleton for specialties
 const SpecialtiesSkeleton = () => (
@@ -31,22 +38,8 @@ const FlashcardPreview = ({ front, back }) => (
   </div>
 );
 
-// Error state component (for future use with API errors)
-// const ErrorState = ({ message, onRetry }) => (
-//   <div className='v2-error-state'>
-//     <i className='material-icons v2-error-icon'>error_outline</i>
-//     <p className='v2-body-large'>{message}</p>
-//     {onRetry && (
-//       <button className='v2-btn-tonal' onClick={onRetry}>
-//         <i className='material-icons'>refresh</i>
-//         Reintentar
-//       </button>
-//     )}
-//   </div>
-// );
-
-// Success state component
-const SuccessState = ({ onCreateAnother, onGoToStudy }) => (
+// Success state component for manual creation
+const SuccessState = ({ specialtyName, onCreateAnother, onGoToHub, onGoToStudy }) => (
   <div className='v2-success-state'>
     <div className='v2-success-icon-wrapper'>
       <i className='material-icons v2-success-icon'>check_circle</i>
@@ -54,12 +47,18 @@ const SuccessState = ({ onCreateAnother, onGoToStudy }) => (
     <h2 className='v2-title-large'>¡Flashcard creada!</h2>
     <p className='v2-body-large'>Tu flashcard ha sido guardada exitosamente.</p>
     <div className='v2-success-actions'>
-      <button className='v2-btn-tonal' onClick={onCreateAnother}>
-        <i className='material-icons'>add</i>
+      <button type='button' className='v2-btn-tonal' onClick={onCreateAnother}>
+        <i className='material-icons' aria-hidden='true'>add</i>
         Crear otra
       </button>
-      <button className='v2-btn-primary' onClick={onGoToStudy}>
-        <i className='material-icons'>school</i>
+      {specialtyName && (
+        <button type='button' className='v2-btn-tonal' onClick={onGoToHub}>
+          <i className='material-icons' aria-hidden='true'>style</i>
+          Ver en {specialtyName}
+        </button>
+      )}
+      <button type='button' className='v2-btn-primary' onClick={onGoToStudy}>
+        <i className='material-icons' aria-hidden='true'>school</i>
         Estudiar ahora
       </button>
     </div>
@@ -68,15 +67,40 @@ const SuccessState = ({ onCreateAnother, onGoToStudy }) => (
 
 const V2FlashcardCreator = () => {
   const history = useHistory();
-  
-  // Form state
+  const location = useLocation();
+
+  // Mode state synced with ?mode=ai
+  const [mode, setMode] = useState(() => getModeFromSearch(location.search));
+
+  useEffect(() => {
+    setMode(getModeFromSearch(location.search));
+  }, [location.search]);
+
+  // Shared specialty state
+  const [specialtyId, setSpecialtyId] = useState('');
+
+  // Manual form state
   const [front, setFront] = useState('');
   const [back, setBack] = useState('');
-  const [specialtyId, setSpecialtyId] = useState('');
-  
-  // UI state
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [showPreview, setShowPreview] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
+
+  // Manual inline single-card AI draft state (save: false)
+  const [showAIGenerator, setShowAIGenerator] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [generatingDraft, setGeneratingDraft] = useState(false);
+  const [aiError, setAiError] = useState(null);
+
+  // Batch AI generation mode state (persisted by backend with specialty_id)
+  const [batchTopic, setBatchTopic] = useState('');
+  const [batchCount, setBatchCount] = useState('5');
+  const [batchGenerating, setBatchGenerating] = useState(false);
+  const [batchResults, setBatchResults] = useState([]);
+  const [batchError, setBatchError] = useState(null);
+  const [aiNotAvailable, setAiNotAvailable] = useState(false);
+
   const {
     allSpecialties,
     visibleSpecialties,
@@ -89,7 +113,10 @@ const V2FlashcardCreator = () => {
     toggleShowAll,
   } = useMySpecialties();
   const catalogReady = !loading && !categoriesError && allSpecialties.length > 0;
-  const specialties = catalogReady ? visibleSpecialties : [];
+  const specialties = useMemo(
+    () => (catalogReady ? visibleSpecialties : []),
+    [catalogReady, visibleSpecialties]
+  );
   const catalogMessage = categoriesError || (!loading && allSpecialties.length === 0 ? 'No hay especialidades disponibles.' : null);
 
   useEffect(() => {
@@ -97,36 +124,38 @@ const V2FlashcardCreator = () => {
       setSpecialtyId('');
     }
   }, [specialties, specialtyId]);
-  
-  // Preview mode
-  const [showPreview, setShowPreview] = useState(false);
-  
-  // AI generation state
-  const [showAIGenerator, setShowAIGenerator] = useState(false);
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [generating, setGenerating] = useState(false);
-  const [aiError, setAiError] = useState(null);
-  
-  // Success state
-  const [showSuccess, setShowSuccess] = useState(false);
 
-  // Validate form
-  const hasVisibleSpecialty = catalogReady && specialties.some((spec) => String(spec.id) === String(specialtyId));
+  const selectedSpecialty = useMemo(
+    () => specialties.find((spec) => String(spec.id) === String(specialtyId)) || null,
+    [specialties, specialtyId]
+  );
+
+  // Validation
+  const hasVisibleSpecialty = catalogReady && Boolean(selectedSpecialty);
   const isFormValid = front.trim().length > 0 && back.trim().length > 0 && hasVisibleSpecialty;
+  const isBatchValid = batchTopic.trim().length > 0 && hasVisibleSpecialty;
 
-  // Handle save
+  const handleModeChange = (nextMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    setAiError(null);
+    setBatchError(null);
+    history.replace(nextMode === 'ai' ? '/flashcards/crear?mode=ai' : '/flashcards/crear');
+  };
+
+  // Handle manual save
   const handleSave = async (e) => {
     e.preventDefault();
     if (!isFormValid || !hasVisibleSpecialty || !catalogReady) return;
 
     setSaving(true);
     setError(null);
-    
+
     try {
       await FlashcardService.createFlashcard({
         front: front.trim(),
         back: back.trim(),
-        specialty_id: parseInt(specialtyId, 10)
+        specialty_id: parseInt(specialtyId, 10),
       });
       setShowSuccess(true);
     } catch (err) {
@@ -137,14 +166,14 @@ const V2FlashcardCreator = () => {
     }
   };
 
-  // Handle AI generation
-  const handleAIGenerate = async () => {
+  // Handle single-card AI draft in Manual mode (save: false)
+  const handleAIDraftGenerate = async () => {
     if (!aiPrompt.trim() || !hasVisibleSpecialty || !catalogReady) {
       setAiError('Por favor, ingresa un tema y selecciona una especialidad.');
       return;
     }
 
-    setGenerating(true);
+    setGeneratingDraft(true);
     setAiError(null);
 
     try {
@@ -152,9 +181,9 @@ const V2FlashcardCreator = () => {
         topic: aiPrompt.trim(),
         specialty_id: parseInt(specialtyId, 10),
         count: 1,
-        save: false
+        save: false,
       });
-      
+
       const data = response.data;
       // save=false: la IA devuelve el borrador, el usuario lo edita y lo guarda
       // desde el formulario (evita duplicados).
@@ -176,47 +205,90 @@ const V2FlashcardCreator = () => {
         setAiError('Error al conectar con el servicio de IA. Intenta de nuevo.');
       }
     } finally {
-      setGenerating(false);
+      setGeneratingDraft(false);
     }
+  };
+
+  // Handle batch AI generation in AI mode
+  const runBatchGeneration = async () => {
+    if (batchGenerating || !isBatchValid || !catalogReady) return;
+
+    const parsedCount = parseInt(batchCount, 10);
+    const clampedCount = Number.isNaN(parsedCount) ? 5 : Math.min(20, Math.max(1, parsedCount));
+    setBatchCount(String(clampedCount));
+
+    setBatchGenerating(true);
+    setBatchError(null);
+
+    try {
+      // El backend guarda las flashcards con specialty_id y status "waiting_approval".
+      const response = await AIService.generateFlashcards({
+        topic: batchTopic.trim(),
+        count: clampedCount,
+        specialty_id: parseInt(specialtyId, 10),
+      });
+      setBatchResults(Array.isArray(response?.data) ? response.data : []);
+    } catch (err) {
+      console.error('Error generating flashcards:', err?.response?.status ?? 'sin estado');
+      if (err.response?.status === 503) {
+        setAiNotAvailable(true);
+      } else {
+        setBatchError(
+          getErrorMessage(err, 'Error al generar flashcards con IA. Por favor, intenta de nuevo.')
+        );
+      }
+    } finally {
+      setBatchGenerating(false);
+    }
+  };
+
+  const handleBatchGenerate = async (e) => {
+    e.preventDefault();
+    await runBatchGeneration();
   };
 
   // Handle create another
   const handleCreateAnother = () => {
     setFront('');
     setBack('');
-    setSpecialtyId('');
     setShowSuccess(false);
     setShowPreview(false);
   };
 
-  // Handle go to study
+  const handleGoToHub = () => {
+    if (specialtyId) {
+      history.push(`/flashcards?especialidad=${specialtyId}`);
+    } else {
+      history.push('/flashcards');
+    }
+  };
+
   const handleGoToStudy = () => {
     history.push('/flashcards/repaso');
   };
 
-  // Handle back navigation
   const handleBack = () => {
-    goBackOrFallback(history, '/flashcards/repaso');
+    goBackOrFallback(history, '/flashcards');
   };
 
-  // Toggle preview
   const togglePreview = () => {
-    setShowPreview(prev => !prev);
+    setShowPreview((prev) => !prev);
   };
 
-  // Toggle AI generator
   const toggleAIGenerator = () => {
-    setShowAIGenerator(prev => !prev);
+    setShowAIGenerator((prev) => !prev);
     setAiError(null);
   };
 
-  // If showing success state
+  // If showing manual success state
   if (showSuccess) {
     return (
       <div className='v2-page-container'>
         <div className='v2-flashcard-creator-container'>
-          <SuccessState 
+          <SuccessState
+            specialtyName={selectedSpecialty?.name}
             onCreateAnother={handleCreateAnother}
+            onGoToHub={handleGoToHub}
             onGoToStudy={handleGoToStudy}
           />
         </div>
@@ -229,95 +301,55 @@ const V2FlashcardCreator = () => {
       <div className='v2-flashcard-creator-container'>
         {/* Header */}
         <header className='v2-flashcard-creator-header'>
-          <button 
-            className='v2-btn-icon v2-btn-back' 
+          <button
+            type='button'
+            className='v2-btn-icon v2-btn-back'
             onClick={handleBack}
             aria-label='Volver atrás'
           >
-            <i className='material-icons'>arrow_back</i>
+            <i className='material-icons' aria-hidden='true'>arrow_back</i>
           </button>
           <div className='v2-header-content'>
             <h1 className='v2-headline-medium'>Crear Flashcard</h1>
-            <p className='v2-body-large v2-text-secondary'>Añade una nueva tarjeta de estudio</p>
+            <p className='v2-body-large v2-text-secondary'>
+              Crea una tarjeta manualmente o genera un lote con IA para tu especialidad
+            </p>
           </div>
         </header>
 
-        {/* AI Generator Toggle */}
-        {!showAIGenerator && (
-          <button 
-            className='v2-btn-tonal v2-ai-toggle'
-            onClick={toggleAIGenerator}
+        {/* Mode Switcher */}
+        <div className='v2-creator-mode-tabs' role='tablist' aria-label='Modo de creación de flashcards'>
+          <button
+            type='button'
+            role='tab'
+            id='creator-tab-manual'
+            aria-selected={mode === 'manual'}
+            aria-controls='creator-panel-manual'
+            className={`v2-creator-mode-tab ${mode === 'manual' ? 'is-active' : ''}`}
+            onClick={() => handleModeChange('manual')}
           >
-            <i className='material-icons'>auto_awesome</i>
+            <i className='material-icons' aria-hidden='true'>edit_note</i>
+            Manual
+          </button>
+          <button
+            type='button'
+            role='tab'
+            id='creator-tab-ai'
+            aria-selected={mode === 'ai'}
+            aria-controls='creator-panel-ai'
+            className={`v2-creator-mode-tab ${mode === 'ai' ? 'is-active' : ''}`}
+            onClick={() => handleModeChange('ai')}
+          >
+            <i className='material-icons' aria-hidden='true'>auto_awesome</i>
             Generar con IA
           </button>
-        )}
+        </div>
 
-        {/* AI Generator Panel */}
-        {showAIGenerator && (
-          <section className='v2-card v2-bg-primary-container v2-ai-panel' aria-labelledby='ai-panel-title'>
-            <div className='v2-ai-panel-header'>
-              <i className='material-icons'>auto_awesome</i>
-              <h3 id='ai-panel-title'>Generador con Inteligencia Artificial</h3>
-              <button 
-                className='v2-btn-icon'
-                onClick={toggleAIGenerator}
-                aria-label='Cerrar'
-              >
-                <i className='material-icons'>close</i>
-              </button>
-            </div>
-            <p className='v2-body-medium'>
-              Describe el tema o concepto y la IA generará una flashcard automáticamente.
-            </p>
-            <div className='v2-ai-input-group'>
-              <input
-                type='text'
-                className='v2-input'
-                placeholder='Ej: Tríada de Virchow, manejo de IAMCEST, clasificación de anemias...'
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                disabled={generating}
-              />
-              <button 
-                className='v2-btn-primary'
-                onClick={handleAIGenerate}
-                disabled={generating || !hasVisibleSpecialty || !aiPrompt.trim()}
-              >
-                {generating ? (
-                  <>
-                    <span className='v2-spinner'></span>
-                    Generando...
-                  </>
-                ) : (
-                  <>
-                    <i className='material-icons'>auto_awesome</i>
-                    Generar
-                  </>
-                )}
-              </button>
-            </div>
-            {!hasVisibleSpecialty && (
-              <p className='v2-ai-hint'>
-                <i className='material-icons'>info</i>
-                Selecciona una especialidad primero para usar el generador de IA
-              </p>
-            )}
-            {aiError && (
-              <p className='v2-error-text'>
-                <i className='material-icons'>error</i>
-                {aiError}
-              </p>
-            )}
-          </section>
-        )}
-
-        {/* Main Form */}
-        <form className='v2-card v2-flashcard-form' onSubmit={handleSave}>
-          {/* Specialty Select */}
-          <div className='v2-form-group'>
+        {/* Shared Specialty Selector */}
+        <section className='v2-card v2-mb-24' aria-label='Especialidad'>
+          <div className='v2-form-group v2-mb-0'>
             <label htmlFor='specialty-select' className='v2-label-large'>
-              <i className='material-icons'>medical_services</i>
+              <i className='material-icons' aria-hidden='true'>medical_services</i>
               Especialidad
             </label>
             {loading ? (
@@ -339,7 +371,7 @@ const V2FlashcardCreator = () => {
                   required
                 >
                   <option value='' disabled>Seleccionar especialidad...</option>
-                  {specialties.map(spec => (
+                  {specialties.map((spec) => (
                     <option key={spec.id} value={spec.id}>{spec.name}</option>
                   ))}
                 </select>
@@ -365,131 +397,378 @@ const V2FlashcardCreator = () => {
               </Link>
             </div>
           </div>
+        </section>
 
-          {/* Front (Question) */}
-          <div className='v2-form-group'>
-            <label htmlFor='front-input' className='v2-label-large'>
-              <i className='material-icons'>quiz</i>
-              Anverso (Pregunta)
-            </label>
-            <textarea
-              id='front-input'
-              className='v2-input v2-textarea'
-              rows='4'
-              placeholder='Escribe la pregunta o concepto que quieres recordar...'
-              value={front}
-              onChange={(e) => setFront(e.target.value)}
-              required
-            />
-            <span className='v2-char-count'>
-              {front.length} caracteres
-            </span>
-          </div>
+        {mode === 'manual' ? (
+          <div id='creator-panel-manual' role='tabpanel' aria-labelledby='creator-tab-manual'>
+            {/* Inline Single-Card AI Draft Helper */}
+            {!showAIGenerator && (
+              <button
+                type='button'
+                className='v2-btn-tonal v2-ai-toggle'
+                onClick={toggleAIGenerator}
+              >
+                <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+                Sugerir borrador con IA
+              </button>
+            )}
 
-          {/* Back (Answer) */}
-          <div className='v2-form-group'>
-            <label htmlFor='back-input' className='v2-label-large'>
-              <i className='material-icons'>lightbulb</i>
-              Reverso (Respuesta)
-            </label>
-            <textarea
-              id='back-input'
-              className='v2-input v2-textarea'
-              rows='6'
-              placeholder='Escribe la respuesta detallada, explicación o definición...'
-              value={back}
-              onChange={(e) => setBack(e.target.value)}
-              required
-            />
-            <span className='v2-char-count'>
-              {back.length} caracteres
-            </span>
-          </div>
+            {showAIGenerator && (
+              <section className='v2-card v2-bg-primary-container v2-ai-panel' aria-labelledby='ai-panel-title'>
+                <div className='v2-ai-panel-header'>
+                  <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+                  <h3 id='ai-panel-title'>Generador con Inteligencia Artificial</h3>
+                  <button
+                    type='button'
+                    className='v2-btn-icon'
+                    onClick={toggleAIGenerator}
+                    aria-label='Cerrar'
+                  >
+                    <i className='material-icons' aria-hidden='true'>close</i>
+                  </button>
+                </div>
+                <p className='v2-body-medium'>
+                  Describe el tema o concepto y la IA generará un borrador editable de una flashcard.
+                </p>
+                <div className='v2-ai-input-group'>
+                  <input
+                    type='text'
+                    className='v2-input'
+                    placeholder='Ej: Tríada de Virchow, manejo de IAMCEST, clasificación de anemias...'
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    disabled={generatingDraft}
+                  />
+                  <button
+                    type='button'
+                    className='v2-btn-primary'
+                    onClick={handleAIDraftGenerate}
+                    disabled={generatingDraft || !hasVisibleSpecialty || !aiPrompt.trim()}
+                  >
+                    {generatingDraft ? (
+                      <>
+                        <span className='v2-spinner'></span>
+                        Generando...
+                      </>
+                    ) : (
+                      <>
+                        <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+                        Generar borrador
+                      </>
+                    )}
+                  </button>
+                </div>
+                {!hasVisibleSpecialty && (
+                  <p className='v2-ai-hint'>
+                    <i className='material-icons' aria-hidden='true'>info</i>
+                    Selecciona una especialidad primero para usar el generador de IA
+                  </p>
+                )}
+                {aiError && (
+                  <p className='v2-error-text'>
+                    <i className='material-icons' aria-hidden='true'>error</i>
+                    {aiError}
+                  </p>
+                )}
+              </section>
+            )}
 
-          {/* Preview Toggle */}
-          {isFormValid && (
-            <button 
-              type='button'
-              className='v2-btn-tonal v2-preview-toggle'
-              onClick={togglePreview}
-            >
-              <i className='material-icons'>{showPreview ? 'visibility_off' : 'visibility'}</i>
-              {showPreview ? 'Ocultar' : 'Ver'} Vista previa
-            </button>
-          )}
+            {/* Manual Form */}
+            <form className='v2-card v2-flashcard-form' onSubmit={handleSave}>
+              {/* Front (Question) */}
+              <div className='v2-form-group'>
+                <label htmlFor='front-input' className='v2-label-large'>
+                  <i className='material-icons' aria-hidden='true'>quiz</i>
+                  Anverso (Pregunta)
+                </label>
+                <textarea
+                  id='front-input'
+                  className='v2-input v2-textarea'
+                  rows='4'
+                  placeholder='Escribe la pregunta o concepto que quieres recordar...'
+                  value={front}
+                  onChange={(e) => setFront(e.target.value)}
+                  required
+                />
+                <span className='v2-char-count'>
+                  {front.length} caracteres
+                </span>
+              </div>
 
-          {/* Preview Card */}
-          {showPreview && isFormValid && (
-            <div className='v2-preview-section'>
-              <h3 className='v2-label-large'>Vista previa</h3>
-              <FlashcardPreview front={front} back={back} />
-            </div>
-          )}
+              {/* Back (Answer) */}
+              <div className='v2-form-group'>
+                <label htmlFor='back-input' className='v2-label-large'>
+                  <i className='material-icons' aria-hidden='true'>lightbulb</i>
+                  Reverso (Respuesta)
+                </label>
+                <textarea
+                  id='back-input'
+                  className='v2-input v2-textarea'
+                  rows='6'
+                  placeholder='Escribe la respuesta detallada, explicación o definición...'
+                  value={back}
+                  onChange={(e) => setBack(e.target.value)}
+                  required
+                />
+                <span className='v2-char-count'>
+                  {back.length} caracteres
+                </span>
+              </div>
 
-          {/* Error Display */}
-          {error && (
-            <div className='v2-form-error'>
-              <i className='material-icons'>error_outline</i>
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Form Actions */}
-          <div className='v2-form-actions'>
-            <button 
-              type='button' 
-              className='v2-btn-tonal'
-              onClick={handleBack}
-            >
-              Cancelar
-            </button>
-            <button 
-              type='submit' 
-              className='v2-btn-primary'
-              disabled={!isFormValid || saving}
-            >
-              {saving ? (
-                <>
-                  <span className='v2-spinner'></span>
-                  Guardando...
-                </>
-              ) : (
-                <>
-                  <i className='material-icons'>save</i>
-                  Guardar Flashcard
-                </>
+              {/* Preview Toggle */}
+              {isFormValid && (
+                <button
+                  type='button'
+                  className='v2-btn-tonal v2-preview-toggle'
+                  onClick={togglePreview}
+                >
+                  <i className='material-icons' aria-hidden='true'>{showPreview ? 'visibility_off' : 'visibility'}</i>
+                  {showPreview ? 'Ocultar' : 'Ver'} Vista previa
+                </button>
               )}
-            </button>
+
+              {/* Preview Card */}
+              {showPreview && isFormValid && (
+                <div className='v2-preview-section'>
+                  <h3 className='v2-label-large'>Vista previa</h3>
+                  <FlashcardPreview front={front} back={back} />
+                </div>
+              )}
+
+              {/* Error Display */}
+              {error && (
+                <div className='v2-form-error'>
+                  <i className='material-icons' aria-hidden='true'>error_outline</i>
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {/* Form Actions */}
+              <div className='v2-form-actions'>
+                <button
+                  type='button'
+                  className='v2-btn-tonal'
+                  onClick={handleBack}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type='submit'
+                  className='v2-btn-primary'
+                  disabled={!isFormValid || saving}
+                >
+                  {saving ? (
+                    <>
+                      <span className='v2-spinner'></span>
+                      Guardando...
+                    </>
+                  ) : (
+                    <>
+                      <i className='material-icons' aria-hidden='true'>save</i>
+                      Guardar Flashcard
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
+        ) : (
+          <div id='creator-panel-ai' role='tabpanel' aria-labelledby='creator-tab-ai'>
+            {aiNotAvailable ? (
+              <V2UnderConstruction
+                icon='auto_awesome'
+                title='Generación con IA en construcción'
+                description='El generador con inteligencia artificial todavía no está disponible. Mientras tanto puedes crear tus flashcards manualmente.'
+              >
+                <button
+                  type='button'
+                  className='v2-btn-primary'
+                  onClick={() => handleModeChange('manual')}
+                >
+                  Crear flashcard manualmente
+                </button>
+              </V2UnderConstruction>
+            ) : (
+              <>
+                <form className='v2-card v2-flashcard-form' onSubmit={handleBatchGenerate}>
+                  <h2 className='v2-title-large v2-mb-8'>Generar lote con IA</h2>
+                  <p className='v2-body-medium v2-opacity-70 v2-mb-20'>
+                    Las tarjetas generadas se guardan automáticamente en la especialidad seleccionada y quedan listas para tu repaso.
+                  </p>
+
+                  {batchError && (
+                    <V2AlertBanner
+                      variant='error'
+                      message={batchError}
+                      onRetry={runBatchGeneration}
+                      onDismiss={() => setBatchError(null)}
+                      className='v2-mb-20'
+                    />
+                  )}
+
+                  <div className='v2-form-group'>
+                    <label htmlFor='ai-batch-topic' className='v2-label-large'>
+                      <i className='material-icons' aria-hidden='true'>topic</i>
+                      Tema o Concepto Médico
+                    </label>
+                    <input
+                      id='ai-batch-topic'
+                      type='text'
+                      className='v2-input'
+                      placeholder='Ej: Diabetes Mellitus Tipo 2, manejo de IAMCEST...'
+                      value={batchTopic}
+                      onChange={(e) => setBatchTopic(e.target.value)}
+                      disabled={batchGenerating}
+                      required
+                    />
+                  </div>
+
+                  <div className='v2-form-group'>
+                    <label htmlFor='ai-batch-count' className='v2-label-large'>
+                      <i className='material-icons' aria-hidden='true'>format_list_numbered</i>
+                      Número de flashcards (1 a 20)
+                    </label>
+                    <input
+                      id='ai-batch-count'
+                      type='number'
+                      className='v2-input'
+                      min='1'
+                      max='20'
+                      value={batchCount}
+                      onChange={(e) => setBatchCount(e.target.value)}
+                      disabled={batchGenerating}
+                      required
+                    />
+                  </div>
+
+                  {!hasVisibleSpecialty && (
+                    <p className='v2-ai-hint v2-mb-16'>
+                      <i className='material-icons' aria-hidden='true'>info</i>
+                      Selecciona una especialidad arriba para generar flashcards con IA.
+                    </p>
+                  )}
+
+                  <div className='v2-form-actions'>
+                    <button
+                      type='button'
+                      className='v2-btn-tonal'
+                      onClick={handleBack}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type='submit'
+                      className='v2-btn-primary'
+                      disabled={batchGenerating || !isBatchValid}
+                    >
+                      {batchGenerating ? (
+                        <>
+                          <span className='v2-spinner'></span>
+                          Generando...
+                        </>
+                      ) : (
+                        <>
+                          <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+                          Generar flashcards
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+
+                {batchResults.length > 0 && (
+                  <section className='v2-card v2-creator-batch-results' aria-label='Flashcards generadas'>
+                    <div className='v2-flex-justify-between v2-flex-align-center v2-flex-wrap v2-gap-8'>
+                      <div>
+                        <h2 className='v2-title-large v2-m-0'>
+                          {batchResults.length} {batchResults.length === 1 ? 'flashcard generada' : 'flashcards generadas'}
+                        </h2>
+                        <p className='v2-label-medium v2-opacity-70 v2-mt-4 v2-mb-0'>
+                          Guardadas y en espera de aprobación por un administrador.
+                        </p>
+                      </div>
+                      {selectedSpecialty && (
+                        <span className='v2-badge v2-badge-primary'>{selectedSpecialty.name}</span>
+                      )}
+                    </div>
+
+                    <div className='v2-creator-batch-list'>
+                      {batchResults.map((card, idx) => (
+                        <article key={card.id ?? `generated-${idx}`} className='v2-card-tonal'>
+                          <div className='v2-label-medium v2-opacity-70 v2-mb-8'>
+                            Flashcard {idx + 1}
+                          </div>
+                          <div className='v2-body-large v2-text-bold v2-mb-8'>
+                            Pregunta: {card.front}
+                          </div>
+                          <div className='v2-body-medium'>
+                            Respuesta: {card.back}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+
+                    <div className='v2-flex v2-flex-wrap v2-gap-12'>
+                      <button
+                        type='button'
+                        className='v2-btn-primary'
+                        onClick={handleGoToHub}
+                      >
+                        <i className='material-icons' aria-hidden='true'>style</i>
+                        {selectedSpecialty ? `Ver en ${selectedSpecialty.name}` : 'Ver en Flashcards'}
+                      </button>
+                      <button
+                        type='button'
+                        className='v2-btn-tonal'
+                        onClick={handleGoToStudy}
+                      >
+                        <i className='material-icons' aria-hidden='true'>play_arrow</i>
+                        Repasar pendientes
+                      </button>
+                      <button
+                        type='button'
+                        className='v2-btn-ghost'
+                        onClick={() => {
+                          setBatchResults([]);
+                          setBatchTopic('');
+                        }}
+                      >
+                        Generar más
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         {/* Tips Section */}
         <aside className='v2-card v2-bg-secondary-container v2-tips-section'>
           <h3 className='v2-title-medium'>
-            <i className='material-icons'>tips_and_updates</i>
+            <i className='material-icons' aria-hidden='true'>tips_and_updates</i>
             Consejos para crear buenas flashcards
           </h3>
           <ul className='v2-tips-list'>
             <li>
-              <i className='material-icons'>check_circle</i>
-              <span><strong>Una pregunta por tarjeta:</strong> Mantén el anverso simple y enfocdo en un solo concepto.</span>
+              <i className='material-icons' aria-hidden='true'>check_circle</i>
+              <span><strong>Una pregunta por tarjeta:</strong> Mantén el anverso simple y enfocado en un solo concepto.</span>
             </li>
             <li>
-              <i className='material-icons'>check_circle</i>
+              <i className='material-icons' aria-hidden='true'>check_circle</i>
               <span><strong>Usa tus propias palabras:</strong> Esto ayuda a mejorar la retención y comprensión.</span>
             </li>
             <li>
-              <i className='material-icons'>check_circle</i>
+              <i className='material-icons' aria-hidden='true'>check_circle</i>
               <span><strong>Incluye contexto:</strong> El reverso debe tener suficiente información para recordar el tema completo.</span>
             </li>
             <li>
-              <i className='material-icons'>check_circle</i>
+              <i className='material-icons' aria-hidden='true'>check_circle</i>
               <span><strong>Sé específico:</strong> Evita preguntas vagas que puedan tener múltiples respuestas correctas.</span>
             </li>
           </ul>
         </aside>
       </div>
-
     </div>
   );
 };

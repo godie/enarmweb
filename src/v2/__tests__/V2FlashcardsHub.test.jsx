@@ -57,8 +57,8 @@ const mockAllFlashcards = [
 
 const STORAGE_PREFIX = 'enarm_flashcard_hub_specialties_v1';
 
-const renderPage = () => render(
-  <MemoryRouter>
+const renderPage = (initialEntry = '/flashcards') => render(
+  <MemoryRouter initialEntries={[initialEntry]}>
     <V2FlashcardsHub />
   </MemoryRouter>
 );
@@ -86,11 +86,8 @@ describe('V2FlashcardsHub', () => {
     const studyLink = screen.getByRole('link', { name: /Repasar pendientes/i });
     expect(studyLink).toHaveAttribute('href', '/flashcards/repaso');
 
-    const createLink = screen.getByRole('link', { name: /Crear flashcard/i });
+    const createLink = screen.getByRole('link', { name: /Crear o generar/i });
     expect(createLink).toHaveAttribute('href', '/flashcards/crear');
-
-    const aiLink = screen.getByRole('link', { name: /Generar con IA/i });
-    expect(aiLink).toHaveAttribute('href', '/flashcards/generar');
   });
 
   it('shows only configured specialties by default and filters out other specialties', async () => {
@@ -107,11 +104,61 @@ describe('V2FlashcardsHub', () => {
     expect(screen.queryByRole('button', { name: 'Neurología' })).not.toBeInTheDocument();
     expect(screen.queryByText('Agente causal de epiglotitis aguda')).not.toBeInTheDocument();
     expect(screen.queryByText('¿Qué escala evalúa el déficit neurológico agudo?')).not.toBeInTheDocument();
-    expect(FlashcardService.getFlashcards).toHaveBeenCalledWith('1');
+    expect(FlashcardService.getFlashcards).toHaveBeenCalledWith(undefined);
 
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem(`${STORAGE_PREFIX}:7`))).toEqual(['1']);
     });
+  });
+
+  it('includes uncategorized (category_id: null) cards under Todas and exposes a General filter chip', async () => {
+    const legacyCard = {
+      id: 201,
+      front: '¿Qué criterios confirman cetoacidosis diabética?',
+      back: 'Glucosa > 250 mg/dL, pH < 7.30, HCO3 < 18 mEq/L y cetonemia.',
+      category_id: null,
+      status: 'waiting_approval',
+    };
+    FlashcardService.getFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '1') return Promise.resolve({ data: [mockAllFlashcards[0]] });
+      return Promise.resolve({ data: [...mockAllFlashcards, legacyCard] });
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('¿Qué criterios confirman cetoacidosis diabética?')).toBeInTheDocument();
+    expect(screen.getByText('¿Cuáles son los criterios mayores de Framingham?')).toBeInTheDocument();
+    expect(screen.getByText('En revisión')).toBeInTheDocument();
+
+    const generalChip = screen.getByRole('button', { name: 'General (1)' });
+    expect(generalChip).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(generalChip);
+    expect(generalChip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('¿Qué criterios confirman cetoacidosis diabética?')).toBeInTheDocument();
+    expect(screen.queryByText('¿Cuáles son los criterios mayores de Framingham?')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cardiología' }));
+    await waitFor(() => {
+      expect(FlashcardService.getFlashcards).toHaveBeenCalledWith('1');
+    });
+    expect(screen.getByRole('button', { name: 'General (1)' })).toBeInTheDocument();
+  });
+
+  it('pre-selects specialty from ?especialidad query parameter', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      id: 7,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    });
+    FlashcardService.getFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '3') return Promise.resolve({ data: [mockAllFlashcards[2]] });
+      return Promise.resolve({ data: mockAllFlashcards });
+    });
+
+    renderPage('/flashcards?especialidad=3');
+
+    expect(await screen.findByText('¿Qué escala evalúa el déficit neurológico agudo?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Neurología' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('searches and adds another specialty, updates the deck, and persists it for the user', async () => {

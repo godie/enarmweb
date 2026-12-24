@@ -303,7 +303,7 @@ const V2PlayerDashboard = () => {
           <div className='v2-flex-col v2-gap-12'>
             <button 
               className='v2-btn-tonal v2-btn-full v2-btn-justify-start v2-p-16'
-              onClick={() => history.push('/flashcards/repaso')}
+              onClick={() => history.push('/flashcards')}
               aria-label='Estudiar flashcards'
             >
               <i className='material-icons' aria-hidden='true'>style</i>

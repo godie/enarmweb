@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2PlayerDashboard from '../pages/V2PlayerDashboard';
 import UserService from '../../services/UserService';
 
@@ -97,10 +98,18 @@ describe('V2PlayerDashboard', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
-  it('shows quick action buttons', async () => {
-    renderPage();
+  it('shows quick action buttons and routes Flashcards de Repaso to /flashcards', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/dashboard'] });
+    render(
+      <Router history={history}>
+        <V2PlayerDashboard />
+      </Router>
+    );
     expect(await screen.findByText('Caso Aleatorio')).toBeDefined();
     expect(screen.getByText('Simulacro Completo')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Estudiar flashcards' }));
+    expect(history.location.pathname).toBe('/flashcards');
   });
 
   it('shows error state without mock data and retries', async () => {

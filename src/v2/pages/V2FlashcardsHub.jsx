@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import Auth from '../../modules/Auth';
 import useMySpecialties from '../hooks/useMySpecialties';
@@ -7,6 +7,13 @@ import { getErrorStatus, loadPendingReviews } from '../utils/flashcardReviewQueu
 import '../styles/v2-theme.css';
 
 const HUB_SPECIALTIES_STORAGE_PREFIX = 'enarm_flashcard_hub_specialties_v1';
+const GENERAL_CATEGORY_ID = '__general__';
+
+const getCardCategoryId = (card) => {
+  if (card?.category_id != null) return String(card.category_id);
+  if (card?.category?.id != null) return String(card.category.id);
+  return null;
+};
 
 const getHubSpecialtiesStorageKey = (userId) => (
   `${HUB_SPECIALTIES_STORAGE_PREFIX}:${userId ?? 'anonymous'}`
@@ -47,6 +54,7 @@ const HubLoadingSkeleton = () => (
 );
 
 const V2FlashcardsHub = () => {
+  const location = useLocation();
   const {
     allSpecialties,
     preferredIds,
@@ -65,7 +73,13 @@ const V2FlashcardsHub = () => {
     [currentUser?.id]
   );
 
+  const querySpecialtyId = useMemo(
+    () => new URLSearchParams(location.search).get('especialidad') || '',
+    [location.search]
+  );
+
   const [flashcards, setFlashcards] = useState([]);
+  const [uncategorizedCount, setUncategorizedCount] = useState(0);
   const [dueCount, setDueCount] = useState(0);
   const [dueLoaded, setDueLoaded] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
@@ -80,6 +94,7 @@ const V2FlashcardsHub = () => {
 
   const requestIdRef = useRef(0);
   const isMountedRef = useRef(true);
+  const appliedQuerySpecialtyRef = useRef('');
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -114,10 +129,9 @@ const V2FlashcardsHub = () => {
     [selectedSpecialties]
   );
 
-  const singleSelectedSpecialtyId = selectedSpecialties.length === 1
-    ? String(selectedSpecialties[0].id)
+  const effectiveCategoryId = selectedCategoryId && selectedCategoryId !== GENERAL_CATEGORY_ID
+    ? selectedCategoryId
     : '';
-  const effectiveCategoryId = selectedCategoryId || singleSelectedSpecialtyId;
 
   const getCategoryLabel = useCallback((card) => {
     if (card?.category && typeof card.category === 'string') {
@@ -132,6 +146,12 @@ const V2FlashcardsHub = () => {
     return 'General';
   }, [categoryNameById]);
 
+  const isUncategorizedCard = useCallback((card) => {
+    if (getCardCategoryId(card) !== null) return false;
+    const label = getCategoryLabel(card);
+    return !label || label === 'General';
+  }, [getCategoryLabel]);
+
   const fetchFlashcards = useCallback(async (categoryId) => {
     const currentRequestId = ++requestIdRef.current;
     setLoading(true);
@@ -140,7 +160,11 @@ const V2FlashcardsHub = () => {
     try {
       const res = await FlashcardService.getFlashcards(categoryId || undefined);
       if (!isMountedRef.current || currentRequestId !== requestIdRef.current) return;
-      setFlashcards(Array.isArray(res?.data) ? res.data : []);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setFlashcards(list);
+      if (!categoryId) {
+        setUncategorizedCount(list.filter(isUncategorizedCard).length);
+      }
     } catch (err) {
       if (!isMountedRef.current || currentRequestId !== requestIdRef.current) return;
       console.error('Error loading flashcards hub:', { status: getErrorStatus(err) });
@@ -151,7 +175,7 @@ const V2FlashcardsHub = () => {
         setLoading(false);
       }
     }
-  }, []);
+  }, [isUncategorizedCard]);
 
   const fetchDueCount = useCallback(async () => {
     try {
@@ -186,10 +210,26 @@ const V2FlashcardsHub = () => {
   }, [selectedSpecialtyIds, storageKey]);
 
   useEffect(() => {
+    if (!querySpecialtyId || specialtiesLoading || selectedSpecialtyIds === null) return;
+    if (appliedQuerySpecialtyRef.current === querySpecialtyId) return;
+    if (!allSpecialties.some((spec) => String(spec.id) === querySpecialtyId)) return;
+
+    appliedQuerySpecialtyRef.current = querySpecialtyId;
+    setSelectedSpecialtyIds((prev) => {
+      const current = Array.isArray(prev) ? prev : [];
+      if (current.includes(querySpecialtyId)) return current;
+      return [...current, querySpecialtyId];
+    });
+    setSelectedCategoryId(querySpecialtyId);
+    setExpandedCards({});
+  }, [allSpecialties, querySpecialtyId, selectedSpecialtyIds, specialtiesLoading]);
+
+  useEffect(() => {
     if (selectedSpecialtyIds === null) return;
     if (selectedSpecialties.length === 0) {
       requestIdRef.current += 1;
       setFlashcards([]);
+      setUncategorizedCount(0);
       setError(null);
       setLoading(false);
       return;
@@ -199,11 +239,17 @@ const V2FlashcardsHub = () => {
 
   const visibleFlashcards = useMemo(() => {
     if (!selectedSpecialtyIds || selectedSpecialtyIds.length === 0) return [];
-    const activeId = selectedCategoryId || singleSelectedSpecialtyId;
+    if (selectedCategoryId === GENERAL_CATEGORY_ID) {
+      return flashcards.filter(isUncategorizedCard);
+    }
+
+    const activeId = selectedCategoryId;
     return flashcards.filter((card) => {
-      const cardCategoryId = card?.category_id != null
-        ? String(card.category_id)
-        : (card?.category?.id != null ? String(card.category.id) : null);
+      if (!activeId && isUncategorizedCard(card)) {
+        return true;
+      }
+
+      const cardCategoryId = getCardCategoryId(card);
       if (cardCategoryId !== null) {
         if (activeId) return cardCategoryId === activeId;
         return selectedSpecialtyIdSet.has(cardCategoryId);
@@ -217,11 +263,11 @@ const V2FlashcardsHub = () => {
   }, [
     flashcards,
     getCategoryLabel,
+    isUncategorizedCard,
     selectedCategoryId,
     selectedSpecialties,
     selectedSpecialtyIdSet,
     selectedSpecialtyIds,
-    singleSelectedSpecialtyId,
   ]);
 
   const searchResults = useMemo(() => {
@@ -258,9 +304,11 @@ const V2FlashcardsHub = () => {
   };
 
   const hasSelectedSpecialties = selectedSpecialties.length > 0;
+  const showAllChip = selectedSpecialties.length > 1
+    || (selectedSpecialties.length === 1 && uncategorizedCount > 0);
   const isFilteredToSingleSpecialty = hasSelectedSpecialties
-    && selectedSpecialties.length > 1
-    && Boolean(selectedCategoryId);
+    && Boolean(selectedCategoryId)
+    && selectedCategoryId !== GENERAL_CATEGORY_ID;
 
   return (
     <div className='v2-page-container v2-flashcards-hub-container'>
@@ -274,12 +322,8 @@ const V2FlashcardsHub = () => {
         </div>
         <div className='v2-flashcard-header-actions'>
           <Link to='/flashcards/crear' className='v2-btn-tonal v2-text-decoration-none'>
-            <i className='material-icons' aria-hidden='true'>add</i>
-            Crear flashcard
-          </Link>
-          <Link to='/flashcards/generar' className='v2-btn-tonal v2-text-decoration-none'>
             <i className='material-icons' aria-hidden='true'>auto_awesome</i>
-            Generar con IA
+            Crear o generar
           </Link>
         </div>
       </header>
@@ -337,7 +381,7 @@ const V2FlashcardsHub = () => {
 
         {hasSelectedSpecialties ? (
           <div className='v2-flashcards-hub-filters' role='group' aria-label='Filtrar por especialidad'>
-            {selectedSpecialties.length > 1 && (
+            {showAllChip && (
               <button
                 type='button'
                 className={`v2-flashcards-filter-chip ${selectedCategoryId === '' ? 'is-selected' : ''}`}
@@ -350,7 +394,7 @@ const V2FlashcardsHub = () => {
             {selectedSpecialties.map((spec) => {
               const specId = String(spec.id);
               const isSelected = selectedCategoryId === specId
-                || (selectedCategoryId === '' && selectedSpecialties.length === 1);
+                || (!showAllChip && selectedCategoryId === '');
               return (
                 <button
                   key={spec.id}
@@ -363,6 +407,16 @@ const V2FlashcardsHub = () => {
                 </button>
               );
             })}
+            {uncategorizedCount > 0 && (
+              <button
+                type='button'
+                className={`v2-flashcards-filter-chip ${selectedCategoryId === GENERAL_CATEGORY_ID ? 'is-selected' : ''}`}
+                onClick={() => handleSelectCategory(GENERAL_CATEGORY_ID)}
+                aria-pressed={selectedCategoryId === GENERAL_CATEGORY_ID}
+              >
+                General ({uncategorizedCount})
+              </button>
+            )}
           </div>
         ) : (
           <p className='v2-body-medium v2-opacity-70 v2-m-0'>
@@ -439,7 +493,7 @@ const V2FlashcardsHub = () => {
                   : 'Prueba agregando otra especialidad o crea una nueva flashcard para este tema.'}
             </p>
             <div className='v2-flex v2-flex-wrap v2-flex-justify-center v2-gap-12 v2-mt-16'>
-              {isFilteredToSingleSpecialty && (
+              {(isFilteredToSingleSpecialty || selectedCategoryId === GENERAL_CATEGORY_ID) && (
                 <button
                   type='button'
                   className='v2-btn-tonal'
@@ -449,12 +503,8 @@ const V2FlashcardsHub = () => {
                 </button>
               )}
               <Link to='/flashcards/crear' className='v2-btn-filled v2-text-decoration-none'>
-                <i className='material-icons' aria-hidden='true'>add</i>
-                Crear flashcard
-              </Link>
-              <Link to='/flashcards/generar' className='v2-btn-tonal v2-text-decoration-none'>
                 <i className='material-icons' aria-hidden='true'>auto_awesome</i>
-                Generar con IA
+                Crear o generar
               </Link>
             </div>
           </div>
@@ -465,12 +515,12 @@ const V2FlashcardsHub = () => {
               const isExpanded = Boolean(expandedCards[cardKey]);
               return (
                 <article key={cardKey} className='v2-card v2-flashcards-hub-card'>
-                  <div className='v2-flex-justify-between v2-flex-align-center v2-gap-8 v2-mb-12'>
+                  <div className='v2-flashcards-hub-badges v2-mb-12'>
                     <span className='v2-badge v2-badge-primary'>
                       {getCategoryLabel(card)}
                     </span>
                     {card.status === 'waiting_approval' && (
-                      <span className='v2-badge v2-badge-secondary'>En revisión</span>
+                      <span className='v2-badge v2-badge-tertiary'>En revisión</span>
                     )}
                   </div>
                   <h3 className='v2-title-medium v2-flashcards-hub-question'>
