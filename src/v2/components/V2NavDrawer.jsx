@@ -128,6 +128,25 @@ const V2NavDrawer = ({
                       && matchesPrefix(location.pathname, item.activePrefixes || [item.path])
                     );
                     const isDanger = item.variant === 'danger';
+                    if (item.disabled) {
+                      return (
+                        <span
+                          key={item.path}
+                          className="v2-nav-drawer-item"
+                          aria-disabled="true"
+                          title="Próximamente"
+                          style={{ opacity: 0.6, cursor: 'not-allowed' }}
+                        >
+                          <span className="v2-nav-drawer-item-main">
+                            <i className="material-icons" aria-hidden="true">{item.icon}</i>
+                            <span className="v2-label-large">{item.label}</span>
+                          </span>
+                          {item.badge && (
+                            <span className="v2-nav-drawer-badge">{item.badge}</span>
+                          )}
+                        </span>
+                      );
+                    }
                     return (
                       <Link
                         key={item.path}

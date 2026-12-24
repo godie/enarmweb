@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import V2NavDrawer from './V2NavDrawer';
 import Auth from '../../modules/Auth';
+import useFeatureFlags from '../hooks/useFeatureFlags';
 import { matchesPrefix } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
@@ -49,8 +50,8 @@ const buildSecondaryGroups = (isAdmin) => [
     title: 'Cuenta',
     items: [
       { label: 'Perfil', icon: 'person', path: '/perfil' },
-      { label: 'Suscripción', icon: 'card_membership', path: '/suscripcion' },
-      { label: 'Cupones', icon: 'confirmation_number', path: '/cupones' },
+      { label: 'Suscripción', icon: 'card_membership', path: '/suscripcion', requiresStripe: true },
+      { label: 'Cupones', icon: 'confirmation_number', path: '/cupones', requiresStripe: true },
       ...(isAdmin ? [{ label: 'Admin', icon: 'admin_panel_settings', path: '/admin' }] : []),
       { label: 'Cerrar sesión', icon: 'logout', path: '/logout', variant: 'danger' },
     ],
@@ -65,6 +66,8 @@ const getInitialIsMobile = () => (
 
 const V2Navi = () => {
   const location = useLocation();
+  const { features } = useFeatureFlags();
+  const stripeEnabled = features.stripeEnabled === true;
   const [theme, setTheme] = useState(document.documentElement.getAttribute('theme') || 'light');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(getInitialIsMobile);
@@ -91,7 +94,19 @@ const V2Navi = () => {
 
   // El item Admin solo se muestra a admins (enarmweb#116).
   const isAdmin = Auth.isAdmin();
-  const secondaryGroups = useMemo(() => buildSecondaryGroups(isAdmin), [isAdmin]);
+  const baseSecondaryGroups = useMemo(() => buildSecondaryGroups(isAdmin), [isAdmin]);
+  const secondaryGroups = useMemo(() => baseSecondaryGroups.map((group) => ({
+    ...group,
+    items: group.items.map((item) => (
+      item.requiresStripe
+        ? {
+          ...item,
+          disabled: !stripeEnabled,
+          badge: stripeEnabled ? item.badge : 'Próximamente',
+        }
+        : item
+    )),
+  })), [baseSecondaryGroups, stripeEnabled]);
   const visibleSecondaryGroups = useMemo(() => {
     if (isMobile) {
       return secondaryGroups;
@@ -105,7 +120,7 @@ const V2Navi = () => {
   }, [isMobile, secondaryGroups]);
   const isSecondaryRouteActive = visibleSecondaryGroups.some((group) => (
     group.items.some((item) => (
-      item.path !== '/logout' && isNavItemActive(item, location.pathname)
+      !item.disabled && item.path !== '/logout' && isNavItemActive(item, location.pathname)
     ))
   ));
 
