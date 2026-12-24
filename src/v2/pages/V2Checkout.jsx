@@ -3,6 +3,7 @@ import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
+import useFeatureFlags from '../hooks/useFeatureFlags';
 import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
@@ -23,15 +24,20 @@ const formatPlanPrice = (plan) => {
 
 const V2Checkout = () => {
     const history = useHistory();
-    const paymentsEnabled = import.meta.env.VITE_STRIPE_ENABLED === 'true';
+    const { features, loading: flagsLoading } = useFeatureFlags();
+    const stripeEnabled = features.stripeEnabled === true;
     const [plan, setPlan] = useState(null);
-    const [plansLoading, setPlansLoading] = useState(paymentsEnabled);
+    const [plansLoading, setPlansLoading] = useState(true);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [notAvailable, setNotAvailable] = useState(false);
 
     useEffect(() => {
-        if (!paymentsEnabled) return undefined;
+        if (flagsLoading) return undefined;
+        if (!stripeEnabled) {
+            setPlansLoading(false);
+            return undefined;
+        }
         let active = true;
         const loadPlans = async () => {
             try {
@@ -50,7 +56,7 @@ const V2Checkout = () => {
         return () => {
             active = false;
         };
-    }, [paymentsEnabled]);
+    }, [flagsLoading, stripeEnabled]);
 
     const planName = plan?.name || FALLBACK_PLAN_NAME;
     const planPrice = formatPlanPrice(plan);
@@ -84,7 +90,27 @@ const V2Checkout = () => {
         }
     };
 
-    if (!paymentsEnabled) {
+    if (flagsLoading) {
+        return (
+            <div className='v2-page-medium'>
+                <header className='v2-page-header-back v2-gap-16'>
+                    <button
+                        className='v2-btn-icon'
+                        onClick={() => goBackOrFallback(history, '/suscripcion')}
+                        aria-label='Volver'
+                    >
+                        <i className='material-icons' aria-hidden='true'>arrow_back</i>
+                    </button>
+                    <h1 className='v2-headline-medium v2-m-0'>Pago Seguro</h1>
+                </header>
+                <div className='v2-center-state v2-p-40' role='status'>
+                    <p className='v2-body-medium v2-opacity-70 v2-m-0'>Cargando...</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (!stripeEnabled) {
         return (
             <div className='v2-page-medium'>
                 <header className='v2-page-header-back v2-gap-16'>
@@ -99,8 +125,8 @@ const V2Checkout = () => {
                 </header>
                 <V2UnderConstruction
                     icon='payments'
-                    title='Pagos no disponibles aún'
-                    description='El pago en línea todavía no está habilitado. Te avisaremos cuando la suscripción Premium esté disponible.'
+                    title='Próximamente'
+                    description='El pago en línea todavía no está disponible. Te avisaremos cuando la suscripción Premium esté disponible.'
                 >
                     <div className='v2-flex-col v2-gap-12 v2-mx-auto' style={{ maxWidth: '360px' }}>
                         <button type='button' className='v2-btn-primary v2-btn-h-56 v2-btn-full' disabled>
