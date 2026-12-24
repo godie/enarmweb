@@ -81,17 +81,6 @@ export default [
         },
     },
     {
-        // TODO(#311): mover flashcardReviewQueue fuera de src/v2 para eliminar
-        // estas excepciones documentadas de no-restricted-imports.
-        files: [
-            'src/modules/Auth.js',
-            'src/modules/Auth.test.js',
-        ],
-        rules: {
-            'no-restricted-imports': 'off',
-        },
-    },
-    {
         // react-hooks v7 (React Compiler): estos 3 componentes admin usan el patrón
         // latest-callback ref; migrar a refs en efecto en un PR dedicado.
         files: [

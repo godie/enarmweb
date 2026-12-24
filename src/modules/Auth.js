@@ -1,4 +1,4 @@
-import { clearPendingReviews } from '../v2/utils/flashcardReviewQueue';
+import { clearPendingReviews } from '../utils/flashcardReviewQueue';
 
 class Auth {
 
