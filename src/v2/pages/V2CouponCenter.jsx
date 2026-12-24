@@ -26,7 +26,7 @@ const formatExpiration = (value) => {
 const V2CouponCenter = () => {
     const history = useHistory();
     const { features, loading: flagsLoading } = useFeatureFlags();
-    const stripeEnabled = features.stripeEnabled === true;
+    const couponsEnabled = features.couponsEnabled === true;
     const [coupons, setCoupons] = useState(EMPTY_COUPONS);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -52,14 +52,14 @@ const V2CouponCenter = () => {
 
     useEffect(() => {
         if (flagsLoading) return;
-        if (!stripeEnabled) {
+        if (!couponsEnabled) {
             setLoading(false);
             setError(null);
             setCoupons(EMPTY_COUPONS);
             return;
         }
         fetchCoupons();
-    }, [flagsLoading, stripeEnabled, fetchCoupons]);
+    }, [flagsLoading, couponsEnabled, fetchCoupons]);
 
     const copyToClipboard = (code) => {
         navigator.clipboard.writeText(code);
@@ -90,7 +90,7 @@ const V2CouponCenter = () => {
                 <div className='v2-center-state v2-p-40' role='status'>
                     <V2Spinner size="big" />
                 </div>
-            ) : !stripeEnabled ? (
+            ) : !couponsEnabled ? (
                 <V2UnderConstruction
                     icon='confirmation_number'
                     title='Próximamente'
@@ -126,6 +126,7 @@ const V2CouponCenter = () => {
                                 {section.items.map(coupon => {
                                     const status = coupon.expired ? 'Expirado' : coupon.used ? 'Usado' : 'Disponible';
                                     const disabled = Boolean(coupon.expired || coupon.used);
+                                    const canUseInCheckout = !disabled && coupon.redeemable === true;
                                     return (
                                         <div key={`${section.key}-${coupon.id}`} className='v2-card v2-position-relative v2-overflow-hidden' style={{ opacity: disabled ? 0.6 : 1 }}>
                                             <div className='v2-flex-justify-between v2-flex-align-center v2-mb-12'>
@@ -140,14 +141,27 @@ const V2CouponCenter = () => {
                                             <p className='v2-body-medium v2-mb-8'>{coupon.description}</p>
                                             <div className='v2-label-small v2-opacity-70'>Vence: {formatExpiration(coupon.expiration_date)}</div>
 
-                                            <button
-                                                className='v2-btn-filled v2-btn-full v2-mt-24'
-                                                disabled={disabled}
-                                                onClick={() => copyToClipboard(coupon.code)}
-                                            >
-                                                <i className="material-icons" style={{ marginRight: '8px' }} aria-hidden="true">content_copy</i>
-                                                Copiar Código
-                                            </button>
+                                            <div className='v2-flex-col v2-gap-8 v2-mt-24'>
+                                                {canUseInCheckout && (
+                                                    <button
+                                                        type='button'
+                                                        className='v2-btn-filled v2-btn-full'
+                                                        onClick={() => history.push(`/checkout?coupon=${encodeURIComponent(coupon.code)}`)}
+                                                    >
+                                                        <i className="material-icons" style={{ marginRight: '8px' }} aria-hidden="true">local_offer</i>
+                                                        Usar en el pago
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type='button'
+                                                    className={disabled ? 'v2-btn-filled v2-btn-full' : 'v2-btn-tonal v2-btn-full'}
+                                                    disabled={disabled}
+                                                    onClick={() => copyToClipboard(coupon.code)}
+                                                >
+                                                    <i className="material-icons" style={{ marginRight: '8px' }} aria-hidden="true">content_copy</i>
+                                                    Copiar Código
+                                                </button>
+                                            </div>
                                         </div>
                                     );
                                 })}

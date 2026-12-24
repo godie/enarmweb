@@ -4,11 +4,13 @@ import FeatureService from '../../services/FeatureService';
 export const DEFAULT_FEATURE_FLAGS = {
   stripeEnabled: false,
   specialistsEnabled: false,
+  couponsEnabled: false,
 };
 
 export const normalizeFeatureFlags = (data) => ({
   stripeEnabled: data?.stripeEnabled === true,
   specialistsEnabled: data?.specialistsEnabled === true,
+  couponsEnabled: data?.couponsEnabled === true,
 });
 
 const useFeatureFlags = () => {
