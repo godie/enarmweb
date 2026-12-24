@@ -48,6 +48,8 @@ export const ERROR_CODE_MESSAGES = {
   validation_failed: 'Revisa los datos ingresados e inténtalo de nuevo.',
   invalid_answers: 'Las respuestas enviadas no son válidas. Inténtalo de nuevo.',
   duplicate_answer: 'Ya registraste una respuesta para una de las preguntas de este examen.',
+  invalid_key: 'Cada pregunta debe tener una sola respuesta correcta confirmada.',
+  ai_api_key_required_on_endpoint_change: 'Debes ingresar una clave de API al cambiar el proveedor o la URL base.',
 };
 
 /**
