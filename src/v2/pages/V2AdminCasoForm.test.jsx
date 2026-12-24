@@ -257,9 +257,9 @@ describe('V2AdminCasoForm', () => {
     ExamService.saveCaso.mockRejectedValueOnce(new Error('save failed'));
     fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Caso Clínico', 'Ha ocurrido un error, no se pudo guardar'));
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Caso Clínico', 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'));
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText(/No se pudo guardar el caso clínico/i)).toBeTruthy();
+    expect(within(alert).getByText(/No se pudo conectar con el servidor/i)).toBeTruthy();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -274,9 +274,9 @@ describe('V2AdminCasoForm', () => {
     expect(mockPush).toHaveBeenCalledWith('/admin/casos/1');
   });
   it.each([
-    ['errors array', { errors: ['La respuesta correcta ya fue confirmada', 'No se puede cambiar la clave'] }, 'La respuesta correcta ya fue confirmada No se puede cambiar la clave'],
-    ['error string', { error: 'La pregunta no puede estar asociada a un caso y una categoría' }, 'La pregunta no puede estar asociada a un caso y una categoría'],
-  ])('shows the API 422 message from %s before the generic save error', async (_label, responseData, expectedMessage) => {
+    ['mapped error_code', { error_code: 'invalid_key', error: 'Raw backend invalid key' }, 'Cada pregunta debe tener una sola respuesta correcta confirmada.'],
+    ['unmapped raw error string', { error: 'Raw ActiveRecord validation error' }, 'No se pudo guardar el caso clínico. Intenta de nuevo.'],
+  ])('maps API 422 %s through getErrorMessage without exposing raw backend strings', async (_label, responseData, expectedMessage) => {
     renderPage();
     await screen.findByRole('heading', { name: 'Nuevo caso clínico' });
     await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
@@ -287,7 +287,7 @@ describe('V2AdminCasoForm', () => {
     await waitFor(() => expect(alertError).toHaveBeenCalledWith('Caso Clínico', expectedMessage));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expectedMessage);
-    expect(alert).not.toHaveTextContent('No se pudo guardar el caso clínico. Intenta de nuevo.');
+    expect(alert).not.toHaveTextContent('Raw ');
     expect(mockPush).not.toHaveBeenCalled();
   });
 

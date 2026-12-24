@@ -21,11 +21,11 @@ const ServiceStatus = ({ label, online }) => {
     let icon = 'help_outline';
     let className = 'v2-opacity-70';
     if (online === true) {
-        statusLabel = 'Online';
+        statusLabel = 'En línea';
         icon = 'check_circle';
         className = 'v2-text-primary';
     } else if (online === false) {
-        statusLabel = 'Offline';
+        statusLabel = 'Sin conexión';
         icon = 'error_outline';
         className = 'v2-text-error';
     }
@@ -126,9 +126,9 @@ const V2AdminDashboard = () => {
                 <section className="v2-card">
                     <h2 className="v2-title-large v2-mb-24">Estado de Servicios</h2>
                     <div className="v2-flex-col v2-gap-16">
-                        <ServiceStatus label="API Backend" online />
-                        <ServiceStatus label="IA Service" online={stats.services?.ai} />
-                        <ServiceStatus label="Stripe Integration" online={stats.services?.stripe} />
+                        <ServiceStatus label="Servidor principal" online />
+                        <ServiceStatus label="Servicio de IA" online={stats.services?.ai} />
+                        <ServiceStatus label="Pagos (Stripe)" online={stats.services?.stripe} />
                     </div>
                 </section>
             </div>

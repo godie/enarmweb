@@ -274,21 +274,22 @@ describe('V2AdminQuestionForm', () => {
     ]);
   });
 
-  it('shows API 422 error message before the generic save error', async () => {
+  it('maps API 422 error_code through getErrorMessage without exposing raw errors', async () => {
     mockParams = { id: '10' };
     ExamService.getQuestion.mockResolvedValueOnce({ data: loadedDirectQuestion });
     renderPage();
     await screen.findByRole('heading', { name: 'Editar pregunta' });
     await waitFor(() => expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue('¿Pregunta suelta?'));
     ExamService.saveQuestion.mockRejectedValueOnce({
-      response: { status: 422, data: { errors: ['La respuesta correcta ya fue confirmada', 'No se puede cambiar la clave'] } },
+      response: { status: 422, data: { error_code: 'invalid_key', errors: ['Raw backend error'] } },
     });
     fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Preguntas', 'La respuesta correcta ya fue confirmada No se puede cambiar la clave'));
+    const expected = 'Cada pregunta debe tener una sola respuesta correcta confirmada.';
+    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Preguntas', expected));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('La respuesta correcta ya fue confirmada No se puede cambiar la clave');
-    expect(alert).not.toHaveTextContent('No se pudo guardar la pregunta. Intenta de nuevo.');
+    expect(alert).toHaveTextContent(expected);
+    expect(alert).not.toHaveTextContent('Raw backend error');
   });
 
   it('guards dirty changes on beforeunload, Volver and Cancelar and clears after save', async () => {

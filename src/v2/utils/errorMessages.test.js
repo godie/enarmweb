@@ -1,5 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { getErrorMessage, isRetryable, ERROR_CODE_MESSAGES } from './errorMessages';
+
+const RAW_ERROR_ACCESS_PATTERN = /\b(?:response\??\.data|data)\??\.errors?\b/;
 
 describe('getErrorMessage', () => {
   it('explains a network failure (no response)', () => {
@@ -90,5 +95,37 @@ describe('ERROR_CODE_MESSAGES coverage', () => {
       },
     };
     expect(getErrorMessage(err)).toMatch(pattern);
+  });
+});
+
+describe('V2 pages raw API error guardrail', () => {
+  it('detects direct response.data.error and data.errors reads', () => {
+    expect(RAW_ERROR_ACCESS_PATTERN.test('err.response?.data?.error')).toBe(true);
+    expect(RAW_ERROR_ACCESS_PATTERN.test('err.response.data.errors')).toBe(true);
+    expect(RAW_ERROR_ACCESS_PATTERN.test('data?.error')).toBe(true);
+    expect(RAW_ERROR_ACCESS_PATTERN.test('data.errors')).toBe(true);
+    expect(RAW_ERROR_ACCESS_PATTERN.test('err?.response?.data?.error_code')).toBe(false);
+    expect(RAW_ERROR_ACCESS_PATTERN.test('getErrorMessage(err, fallback)')).toBe(false);
+  });
+
+  it('ensures no V2 page reads response.data.error(s) or data.error(s) directly', () => {
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const pagesDir = path.resolve(currentDir, '../pages');
+    const pageFiles = fs
+      .readdirSync(pagesDir)
+      .filter((name) => /\.(js|jsx)$/.test(name) && !/\.test\.(js|jsx)$/.test(name));
+
+    const violations = [];
+    for (const fileName of pageFiles) {
+      const content = fs.readFileSync(path.join(pagesDir, fileName), 'utf8');
+      const lines = content.split('\n');
+      lines.forEach((line, index) => {
+        if (RAW_ERROR_ACCESS_PATTERN.test(line)) {
+          violations.push(`${fileName}:${index + 1}: ${line.trim()}`);
+        }
+      });
+    }
+
+    expect(violations).toEqual([]);
   });
 });
