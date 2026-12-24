@@ -184,9 +184,9 @@ describe('My specialties screens', () => {
     fireEvent.click(screen.getByRole('button', { name: /Guardar Flashcard/i }));
     expect(FlashcardService.createFlashcard).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Generar con IA/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
     fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'IAMCEST' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generar/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
     expect(AIService.generateFlashcards).not.toHaveBeenCalled();
   });
 

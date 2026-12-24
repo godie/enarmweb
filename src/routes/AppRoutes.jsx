@@ -42,7 +42,6 @@ import V2DirectMessaging from "../v2/pages/V2DirectMessaging";
 import V2SubscriptionManagement from "../v2/pages/V2SubscriptionManagement";
 import V2CouponCenter from "../v2/pages/V2CouponCenter";
 import V2FlashcardCreator from "../v2/pages/V2FlashcardCreator";
-import V2AIFlashcardGenerator from "../v2/pages/V2AIFlashcardGenerator";
 
 // V2 Admin Pages
 import V2AdminDashboard from "../v2/pages/V2AdminDashboard";
@@ -101,7 +100,7 @@ export default function AppRoutes() {
       <Route path="/v2/suscripcion"><Redirect to="/suscripcion" /></Route>
       <Route path="/v2/cupones"><Redirect to="/cupones" /></Route>
       <Route path="/v2/flashcards/crear"><Redirect to="/flashcards/crear" /></Route>
-      <Route path="/v2/flashcards/generar"><Redirect to="/flashcards/generar" /></Route>
+      <Route path="/v2/flashcards/generar"><Redirect to="/flashcards/crear?mode=ai" /></Route>
       <Route path="/v2/admin" exact><Redirect to="/admin" /></Route>
       <Route path="/v2/admin/usuarios"><Redirect to="/admin/usuarios" /></Route>
       <Route path="/v2/landing"><Redirect to="/" /></Route>
@@ -147,7 +146,7 @@ export default function AppRoutes() {
       <PlayerRoute path="/suscripcion" render={() => (<V2App><V2SubscriptionManagement /></V2App>)} />
       <PlayerRoute path="/cupones" render={() => (<V2App><V2CouponCenter /></V2App>)} />
       <PlayerRoute path="/flashcards/crear" render={() => (<V2App><V2FlashcardCreator /></V2App>)} />
-      <PlayerRoute path="/flashcards/generar" render={() => (<V2App><V2AIFlashcardGenerator /></V2App>)} />
+      <Route path="/flashcards/generar" exact><Redirect to="/flashcards/crear?mode=ai" /></Route>
 
       {/* ── Admin Protected Routes (shell V2AdminApp) ── */}
       <PrivateRoute path="/admin" exact render={() => (<V2AdminApp><V2AdminDashboard /></V2AdminApp>)} />

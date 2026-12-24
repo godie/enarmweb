@@ -186,28 +186,28 @@ describe('V2FlashcardCreator', () => {
     await screen.findByText('¡Flashcard creada!');
   });
 
-  it('has AI generator toggle button', async () => {
+  it('has inline AI draft toggle button in manual mode', async () => {
     render(
       <MemoryRouter>
         <V2FlashcardCreator />
       </MemoryRouter>
     );
-    const aiButton = await screen.findByText(/Generar con IA/i);
+    const aiButton = await screen.findByRole('button', { name: /Sugerir borrador con IA/i });
     expect(aiButton).toBeDefined();
   });
 
-  it('shows AI generator panel when toggle is clicked', async () => {
+  it('shows inline AI draft panel when toggle is clicked', async () => {
     render(
       <MemoryRouter>
         <V2FlashcardCreator />
       </MemoryRouter>
     );
-    const aiButton = await screen.findByText(/Generar con IA/i);
+    const aiButton = await screen.findByRole('button', { name: /Sugerir borrador con IA/i });
     fireEvent.click(aiButton);
     await screen.findByText('Generador con Inteligencia Artificial');
   });
 
-  it('calls AI generate API when generating flashcard', async () => {
+  it('calls AI generate API with save: false when generating single-card draft in manual mode', async () => {
     render(
       <MemoryRouter>
         <V2FlashcardCreator />
@@ -217,14 +217,14 @@ describe('V2FlashcardCreator', () => {
     await screen.findByText('Cardiología');
     const select = screen.getByRole('combobox');
     fireEvent.change(select, { target: { value: '1' } });
-    // Open AI panel
-    const aiButton = await screen.findByText(/Generar con IA/i);
+    // Open inline AI draft panel
+    const aiButton = await screen.findByRole('button', { name: /Sugerir borrador con IA/i });
     fireEvent.click(aiButton);
     // Enter prompt
     const aiInput = screen.getByPlaceholderText(/Tríada de Virchow/i);
     fireEvent.change(aiInput, { target: { value: 'Tríada de Virchow' } });
-    // Click generate
-    const generateButton = screen.getByRole('button', { name: /Generar/i });
+    // Click generate draft
+    const generateButton = screen.getByRole('button', { name: /Generar borrador/i });
     fireEvent.click(generateButton);
     // Check API was called
     await waitFor(() => {
@@ -237,6 +237,87 @@ describe('V2FlashcardCreator', () => {
         })
       );
     });
+  });
+
+  it('opens in Generar con IA mode via ?mode=ai, shares required specialty, and generates batch cards', async () => {
+    AIService.generateFlashcards.mockResolvedValue({
+      data: [
+        { id: 10, front: 'Batch Q1', back: 'Batch A1', category_id: 1, status: 'waiting_approval' },
+        { id: 11, front: 'Batch Q2', back: 'Batch A2', category_id: 1, status: 'waiting_approval' },
+      ]
+    });
+    const history = createMemoryHistory({ initialEntries: ['/flashcards/crear?mode=ai'] });
+    render(
+      <Router history={history}>
+        <V2FlashcardCreator />
+      </Router>
+    );
+
+    await screen.findByText('Cardiología');
+    expect(screen.getByRole('tab', { name: /Generar con IA/i })).toHaveAttribute('aria-selected', 'true');
+
+    const submitButton = screen.getByRole('button', { name: /Generar flashcards/i });
+    expect(submitButton).toBeDisabled();
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'IAMCEST' } });
+    fireEvent.change(screen.getByLabelText(/Número de flashcards/i), { target: { value: '2' } });
+    expect(submitButton).not.toBeDisabled();
+
+    fireEvent.click(submitButton);
+
+    await waitFor(() => {
+      expect(AIService.generateFlashcards).toHaveBeenCalledWith({
+        topic: 'IAMCEST',
+        count: 2,
+        specialty_id: 1,
+      });
+    });
+
+    expect(await screen.findByText('Pregunta: Batch Q1')).toBeInTheDocument();
+    expect(screen.getByText('Respuesta: Batch A2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ver en Cardiología/i }));
+    expect(history.location.pathname).toBe('/flashcards');
+    expect(history.location.search).toBe('?especialidad=1');
+  });
+
+  it('preserves selected specialty when switching between Manual and Generar con IA modes', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/flashcards/crear'] });
+    render(
+      <Router history={history}>
+        <V2FlashcardCreator />
+      </Router>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '3' } });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Generar con IA/i }));
+    expect(screen.getByRole('combobox').value).toBe('3');
+    expect(history.location.search).toBe('?mode=ai');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Manual/i }));
+    expect(screen.getByRole('combobox').value).toBe('3');
+    expect(history.location.search).toBe('');
+  });
+
+  it('shows under construction state on 503 in AI mode and lets user switch to manual', async () => {
+    AIService.generateFlashcards.mockRejectedValueOnce({ response: { status: 503 } });
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    expect(await screen.findByText(/Generación con IA en construcción/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Crear flashcard manualmente/i }));
+    expect(screen.getByRole('tab', { name: /Manual/i })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('shows tips section', async () => {
@@ -279,10 +360,10 @@ describe('V2FlashcardCreator', () => {
     fireEvent.click(screen.getByRole('button', { name: /Guardar Flashcard/i }));
     expect(FlashcardService.createFlashcard).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Generar con IA/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
     fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Tema' } });
-    expect(screen.getByRole('button', { name: /Generar/i }).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: /Generar/i }));
+    expect(screen.getByRole('button', { name: /Generar borrador/i }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
     expect(AIService.generateFlashcards).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
@@ -308,7 +389,7 @@ describe('V2FlashcardCreator', () => {
     expect(AIService.generateFlashcards).not.toHaveBeenCalled();
   });
 
-  it('falls back to /flashcards/repaso on deep link and goes back when prior history exists', async () => {
+  it('falls back to /flashcards on deep link and goes back when prior history exists', async () => {
     const deepLinkHistory = createMemoryHistory({ initialEntries: ['/flashcards/crear'] });
     const { unmount } = render(
       <Router history={deepLinkHistory}>
@@ -318,7 +399,7 @@ describe('V2FlashcardCreator', () => {
 
     await screen.findByText('Cardiología');
     fireEvent.click(screen.getByRole('button', { name: 'Volver atrás' }));
-    expect(deepLinkHistory.location.pathname).toBe('/flashcards/repaso');
+    expect(deepLinkHistory.location.pathname).toBe('/flashcards');
     unmount();
 
     const inAppHistory = createMemoryHistory({

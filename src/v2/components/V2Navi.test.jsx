@@ -99,6 +99,7 @@ describe('V2Navi', () => {
     expect(links.map((link) => link.getAttribute('aria-label'))).toEqual([
       'Inicio', 'Práctica', 'Simulacro', 'Repaso', 'Errores',
     ]);
+    expect(screen.getByRole('link', { name: 'Repaso' })).toHaveAttribute('href', '/flashcards');
   });
 
   it('declares the Spanish-Mexico document language', () => {
@@ -264,6 +265,7 @@ describe('V2Navi', () => {
     ['/simulacro/sesion/1', 'Simulacro'],
     ['/simulacro/resumen', 'Simulacro'],
     ['/flashcards', 'Repaso'],
+    ['/flashcards/repaso', 'Repaso'],
     ['/flashcards/crear', 'Repaso'],
     ['/flashcards/generar', 'Repaso'],
   ])('highlights only %s parent tab (%s) with aria-current="page"', (route, expectedLabel) => {

@@ -67,7 +67,6 @@ vi.mock('../v2/pages/V2DirectMessaging', () => ({ default: () => <div data-testi
 vi.mock('../v2/pages/V2SubscriptionManagement', () => ({ default: () => <div data-testid="v2-suscripcion-mock">V2SubscriptionManagement</div> }));
 vi.mock('../v2/pages/V2CouponCenter', () => ({ default: () => <div data-testid="v2-cupones-mock">V2CouponCenter</div> }));
 vi.mock('../v2/pages/V2FlashcardCreator', () => ({ default: () => <div data-testid="v2-flashcards-crear-mock">V2FlashcardCreator</div> }));
-vi.mock('../v2/pages/V2AIFlashcardGenerator', () => ({ default: () => <div data-testid="v2-flashcards-generar-mock">V2AIFlashcardGenerator</div> }));
 
 // --- Mock V2 Admin Pages ---
 vi.mock('../v2/pages/V2AdminDashboard', () => ({ default: () => <div data-testid="v2-admin-mock">V2AdminDashboard</div> }));
@@ -253,6 +252,19 @@ describe('AppRoutes', () => {
       renderWithRouter(['/flashcards']);
       await waitFor(() => expect(screen.getByTestId('v2-flashcards-hub-mock')).toBeInTheDocument());
       expect(screen.queryByTestId('v2-flashcards-repaso-mock')).not.toBeInTheDocument();
+    });
+
+    it('redirects /flashcards/generar to /flashcards/crear?mode=ai', async () => {
+      mockIsAuthenticated = true;
+      const history = createMemoryHistory({ initialEntries: ['/flashcards/generar'] });
+      render(
+        <Router history={history}>
+          <AppRoutes />
+        </Router>
+      );
+      await waitFor(() => expect(screen.getByTestId('v2-flashcards-crear-mock')).toBeInTheDocument());
+      expect(history.location.pathname).toBe('/flashcards/crear');
+      expect(history.location.search).toBe('?mode=ai');
     });
   });
 
