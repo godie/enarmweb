@@ -1,8 +1,8 @@
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 import { alertSuccess, alertError, confirmDialog } from './AlertService';
-import * as feedbackBus from '../v2/services/feedbackBus';
+import * as feedbackBus from './feedbackBus';
 
-vi.mock('../v2/services/feedbackBus', () => ({
+vi.mock('./feedbackBus', () => ({
   showSnackbar: vi.fn(),
   confirmAction: vi.fn(),
 }));

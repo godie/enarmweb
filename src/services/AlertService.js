@@ -1,5 +1,5 @@
 // src/services/AlertService.js
-import { confirmAction, showSnackbar } from '../v2/services/feedbackBus';
+import { confirmAction, showSnackbar } from './feedbackBus';
 
 const formatFeedbackMessage = (title, text) => {
   if (title && text) return `${title}: ${text}`;

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
-import { showSnackbar } from '../services/feedbackBus';
+import { showSnackbar } from '../../services/feedbackBus';
 import '../styles/v2-theme.css';
 
 const buildAnswerFeedback = (response, currentQuestion, selected) => {

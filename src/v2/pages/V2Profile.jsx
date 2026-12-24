@@ -3,7 +3,7 @@ import { useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
-import { showSnackbar } from '../services/feedbackBus';
+import { showSnackbar } from '../../services/feedbackBus';
 import { normalizePreferences } from '../utils/preferences';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';

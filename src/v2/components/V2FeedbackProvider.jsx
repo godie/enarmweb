@@ -4,7 +4,7 @@ import {
   showSnackbar as emitSnackbar,
   subscribeConfirm,
   subscribeSnackbar,
-} from '../services/feedbackBus';
+} from '../../services/feedbackBus';
 import useModalFocusTrap from '../hooks/useModalFocusTrap';
 
 const FeedbackContext = createContext({
