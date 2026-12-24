@@ -5,6 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 import V2Navi from './V2Navi';
 import Auth from '../../modules/Auth';
 
+const featureState = vi.hoisted(() => ({ stripeEnabled: true, loading: false }));
+vi.mock('../hooks/useFeatureFlags', () => ({
+  default: () => ({
+    features: { stripeEnabled: featureState.stripeEnabled, specialistsEnabled: false },
+    loading: featureState.loading,
+  }),
+}));
+
 const mockMatchMedia = (matches) => {
   const listeners = new Set();
   const mql = {
@@ -36,6 +44,8 @@ const mockMatchMedia = (matches) => {
 describe('V2Navi', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    featureState.stripeEnabled = true;
+    featureState.loading = false;
     mockMatchMedia(false);
   });
 
@@ -328,5 +338,27 @@ describe('V2Navi', () => {
     const perfilLink = within(dialog).getByRole('link', { name: 'Perfil' });
     expect(perfilLink).toHaveClass('active');
     expect(perfilLink).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('disables Suscripción and Cupones with Próximamente when stripeEnabled is false', () => {
+    featureState.stripeEnabled = false;
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+
+    render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    const cuenta = within(dialog).getByRole('region', { name: 'Cuenta' });
+
+    expect(within(cuenta).queryByRole('link', { name: 'Suscripción' })).toBeNull();
+    expect(within(cuenta).queryByRole('link', { name: 'Cupones' })).toBeNull();
+    const suscripcion = within(cuenta).getByText('Suscripción');
+    expect(suscripcion.closest('[aria-disabled="true"]')).toBeTruthy();
+    expect(within(cuenta).getByText('Cupones').closest('[aria-disabled="true"]')).toBeTruthy();
+    expect(within(cuenta).getAllByText('Próximamente')).toHaveLength(2);
   });
 });
