@@ -170,6 +170,51 @@ describe('V2Examen', () => {
     });
   });
 
+  it('exits to dashboard when Escape key is pressed', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+    render(
+      <Router history={history}>
+        <V2Examen />
+      </Router>
+    );
+
+    await screen.findByText('ECG');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(history.location.pathname).toBe('/dashboard');
+  });
+
+  it('ignores keyboard shortcuts when dispatched from INPUT or TEXTAREA elements', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+    render(
+      <Router history={history}>
+        <V2Examen />
+      </Router>
+    );
+
+    await screen.findByText('ECG');
+
+    const input = document.createElement('input');
+    const textarea = document.createElement('textarea');
+    document.body.appendChild(input);
+    document.body.appendChild(textarea);
+
+    try {
+      fireEvent.keyDown(input, { key: '1' });
+      fireEvent.keyDown(input, { key: 'Escape' });
+      fireEvent.keyDown(textarea, { key: 'a' });
+      fireEvent.keyDown(textarea, { key: 'Escape' });
+
+      const confirmBtn = screen.getByRole('button', { name: /Confirmar respuesta/i });
+      expect(confirmBtn).toBeDisabled();
+      expect(history.location.pathname).toBe('/caso/1');
+    } finally {
+      input.remove();
+      textarea.remove();
+    }
+  });
+
   it('shows feedback after submitting answer', async () => {
     render(
       <MemoryRouter initialEntries={['/caso/1']}>
