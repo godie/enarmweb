@@ -79,8 +79,8 @@
   --v2-error-banner-border: #fecaca;
   --v2-error-banner-text: #b91c1c;
 
-  /* Semantic Medal Tokens (WCAG AA >= 3:1 on #f6fdfa and #cce8e4) */
-  --v2-medal-gold: #b45309;
+  /* Semantic Medal Tokens (WCAG AA >= 4.5:1 on #f6fdfa and #cce8e4) */
+  --v2-medal-gold: #92400e;
   --v2-medal-silver: #475569;
   --v2-medal-bronze: #9a3412;
 }
@@ -145,10 +145,10 @@
   --v2-error-banner-border: #7f1d1d;
   --v2-error-banner-text: #ffdad6;
 
-  /* Semantic Medal Tokens (WCAG AA >= 3:1 on #191c1b and #334b48) */
+  /* Semantic Medal Tokens (WCAG AA >= 4.5:1 on #191c1b and #334b48) */
   --v2-medal-gold: #fbbf24;
   --v2-medal-silver: #cbd5e1;
-  --v2-medal-bronze: #f59e6c;
+  --v2-medal-bronze: #f8a37b;
 }
 
 /* Global resets for V2 */

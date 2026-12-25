@@ -677,4 +677,69 @@ describe('V2DirectMessaging', () => {
     expect(screen.getByText('Selecciona una conversación')).toBeDefined();
     expect(UserService.getPublicProfile).not.toHaveBeenCalled();
   });
+
+  it('traps Tab/Shift+Tab inside UserSearchPanel, exposes dialog ARIA roles, and restores focus to trigger on Escape', async () => {
+    document.body.style.overflow = 'auto';
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+    await screen.findByText('Dra. García');
+
+    const newChatBtn = screen.getByRole('button', { name: 'Nueva conversación' });
+    newChatBtn.focus();
+    fireEvent.click(newChatBtn);
+
+    const dialog = screen.getByRole('dialog', { name: 'Nueva conversación' });
+    const closeBtn = screen.getByRole('button', { name: 'Cerrar búsqueda' });
+    const searchInput = screen.getByLabelText('Buscar usuario');
+
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('tabindex', '-1');
+    expect(document.activeElement).toBe(searchInput);
+    expect(document.body.style.overflow).toBe('auto');
+
+    // Tab from last control (searchInput) wraps to first (closeBtn)
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Shift+Tab from first control wraps back to last (searchInput)
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(searchInput);
+
+    // Escape closes panel and restores focus to the new conversation trigger
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(newChatBtn);
+
+    document.body.style.overflow = '';
+  });
+
+  it('focuses the message composer instead of the new conversation button when selecting a search result', async () => {
+    UserService.searchUsers.mockResolvedValue({
+      data: [{ id: 55, name: 'Dr. Nuevo', username: 'dr_nuevo', specialty: 'Cirugía' }],
+    });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+    await screen.findByText('Dra. García');
+
+    const newChatBtn = screen.getByRole('button', { name: 'Nueva conversación' });
+    fireEvent.click(newChatBtn);
+
+    const searchInput = screen.getByLabelText('Buscar usuario');
+    fireEvent.change(searchInput, { target: { value: 'Nuevo' } });
+
+    const resultBtn = await screen.findByRole('button', { name: /Dr\. Nuevo/i });
+    fireEvent.click(resultBtn);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const composer = screen.getByPlaceholderText('Escribe un mensaje...');
+    expect(document.activeElement).toBe(composer);
+    expect(document.activeElement).not.toBe(newChatBtn);
+  });
 });

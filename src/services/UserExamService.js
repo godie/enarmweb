@@ -1,10 +1,6 @@
 import BaseService from "./BaseService";
 
 export default class UserExamService extends BaseService {
-  static getUserExams() {
-    return this.get("user_exams");
-  }
-
   static getUserExam(id) {
     return this.get(`user_exams/${id}`);
   }

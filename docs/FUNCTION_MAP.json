@@ -1,6 +1,38 @@
 {
   "version": 1,
   "description": "Mapa estático de puntos de entrada y módulos clave de enarmweb. Las rutas y símbolos deben existir en el código; scripts/verify-agent.mjs lo valida.",
+  "features": [
+    {
+      "feature": "Sesión y autenticación en localStorage",
+      "entrypoint": "src/modules/Auth.js",
+      "verification_oracle": "src/modules/Auth.test.js"
+    },
+    {
+      "feature": "Analítica PostHog con guardas de privacidad",
+      "entrypoint": "src/services/analytics.js",
+      "verification_oracle": "src/services/analytics.test.js"
+    },
+    {
+      "feature": "Caso clínico interactivo y atajos de teclado",
+      "entrypoint": "src/v2/pages/V2Examen.jsx",
+      "verification_oracle": "src/v2/__tests__/V2Examen.test.jsx"
+    },
+    {
+      "feature": "Repaso de flashcards y atajos de teclado",
+      "entrypoint": "src/v2/pages/V2FlashcardStudy.jsx",
+      "verification_oracle": "src/v2/__tests__/V2FlashcardStudy.test.jsx"
+    },
+    {
+      "feature": "Moderación de contribuciones clínicas",
+      "entrypoint": "src/v2/pages/V2AdminContribuciones.jsx",
+      "verification_oracle": "src/v2/pages/V2AdminContribuciones.test.jsx"
+    },
+    {
+      "feature": "Feature flags de dominio desde la API",
+      "entrypoint": "src/v2/hooks/useFeatureFlags.js",
+      "verification_oracle": "src/v2/hooks/useFeatureFlags.test.jsx"
+    }
+  ],
   "entrypoints": [
     {
       "file": "src/index.jsx",

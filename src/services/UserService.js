@@ -92,15 +92,6 @@ class UserService extends BaseService {
   static getAdminStats() {
     return this.get("v2/admin/stats");
   }
-
-  // Aliases para compatibilidad durante la transición si es necesario
-  static createPlayer(params) {
-    return this.createUser(params);
-  }
-
-  static loginPlayer(params) {
-    return this.login({ email: params.email, password: params.password });
-  }
 }
 
 export default UserService;

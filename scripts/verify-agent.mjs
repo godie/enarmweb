@@ -55,6 +55,21 @@ const runStaticChecks = () => {
       : `${entries.length} entradas`
   );
 
+  const features = Array.isArray(map.features) ? map.features : [];
+  const invalidFeatures = features.filter((entry) => {
+    if (!entry || typeof entry.feature !== 'string' || !entry.feature.trim()) return true;
+    if (typeof entry.entrypoint !== 'string' || !entry.entrypoint.trim()) return true;
+    if (typeof entry.verification_oracle !== 'string' || !entry.verification_oracle.trim()) return true;
+    return !exists(entry.entrypoint) || !exists(entry.verification_oracle);
+  });
+  record(
+    'FUNCTION_MAP.json features (feature/entrypoint/verification_oracle)',
+    features.length > 0 && invalidFeatures.length === 0,
+    invalidFeatures.length
+      ? `inválidos: ${invalidFeatures.map((entry) => entry?.feature || '(sin feature)').join(', ')}`
+      : `${features.length} features`
+  );
+
   const gitignore = read('.gitignore');
   const ignoresArtifacts = gitignore.split(/\r?\n/).some((line) => line.trim() === '/.verification-artifacts/');
   record('.verification-artifacts ignorado', ignoresArtifacts, ignoresArtifacts ? 'ok' : 'falta en .gitignore');

@@ -3,6 +3,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import MessageService from '../../services/MessageService';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
+import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import { getRateLimitMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
@@ -304,13 +305,36 @@ const MessageBubble = ({ message, isOwnMessage, onRetry, onDismiss }) => {
   );
 };
 
+const NOOP_FOCUS_TARGET = { focus() {} };
+
 // Search panel for finding users
-const UserSearchPanel = ({ onClose, onSelectUser }) => {
+const UserSearchPanel = ({ onClose, onSelectUser, returnFocusRef }) => {
+  const panelRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const effectiveReturnFocusRef = useRef(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    effectiveReturnFocusRef.current = returnFocusRef?.current || null;
+  }, [returnFocusRef]);
+
+  useModalFocusTrap({
+    isOpen: true,
+    containerRef: panelRef,
+    initialFocusRef: searchInputRef,
+    returnFocusRef: effectiveReturnFocusRef,
+    onEscape: onClose,
+    lockScroll: false,
+  });
+
+  const handleSelectResult = (user) => {
+    effectiveReturnFocusRef.current = NOOP_FOCUS_TARGET;
+    onSelectUser(user);
+  };
 
   // Debounced search against GET /v2/users/search
   useEffect(() => {
@@ -349,9 +373,16 @@ const UserSearchPanel = ({ onClose, onSelectUser }) => {
   }, [query, retryCount]);
 
   return (
-    <div className='v2-messaging-search-panel'>
+    <div
+      ref={panelRef}
+      className='v2-messaging-search-panel'
+      role='dialog'
+      aria-modal='true'
+      aria-labelledby='v2-messaging-search-title'
+      tabIndex={-1}
+    >
       <div className='v2-messaging-search-header'>
-        <h3 className='v2-title-large v2-m-0'>Nueva conversación</h3>
+        <h3 id='v2-messaging-search-title' className='v2-title-large v2-m-0'>Nueva conversación</h3>
         <button type='button' className='v2-btn-icon' onClick={onClose} aria-label='Cerrar búsqueda'>
           <i className='material-icons'>close</i>
         </button>
@@ -359,12 +390,12 @@ const UserSearchPanel = ({ onClose, onSelectUser }) => {
       <div className='v2-input-outlined v2-mt-16'>
         <label htmlFor='msg-search'>Buscar usuario</label>
         <input
+          ref={searchInputRef}
           id='msg-search'
           type='text'
           placeholder='Nombre o usuario...'
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          autoFocus
         />
       </div>
       {searching && (
@@ -399,7 +430,7 @@ const UserSearchPanel = ({ onClose, onSelectUser }) => {
               key={user.id}
               type='button'
               className='v2-messaging-search-result-item'
-              onClick={() => onSelectUser(user)}
+              onClick={() => handleSelectResult(user)}
             >
               <div className='v2-messaging-avatar v2-messaging-avatar-sm'>
                 <i className='material-icons'>{user.avatar || 'person'}</i>
@@ -427,6 +458,7 @@ const V2DirectMessaging = () => {
   const messagesEndRef = useRef(null);
   const pollRef = useRef(null);
   const inputRef = useRef(null);
+  const newChatButtonRef = useRef(null);
   const consecutivePollFailuresRef = useRef(0);
   const selectedParticipantIdRef = useRef(null);
   const messagesRequestIdRef = useRef(0);
@@ -680,7 +712,11 @@ const V2DirectMessaging = () => {
   const handleStartConversation = useCallback((user) => {
     const existingConv = conversations.find((c) => String(c.participant.id) === String(user.id));
     if (existingConv) {
+      const alreadySelected = String(selectedParticipantIdRef.current) === String(existingConv.participant.id);
       handleSelectConversation(existingConv);
+      if (alreadySelected) {
+        inputRef.current?.focus();
+      }
     } else {
       messagesRequestIdRef.current += 1;
       setLoadingMessages(false);
@@ -813,6 +849,7 @@ const V2DirectMessaging = () => {
             <h2>Mensajes</h2>
           </div>
           <button
+            ref={newChatButtonRef}
             type='button'
             className='v2-btn-tonal v2-messaging-new-chat-btn'
             onClick={() => setShowSearch(true)}
@@ -846,6 +883,7 @@ const V2DirectMessaging = () => {
           <UserSearchPanel
             onClose={() => setShowSearch(false)}
             onSelectUser={handleStartConversation}
+            returnFocusRef={newChatButtonRef}
           />
         )}
       </div>
