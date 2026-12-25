@@ -547,10 +547,30 @@
 }
 
 .v2-rc-readonly-reason,
+.v2-rc-readonly-notes,
 .v2-rc-readonly-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.v2-rc-readonly-reason {
+  border-left: 4px solid var(--md-sys-color-error);
+}
+
+.v2-rc-readonly-reason .v2-rc-card-label {
+  color: var(--md-sys-color-error);
+  margin-bottom: 0;
+}
+
+.v2-rc-notes-label {
+  color: var(--md-sys-color-on-surface-variant);
+  margin-bottom: 0;
+}
+
+.v2-rc-readonly-notes-text {
+  white-space: pre-line;
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .v2-rc-readonly-question {
