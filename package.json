@@ -18,7 +18,8 @@
     "test:coverage": "vitest run --coverage",
     "test:csp": "playwright test -c e2e/playwright.csp.config.js",
     "test:e2e": "playwright test -c e2e/playwright.config.js",
-    "lint": "eslint src/ e2e/",
+    "lint": "eslint src/ e2e/ && npm run lint:v2-tokens",
+    "lint:v2-tokens": "node scripts/check-v2-tokens.mjs",
     "verify:agent": "node scripts/verify-agent.mjs"
   },
   "browserslist": {
