@@ -81,19 +81,6 @@ export default [
         },
     },
     {
-        // TODO(#208, retirar 2026-12-31): react-hooks v7 (React Compiler) marca estos
-        // 3 componentes admin por su patrón latest-callback ref; migrar a refs en efecto.
-        files: [
-            'src/v2/components/V2AdminDialog.jsx',
-            'src/v2/components/V2AdminPasswordDialog.jsx',
-            'src/v2/components/V2AdminToolbar.jsx',
-        ],
-        rules: {
-            'react-hooks/refs': 'off',
-        },
-    },
-
-    {
         // Guardrail: las páginas V2 deben usar getErrorMessage() en lugar de leer
         // cadenas crudas de response.data.error o response.data.errors directamente.
         files: ['src/v2/pages/**/*.{js,jsx}'],

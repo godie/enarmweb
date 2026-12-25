@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import '../styles/v2-theme.css';
 
 const DEBOUNCE_MS = 300;
@@ -23,8 +23,10 @@ const V2AdminToolbar = ({
     const [text, setText] = useState(searchValue);
     const searchRef = useRef(searchValue);
     const callbackRef = useRef(onSearchChange);
-    searchRef.current = searchValue;
-    callbackRef.current = onSearchChange;
+    useLayoutEffect(() => {
+        searchRef.current = searchValue;
+        callbackRef.current = onSearchChange;
+    }, [searchValue, onSearchChange]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
