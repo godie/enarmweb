@@ -6,6 +6,7 @@ import { confirmDialog } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const EMPTY_FORM = {
@@ -284,12 +285,12 @@ const V2AdminUsers = () => {
             </header>
 
             {error && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium">{error}</p>
-                    <button className="v2-btn-tonal v2-mt-12" onClick={() => loadUsers()}>
-                        Reintentar
-                    </button>
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={error}
+                    onRetry={() => loadUsers()}
+                    className="v2-mb-24"
+                />
             )}
 
             <V2AdminToolbar
@@ -316,9 +317,12 @@ const V2AdminUsers = () => {
                         {editMode === 'role' ? 'Cambiar rol' : 'Editar usuario'}
                     </h2>
                     {editError && (
-                        <div className="v2-card v2-bg-error-container v2-mb-16" role="alert">
-                            <p className="v2-body-medium v2-m-0">{editError}</p>
-                        </div>
+                        <V2AlertBanner
+                            variant="error"
+                            message={editError}
+                            onDismiss={() => setEditError(null)}
+                            className="v2-mb-16"
+                        />
                     )}
                     {editMode === 'edit' && (
                         <div className="v2-grid-2 v2-gap-16">
@@ -360,9 +364,12 @@ const V2AdminUsers = () => {
                 <form className="v2-card v2-mb-24" onSubmit={handleCreate}>
                     <h2 className="v2-title-large v2-mb-20">Crear usuario</h2>
                     {formError && (
-                        <div className="v2-card v2-bg-error-container v2-mb-16" role="alert">
-                            <p className="v2-body-medium v2-m-0">{formError}</p>
-                        </div>
+                        <V2AlertBanner
+                            variant="error"
+                            message={formError}
+                            onDismiss={() => setFormError(null)}
+                            className="v2-mb-16"
+                        />
                     )}
                     <div className="v2-grid-2 v2-gap-16">
                         <div className="v2-form-group">

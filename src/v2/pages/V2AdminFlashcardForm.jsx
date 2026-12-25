@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const V2AdminFlashcardForm = () => {
@@ -110,12 +111,12 @@ const V2AdminFlashcardForm = () => {
             </header>
 
             {error && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium">{error}</p>
-                    <button className="v2-btn-tonal v2-mt-12" onClick={loadData}>
-                        Reintentar
-                    </button>
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={error}
+                    onRetry={loadData}
+                    className="v2-mb-24"
+                />
             )}
 
             <form className="v2-card" onSubmit={handleSubmit}>

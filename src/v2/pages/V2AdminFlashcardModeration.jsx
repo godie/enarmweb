@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 // Moderación de flashcards generadas por IA (status "waiting_approval").
@@ -54,12 +55,12 @@ const V2AdminFlashcardModeration = () => {
             <p className="v2-body-medium v2-opacity-70 v2-mb-24">Flashcards generadas por IA en espera de aprobación.</p>
 
             {error && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium">{error}</p>
-                    <button className="v2-btn-tonal v2-mt-12" onClick={() => loadPending()}>
-                        Reintentar
-                    </button>
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={error}
+                    onRetry={() => loadPending()}
+                    className="v2-mb-24"
+                />
             )}
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
