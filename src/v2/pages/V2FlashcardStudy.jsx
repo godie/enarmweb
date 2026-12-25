@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import {
@@ -525,7 +525,7 @@ const V2FlashcardStudy = () => {
   // Keyboard shortcuts: stable listener that reads the latest render via ref,
   // avoiding stale closures between a state update and passive effect re-binding.
   const keyHandlerRef = useRef(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     keyHandlerRef.current = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (loading || isSubmitting || isSessionComplete || !currentCard) return;

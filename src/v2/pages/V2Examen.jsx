@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useParams, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
@@ -293,7 +293,7 @@ const V2Examen = () => {
   // Keyboard shortcuts: listener único montado una vez; el handler siempre lee el render actual.
   // Re-suscribir el listener en cada cambio de estado dejaba una ventana sin listener.
   const keyHandlerRef = useRef(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     keyHandlerRef.current = (e) => {
       if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
       if (loading || !caso) return;
