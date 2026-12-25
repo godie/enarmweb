@@ -534,4 +534,80 @@ describe('V2AdminRevisionClinica', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Caso rechazado' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rechazados 1' })).toBeInTheDocument();
   });
+
+  it('preserves previous moderation notes across reject -> reopen -> add note -> moderate again', async () => {
+    let serverCase = { ...caseDetails[11], moderation_notes: '' };
+    const queueItem = () => ({ id: 11, name: serverCase.name, category_id: 1, status: serverCase.status });
+
+    ClinicalReviewService.listAllCases.mockImplementation(async (status) => (
+      serverCase.status === status ? [queueItem()] : []
+    ));
+    ClinicalReviewService.getCase.mockImplementation(async () => ({ data: { ...serverCase } }));
+    ClinicalReviewService.getReviewSummary.mockImplementation(async () => ({
+      data: serverCase.status === 'pending'
+        ? { pending: 1, published: 0, rejected: 0 }
+        : { pending: 0, published: 0, rejected: 1 },
+    }));
+    ClinicalReviewService.saveModerationNotes.mockImplementation(async (_id, notes) => {
+      serverCase = { ...serverCase, moderation_notes: notes };
+      return { data: {} };
+    });
+    ClinicalReviewService.rejectCase.mockImplementation(async (_id, reason) => {
+      serverCase = { ...serverCase, status: 'rejected', rejection_reason: reason };
+      return { data: { id: 11, status: 'rejected' } };
+    });
+    ClinicalReviewService.reopenCase.mockImplementation(async () => {
+      serverCase = { ...serverCase, status: 'pending' };
+      return { data: { id: 11, status: 'pending' } };
+    });
+
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' });
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nota opcional para esta pregunta' }), {
+      target: { value: 'Nota inicial de revisión.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Rechazar$/ }));
+    let dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo del rechazo *'), {
+      target: { value: 'Falta referencia inicial' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar rechazo' }));
+    await waitFor(() => expect(ClinicalReviewService.rejectCase).toHaveBeenCalledWith(11, 'Falta referencia inicial'));
+    await waitFor(() => expect(ClinicalReviewService.saveModerationNotes).toHaveBeenCalledWith(
+      11,
+      'Pregunta 1: Nota inicial de revisión.'
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Rechazados/ }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' })).toBeInTheDocument();
+    expect(screen.getByText('Notas de revisión')).toBeInTheDocument();
+    expect(screen.getByText('Pregunta 1: Nota inicial de revisión.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Reabrir caso/ }));
+    await waitFor(() => expect(ClinicalReviewService.reopenCase).toHaveBeenCalledWith(11));
+    expect(await screen.findByRole('status')).toHaveTextContent('Caso reabierto. Ahora está disponible en Pendientes.');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pendientes/ }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Infarto agudo de miocardio' })).toBeInTheDocument();
+    expect(screen.getByText('Notas de revisión anteriores')).toBeInTheDocument();
+    expect(screen.getByText('Pregunta 1: Nota inicial de revisión.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /2\. ¿Cuál es el manejo\?/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nota opcional para esta pregunta' }), {
+      target: { value: 'Agregar control de troponina.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Rechazar$/ }));
+    dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo del rechazo *'), {
+      target: { value: 'Falta seguimiento' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar rechazo' }));
+
+    await waitFor(() => expect(ClinicalReviewService.rejectCase).toHaveBeenLastCalledWith(11, 'Falta seguimiento'));
+    expect(ClinicalReviewService.saveModerationNotes).toHaveBeenLastCalledWith(
+      11,
+      'Pregunta 1: Nota inicial de revisión.\nPregunta 2: Agregar control de troponina.'
+    );
+  });
 });

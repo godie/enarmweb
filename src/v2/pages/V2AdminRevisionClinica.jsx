@@ -52,6 +52,14 @@ const formatModerationNotes = (questions, notes) => {
         .join('\n');
 };
 
+const appendModerationNotes = (previousNotes, nextNotes) => {
+    const previous = String(previousNotes || '').trim();
+    const next = String(nextNotes || '').trim();
+    if (!previous) return next;
+    if (!next) return previous;
+    return `${previous}\n${next}`;
+};
+
 const is422 = (error) => error?.response?.status === 422;
 
 const normalizeCounts = (value) => ({
@@ -334,10 +342,11 @@ const V2AdminRevisionClinica = () => {
         if (!selectedCase || !canPublish) return;
         setActionBusy('publish');
         setFeedback(null);
-        const moderationNotes = formatModerationNotes(questions, notes);
+        const newNotes = formatModerationNotes(questions, notes);
+        const moderationNotes = appendModerationNotes(selectedCase.moderation_notes, newNotes);
         let answersSaved = false;
         try {
-            if (moderationNotes) {
+            if (newNotes) {
                 await ClinicalReviewService.saveCorrectAnswers(selectedCase.id, questions, selections, moderationNotes);
             } else {
                 await ClinicalReviewService.saveCorrectAnswers(selectedCase.id, questions, selections);
@@ -390,10 +399,11 @@ const V2AdminRevisionClinica = () => {
         }
         setActionBusy('reject');
         setRejectError(null);
-        const moderationNotes = formatModerationNotes(questions, notes);
+        const newNotes = formatModerationNotes(questions, notes);
+        const moderationNotes = appendModerationNotes(selectedCase.moderation_notes, newNotes);
         let notesSaved = false;
         try {
-            if (moderationNotes) {
+            if (newNotes) {
                 await ClinicalReviewService.saveModerationNotes(selectedCase.id, moderationNotes);
                 notesSaved = true;
             }
@@ -408,7 +418,7 @@ const V2AdminRevisionClinica = () => {
                 setRejectError(
                     notesSaved
                         ? 'Las notas de revisión se guardaron, pero no se pudo rechazar el caso. Inténtalo de nuevo.'
-                        : moderationNotes
+                        : newNotes
                             ? 'No se pudieron guardar las notas de revisión. Inténtalo de nuevo.'
                             : 'No se pudo rechazar el caso. Inténtalo de nuevo.'
                 );
@@ -714,6 +724,17 @@ const V2AdminRevisionClinica = () => {
 
                 {isPending ? (
                     <>
+                        {selectedCase.moderation_notes?.trim() && (
+                            <section className="v2-card v2-rc-readonly-notes" aria-labelledby="rc-previous-notes-title">
+                                <h3 id="rc-previous-notes-title" className="v2-rc-card-label v2-rc-notes-label">
+                                    <i className="material-icons" aria-hidden="true">sticky_note_2</i>
+                                    Notas de revisión anteriores
+                                </h3>
+                                <p className="v2-body-medium v2-m-0 v2-rc-readonly-notes-text">
+                                    {selectedCase.moderation_notes}
+                                </p>
+                            </section>
+                        )}
                         <div className="v2-rc-questions-header">
                             <div>
                                 <h3 className="v2-title-large v2-m-0">Preguntas y respuesta correcta</h3>
