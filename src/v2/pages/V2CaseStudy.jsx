@@ -184,7 +184,7 @@ const V2CaseStudy = () => {
                         </button>
                     </section>
 
-                    <button className='v2-btn-primary v2-btn-h-56' onClick={() => history.push('/practica')}>
+                    <button className='v2-btn-filled v2-btn-h-56' onClick={() => history.push('/practica')}>
                         Siguiente Caso
                     </button>
                 </div>

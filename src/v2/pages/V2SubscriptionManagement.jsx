@@ -6,6 +6,7 @@ import useFeatureFlags from '../hooks/useFeatureFlags';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
 import useModalFocusTrap from '../hooks/useModalFocusTrap';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const PLAN_NAMES = {
@@ -277,16 +278,12 @@ const V2SubscriptionManagement = () => {
             )}
 
             {error && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium v2-mb-16">{error}</p>
-                    <button
-                        type="button"
-                        className="v2-btn-primary"
-                        onClick={fetchSubscription}
-                    >
-                        Reintentar
-                    </button>
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={error}
+                    onRetry={fetchSubscription}
+                    className="v2-mb-24"
+                />
             )}
 
             {!loading && !error && !subscription && (
@@ -295,7 +292,7 @@ const V2SubscriptionManagement = () => {
                     <p className='v2-body-medium v2-opacity-70 v2-mb-20'>
                         Contrata el plan Premium para desbloquear simulacros, bancos de preguntas y análisis detallado.
                     </p>
-                    <button className='v2-btn-primary' onClick={() => history.push('/checkout')}>
+                    <button className='v2-btn-filled' onClick={() => history.push('/checkout')}>
                         Ir al checkout
                     </button>
                 </section>
@@ -425,9 +422,11 @@ const V2SubscriptionManagement = () => {
                             Tu acceso premium terminará al final del periodo actual. No se te cobrará de nuevo.
                         </p>
                         {cancelError && (
-                            <div className="v2-card v2-bg-error-container v2-mb-16" style={{ padding: '12px 16px' }} role="alert">
-                                <p className="v2-body-medium v2-m-0">{cancelError}</p>
-                            </div>
+                            <V2AlertBanner
+                                variant="error"
+                                message={cancelError}
+                                className="v2-mb-16"
+                            />
                         )}
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
                             <button
