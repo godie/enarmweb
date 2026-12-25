@@ -3,6 +3,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
 import { getErrorMessage } from '../utils/errorMessages';
 import { renderArticleContent } from '../utils/renderArticleContent';
+import V2Button from '../components/V2Button';
 import '../styles/v2-theme.css';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -461,13 +462,12 @@ const V2KnowledgeBase = () => {
                                 error_outline
                             </i>
                             <p className='v2-body-large v2-mt-16 v2-mb-16'>{articleError}</p>
-                            <button
-                                type="button"
-                                className='v2-btn-primary'
+                            <V2Button
+                                variant='filled'
                                 onClick={() => fetchArticle(selectedArticleId)}
                             >
                                 Reintentar
-                            </button>
+                            </V2Button>
                         </div>
                     )}
 

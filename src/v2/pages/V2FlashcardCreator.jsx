@@ -6,6 +6,8 @@ import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpeci
 import { goBackOrFallback } from '../utils/navigation';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2Button from '../components/V2Button';
+import V2FieldInput from '../components/V2FieldInput';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import '../styles/v2-theme.css';
 
@@ -57,10 +59,10 @@ const SuccessState = ({ specialtyName, onCreateAnother, onGoToHub, onGoToStudy }
           Ver en {specialtyName}
         </button>
       )}
-      <button type='button' className='v2-btn-primary' onClick={onGoToStudy}>
+      <V2Button variant='filled' onClick={onGoToStudy}>
         <i className='material-icons' aria-hidden='true'>school</i>
         Estudiar ahora
-      </button>
+      </V2Button>
     </div>
   </div>
 );
@@ -439,9 +441,8 @@ const V2FlashcardCreator = () => {
                     onChange={(e) => setAiPrompt(e.target.value)}
                     disabled={generatingDraft}
                   />
-                  <button
-                    type='button'
-                    className='v2-btn-primary'
+                  <V2Button
+                    variant='filled'
                     onClick={handleAIDraftGenerate}
                     disabled={generatingDraft || !hasVisibleSpecialty || !aiPrompt.trim()}
                   >
@@ -456,7 +457,7 @@ const V2FlashcardCreator = () => {
                         Generar borrador
                       </>
                     )}
-                  </button>
+                  </V2Button>
                 </div>
                 {!hasVisibleSpecialty && (
                   <p className='v2-ai-hint'>
@@ -552,9 +553,9 @@ const V2FlashcardCreator = () => {
                 >
                   Cancelar
                 </button>
-                <button
+                <V2Button
                   type='submit'
-                  className='v2-btn-primary'
+                  variant='filled'
                   disabled={!isFormValid || saving}
                 >
                   {saving ? (
@@ -568,7 +569,7 @@ const V2FlashcardCreator = () => {
                       Guardar Flashcard
                     </>
                   )}
-                </button>
+                </V2Button>
               </div>
             </form>
           </div>
@@ -580,13 +581,12 @@ const V2FlashcardCreator = () => {
                 title='Generación con IA en construcción'
                 description='El generador con inteligencia artificial todavía no está disponible. Mientras tanto puedes crear tus flashcards manualmente.'
               >
-                <button
-                  type='button'
-                  className='v2-btn-primary'
+                <V2Button
+                  variant='filled'
                   onClick={() => handleModeChange('manual')}
                 >
                   Crear flashcard manualmente
-                </button>
+                </V2Button>
               </V2UnderConstruction>
             ) : (
               <>
@@ -606,40 +606,40 @@ const V2FlashcardCreator = () => {
                     />
                   )}
 
-                  <div className='v2-form-group'>
-                    <label htmlFor='ai-batch-topic' className='v2-label-large'>
-                      <i className='material-icons' aria-hidden='true'>topic</i>
-                      Tema o Concepto Médico
-                    </label>
-                    <input
-                      id='ai-batch-topic'
-                      type='text'
-                      className='v2-input'
-                      placeholder='Ej: Diabetes Mellitus Tipo 2, manejo de IAMCEST...'
-                      value={batchTopic}
-                      onChange={(e) => setBatchTopic(e.target.value)}
-                      disabled={batchGenerating}
-                      required
-                    />
-                  </div>
+                  <V2FieldInput
+                    id='ai-batch-topic'
+                    className='v2-form-group'
+                    label={(
+                      <>
+                        <i className='material-icons' aria-hidden='true'>topic</i>
+                        Tema o Concepto Médico
+                      </>
+                    )}
+                    type='text'
+                    placeholder='Ej: Diabetes Mellitus Tipo 2, manejo de IAMCEST...'
+                    value={batchTopic}
+                    onChange={(e) => setBatchTopic(e.target.value)}
+                    disabled={batchGenerating}
+                    required
+                  />
 
-                  <div className='v2-form-group'>
-                    <label htmlFor='ai-batch-count' className='v2-label-large'>
-                      <i className='material-icons' aria-hidden='true'>format_list_numbered</i>
-                      Número de flashcards (1 a 20)
-                    </label>
-                    <input
-                      id='ai-batch-count'
-                      type='number'
-                      className='v2-input'
-                      min='1'
-                      max='20'
-                      value={batchCount}
-                      onChange={(e) => setBatchCount(e.target.value)}
-                      disabled={batchGenerating}
-                      required
-                    />
-                  </div>
+                  <V2FieldInput
+                    id='ai-batch-count'
+                    className='v2-form-group'
+                    label={(
+                      <>
+                        <i className='material-icons' aria-hidden='true'>format_list_numbered</i>
+                        Número de flashcards (1 a 20)
+                      </>
+                    )}
+                    type='number'
+                    min='1'
+                    max='20'
+                    value={batchCount}
+                    onChange={(e) => setBatchCount(e.target.value)}
+                    disabled={batchGenerating}
+                    required
+                  />
 
                   {!hasVisibleSpecialty && (
                     <p className='v2-ai-hint v2-mb-16'>
@@ -656,9 +656,9 @@ const V2FlashcardCreator = () => {
                     >
                       Cancelar
                     </button>
-                    <button
+                    <V2Button
                       type='submit'
-                      className='v2-btn-primary'
+                      variant='filled'
                       disabled={batchGenerating || !isBatchValid}
                     >
                       {batchGenerating ? (
@@ -672,7 +672,7 @@ const V2FlashcardCreator = () => {
                           Generar flashcards
                         </>
                       )}
-                    </button>
+                    </V2Button>
                   </div>
                 </form>
 
@@ -709,14 +709,13 @@ const V2FlashcardCreator = () => {
                     </div>
 
                     <div className='v2-flex v2-flex-wrap v2-gap-12'>
-                      <button
-                        type='button'
-                        className='v2-btn-primary'
+                      <V2Button
+                        variant='filled'
                         onClick={handleGoToHub}
                       >
                         <i className='material-icons' aria-hidden='true'>style</i>
                         {selectedSpecialty ? `Ver en ${selectedSpecialty.name}` : 'Ver en Flashcards'}
-                      </button>
+                      </V2Button>
                       <button
                         type='button'
                         className='v2-btn-tonal'

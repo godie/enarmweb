@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import LeaderboardService from '../../services/LeaderboardService';
+import V2Button from '../components/V2Button';
+import V2MedalBadge from '../components/V2MedalBadge';
 import '../styles/v2-theme.css';
 
 const PlayerAvatar = ({ player, size = 48 }) => {
@@ -92,10 +94,10 @@ const V2NationalLeaderboard = () => {
           </div>
           <h2 className='v2-title-large'>No se pudo cargar el ranking</h2>
           <p className='v2-body-large v2-opacity-70'>{error}</p>
-          <button className='v2-btn-filled' onClick={loadLeaderboard}>
+          <V2Button variant='filled' onClick={loadLeaderboard}>
             <i className='material-icons' aria-hidden='true'>refresh</i>
             Reintentar
-          </button>
+          </V2Button>
         </div>
       )}
 
@@ -129,17 +131,9 @@ const V2NationalLeaderboard = () => {
             };
             const rowContent = (
               <>
-                <div style={{ width: '40px' }} className='v2-flex v2-flex-justify-center'>
+                <div style={{ width: '44px' }} className='v2-flex v2-flex-justify-center'>
                   {player.rank <= 3 ? (
-                    <i
-                      className='material-icons'
-                      aria-hidden='true'
-                      style={{
-                        color: player.rank === 1 ? '#ffd700' : player.rank === 2 ? '#c0c0c0' : '#cd7f32',
-                      }}
-                    >
-                      emoji_events
-                    </i>
+                    <V2MedalBadge rank={player.rank} />
                   ) : (
                     <span className='v2-label-large'>{player.rank}</span>
                   )}

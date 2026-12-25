@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import AchievementService from '../../services/AchievementService';
 import { retryOnce } from '../utils/retryOnce';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 // Sin get-by-id en el service: se busca en el listado (igual que V1).
@@ -84,14 +85,12 @@ const V2AdminLogroForm = () => {
             </header>
 
             {error && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium">{error}</p>
-                    {isEdit && loadFailed && (
-                        <button type="button" className="v2-btn-tonal v2-btn-sm v2-mt-12" onClick={loadExisting}>
-                            Reintentar
-                        </button>
-                    )}
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={error}
+                    onRetry={isEdit && loadFailed ? loadExisting : undefined}
+                    className="v2-mb-24"
+                />
             )}
 
             {loading ? (

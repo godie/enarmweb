@@ -3,6 +3,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import CouponService from '../../services/CouponService';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2Button from '../components/V2Button';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
@@ -318,9 +319,9 @@ const V2Checkout = () => {
                     description='El pago en línea todavía no está disponible. Te avisaremos cuando la suscripción Premium esté disponible.'
                 >
                     <div className='v2-flex-col v2-gap-12 v2-mx-auto' style={{ maxWidth: '360px' }}>
-                        <button type='button' className='v2-btn-primary v2-btn-h-56 v2-btn-full' disabled>
+                        <V2Button variant='filled' className='v2-btn-h-56 v2-btn-full' disabled>
                             Continuar con Stripe
-                        </button>
+                        </V2Button>
                         <button type='button' className='v2-btn-tonal v2-btn-full' onClick={() => history.push('/dashboard')}>
                             Volver al inicio
                         </button>
@@ -356,9 +357,7 @@ const V2Checkout = () => {
             )}
 
             {error && (
-                <div className='v2-card v2-bg-error-container v2-mb-24' role='alert'>
-                    {error}
-                </div>
+                <V2AlertBanner variant='error' message={error} className='v2-mb-24' />
             )}
 
             {notAvailable && (
@@ -477,14 +476,14 @@ const V2Checkout = () => {
                             <hr className='v2-checkout-divider' />
 
                             <div className='v2-flex-col v2-gap-12'>
-                                <button
-                                    type='button'
-                                    className='v2-btn-primary v2-btn-h-56 v2-btn-full'
+                                <V2Button
+                                    variant='filled'
+                                    className='v2-btn-h-56 v2-btn-full'
                                     onClick={handlePayment}
                                     disabled={loading || couponPending}
                                 >
                                     {loading ? <V2Spinner /> : 'Continuar con Stripe'}
-                                </button>
+                                </V2Button>
                                 <p className='v2-body-small v2-text-center v2-text-secondary v2-m-0 v2-flex-center v2-gap-8'>
                                     <i className='material-icons' style={{ fontSize: '16px' }} aria-hidden='true'>lock</i>
                                     <span>Transacción cifrada y segura</span>

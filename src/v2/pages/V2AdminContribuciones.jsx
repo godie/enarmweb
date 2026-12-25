@@ -5,6 +5,7 @@ import CaseModerationService from '../../services/CaseModerationService';
 import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminDialog from '../components/V2AdminDialog';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const formatDate = (value) => {
@@ -205,18 +206,20 @@ const V2AdminContribuciones = () => {
             </header>
 
             {error && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium">{error}</p>
-                    <button type="button" className="v2-btn-tonal v2-btn-sm v2-mt-12" onClick={loadPending}>
-                        Reintentar
-                    </button>
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={error}
+                    onRetry={loadPending}
+                    className="v2-mb-24"
+                />
             )}
 
             {categoriesError && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium v2-m-0">{categoriesError}</p>
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={categoriesError}
+                    className="v2-mb-24"
+                />
             )}
 
             {cases.length === 0 ? (
@@ -292,9 +295,7 @@ const V2AdminContribuciones = () => {
                         Explica el motivo de rechazo para &quot;{rejectTarget.name}&quot;.
                     </p>
                     {rejectError && (
-                        <div className="v2-card v2-bg-error-container v2-mb-16" role="alert">
-                            <p className="v2-body-medium v2-m-0">{rejectError}</p>
-                        </div>
+                        <V2AlertBanner variant="error" message={rejectError} className="v2-mb-16" />
                     )}
                     <form noValidate onSubmit={(event) => { event.preventDefault(); handleConfirmReject(); }}>
                         <div className="v2-form-group">
@@ -331,9 +332,7 @@ const V2AdminContribuciones = () => {
                     {previewLoading ? (
                         <p className="v2-body-medium v2-opacity-70" role="status">Cargando caso completo…</p>
                     ) : previewError ? (
-                        <div className="v2-card v2-bg-error-container" role="alert">
-                            <p className="v2-body-medium v2-m-0">{previewError}</p>
-                        </div>
+                        <V2AlertBanner variant="error" message={previewError} />
                     ) : (
                         <>
                             <p className="v2-label-medium v2-opacity-70 v2-mb-12">

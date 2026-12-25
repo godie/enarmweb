@@ -4,6 +4,7 @@ import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const V2AdminPreguntas = () => {
@@ -192,12 +193,12 @@ const V2AdminPreguntas = () => {
             </header>
 
             {error && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium">{error}</p>
-                    <button className="v2-btn-tonal v2-mt-12" onClick={() => loadPreguntas()}>
-                        Reintentar
-                    </button>
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={error}
+                    onRetry={() => loadPreguntas()}
+                    className="v2-mb-24"
+                />
             )}
 
             <V2AdminToolbar

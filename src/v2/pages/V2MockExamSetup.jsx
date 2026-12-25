@@ -4,6 +4,7 @@ import ExamService from '../../services/ExamService';
 import UserExamService from '../../services/UserExamService';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import { getErrorMessage } from '../utils/errorMessages';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const getExamQuestionCount = (exam) => {
@@ -349,9 +350,7 @@ const V2MockExamSetup = () => {
                   )}
                 </div>
                 {startError && (
-                  <div className='v2-card-tonal v2-bg-error-container v2-mt-16' role='alert'>
-                    <p className='v2-body-medium'>{startError}</p>
-                  </div>
+                  <V2AlertBanner variant='error' message={startError} className='v2-mt-16' />
                 )}
                 <button
                   type='button'

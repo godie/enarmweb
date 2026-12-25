@@ -3,6 +3,7 @@ import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2MedalBadge from '../components/V2MedalBadge';
 import '../styles/v2-theme.css';
 
 const V2PlayerDashboard = () => {
@@ -305,13 +306,7 @@ const V2PlayerDashboard = () => {
                   key={ach.id}
                   className='v2-card-tonal v2-flex-align-center v2-gap-12'
                 >
-                  <i
-                    className='material-icons'
-                    style={{ color: '#ffd700' }}
-                    aria-hidden='true'
-                  >
-                    emoji_events
-                  </i>
+                  <V2MedalBadge tier='gold' showRank={false} size='sm' decorative />
                   <span className='v2-label-large'>{ach.name}</span>
                 </div>
               ))}

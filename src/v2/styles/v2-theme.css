@@ -78,6 +78,14 @@
   --v2-error-banner-bg: #fef2f2;
   --v2-error-banner-border: #fecaca;
   --v2-error-banner-text: #b91c1c;
+
+  /* Semantic Medal Tokens (WCAG AA >= 4.5:1 on badge surface) */
+  --v2-medal-gold-bg: #fef0c7;
+  --v2-medal-gold-fg: #7a4b00;
+  --v2-medal-silver-bg: #e3e9e7;
+  --v2-medal-silver-fg: #33403c;
+  --v2-medal-bronze-bg: #fce4d6;
+  --v2-medal-bronze-fg: #7c3515;
 }
 
 :root[theme='dark'] {
@@ -139,6 +147,14 @@
   --v2-error-banner-bg: #3b1214;
   --v2-error-banner-border: #7f1d1d;
   --v2-error-banner-text: #ffdad6;
+
+  /* Semantic Medal Tokens (WCAG AA >= 4.5:1 on dark badge surface) */
+  --v2-medal-gold-bg: #4a3500;
+  --v2-medal-gold-fg: #fde08d;
+  --v2-medal-silver-bg: #36413e;
+  --v2-medal-silver-fg: #e2ebe8;
+  --v2-medal-bronze-bg: #4d2614;
+  --v2-medal-bronze-fg: #f8c6a8;
 }
 
 /* Global resets for V2 */
@@ -1143,38 +1159,6 @@ button:focus-visible,
   cursor: not-allowed;
 }
 
-/* ── Primary (Same as filled — alias) ── */
-.v2-btn-primary {
-  background-color: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
-  padding: 12px 24px;
-  border-radius: var(--md-sys-shape-corner-full);
-  font-weight: 600;
-  font-family: inherit;
-  border: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  text-decoration: none;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
-  outline: none;
-}
-.v2-btn-primary:hover:not(:disabled) {
-  box-shadow: var(--v2-shadow-2);
-  filter: brightness(1.08);
-}
-.v2-btn-primary:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.v2-btn-primary:disabled {
-  background-color: var(--md-sys-color-surface-variant);
-  color: var(--md-sys-color-on-surface-variant);
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
-  opacity: 1;
-  cursor: not-allowed;
-}
-
 /* ── Destructive (Danger / Delete / Logout / Cancel Subscription) ── */
 .v2-btn-destructive {
   background-color: transparent;
@@ -1406,10 +1390,82 @@ button:focus-visible,
   font-size: 16px;
   font-family: 'Lexend', sans-serif;
   outline: none;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 .v2-input:focus {
   border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent);
+}
+.v2-input--error {
+  border-color: var(--md-sys-color-error);
+}
+.v2-input--error:focus {
+  border-color: var(--md-sys-color-error);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-error) 20%, transparent);
+}
+.v2-field-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.v2-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.v2-field-label--error {
+  color: var(--md-sys-color-error);
+}
+.v2-field-helper {
+  margin: 0 0 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+/* ── Medal Badges (WCAG AA >= 4.5:1) ── */
+.v2-medal-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: var(--md-sys-shape-corner-full);
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
+}
+.v2-medal-badge--md {
+  width: 44px;
+  height: 44px;
+  font-size: 13px;
+}
+.v2-medal-badge--md .v2-medal-badge-icon {
+  font-size: 18px;
+}
+.v2-medal-badge--sm {
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+}
+.v2-medal-badge--sm .v2-medal-badge-icon {
+  font-size: 18px;
+}
+.v2-medal-badge--gold {
+  background-color: var(--v2-medal-gold-bg);
+  color: var(--v2-medal-gold-fg);
+}
+.v2-medal-badge--silver {
+  background-color: var(--v2-medal-silver-bg);
+  color: var(--v2-medal-silver-fg);
+}
+.v2-medal-badge--bronze {
+  background-color: var(--v2-medal-bronze-bg);
+  color: var(--v2-medal-bronze-fg);
 }
 .v2-select {
   appearance: none;
@@ -3774,7 +3830,6 @@ button:focus-visible,
 .v2-admin-shell .v2-btn-filled,
 .v2-admin-shell .v2-btn-tonal,
 .v2-admin-shell .v2-btn-outlined,
-.v2-admin-shell .v2-btn-primary,
 .v2-admin-shell .v2-btn-icon,
 .v2-admin-shell .v2-btn-base {
   border-radius: var(--v2-btn-radius);
@@ -5444,11 +5499,6 @@ button:focus-visible,
   justify-content: flex-end;
   gap: 12px;
   margin-top: 8px;
-}
-
-.v2-btn-danger {
-  background-color: var(--md-sys-color-error);
-  color: var(--md-sys-color-on-error);
 }
 
 @media (max-width: 600px) {

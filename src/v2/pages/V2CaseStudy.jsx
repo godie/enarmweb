@@ -2,6 +2,7 @@ import { useReducer, useEffect, useCallback } from 'react';
 import { useParams, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import V2Spinner from '../components/V2Spinner';
+import V2Button from '../components/V2Button';
 import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
@@ -184,9 +185,9 @@ const V2CaseStudy = () => {
                         </button>
                     </section>
 
-                    <button className='v2-btn-primary v2-btn-h-56' onClick={() => history.push('/practica')}>
+                    <V2Button variant='filled' className='v2-btn-h-56' onClick={() => history.push('/practica')}>
                         Siguiente Caso
-                    </button>
+                    </V2Button>
                 </div>
             </div>
         </div>

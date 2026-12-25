@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import useModalFocusTrap from '../hooks/useModalFocusTrap';
+import V2AlertBanner from './V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const V2AdminPasswordDialog = ({
@@ -42,9 +43,7 @@ const V2AdminPasswordDialog = ({
                 <h2 id="v2-admin-password-dialog-title" className="v2-title-large v2-mb-8">{title}</h2>
                 <p className="v2-body-medium v2-opacity-70 v2-mb-16">{message}</p>
                 {error && (
-                    <div className="v2-card v2-bg-error-container v2-mb-16" role="alert">
-                        <p className="v2-body-medium v2-m-0">{error}</p>
-                    </div>
+                    <V2AlertBanner variant="error" message={error} className="v2-mb-16" />
                 )}
                 <form onSubmit={(event) => { event.preventDefault(); onConfirm?.(); }}>
                     <div className="v2-form-group">

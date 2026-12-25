@@ -6,6 +6,7 @@ import {
   subscribeSnackbar,
 } from '../../services/feedbackBus';
 import useModalFocusTrap from '../hooks/useModalFocusTrap';
+import V2Button from './V2Button';
 
 const FeedbackContext = createContext({
   showSnackbar: emitSnackbar,
@@ -150,21 +151,19 @@ export const V2FeedbackProvider = ({ children }) => {
               </p>
             )}
             <div className='v2-confirm-dialog-actions'>
-              <button
+              <V2Button
                 ref={cancelBtnRef}
-                type='button'
-                className='v2-btn-tonal'
+                variant='tonal'
                 onClick={() => resolveDialog(false)}
               >
                 {dialog.cancelText}
-              </button>
-              <button
-                type='button'
-                className={dialog.destructive ? 'v2-btn-filled v2-btn-danger' : 'v2-btn-filled'}
+              </V2Button>
+              <V2Button
+                variant={dialog.destructive ? 'destructive-filled' : 'filled'}
                 onClick={() => resolveDialog(true)}
               >
                 {dialog.confirmText}
-              </button>
+              </V2Button>
             </div>
           </div>
         </div>

@@ -5,6 +5,7 @@ import { confirmDialog } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
 import V2Spinner from '../components/V2Spinner';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const PROVIDERS = [
@@ -458,28 +459,16 @@ const V2AdminAISettings = () => {
               {testing ? 'Probando…' : 'Probar conexión'}
             </button>
             {testResult && (
-              <div
-                className={testResult.ok
-                  ? 'v2-card-tonal v2-flex v2-flex-align-center v2-gap-8'
-                  : 'v2-card v2-bg-error-container v2-flex v2-flex-align-center v2-gap-8'}
-                role={testResult.ok ? 'status' : 'alert'}
-                style={{ padding: '12px 16px', flex: '1 1 260px' }}
-              >
-                <i className='material-icons' aria-hidden='true'>
-                  {testResult.ok ? 'check_circle' : 'error_outline'}
-                </i>
-                <span className='v2-body-medium v2-m-0'>{testResult.message}</span>
-              </div>
+              <V2AlertBanner
+                variant={testResult.ok ? 'success' : 'error'}
+                message={testResult.message}
+                className='v2-flex-1'
+              />
             )}
           </div>
 
           {formError && (
-            <div className='v2-card v2-bg-error-container v2-mt-16' role='alert' style={{ padding: '16px' }}>
-              <div className='v2-flex v2-flex-align-center v2-gap-8'>
-                <i className='material-icons' aria-hidden='true'>error_outline</i>
-                <span className='v2-body-medium v2-m-0'>{formError}</span>
-              </div>
-            </div>
+            <V2AlertBanner variant='error' message={formError} className='v2-mt-16' />
           )}
           {notice && (
             <p className='v2-body-medium v2-text-primary v2-mt-16 v2-mb-0' role='status'>{notice}</p>
