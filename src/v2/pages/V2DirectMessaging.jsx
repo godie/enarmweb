@@ -3,7 +3,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import MessageService from '../../services/MessageService';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
-import useModalFocusTrap from '../hooks/useModalFocusTrap';
+import V2OverlayShell from '../components/V2OverlayShell';
 import { getRateLimitMessage } from '../utils/errorMessages';
 import '../styles/v2-theme.css';
 
@@ -305,36 +305,14 @@ const MessageBubble = ({ message, isOwnMessage, onRetry, onDismiss }) => {
   );
 };
 
-const NOOP_FOCUS_TARGET = { focus() {} };
-
 // Search panel for finding users
-const UserSearchPanel = ({ onClose, onSelectUser, returnFocusRef }) => {
-  const panelRef = useRef(null);
+const UserSearchPanel = ({ onClose, onSelectUser, returnFocusRef, shouldRestoreFocus }) => {
   const searchInputRef = useRef(null);
-  const effectiveReturnFocusRef = useRef(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
-
-  useEffect(() => {
-    effectiveReturnFocusRef.current = returnFocusRef?.current || null;
-  }, [returnFocusRef]);
-
-  useModalFocusTrap({
-    isOpen: true,
-    containerRef: panelRef,
-    initialFocusRef: searchInputRef,
-    returnFocusRef: effectiveReturnFocusRef,
-    onEscape: onClose,
-    lockScroll: false,
-  });
-
-  const handleSelectResult = (user) => {
-    effectiveReturnFocusRef.current = NOOP_FOCUS_TARGET;
-    onSelectUser(user);
-  };
 
   // Debounced search against GET /v2/users/search
   useEffect(() => {
@@ -373,13 +351,15 @@ const UserSearchPanel = ({ onClose, onSelectUser, returnFocusRef }) => {
   }, [query, retryCount]);
 
   return (
-    <div
-      ref={panelRef}
+    <V2OverlayShell
+      isOpen
+      onClose={onClose}
+      mode='inline'
+      ariaLabelledBy='v2-messaging-search-title'
       className='v2-messaging-search-panel'
-      role='dialog'
-      aria-modal='true'
-      aria-labelledby='v2-messaging-search-title'
-      tabIndex={-1}
+      initialFocusRef={searchInputRef}
+      returnFocusRef={returnFocusRef}
+      shouldRestoreFocus={shouldRestoreFocus}
     >
       <div className='v2-messaging-search-header'>
         <h3 id='v2-messaging-search-title' className='v2-title-large v2-m-0'>Nueva conversación</h3>
@@ -430,7 +410,7 @@ const UserSearchPanel = ({ onClose, onSelectUser, returnFocusRef }) => {
               key={user.id}
               type='button'
               className='v2-messaging-search-result-item'
-              onClick={() => handleSelectResult(user)}
+              onClick={() => onSelectUser(user)}
             >
               <div className='v2-messaging-avatar v2-messaging-avatar-sm'>
                 <i className='material-icons'>{user.avatar || 'person'}</i>
@@ -447,7 +427,7 @@ const UserSearchPanel = ({ onClose, onSelectUser, returnFocusRef }) => {
           );
         })}
       </div>
-    </div>
+    </V2OverlayShell>
   );
 };
 
@@ -459,6 +439,7 @@ const V2DirectMessaging = () => {
   const pollRef = useRef(null);
   const inputRef = useRef(null);
   const newChatButtonRef = useRef(null);
+  const selectingUserRef = useRef(false);
   const consecutivePollFailuresRef = useRef(0);
   const selectedParticipantIdRef = useRef(null);
   const messagesRequestIdRef = useRef(0);
@@ -744,6 +725,17 @@ const V2DirectMessaging = () => {
     setShowSearch(false);
   }, [conversations, handleSelectConversation]);
 
+  const handleOpenSearch = useCallback(() => {
+    selectingUserRef.current = false;
+    setShowSearch(true);
+  }, []);
+
+  const handleSelectUserFromSearch = useCallback((user) => {
+    selectingUserRef.current = true;
+    handleStartConversation(user);
+    inputRef.current?.focus();
+  }, [handleStartConversation]);
+
   // Pre-select existing thread or open draft conversation from ?userId= query parameter
   const queryTargetUserId = useMemo(() => {
     const params = new URLSearchParams(location.search);
@@ -852,7 +844,7 @@ const V2DirectMessaging = () => {
             ref={newChatButtonRef}
             type='button'
             className='v2-btn-tonal v2-messaging-new-chat-btn'
-            onClick={() => setShowSearch(true)}
+            onClick={handleOpenSearch}
             aria-label='Nueva conversación'
           >
             <i className='material-icons'>edit</i>
@@ -882,8 +874,9 @@ const V2DirectMessaging = () => {
         {showSearch && (
           <UserSearchPanel
             onClose={() => setShowSearch(false)}
-            onSelectUser={handleStartConversation}
+            onSelectUser={handleSelectUserFromSearch}
             returnFocusRef={newChatButtonRef}
+            shouldRestoreFocus={() => !selectingUserRef.current}
           />
         )}
       </div>

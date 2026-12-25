@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import V2ErrorBoundary from '../components/V2ErrorBoundary';
+import V2OverlayShell from '../components/V2OverlayShell';
 import V2PixcompBadge from '../components/V2PixcompBadge';
-import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import '../styles/v2-theme.css';
 
 const matchesPrefix = (pathname, prefixes) => prefixes.some(
@@ -97,7 +97,6 @@ const V2AdminApp = ({ children }) => {
   }
   const menuOpen = menuState.open && menuState.key === locationKey;
   const menuButtonRef = useRef(null);
-  const sidebarRef = useRef(null);
   const closeButtonRef = useRef(null);
 
   useEffect(() => {
@@ -108,84 +107,83 @@ const V2AdminApp = ({ children }) => {
   const openMenu = () => setMenuState({ open: true, key: locationKey });
   const closeMenu = () => setMenuState({ open: false, key: locationKey });
 
-  useModalFocusTrap({
-    isOpen: menuOpen,
-    containerRef: sidebarRef,
-    initialFocusRef: closeButtonRef,
-    returnFocusRef: menuButtonRef,
-    onEscape: closeMenu,
-    lockScroll: true,
-  });
+  const renderSidebarContent = (closeRef) => (
+    <>
+      <div className='v2-admin-sidebar-header'>
+        <div className='v2-admin-brand-icon' aria-hidden='true'>
+          <i className='material-icons'>admin_panel_settings</i>
+        </div>
+        <div>
+          <div className='v2-label-large'>ENARM</div>
+          <div className='v2-label-small v2-opacity-70'>Administración</div>
+        </div>
+        <button
+          ref={closeRef}
+          type='button'
+          className='v2-btn-icon v2-admin-close-btn'
+          onClick={closeMenu}
+          aria-label='Cerrar menú de administración'
+        >
+          <i className='material-icons' aria-hidden='true'>close</i>
+        </button>
+      </div>
+
+      <nav className='v2-admin-nav' aria-label='Secciones de administración'>
+        {ADMIN_SECTIONS.map((section) => (
+          <NavLink
+            key={section.to}
+            to={section.to}
+            className='v2-admin-nav-item'
+            activeClassName='active'
+            isActive={() => section.isActive(location.pathname)}
+            aria-current={section.isActive(location.pathname) ? 'page' : undefined}
+            onClick={closeMenu}
+          >
+            <i className='material-icons' aria-hidden='true'>{section.icon}</i>
+            <span className='v2-label-large'>{section.label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
+      <div className='v2-admin-sidebar-footer'>
+        <Link
+          to='/dashboard'
+          className='v2-admin-back-link'
+          onClick={closeMenu}
+        >
+          <i className='material-icons' aria-hidden='true'>arrow_back</i>
+          <span className='v2-label-large'>Volver a la app</span>
+        </Link>
+        <div className='v2-admin-sidebar-badge'>
+          <V2PixcompBadge />
+        </div>
+      </div>
+    </>
+  );
 
   return (
     <div className='v2-app-container v2-admin-shell'>
       <aside
-        id='v2-admin-sidebar'
-        ref={sidebarRef}
-        className={`v2-admin-sidebar ${menuOpen ? 'open' : ''}`}
-        role={menuOpen ? 'dialog' : undefined}
-        aria-modal={menuOpen ? 'true' : undefined}
+        id={menuOpen ? undefined : 'v2-admin-sidebar'}
+        className='v2-admin-sidebar'
         aria-label='Menú de administración'
-        tabIndex={menuOpen ? -1 : undefined}
       >
-        <div className='v2-admin-sidebar-header'>
-          <div className='v2-admin-brand-icon' aria-hidden='true'>
-            <i className='material-icons'>admin_panel_settings</i>
-          </div>
-          <div>
-            <div className='v2-label-large'>ENARM</div>
-            <div className='v2-label-small v2-opacity-70'>Administración</div>
-          </div>
-          <button
-            ref={closeButtonRef}
-            type='button'
-            className='v2-btn-icon v2-admin-close-btn'
-            onClick={closeMenu}
-            aria-label='Cerrar menú de administración'
-          >
-            <i className='material-icons' aria-hidden='true'>close</i>
-          </button>
-        </div>
-
-        <nav className='v2-admin-nav' aria-label='Secciones de administración'>
-          {ADMIN_SECTIONS.map((section) => (
-            <NavLink
-              key={section.to}
-              to={section.to}
-              className='v2-admin-nav-item'
-              activeClassName='active'
-              isActive={() => section.isActive(location.pathname)}
-              aria-current={section.isActive(location.pathname) ? 'page' : undefined}
-              onClick={closeMenu}
-            >
-              <i className='material-icons' aria-hidden='true'>{section.icon}</i>
-              <span className='v2-label-large'>{section.label}</span>
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className='v2-admin-sidebar-footer'>
-          <Link
-            to='/dashboard'
-            className='v2-admin-back-link'
-            onClick={closeMenu}
-          >
-            <i className='material-icons' aria-hidden='true'>arrow_back</i>
-            <span className='v2-label-large'>Volver a la app</span>
-          </Link>
-          <div className='v2-admin-sidebar-badge'>
-            <V2PixcompBadge />
-          </div>
-        </div>
+        {renderSidebarContent(null)}
       </aside>
 
-      {menuOpen && (
-        <div
-          className='v2-admin-backdrop'
-          onClick={closeMenu}
-          aria-hidden='true'
-        />
-      )}
+      <V2OverlayShell
+        isOpen={menuOpen}
+        onClose={closeMenu}
+        mode='portal'
+        id='v2-admin-sidebar'
+        ariaLabel='Menú de administración'
+        className='v2-admin-sidebar open'
+        backdropClassName='v2-admin-backdrop'
+        initialFocusRef={closeButtonRef}
+        returnFocusRef={menuButtonRef}
+      >
+        {renderSidebarContent(closeButtonRef)}
+      </V2OverlayShell>
 
       <header className='v2-admin-topbar'>
         <button

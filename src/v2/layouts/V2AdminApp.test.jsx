@@ -1,11 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Router, Route } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import V2AdminApp, { ADMIN_SECTIONS } from './V2AdminApp';
 import V2AdminCasos from '../pages/V2AdminCasos';
 import ExamService from '../../services/ExamService';
 import { assertCleanConsole, CONSOLE_ERROR_PATTERNS } from '../../test/setupTests';
+import { supportsInert } from '../utils/overlayManager';
+
+const isBackgroundIsolated = (el) => (
+  supportsInert() ? Boolean(el.inert) : el.getAttribute('aria-hidden') === 'true'
+);
 
 vi.mock('../../services/ExamService');
 
@@ -92,33 +97,59 @@ describe('V2AdminApp', () => {
     expect(container.querySelector('.v2-admin-nav-item[href="/admin/ia"]').className).toContain('active');
   });
 
-  it('opens and closes the responsive menu with button, backdrop and Escape', () => {
+  it('opens and closes the responsive menu with button, backdrop and Escape while trapping focus and isolating background', () => {
     const { container } = renderLayout('/admin');
-    const sidebar = container.querySelector('.v2-admin-sidebar');
-    expect(sidebar.className).not.toContain('open');
+    const desktopAside = container.querySelector('aside.v2-admin-sidebar');
+    expect(desktopAside).toBeTruthy();
+    expect(desktopAside.className).not.toContain('open');
+    expect(screen.queryByRole('dialog')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
-    expect(sidebar.className).toContain('open');
+    const toggleBtn = screen.getByRole('button', { name: 'Abrir menú de administración' });
+    fireEvent.click(toggleBtn);
+
+    const dialog = screen.getByRole('dialog', { name: 'Menú de administración' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('tabindex', '-1');
+    expect(dialog.className).toContain('v2-admin-sidebar');
+    expect(dialog.className).toContain('open');
     expect(document.body.style.overflow).toBe('hidden');
+    expect(isBackgroundIsolated(container)).toBe(true);
 
-    fireEvent.click(container.querySelector('.v2-admin-backdrop'));
-    expect(sidebar.className).not.toContain('open');
+    // Initial focus moves to the close button and Tab wraps inside the drawer
+    const closeBtn = within(dialog).getByRole('button', { name: 'Cerrar menú de administración' });
+    const links = within(dialog).getAllByRole('link');
+    const lastLink = links[links.length - 1];
+    expect(document.activeElement).toBe(closeBtn);
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(lastLink);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeBtn);
+
+    fireEvent.click(document.querySelector('.v2-admin-backdrop'));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body.style.overflow).toBe('');
+    expect(isBackgroundIsolated(container)).toBe(false);
+    expect(document.activeElement).toBe(toggleBtn);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
-    expect(sidebar.className).toContain('open');
+    fireEvent.click(toggleBtn);
+    expect(screen.getByRole('dialog', { name: 'Menú de administración' })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(sidebar.className).not.toContain('open');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(isBackgroundIsolated(container)).toBe(false);
+    expect(document.activeElement).toBe(toggleBtn);
   });
 
   it('closes the mobile menu after navigating with a sidebar link', () => {
     const { container } = renderLayout('/admin');
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
-    expect(container.querySelector('.v2-admin-sidebar').className).toContain('open');
+    const dialog = screen.getByRole('dialog', { name: 'Menú de administración' });
+    expect(dialog.className).toContain('open');
+    expect(isBackgroundIsolated(container)).toBe(true);
 
-    fireEvent.click(container.querySelector('.v2-admin-nav-item[href="/admin/logros"]'));
-    expect(container.querySelector('.v2-admin-sidebar').className).not.toContain('open');
+    fireEvent.click(dialog.querySelector('.v2-admin-nav-item[href="/admin/logros"]'));
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body.style.overflow).toBe('');
+    expect(isBackgroundIsolated(container)).toBe(false);
   });
 
   it('closes the mobile menu on Back, restores previous overflow and returns focus to the toggle', () => {
@@ -132,17 +163,20 @@ describe('V2AdminApp', () => {
       </Router>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
-    expect(container.querySelector('.v2-admin-sidebar').className).toContain('open');
+    const dialog = screen.getByRole('dialog', { name: 'Menú de administración' });
+    expect(dialog.className).toContain('open');
     expect(document.body.style.overflow).toBe('hidden');
+    expect(isBackgroundIsolated(container)).toBe(true);
 
-    const menuLink = container.querySelector('.v2-admin-nav-item[href="/admin/logros"]');
+    const menuLink = dialog.querySelector('.v2-admin-nav-item[href="/admin/logros"]');
     menuLink.focus();
     expect(document.activeElement).toBe(menuLink);
     act(() => { history.goBack(); });
 
     expect(history.location.pathname).toBe('/admin');
-    expect(container.querySelector('.v2-admin-sidebar').className).not.toContain('open');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body.style.overflow).toBe('scroll');
+    expect(isBackgroundIsolated(container)).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abrir menú de administración' }));
   });
 
@@ -157,12 +191,14 @@ describe('V2AdminApp', () => {
       </Router>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de administración' }));
-    expect(container.querySelector('.v2-admin-sidebar').className).toContain('open');
+    expect(screen.getByRole('dialog', { name: 'Menú de administración' })).toBeInTheDocument();
+    expect(isBackgroundIsolated(container)).toBe(true);
 
     act(() => { history.push('/admin/casos/1?status=published'); });
 
-    expect(container.querySelector('.v2-admin-sidebar').className).not.toContain('open');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body.style.overflow).toBe('auto');
+    expect(isBackgroundIsolated(container)).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abrir menú de administración' }));
   });
 
@@ -217,28 +253,31 @@ describe('V2AdminApp', () => {
 
   it('applies dialog semantics, traps Tab/Shift+Tab, and restores focus only while the mobile sidebar is open', () => {
     const { container } = renderLayout('/admin');
-    const sidebar = container.querySelector('#v2-admin-sidebar');
+    const desktopAside = container.querySelector('aside.v2-admin-sidebar');
     const toggleBtn = screen.getByRole('button', { name: 'Abrir menú de administración' });
 
     // Closed desktop landmark semantics remain untouched
-    expect(sidebar).not.toHaveAttribute('role');
-    expect(sidebar).not.toHaveAttribute('aria-modal');
-    expect(sidebar).not.toHaveAttribute('tabindex');
+    expect(desktopAside).toHaveAttribute('id', 'v2-admin-sidebar');
+    expect(desktopAside).not.toHaveAttribute('role');
+    expect(desktopAside).not.toHaveAttribute('aria-modal');
+    expect(desktopAside).not.toHaveAttribute('tabindex');
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    // Opening applies dialog semantics, focuses close button, and traps focus
+    // Opening mounts a portaled dialog, focuses close button, and traps focus without mutating desktop landmark
     fireEvent.click(toggleBtn);
     const dialog = screen.getByRole('dialog', { name: 'Menú de administración' });
-    expect(dialog).toBe(sidebar);
+    expect(dialog).toHaveAttribute('id', 'v2-admin-sidebar');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveAttribute('tabindex', '-1');
+    expect(desktopAside).not.toHaveAttribute('id');
+    expect(desktopAside).not.toHaveAttribute('role');
 
-    const closeBtn = screen.getByRole('button', { name: 'Cerrar menú de administración' });
-    const sidebarFocusables = Array.from(sidebar.querySelectorAll('a[href], button:not([disabled])'));
-    const lastFocusable = sidebarFocusables[sidebarFocusables.length - 1];
+    const closeBtn = within(dialog).getByRole('button', { name: 'Cerrar menú de administración' });
+    const dialogFocusables = Array.from(dialog.querySelectorAll('a[href], button:not([disabled])'));
+    const lastFocusable = dialogFocusables[dialogFocusables.length - 1];
     expect(document.activeElement).toBe(closeBtn);
 
-    // Shift+Tab from first wraps to last focusable inside sidebar
+    // Shift+Tab from first wraps to last focusable inside dialog
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(lastFocusable);
 
@@ -246,11 +285,12 @@ describe('V2AdminApp', () => {
     fireEvent.keyDown(window, { key: 'Tab' });
     expect(document.activeElement).toBe(closeBtn);
 
-    // Escape closes sidebar, clears dialog semantics, and restores focus to menu toggle
+    // Escape closes mobile dialog, restores desktop sidebar id, and restores focus to menu toggle
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(sidebar).not.toHaveAttribute('role');
-    expect(sidebar).not.toHaveAttribute('aria-modal');
+    expect(desktopAside).toHaveAttribute('id', 'v2-admin-sidebar');
+    expect(desktopAside).not.toHaveAttribute('role');
+    expect(desktopAside).not.toHaveAttribute('aria-modal');
     expect(document.activeElement).toBe(toggleBtn);
   });
 });
