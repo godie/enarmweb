@@ -404,4 +404,42 @@ describe('V2Navi', () => {
     expect(within(cuenta).queryByRole('link', { name: 'Cupones' })).toBeNull();
     expect(within(cuenta).getAllByText('Próximamente')).toHaveLength(2);
   });
+
+  it('traps Tab focus inside V2NavDrawer and isolates background content while open', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+
+    const { container, unmount } = render(
+      <MemoryRouter>
+        <V2Navi />
+      </MemoryRouter>
+    );
+
+    const moreButton = screen.getByRole('button', { name: 'Más opciones' });
+    fireEvent.click(moreButton);
+
+    const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('tabindex', '-1');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(container.inert || container.getAttribute('aria-hidden') === 'true').toBe(true);
+
+    const closeBtn = within(dialog).getByRole('button', { name: 'Cerrar menú' });
+    const links = within(dialog).getAllByRole('link');
+    const lastLink = links[links.length - 1];
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Shift+Tab from first focusable wraps to last
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(lastLink);
+
+    // Tab from last focusable wraps to first
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Unmounting while open still cleans up inert and scroll lock
+    unmount();
+    expect(document.body.style.overflow).toBe('');
+    expect(Boolean(container.inert)).toBe(false);
+    expect(container.getAttribute('aria-hidden')).toBeNull();
+  });
 });

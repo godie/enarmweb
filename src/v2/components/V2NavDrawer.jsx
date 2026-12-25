@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import { matchesPrefix } from '../utils/navigation';
+import V2OverlayShell from './V2OverlayShell';
 import '../styles/v2-theme.css';
 
 /**
@@ -24,49 +24,21 @@ const V2NavDrawer = ({
   onToggleTheme,
 }) => {
   const location = useLocation();
-  const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
-
-  useModalFocusTrap({
-    isOpen,
-    containerRef: drawerRef,
-    initialFocusRef: closeButtonRef,
-    returnFocusRef,
-    onEscape: onClose,
-    lockScroll: true,
-  });
-
-  if (!isOpen) {
-    return null;
-  }
-
-  const handleBackdropClick = (e) => {
-    if (e.target === e.currentTarget) {
-      onClose();
-    }
-  };
-
   const isMobile = variant === 'mobile';
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="v2-nav-drawer-backdrop visible"
-        onClick={handleBackdropClick}
-        aria-hidden="true"
-      />
-
-      {/* Drawer / Mobile Bottom Sheet */}
-      <div
-        id="v2-nav-drawer"
-        ref={drawerRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="v2-nav-drawer-title"
-        tabIndex={-1}
-        className={`v2-nav-drawer open ${isMobile ? 'v2-nav-bottom-sheet' : ''}`}
-      >
+    <V2OverlayShell
+      isOpen={isOpen}
+      onClose={onClose}
+      mode="portal"
+      id="v2-nav-drawer"
+      ariaLabelledBy="v2-nav-drawer-title"
+      className={`v2-nav-drawer open ${isMobile ? 'v2-nav-bottom-sheet' : ''}`}
+      backdropClassName="v2-nav-drawer-backdrop visible"
+      initialFocusRef={closeButtonRef}
+      returnFocusRef={returnFocusRef}
+    >
         {isMobile && <div className="v2-nav-bottom-sheet-handle" aria-hidden="true" />}
 
         {/* Header */}
@@ -163,8 +135,7 @@ const V2NavDrawer = ({
             </button>
           </div>
         )}
-      </div>
-    </>
+    </V2OverlayShell>
   );
 };
 
