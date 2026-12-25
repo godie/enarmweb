@@ -57,7 +57,7 @@ const SuccessState = ({ specialtyName, onCreateAnother, onGoToHub, onGoToStudy }
           Ver en {specialtyName}
         </button>
       )}
-      <button type='button' className='v2-btn-primary' onClick={onGoToStudy}>
+      <button type='button' className='v2-btn-filled' onClick={onGoToStudy}>
         <i className='material-icons' aria-hidden='true'>school</i>
         Estudiar ahora
       </button>
@@ -441,7 +441,7 @@ const V2FlashcardCreator = () => {
                   />
                   <button
                     type='button'
-                    className='v2-btn-primary'
+                    className='v2-btn-filled'
                     onClick={handleAIDraftGenerate}
                     disabled={generatingDraft || !hasVisibleSpecialty || !aiPrompt.trim()}
                   >
@@ -554,7 +554,7 @@ const V2FlashcardCreator = () => {
                 </button>
                 <button
                   type='submit'
-                  className='v2-btn-primary'
+                  className='v2-btn-filled'
                   disabled={!isFormValid || saving}
                 >
                   {saving ? (
@@ -582,7 +582,7 @@ const V2FlashcardCreator = () => {
               >
                 <button
                   type='button'
-                  className='v2-btn-primary'
+                  className='v2-btn-filled'
                   onClick={() => handleModeChange('manual')}
                 >
                   Crear flashcard manualmente
@@ -658,7 +658,7 @@ const V2FlashcardCreator = () => {
                     </button>
                     <button
                       type='submit'
-                      className='v2-btn-primary'
+                      className='v2-btn-filled'
                       disabled={batchGenerating || !isBatchValid}
                     >
                       {batchGenerating ? (
@@ -711,7 +711,7 @@ const V2FlashcardCreator = () => {
                     <div className='v2-flex v2-flex-wrap v2-gap-12'>
                       <button
                         type='button'
-                        className='v2-btn-primary'
+                        className='v2-btn-filled'
                         onClick={handleGoToHub}
                       >
                         <i className='material-icons' aria-hidden='true'>style</i>

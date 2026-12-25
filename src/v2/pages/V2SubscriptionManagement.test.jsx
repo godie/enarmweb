@@ -95,7 +95,7 @@ describe('V2SubscriptionManagement', () => {
     });
 
     const retryButton = screen.getByRole('button', { name: /Reintentar/i });
-    expect(retryButton.className).toContain('v2-btn-primary');
+    expect(retryButton.className).toContain('v2-alert-banner-retry');
     fireEvent.click(retryButton);
 
     await waitFor(() => {

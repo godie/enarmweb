@@ -160,7 +160,7 @@ export const V2FeedbackProvider = ({ children }) => {
               </button>
               <button
                 type='button'
-                className={dialog.destructive ? 'v2-btn-filled v2-btn-danger' : 'v2-btn-filled'}
+                className={dialog.destructive ? 'v2-btn-destructive-filled' : 'v2-btn-filled'}
                 onClick={() => resolveDialog(true)}
               >
                 {dialog.confirmText}

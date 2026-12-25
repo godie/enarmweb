@@ -3,6 +3,7 @@ import { useHistory, useLocation, Link } from 'react-router-dom';
 import PasswordService from '../../services/PasswordService';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2Spinner from '../components/V2Spinner';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const extractResetToken = (location) =>
@@ -93,7 +94,7 @@ const V2ResetPassword = () => {
           <p className='v2-body-medium v2-opacity-70 v2-mb-24'>
             Los enlaces de recuperación duran 30 minutos y solo se pueden usar una vez.
           </p>
-          <Link to='/forgot-password' className='v2-btn-primary v2-text-decoration-none'>
+          <Link to='/forgot-password' className='v2-btn-filled v2-text-decoration-none'>
             Solicitar un nuevo enlace
           </Link>
         </div>
@@ -108,7 +109,7 @@ const V2ResetPassword = () => {
           <p className='v2-body-medium v2-opacity-70 v2-mb-24'>
             Ya puedes iniciar sesión con tu nueva contraseña.
           </p>
-          <button className='v2-btn-primary' onClick={() => history.push('/login')}>
+          <button className='v2-btn-filled' onClick={() => history.push('/login')}>
             Volver al inicio de sesión
           </button>
         </div>
@@ -118,9 +119,11 @@ const V2ResetPassword = () => {
     return (
       <form onSubmit={handleSubmit} className='v2-flex-col v2-gap-20 v2-text-left'>
         {error && (
-          <div className="v2-card v2-bg-error-container" role="alert">
-            <p className="v2-body-medium">{error}</p>
-          </div>
+          <V2AlertBanner
+            variant='error'
+            message={error}
+            onDismiss={() => setError(null)}
+          />
         )}
 
         <div className='v2-input-outlined'>

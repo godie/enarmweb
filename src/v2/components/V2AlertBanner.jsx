@@ -14,6 +14,7 @@ const V2AlertBanner = ({
   onDismiss,
   onRetry,
   retryLabel = 'Reintentar',
+  retryDisabled = false,
   className = '',
   children,
 }) => {
@@ -53,6 +54,7 @@ const V2AlertBanner = ({
                 type='button'
                 className='v2-btn-tonal v2-alert-banner-retry'
                 onClick={onRetry}
+                disabled={retryDisabled}
               >
                 {retryLabel}
               </button>

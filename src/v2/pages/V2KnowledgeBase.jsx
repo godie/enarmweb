@@ -463,7 +463,7 @@ const V2KnowledgeBase = () => {
                             <p className='v2-body-large v2-mt-16 v2-mb-16'>{articleError}</p>
                             <button
                                 type="button"
-                                className='v2-btn-primary'
+                                className='v2-btn-filled'
                                 onClick={() => fetchArticle(selectedArticleId)}
                             >
                                 Reintentar
