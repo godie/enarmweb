@@ -2,6 +2,8 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { GoogleTagManager, GTMRouteTracker, guardResetRouteNavigation } from './components/google/GoogleTagManager';
+import AnalyticsLifecycle from "./components/AnalyticsLifecycle";
+import AnalyticsConsentBanner from "./components/AnalyticsConsentBanner";
 import AppRoutes from "./routes/AppRoutes.jsx";
 import V2ErrorBoundary from "./v2/components/V2ErrorBoundary.jsx";
 import V2FeedbackProvider from "./v2/components/V2FeedbackProvider";
@@ -20,6 +22,8 @@ root.render(
       <V2FeedbackProvider>
         <GoogleTagManager gtmId="G-XH57C3M6CB" />
         <GTMRouteTracker />
+        <AnalyticsLifecycle />
+        <AnalyticsConsentBanner />
         <V2ErrorBoundary homePath="/">
           <AppRoutes />
         </V2ErrorBoundary>

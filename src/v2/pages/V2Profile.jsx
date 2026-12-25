@@ -4,6 +4,7 @@ import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import { showSnackbar } from '../../services/feedbackBus';
+import { clearAnalyticsConsent, isAnalyticsConfigured, useAnalyticsConsent } from '../../services/analytics';
 import { normalizePreferences } from '../utils/preferences';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
@@ -63,6 +64,7 @@ const validateNewPassword = (currentPassword, newPassword, confirmation) => {
 };
 
 const V2Profile = () => {
+    const analyticsConsent = useAnalyticsConsent();
     const history = useHistory();
     const initialUser = useMemo(() => {
         try {
@@ -752,6 +754,26 @@ const V2Profile = () => {
                                     <span className='v2-opacity-60'>Correo no asignado</span>
                                 )}
                             </div>
+                            {isAnalyticsConfigured() && (
+                                <div className='v2-card-tonal v2-flex-justify-between v2-flex-align-center' style={{ padding: '16px 24px' }}>
+                                    <div className='v2-flex-align-center v2-gap-12'>
+                                        <i className='material-icons v2-opacity-60' aria-hidden='true'>privacy_tip</i>
+                                        <div>
+                                            <div>Preferencias de analítica</div>
+                                            <div className='v2-body-medium v2-opacity-60'>
+                                                {analyticsConsent === 'accepted' ? 'Aceptadas' : analyticsConsent === 'rejected' ? 'Rechazadas' : 'Sin decidir'}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type='button'
+                                        className='v2-btn-tonal'
+                                        onClick={() => clearAnalyticsConsent()}
+                                    >
+                                        Cambiar
+                                    </button>
+                                </div>
+                            )}
                             <div
                                 className='v2-card-tonal v2-flex-justify-between v2-flex-align-center v2-cursor-pointer v2-text-error'
                                 style={{ padding: '16px 24px' }}

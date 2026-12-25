@@ -21,6 +21,18 @@ vi.mock('../../services/UserService', () => ({
   },
 }));
 
+const analyticsMock = vi.hoisted(() => ({
+  configured: false,
+  consent: 'unset',
+  clearAnalyticsConsent: vi.fn(),
+}));
+
+vi.mock('../../services/analytics', () => ({
+  isAnalyticsConfigured: () => analyticsMock.configured,
+  useAnalyticsConsent: () => analyticsMock.consent,
+  clearAnalyticsConsent: analyticsMock.clearAnalyticsConsent,
+}));
+
 const mockCategories = [
   { id: 1, name: 'Urgencias' },
   { id: 2, name: 'Pediatria' },
@@ -59,6 +71,9 @@ describe('V2Profile', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    analyticsMock.configured = false;
+    analyticsMock.consent = 'unset';
+    analyticsMock.clearAnalyticsConsent.mockClear();
     setSession(mockUser);
     Auth.getToken.mockReturnValue('test-token');
     ExamService.loadCategories.mockResolvedValue({ data: mockCategories });
@@ -873,5 +888,17 @@ describe('V2Profile', () => {
     await waitFor(() => expect(activeSession().preferences).toEqual({
       specialties: [1, 2], priority_category_id: 1, theme: 'dark', exam_year: 2027,
     }));
+  });
+
+  it('shows analytics preference state and lets the user change the choice', async () => {
+    analyticsMock.configured = true;
+    analyticsMock.consent = 'rejected';
+    renderPage();
+
+    expect(await screen.findByText('Preferencias de analítica')).toBeTruthy();
+    expect(screen.getByText('Rechazadas')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }));
+    expect(analyticsMock.clearAnalyticsConsent).toHaveBeenCalledTimes(1);
+    await waitFor(() => {});
   });
 });
