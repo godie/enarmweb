@@ -41,6 +41,22 @@ describe('V2AlertBanner', () => {
     render(<V2AlertBanner variant='info' message='Información actualizada.' />);
     expect(screen.getByRole('status')).toHaveTextContent('Información actualizada.');
   });
+
+  it('disables the retry button when retryDisabled is true', () => {
+    const onRetry = vi.fn();
+    render(
+      <V2AlertBanner
+        variant='error'
+        message='Error al enviar.'
+        onRetry={onRetry}
+        retryDisabled
+      />
+    );
+    const retryBtn = screen.getByRole('button', { name: 'Reintentar' });
+    expect(retryBtn).toBeDisabled();
+    fireEvent.click(retryBtn);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
 });
 
 describe('V2FeedbackProvider', () => {
@@ -172,6 +188,7 @@ describe('V2FeedbackProvider', () => {
       });
     });
     const confirmButton = await screen.findByRole('button', { name: 'Sí, continuar' });
+    expect(confirmButton.className).toBe('v2-btn-destructive-filled');
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       confirmButton.click();

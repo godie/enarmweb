@@ -78,6 +78,11 @@
   --v2-error-banner-bg: #fef2f2;
   --v2-error-banner-border: #fecaca;
   --v2-error-banner-text: #b91c1c;
+
+  /* Semantic Medal Tokens (WCAG AA >= 4.5:1 on #f6fdfa and #cce8e4) */
+  --v2-medal-gold: #92400e;
+  --v2-medal-silver: #475569;
+  --v2-medal-bronze: #9a3412;
 }
 
 :root[theme='dark'] {
@@ -139,6 +144,11 @@
   --v2-error-banner-bg: #3b1214;
   --v2-error-banner-border: #7f1d1d;
   --v2-error-banner-text: #ffdad6;
+
+  /* Semantic Medal Tokens (WCAG AA >= 4.5:1 on #191c1b and #334b48) */
+  --v2-medal-gold: #fbbf24;
+  --v2-medal-silver: #cbd5e1;
+  --v2-medal-bronze: #f8a37b;
 }
 
 /* Global resets for V2 */
@@ -1139,38 +1149,6 @@ button:focus-visible,
   background-color: transparent;
   color: var(--md-sys-color-outline);
   border-color: var(--md-sys-color-outline);
-  opacity: 1;
-  cursor: not-allowed;
-}
-
-/* ── Primary (Same as filled — alias) ── */
-.v2-btn-primary {
-  background-color: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
-  padding: 12px 24px;
-  border-radius: var(--md-sys-shape-corner-full);
-  font-weight: 600;
-  font-family: inherit;
-  border: none;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  text-decoration: none;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s ease;
-  outline: none;
-}
-.v2-btn-primary:hover:not(:disabled) {
-  box-shadow: var(--v2-shadow-2);
-  filter: brightness(1.08);
-}
-.v2-btn-primary:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.v2-btn-primary:disabled {
-  background-color: var(--md-sys-color-surface-variant);
-  color: var(--md-sys-color-on-surface-variant);
-  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
   opacity: 1;
   cursor: not-allowed;
 }
@@ -3774,7 +3752,6 @@ button:focus-visible,
 .v2-admin-shell .v2-btn-filled,
 .v2-admin-shell .v2-btn-tonal,
 .v2-admin-shell .v2-btn-outlined,
-.v2-admin-shell .v2-btn-primary,
 .v2-admin-shell .v2-btn-icon,
 .v2-admin-shell .v2-btn-base {
   border-radius: var(--v2-btn-radius);
@@ -5446,9 +5423,17 @@ button:focus-visible,
   margin-top: 8px;
 }
 
-.v2-btn-danger {
-  background-color: var(--md-sys-color-error);
-  color: var(--md-sys-color-on-error);
+/* ── Medal Icon Tokens ── */
+.v2-medal-gold {
+  color: var(--v2-medal-gold);
+}
+
+.v2-medal-silver {
+  color: var(--v2-medal-silver);
+}
+
+.v2-medal-bronze {
+  color: var(--v2-medal-bronze);
 }
 
 @media (max-width: 600px) {
