@@ -23,10 +23,6 @@ export default class ExamService extends BaseService {
     return this.delete(`exams/${id}`);
   }
 
-  static getQuestions(clinicCaseId) {
-    return this.getCaso(clinicCaseId);
-  }
-
   static getCaso(clinicCaseId) {
     return this.get(`clinical_cases/${clinicCaseId}`);
   }
@@ -61,28 +57,6 @@ export default class ExamService extends BaseService {
     return this.get(`categories/${id}`);
   }
 
-  /**
-   * Propose for Backend: The clinical_cases endpoint should support filtering by category_id.
-   * If not implemented, clinical_cases#index should be updated to:
-   * @example
-   * def index
-   *   @clinical_cases = ClinicalCase.all
-   *   @clinical_cases = @clinical_cases.where(category_id: params[:category_id]) if params[:category_id].present?
-   *   ...
-   * end
-   */
-  static getClinicalCasesByCategory(categoryId) {
-    return this.get("clinical_cases", { params: { category_id: categoryId } });
-  }
-
-  /**
-   * Sugerencia para Backend: Agregar endpoint que devuelva las contribuciones del usuario actual.
-   * GET /users/me/contributions
-   */
-  static getUserContributions() {
-    return this.get("users/me/contributions");
-  }
-
   static saveQuestion(question) {
     return this.upsert("questions", question.id, { question });
   }
@@ -101,20 +75,6 @@ export default class ExamService extends BaseService {
 
   static deleteClinicalCase(id) {
     return this.delete(`clinical_cases/${id}`);
-  }
-
-  static updateCaseStatus(id, status) {
-    return this.patch(`clinical_cases/${id}`, { clinical_case: { status } });
-  }
-
-  static getCategoryClinicalCases(categoryId, page) {
-    return this.get(`categories/${categoryId}/clinical_cases`, {
-      params: page ? { page } : {},
-    });
-  }
-
-  static getUserAnswers() {
-    return this.get("user_answers");
   }
 
   static getErrorSummary() {

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import ImageService from '../../services/ImageService';
 import V2Spinner from '../components/V2Spinner';
+import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import '../styles/v2-theme.css';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -99,6 +100,13 @@ const V2ImageBank = () => {
     const [error, setError] = useState(null);
     const [loadMoreError, setLoadMoreError] = useState(null);
     const [selectedImage, setSelectedImage] = useState(null);
+    const lightboxRef = useRef(null);
+    const lightboxCloseBtnRef = useRef(null);
+    const lightboxTriggerRef = useRef(null);
+
+    const closeLightbox = useCallback(() => {
+        setSelectedImage(null);
+    }, []);
 
     const requestIdRef = useRef(0);
     const isMountedRef = useRef(true);
@@ -216,15 +224,14 @@ const V2ImageBank = () => {
         loadImages();
     }, [loadImages]);
 
-    useEffect(() => {
-        const handleKeyDown = (e) => {
-            if (e.key === 'Escape' && selectedImage) {
-                setSelectedImage(null);
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [selectedImage]);
+    useModalFocusTrap({
+        isOpen: Boolean(selectedImage),
+        containerRef: lightboxRef,
+        initialFocusRef: lightboxCloseBtnRef,
+        returnFocusRef: lightboxTriggerRef,
+        onEscape: closeLightbox,
+        lockScroll: true,
+    });
 
     const hasActiveFilters = Boolean(search.trim()) || Boolean(debouncedSearch) || category !== 'All';
     const hasMorePages = pagination.current < pagination.total;
@@ -333,7 +340,10 @@ const V2ImageBank = () => {
                                                 type="button"
                                                 className='v2-btn-tonal v2-btn-full v2-btn-justify-center'
                                                 style={{ fontSize: '14px' }}
-                                                onClick={() => setSelectedImage(img)}
+                                                onClick={(e) => {
+                                                    lightboxTriggerRef.current = e.currentTarget;
+                                                    setSelectedImage(img);
+                                                }}
                                                 aria-label={`Ver detalle de ${img.title}`}
                                             >
                                                 Ver Detalle
@@ -402,6 +412,7 @@ const V2ImageBank = () => {
                     }}
                 >
                     <div
+                        ref={lightboxRef}
                         className="v2-card v2-p-24"
                         style={{
                             maxWidth: '600px',
@@ -414,12 +425,15 @@ const V2ImageBank = () => {
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="modal-image-title"
+                        tabIndex={-1}
                     >
                         <div className="v2-flex-justify-between v2-flex-align-center v2-mb-16">
                             <span className="v2-badge v2-badge-primary">{selectedImage.category}</span>
                             <button
+                                ref={lightboxCloseBtnRef}
+                                type="button"
                                 className="v2-btn-icon"
-                                onClick={() => setSelectedImage(null)}
+                                onClick={closeLightbox}
                                 aria-label="Cerrar detalle de imagen"
                                 title="Cerrar [Esc]"
                             >
