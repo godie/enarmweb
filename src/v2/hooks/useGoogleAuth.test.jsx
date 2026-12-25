@@ -1,0 +1,371 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import { Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
+import useGoogleAuth from './useGoogleAuth';
+import UserService from '../../services/UserService';
+import Auth from '../../modules/Auth';
+
+vi.mock('../../services/UserService', () => ({
+  default: {
+    googleLogin: vi.fn(),
+  },
+}));
+
+vi.mock('../../modules/Auth', () => ({
+  default: {
+    authenticateUser: vi.fn(),
+    saveUserInfo: vi.fn(),
+  },
+}));
+
+const encodeBase64Url = (obj) => {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let binary = '';
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+const createRouterWrapper = (history) => {
+  const Wrapper = ({ children }) => <Router history={history}>{children}</Router>;
+  return Wrapper;
+};
+
+describe('useGoogleAuth', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.querySelectorAll('script[src*="gsi/client"]').forEach((el) => el.remove());
+    global.window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn(),
+          prompt: vi.fn(),
+        },
+      },
+    };
+  });
+
+  afterEach(() => {
+    delete global.window.google;
+    document.querySelectorAll('script[src*="gsi/client"]').forEach((el) => el.remove());
+  });
+
+  it('injects the GSI script when absent and initializes Google on script load', () => {
+    const history = createMemoryHistory();
+    renderHook(
+      () => useGoogleAuth({
+        context: 'signin',
+        getDestination: () => '/dashboard',
+        fallbackErrorMessage: 'No se pudo iniciar sesión con Google.',
+        errorLogLabel: 'Google Login error',
+        setLoading: vi.fn(),
+        setFormError: vi.fn(),
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    const script = document.querySelector('script[src*="gsi/client"]');
+    expect(script).not.toBeNull();
+    expect(script.src).toBe('https://accounts.google.com/gsi/client');
+    expect(script.async).toBe(true);
+    expect(script.defer).toBe(true);
+    expect(window.google.accounts.id.initialize).not.toHaveBeenCalled();
+
+    script.onload();
+
+    expect(window.google.accounts.id.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: 'signin',
+        callback: expect.any(Function),
+      })
+    );
+  });
+
+  it('binds existingScript.onload before calling initGoogle when gsi/client already exists', () => {
+    delete global.window.google;
+    const existingScript = document.createElement('script');
+    existingScript.src = 'https://accounts.google.com/gsi/client';
+    document.head.appendChild(existingScript);
+
+    const history = createMemoryHistory();
+    renderHook(
+      () => useGoogleAuth({
+        context: 'signup',
+        getDestination: () => '/onboarding',
+        fallbackErrorMessage: 'No se pudo registrar con Google.',
+        errorLogLabel: 'Google Signup error',
+        setLoading: vi.fn(),
+        setFormError: vi.fn(),
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    expect(document.querySelectorAll('script[src*="gsi/client"]')).toHaveLength(1);
+    expect(typeof existingScript.onload).toBe('function');
+
+    // Simulate script finishing load later
+    global.window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn(),
+          prompt: vi.fn(),
+        },
+      },
+    };
+    existingScript.onload();
+
+    expect(window.google.accounts.id.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: 'signup',
+        callback: expect.any(Function),
+      })
+    );
+  });
+
+  it('sets an error when window.google is unavailable on prompt', () => {
+    delete global.window.google;
+    const history = createMemoryHistory();
+    const setFormError = vi.fn();
+    const onClearErrors = vi.fn();
+
+    const { result } = renderHook(
+      () => useGoogleAuth({
+        context: 'signin',
+        getDestination: () => '/dashboard',
+        fallbackErrorMessage: 'No se pudo iniciar sesión con Google.',
+        errorLogLabel: 'Google Login error',
+        setLoading: vi.fn(),
+        setFormError,
+        onClearErrors,
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    act(() => {
+      result.current.handleGoogleAuth();
+    });
+
+    expect(onClearErrors).toHaveBeenCalledTimes(1);
+    expect(setFormError).toHaveBeenNthCalledWith(1, null);
+    expect(setFormError).toHaveBeenNthCalledWith(
+      2,
+      'Google Sign-In no está disponible. Por favor, intenta más tarde.'
+    );
+  });
+
+  it.each([
+    ['isNotDisplayed', { isNotDisplayed: () => true, isSkippedMoment: () => false }],
+    ['isSkippedMoment', { isNotDisplayed: () => false, isSkippedMoment: () => true }],
+  ])('sets popup-blocked error when One Tap prompt reports %s', (_label, notification) => {
+    const history = createMemoryHistory();
+    const setFormError = vi.fn();
+    const onClearErrors = vi.fn();
+    window.google.accounts.id.prompt.mockImplementation((cb) => cb(notification));
+
+    const { result } = renderHook(
+      () => useGoogleAuth({
+        context: 'signup',
+        getDestination: () => '/onboarding',
+        fallbackErrorMessage: 'No se pudo registrar con Google.',
+        errorLogLabel: 'Google Signup error',
+        setLoading: vi.fn(),
+        setFormError,
+        onClearErrors,
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    act(() => {
+      result.current.handleGoogleAuth();
+    });
+
+    expect(onClearErrors).toHaveBeenCalledTimes(1);
+    expect(window.google.accounts.id.prompt).toHaveBeenCalledTimes(1);
+    expect(setFormError).toHaveBeenLastCalledWith(
+      'Por favor permite las ventanas emergentes para continuar con Google.'
+    );
+  });
+
+  it('decodes base64url JWT, persists preferences in Auth.saveUserInfo, and navigates to destination', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/login'] });
+    const setLoading = vi.fn();
+    const setFormError = vi.fn();
+    const onClearErrors = vi.fn();
+
+    const payload = encodeBase64Url({
+      sub: 'google-sub-123',
+      email: 'dra.garcia@medical.com',
+      name: 'Dra. María García',
+    });
+    const credential = `header.${payload}.sig`;
+    const preferences = { specialties: [1, 4], priority_category_id: 1, theme: 'dark' };
+
+    UserService.googleLogin.mockResolvedValueOnce({
+      data: {
+        token: 'jwt-token-xyz',
+        id: 77,
+        role: 'admin',
+        preferences,
+      },
+    });
+
+    renderHook(
+      () => useGoogleAuth({
+        context: 'signin',
+        getDestination: (data) => (data.role === 'admin' ? '/admin' : '/dashboard'),
+        fallbackErrorMessage: 'No se pudo iniciar sesión con Google.',
+        errorLogLabel: 'Google Login error',
+        setLoading,
+        setFormError,
+        onClearErrors,
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    document.querySelector('script[src*="gsi/client"]').onload();
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(setLoading).toHaveBeenNthCalledWith(1, true);
+    expect(setLoading).toHaveBeenLastCalledWith(false);
+    expect(onClearErrors).toHaveBeenCalledTimes(1);
+    expect(UserService.googleLogin).toHaveBeenCalledWith({
+      google_id: 'google-sub-123',
+      email: 'dra.garcia@medical.com',
+      name: 'Dra. María García',
+      id_token: credential,
+    });
+    expect(Auth.authenticateUser).toHaveBeenCalledWith('jwt-token-xyz');
+    expect(Auth.saveUserInfo).toHaveBeenCalledWith({
+      name: 'Dra. María García',
+      email: 'dra.garcia@medical.com',
+      id: 77,
+      role: 'admin',
+      preferences,
+    });
+    expect(history.location.pathname).toBe('/admin');
+  });
+
+  it('shows rate-limit message on 429 and calls optional onError callback', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const history = createMemoryHistory();
+    const setLoading = vi.fn();
+    const setFormError = vi.fn();
+    const onError = vi.fn();
+
+    const payload = encodeBase64Url({
+      sub: 'sub-429',
+      email: 'user@example.com',
+      name: 'Dr. User',
+    });
+    const credential = `header.${payload}.sig`;
+    const rateLimitError = {
+      response: {
+        status: 429,
+        headers: { 'Retry-After': '30' },
+        data: { error: 'Too Many Requests' },
+      },
+    };
+    UserService.googleLogin.mockRejectedValueOnce(rateLimitError);
+
+    renderHook(
+      () => useGoogleAuth({
+        context: 'signup',
+        getDestination: () => '/onboarding',
+        fallbackErrorMessage: 'No se pudo registrar con Google.',
+        errorLogLabel: 'Google Signup error',
+        setLoading,
+        setFormError,
+        onError,
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    document.querySelector('script[src*="gsi/client"]').onload();
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(consoleSpy).toHaveBeenCalledWith('Google Signup error', 429);
+    expect(setFormError).toHaveBeenLastCalledWith(
+      'Demasiados intentos, espera un momento e intenta de nuevo en 30 segundos.'
+    );
+    expect(onError).toHaveBeenCalledWith(rateLimitError);
+    expect(setLoading).toHaveBeenLastCalledWith(false);
+    consoleSpy.mockRestore();
+  });
+
+  it('logs only status or "sin estado" without leaking credentials and maps structured error_code', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const history = createMemoryHistory();
+    const setFormError = vi.fn();
+    const setLoading = vi.fn();
+
+    const payload = encodeBase64Url({
+      sub: 'secret-sub-999',
+      email: 'secret@example.com',
+      name: 'Secret User',
+    });
+    const credential = `header.${payload}.sig`;
+
+    const networkError = {
+      message: 'Network Error',
+      config: {
+        data: JSON.stringify({ id_token: credential, email: 'secret@example.com' }),
+        headers: { Authorization: 'Bearer super-secret-token' },
+      },
+    };
+    UserService.googleLogin.mockRejectedValueOnce(networkError);
+
+    renderHook(
+      () => useGoogleAuth({
+        context: 'signin',
+        getDestination: () => '/dashboard',
+        fallbackErrorMessage: 'No se pudo iniciar sesión con Google.',
+        errorLogLabel: 'Google Login error',
+        setLoading,
+        setFormError,
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    document.querySelector('script[src*="gsi/client"]').onload();
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(consoleSpy).toHaveBeenCalledWith('Google Login error', 'sin estado');
+    expect(setFormError).toHaveBeenLastCalledWith('No se pudo iniciar sesión con Google.');
+    const serialized = JSON.stringify(consoleSpy.mock.calls);
+    expect(serialized).not.toContain(credential);
+    expect(serialized).not.toContain('secret-sub-999');
+    expect(serialized).not.toContain('secret@example.com');
+    expect(serialized).not.toContain('super-secret-token');
+
+    UserService.googleLogin.mockRejectedValueOnce({
+      response: {
+        status: 401,
+        data: { error_code: 'google_token_invalid' },
+      },
+    });
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(consoleSpy).toHaveBeenCalledWith('Google Login error', 401);
+    expect(setFormError).toHaveBeenLastCalledWith(
+      'No se pudo validar tu sesión con Google. Inténtalo de nuevo.'
+    );
+    consoleSpy.mockRestore();
+  });
+});
