@@ -150,4 +150,51 @@ describe('ClinicalReviewService', () => {
       expect.objectContaining({ headers: expect.objectContaining({ Authorization: `bearer ${MOCK_TOKEN}` }) })
     );
   });
+
+  it('includes trimmed moderation_notes in saveCorrectAnswers when provided', async () => {
+    const questions = [{ id: 10, answers: [{ id: 101 }, { id: 102 }] }];
+
+    await ClinicalReviewService.saveCorrectAnswers(11, questions, { 10: '102' }, '  Pregunta 1: Revisada  ');
+
+    expect(axios.put).toHaveBeenCalledWith(
+      `${baseApiUrl}/clinical_cases/11`,
+      {
+        clinical_case: {
+          questions_attributes: [
+            {
+              id: 10,
+              answers_attributes: [
+                { id: 101, is_correct: false },
+                { id: 102, is_correct: true },
+              ],
+            },
+          ],
+          moderation_notes: 'Pregunta 1: Revisada',
+        },
+      },
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: `bearer ${MOCK_TOKEN}` }),
+      })
+    );
+  });
+
+  it('saves moderation_notes and reopens rejected cases via PUT clinical_cases/:id', async () => {
+    await ClinicalReviewService.saveModerationNotes(12, '  Pregunta 1: Falta dosis  ');
+    expect(axios.put).toHaveBeenCalledWith(
+      `${baseApiUrl}/clinical_cases/12`,
+      { clinical_case: { moderation_notes: 'Pregunta 1: Falta dosis' } },
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: `bearer ${MOCK_TOKEN}` }),
+      })
+    );
+
+    await ClinicalReviewService.reopenCase(21);
+    expect(axios.put).toHaveBeenCalledWith(
+      `${baseApiUrl}/clinical_cases/21`,
+      { clinical_case: { status: 'pending' } },
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: `bearer ${MOCK_TOKEN}` }),
+      })
+    );
+  });
 });

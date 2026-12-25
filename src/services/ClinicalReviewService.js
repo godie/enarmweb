@@ -54,7 +54,7 @@ export default class ClinicalReviewService extends BaseService {
     return axios.get(BaseService.getURL("categories"), headers);
   }
 
-  static saveCorrectAnswers(caseId, questions, selections) {
+  static saveCorrectAnswers(caseId, questions, selections, moderationNotes) {
     const headers = this.getHeaders();
     const questionsAttributes = questions.map((question) => {
       const selectedId = selections[String(question.id)];
@@ -71,9 +71,33 @@ export default class ClinicalReviewService extends BaseService {
       };
     });
 
+    const clinicalCase = { questions_attributes: questionsAttributes };
+    const trimmedNotes = String(moderationNotes || "").trim();
+    if (trimmedNotes) {
+      clinicalCase.moderation_notes = trimmedNotes;
+    }
+
     return axios.put(
       BaseService.getURL(`clinical_cases/${caseId}`),
-      { clinical_case: { questions_attributes: questionsAttributes } },
+      { clinical_case: clinicalCase },
+      headers
+    );
+  }
+
+  static saveModerationNotes(caseId, moderationNotes) {
+    const headers = this.getHeaders();
+    return axios.put(
+      BaseService.getURL(`clinical_cases/${caseId}`),
+      { clinical_case: { moderation_notes: String(moderationNotes || "").trim() } },
+      headers
+    );
+  }
+
+  static reopenCase(id) {
+    const headers = this.getHeaders();
+    return axios.put(
+      BaseService.getURL(`clinical_cases/${id}`),
+      { clinical_case: { status: "pending" } },
       headers
     );
   }

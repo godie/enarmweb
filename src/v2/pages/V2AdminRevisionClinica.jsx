@@ -34,11 +34,22 @@ const loadDrafts = () => {
 };
 
 const savedLabel = (iso) => {
-    if (!iso) return 'Sin cambios';
+    if (!iso) return 'Sin cambios locales';
     const elapsedMinutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-    if (!Number.isFinite(elapsedMinutes) || elapsedMinutes < 1) return 'Guardado hace un momento';
-    if (elapsedMinutes === 1) return 'Guardado hace 1 min';
-    return `Guardado hace ${elapsedMinutes} min`;
+    if (!Number.isFinite(elapsedMinutes) || elapsedMinutes < 1) return 'Borrador local · hace un momento';
+    if (elapsedMinutes === 1) return 'Borrador local · hace 1 min';
+    return `Borrador local · hace ${elapsedMinutes} min`;
+};
+
+const formatModerationNotes = (questions, notes) => {
+    if (!notes || typeof notes !== 'object') return '';
+    return (Array.isArray(questions) ? questions : [])
+        .map((question, index) => {
+            const text = String(notes[String(question.id)] || '').trim();
+            return text ? `Pregunta ${index + 1}: ${text}` : '';
+        })
+        .filter(Boolean)
+        .join('\n');
 };
 
 const is422 = (error) => error?.response?.status === 422;
@@ -323,9 +334,14 @@ const V2AdminRevisionClinica = () => {
         if (!selectedCase || !canPublish) return;
         setActionBusy('publish');
         setFeedback(null);
+        const moderationNotes = formatModerationNotes(questions, notes);
         let answersSaved = false;
         try {
-            await ClinicalReviewService.saveCorrectAnswers(selectedCase.id, questions, selections);
+            if (moderationNotes) {
+                await ClinicalReviewService.saveCorrectAnswers(selectedCase.id, questions, selections, moderationNotes);
+            } else {
+                await ClinicalReviewService.saveCorrectAnswers(selectedCase.id, questions, selections);
+            }
             answersSaved = true;
             await ClinicalReviewService.approveCase(selectedCase.id);
             finishModeration(selectedCase, 'published');
@@ -374,7 +390,13 @@ const V2AdminRevisionClinica = () => {
         }
         setActionBusy('reject');
         setRejectError(null);
+        const moderationNotes = formatModerationNotes(questions, notes);
+        let notesSaved = false;
         try {
+            if (moderationNotes) {
+                await ClinicalReviewService.saveModerationNotes(selectedCase.id, moderationNotes);
+                notesSaved = true;
+            }
             await ClinicalReviewService.rejectCase(selectedCase.id, reason);
             finishModeration(selectedCase, 'rejected');
         } catch (error) {
@@ -383,7 +405,46 @@ const V2AdminRevisionClinica = () => {
             } else if (is422(error)) {
                 setRejectError('No se pudo rechazar el caso. Revisa el motivo e inténtalo de nuevo.');
             } else {
-                setRejectError('No se pudo rechazar el caso. Inténtalo de nuevo.');
+                setRejectError(
+                    notesSaved
+                        ? 'Las notas de revisión se guardaron, pero no se pudo rechazar el caso. Inténtalo de nuevo.'
+                        : moderationNotes
+                            ? 'No se pudieron guardar las notas de revisión. Inténtalo de nuevo.'
+                            : 'No se pudo rechazar el caso. Inténtalo de nuevo.'
+                );
+            }
+        } finally {
+            setActionBusy(null);
+        }
+    };
+
+    const handleReopen = async () => {
+        if (!selectedCase || selectedCase.status !== 'rejected' || actionBusy) return;
+        setActionBusy('reopen');
+        setFeedback(null);
+        try {
+            await ClinicalReviewService.reopenCase(selectedCase.id);
+            setCounts((previous) => ({
+                ...previous,
+                rejected: Math.max(0, previous.rejected - 1),
+                pending: previous.pending + 1,
+            }));
+            setQueueCases((previous) => previous.filter((item) => item.id !== selectedCase.id));
+            setSelectedCase(null);
+            setOpenQuestionId(null);
+            setFeedback({
+                tone: 'neutral',
+                message: 'Caso reabierto. Ahora está disponible en Pendientes.',
+            });
+            refreshCounts();
+        } catch (error) {
+            if (error?.response?.status === 404) {
+                refreshAfterAlreadyModerated(selectedCase);
+            } else {
+                setFeedback({
+                    tone: 'error',
+                    message: 'No se pudo reabrir el caso. Inténtalo de nuevo.',
+                });
             }
         } finally {
             setActionBusy(null);
@@ -531,19 +592,32 @@ const V2AdminRevisionClinica = () => {
             );
         }
         return (
-            <div className="v2-card v2-rc-state-card">
-                <div className="v2-icon-box v2-icon-box-2xl v2-bg-surface-variant">
-                    <i className="material-icons v2-outline-icon-lg" aria-hidden="true">assignment</i>
-                </div>
-                <h2 className="v2-title-large v2-m-0">No hay casos en esta vista</h2>
-                <p className="v2-body-medium v2-opacity-70 v2-m-0">
-                    {statusFilter === 'pending' ? 'No hay casos pendientes por revisar.' : 'Selecciona otro filtro para ver más casos.'}
-                </p>
-                {statusFilter !== 'pending' && (
-                    <button type="button" className="v2-btn-tonal" onClick={() => handleStatusChange('pending')}>
-                        Ver pendientes
-                    </button>
+            <div className="v2-rc-detail-stack">
+                {feedback && (
+                    <div
+                        className={`v2-rc-feedback ${feedback.tone === 'neutral' ? 'neutral' : 'error'}`}
+                        role={feedback.tone === 'neutral' ? 'status' : 'alert'}
+                    >
+                        <i className="material-icons" aria-hidden="true">
+                            {feedback.tone === 'neutral' ? 'info' : 'error_outline'}
+                        </i>
+                        <span>{feedback.message}</span>
+                    </div>
                 )}
+                <div className="v2-card v2-rc-state-card">
+                    <div className="v2-icon-box v2-icon-box-2xl v2-bg-surface-variant">
+                        <i className="material-icons v2-outline-icon-lg" aria-hidden="true">assignment</i>
+                    </div>
+                    <h2 className="v2-title-large v2-m-0">No hay casos en esta vista</h2>
+                    <p className="v2-body-medium v2-opacity-70 v2-m-0">
+                        {statusFilter === 'pending' ? 'No hay casos pendientes por revisar.' : 'Selecciona otro filtro para ver más casos.'}
+                    </p>
+                    {statusFilter !== 'pending' && (
+                        <button type="button" className="v2-btn-tonal" onClick={() => handleStatusChange('pending')}>
+                            Ver pendientes
+                        </button>
+                    )}
+                </div>
             </div>
         );
     };
@@ -589,7 +663,7 @@ const V2AdminRevisionClinica = () => {
                             <span className="v2-badge v2-badge-tertiary">{currentSpecialty}</span>
                             <span className="v2-badge">{STATUS_LABELS[selectedCase.status] || selectedCase.status}</span>
                             <span className="v2-rc-autosave">
-                                <i className="material-icons" aria-hidden="true">cloud_done</i>
+                                <i className="material-icons" aria-hidden="true">edit_note</i>
                                 {draftSavedText}
                             </span>
                         </div>
@@ -797,13 +871,24 @@ const V2AdminRevisionClinica = () => {
                 ) : (
                     <>
                         {selectedCase.status === 'rejected' && selectedCase.rejection_reason && (
-                            <div className="v2-card v2-rc-readonly-reason">
-                                <h3 className="v2-rc-card-label">
+                            <section className="v2-card v2-rc-readonly-reason" aria-labelledby="rc-rejection-reason-title">
+                                <h3 id="rc-rejection-reason-title" className="v2-rc-card-label">
                                     <i className="material-icons" aria-hidden="true">flag</i>
                                     Motivo del rechazo
                                 </h3>
                                 <p className="v2-body-medium v2-m-0">{selectedCase.rejection_reason}</p>
-                            </div>
+                            </section>
+                        )}
+                        {selectedCase.moderation_notes?.trim() && (
+                            <section className="v2-card v2-rc-readonly-notes" aria-labelledby="rc-review-notes-title">
+                                <h3 id="rc-review-notes-title" className="v2-rc-card-label v2-rc-notes-label">
+                                    <i className="material-icons" aria-hidden="true">sticky_note_2</i>
+                                    Notas de revisión
+                                </h3>
+                                <p className="v2-body-medium v2-m-0 v2-rc-readonly-notes-text">
+                                    {selectedCase.moderation_notes}
+                                </p>
+                            </section>
                         )}
                         <div className="v2-card v2-rc-readonly-card">
                             <h3 className="v2-title-large v2-m-0">Preguntas y respuestas</h3>
@@ -824,6 +909,39 @@ const V2AdminRevisionClinica = () => {
                                 </section>
                             ))}
                         </div>
+                        {selectedCase.status === 'rejected' && (
+                            <div className="v2-card v2-rc-action-bar">
+                                {feedback && (
+                                    <div
+                                        className={`v2-rc-feedback ${feedback.tone === 'neutral' ? 'neutral' : 'error'}`}
+                                        role={feedback.tone === 'neutral' ? 'status' : 'alert'}
+                                    >
+                                        <i className="material-icons" aria-hidden="true">
+                                            {feedback.tone === 'neutral' ? 'info' : 'error_outline'}
+                                        </i>
+                                        <span>{feedback.message}</span>
+                                    </div>
+                                )}
+                                <div className="v2-rc-action-row">
+                                    <div className="v2-rc-action-status">
+                                        <span className="v2-rc-status-pill">
+                                            Este caso está rechazado · Puedes reabrirlo para revisión
+                                        </span>
+                                    </div>
+                                    <div className="v2-rc-action-buttons">
+                                        <button
+                                            type="button"
+                                            className="v2-btn-filled"
+                                            onClick={handleReopen}
+                                            disabled={Boolean(actionBusy)}
+                                        >
+                                            <i className="material-icons" aria-hidden="true">replay</i>
+                                            {actionBusy === 'reopen' ? 'Reabriendo…' : 'Reabrir caso'}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                     </>
                 )}
             </div>
