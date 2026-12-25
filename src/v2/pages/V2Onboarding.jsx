@@ -189,7 +189,12 @@ const V2Onboarding = () => {
                         ))}
                     </div>
                     {submitError && (
-                        <V2AlertBanner variant='error' message={submitError} className='v2-mt-24' />
+                        <V2AlertBanner
+                            variant='error'
+                            message={submitError}
+                            onDismiss={() => setSubmitError(null)}
+                            className='v2-mt-24'
+                        />
                     )}
                     <button
                         type='button'

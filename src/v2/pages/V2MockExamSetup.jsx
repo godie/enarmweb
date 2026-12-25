@@ -350,7 +350,12 @@ const V2MockExamSetup = () => {
                   )}
                 </div>
                 {startError && (
-                  <V2AlertBanner variant='error' message={startError} className='v2-mt-16' />
+                  <V2AlertBanner
+                    variant='error'
+                    message={startError}
+                    onDismiss={() => setStartError(null)}
+                    className='v2-mt-16'
+                  />
                 )}
                 <button
                   type='button'

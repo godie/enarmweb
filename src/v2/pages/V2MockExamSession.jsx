@@ -219,7 +219,12 @@ const V2MockExamSession = () => {
         </div>
 
         {submitError && (
-          <V2AlertBanner variant='error' message={submitError} className='v2-mt-24' />
+          <V2AlertBanner
+            variant='error'
+            message={submitError}
+            onDismiss={() => setSubmitError(null)}
+            className='v2-mt-24'
+          />
         )}
 
         <div className='v2-flex v2-gap-12 v2-mt-32' style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>

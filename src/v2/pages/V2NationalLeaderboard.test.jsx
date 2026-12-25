@@ -78,6 +78,31 @@ describe('V2NationalLeaderboard', () => {
     await waitFor(() => expect(LeaderboardService.getNationalLeaderboard).toHaveBeenCalledTimes(2));
   });
 
+  it('renders theme-aware medal classes for top 3 ranks without inline hex colors', async () => {
+    LeaderboardService.getNationalLeaderboard.mockResolvedValueOnce({
+      data: {
+        currentUser: mockLeaderboard.currentUser,
+        topPlayers: [
+          { id: 101, rank: 1, points: 120, nickname: 'doctora_real', avatar: null },
+          { id: 202, rank: 2, points: 80, nickname: 'otorrino_real', avatar: null },
+          { id: 303, rank: 3, points: 60, nickname: 'cardio_real', avatar: null },
+        ],
+      },
+    });
+    const { container } = renderLeaderboard();
+    await screen.findByText('cardio_real');
+
+    const gold = container.querySelector('.v2-medal-badge--gold');
+    const silver = container.querySelector('.v2-medal-badge--silver');
+    const bronze = container.querySelector('.v2-medal-badge--bronze');
+    expect(gold).toBeTruthy();
+    expect(silver).toBeTruthy();
+    expect(bronze).toBeTruthy();
+    expect(gold.getAttribute('style')).toBeNull();
+    expect(silver.getAttribute('style')).toBeNull();
+    expect(bronze.getAttribute('style')).toBeNull();
+  });
+
   it('does not render disabled Semanal or Mensual Próximamente tabs', async () => {
     renderLeaderboard();
     await screen.findByText('e2e_player');

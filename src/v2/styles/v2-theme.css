@@ -86,6 +86,11 @@
   --v2-medal-silver-fg: #33403c;
   --v2-medal-bronze-bg: #fce4d6;
   --v2-medal-bronze-fg: #7c3515;
+
+  /* Semantic Medal Icon Tokens (WCAG AA >= 4.5:1 on #f6fdfa and #cce8e4) */
+  --v2-medal-gold: #92400e;
+  --v2-medal-silver: #475569;
+  --v2-medal-bronze: #9a3412;
 }
 
 :root[theme='dark'] {
@@ -155,6 +160,11 @@
   --v2-medal-silver-fg: #e2ebe8;
   --v2-medal-bronze-bg: #4d2614;
   --v2-medal-bronze-fg: #f8c6a8;
+
+  /* Semantic Medal Icon Tokens (WCAG AA >= 4.5:1 on #191c1b and #334b48) */
+  --v2-medal-gold: #fbbf24;
+  --v2-medal-silver: #cbd5e1;
+  --v2-medal-bronze: #f8a37b;
 }
 
 /* Global resets for V2 */
@@ -5501,6 +5511,18 @@ button:focus-visible,
   margin-top: 8px;
 }
 
+/* ── Medal Icon Tokens ── */
+.v2-medal-gold {
+  color: var(--v2-medal-gold);
+}
+
+.v2-medal-silver {
+  color: var(--v2-medal-silver);
+}
+
+.v2-medal-bronze {
+  color: var(--v2-medal-bronze);
+}
 @media (max-width: 600px) {
   .v2-snackbar {
     bottom: 84px;

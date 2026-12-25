@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import V2ErrorBoundary from '../components/V2ErrorBoundary';
 import V2PixcompBadge from '../components/V2PixcompBadge';
+import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import '../styles/v2-theme.css';
 
 const matchesPrefix = (pathname, prefixes) => prefixes.some(
@@ -96,7 +97,8 @@ const V2AdminApp = ({ children }) => {
   }
   const menuOpen = menuState.open && menuState.key === locationKey;
   const menuButtonRef = useRef(null);
-  const menuWasOpenRef = useRef(false);
+  const sidebarRef = useRef(null);
+  const closeButtonRef = useRef(null);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') || 'light';
@@ -106,33 +108,25 @@ const V2AdminApp = ({ children }) => {
   const openMenu = () => setMenuState({ open: true, key: locationKey });
   const closeMenu = () => setMenuState({ open: false, key: locationKey });
 
-  useEffect(() => {
-    if (!menuOpen) return undefined;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setMenuState((prev) => ({ ...prev, open: false }));
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [menuOpen]);
-
-  useEffect(() => {
-    if (menuWasOpenRef.current && !menuOpen) {
-      menuButtonRef.current?.focus();
-    }
-    menuWasOpenRef.current = menuOpen;
-  }, [menuOpen]);
+  useModalFocusTrap({
+    isOpen: menuOpen,
+    containerRef: sidebarRef,
+    initialFocusRef: closeButtonRef,
+    returnFocusRef: menuButtonRef,
+    onEscape: closeMenu,
+    lockScroll: true,
+  });
 
   return (
     <div className='v2-app-container v2-admin-shell'>
       <aside
         id='v2-admin-sidebar'
+        ref={sidebarRef}
         className={`v2-admin-sidebar ${menuOpen ? 'open' : ''}`}
+        role={menuOpen ? 'dialog' : undefined}
+        aria-modal={menuOpen ? 'true' : undefined}
         aria-label='Menú de administración'
+        tabIndex={menuOpen ? -1 : undefined}
       >
         <div className='v2-admin-sidebar-header'>
           <div className='v2-admin-brand-icon' aria-hidden='true'>
@@ -143,6 +137,7 @@ const V2AdminApp = ({ children }) => {
             <div className='v2-label-small v2-opacity-70'>Administración</div>
           </div>
           <button
+            ref={closeButtonRef}
             type='button'
             className='v2-btn-icon v2-admin-close-btn'
             onClick={closeMenu}

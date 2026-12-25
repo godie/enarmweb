@@ -357,7 +357,12 @@ const V2Checkout = () => {
             )}
 
             {error && (
-                <V2AlertBanner variant='error' message={error} className='v2-mb-24' />
+                <V2AlertBanner
+                    variant='error'
+                    message={error}
+                    onDismiss={() => setError(null)}
+                    className='v2-mb-24'
+                />
             )}
 
             {notAvailable && (

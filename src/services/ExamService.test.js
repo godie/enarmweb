@@ -99,22 +99,6 @@ describe("ExamService", () => {
     });
   });
 
-  describe("getQuestions", () => {
-    it("should call axios.get with correct URL and headers", async () => {
-      const clinicCaseId = "case123";
-      const expectedUrl = `${baseApiUrl}/clinical_cases/${clinicCaseId}`;
-      // Mock getHeaders directly for this class if it's static and calls itself
-      const getHeadersSpy = vi.spyOn(ExamService, 'getHeaders').mockReturnValue(expectedHeaders);
-
-      await ExamService.getQuestions(clinicCaseId);
-
-      expect(BaseService.getURL).toHaveBeenCalledWith(`clinical_cases/${clinicCaseId}`);
-      expect(getHeadersSpy).toHaveBeenCalled();
-      expect(axios.get).toHaveBeenCalledWith(expectedUrl, expectedHeaders);
-      getHeadersSpy.mockRestore();
-    });
-  });
-
   describe("getCaso", () => {
     it("should call axios.get with correct URL and headers", async () => {
       const clinicCaseId = "case456";

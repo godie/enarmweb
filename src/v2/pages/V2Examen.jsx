@@ -4,7 +4,6 @@ import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
 import { showSnackbar } from '../../services/feedbackBus';
 import V2AlertBanner from '../components/V2AlertBanner';
-import V2Button from '../components/V2Button';
 import '../styles/v2-theme.css';
 
 const buildAnswerFeedback = (response, currentQuestion, selected) => {
@@ -613,16 +612,13 @@ const V2Examen = () => {
           {!showFeedback ? (
             <div className='v2-text-right'>
               {submitError && (
-                <V2AlertBanner variant='error' message={submitError} className='v2-mb-16'>
-                  <V2Button
-                    variant='filled'
-                    className='v2-btn-sm'
-                    onClick={handleSubmitAnswer}
-                    disabled={submittingAnswer || selectedAnswer === undefined}
-                  >
-                    Reintentar
-                  </V2Button>
-                </V2AlertBanner>
+                <V2AlertBanner
+                  variant='error'
+                  message={submitError}
+                  onRetry={handleSubmitAnswer}
+                  retryDisabled={submittingAnswer || selectedAnswer === undefined}
+                  className='v2-mb-16'
+                />
               )}
               <button
                 className='v2-btn-filled v2-btn-h-56'
