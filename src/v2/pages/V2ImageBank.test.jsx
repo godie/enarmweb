@@ -198,4 +198,39 @@ describe('V2ImageBank', () => {
     expect(ImageService.getImages).toHaveBeenCalledWith({ page: 2 });
     await waitFor(() => expect(screen.queryByRole('button', { name: /Cargar más/i })).toBeNull());
   });
+
+  it('focuses the close button, traps Tab/Shift+Tab, locks body scroll, and restores focus to the card trigger on close', async () => {
+    document.body.style.overflow = 'auto';
+    render(<V2ImageBank />);
+    await screen.findByText('Radiografía Tórax - Neumonía');
+
+    const trigger = screen.getByRole('button', { name: 'Ver detalle de Radiografía Tórax - Neumonía' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    const closeIconBtn = screen.getByRole('button', { name: 'Cerrar detalle de imagen' });
+    const closeFooterBtn = screen.getByRole('button', { name: 'Cerrar' });
+
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('tabindex', '-1');
+    expect(document.activeElement).toBe(closeIconBtn);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Shift+Tab from first wraps to last button in lightbox
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(closeFooterBtn);
+
+    // Tab from last wraps back to first
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeIconBtn);
+
+    // Escape closes lightbox, restores scroll, and returns focus to triggering card button
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('auto');
+    expect(document.activeElement).toBe(trigger);
+
+    document.body.style.overflow = '';
+  });
 });

@@ -214,4 +214,43 @@ describe('V2AdminApp', () => {
     expect(document.documentElement.getAttribute('theme')).toBe('dark');
     expect(container.querySelector('.row, .col, .btn, .preloader-wrapper')).toBeNull();
   });
+
+  it('applies dialog semantics, traps Tab/Shift+Tab, and restores focus only while the mobile sidebar is open', () => {
+    const { container } = renderLayout('/admin');
+    const sidebar = container.querySelector('#v2-admin-sidebar');
+    const toggleBtn = screen.getByRole('button', { name: 'Abrir menú de administración' });
+
+    // Closed desktop landmark semantics remain untouched
+    expect(sidebar).not.toHaveAttribute('role');
+    expect(sidebar).not.toHaveAttribute('aria-modal');
+    expect(sidebar).not.toHaveAttribute('tabindex');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // Opening applies dialog semantics, focuses close button, and traps focus
+    fireEvent.click(toggleBtn);
+    const dialog = screen.getByRole('dialog', { name: 'Menú de administración' });
+    expect(dialog).toBe(sidebar);
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('tabindex', '-1');
+
+    const closeBtn = screen.getByRole('button', { name: 'Cerrar menú de administración' });
+    const sidebarFocusables = Array.from(sidebar.querySelectorAll('a[href], button:not([disabled])'));
+    const lastFocusable = sidebarFocusables[sidebarFocusables.length - 1];
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Shift+Tab from first wraps to last focusable inside sidebar
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(lastFocusable);
+
+    // Tab from last wraps back to close button
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Escape closes sidebar, clears dialog semantics, and restores focus to menu toggle
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sidebar).not.toHaveAttribute('role');
+    expect(sidebar).not.toHaveAttribute('aria-modal');
+    expect(document.activeElement).toBe(toggleBtn);
+  });
 });

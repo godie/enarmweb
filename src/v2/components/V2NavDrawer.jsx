@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import { matchesPrefix } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
@@ -25,42 +26,15 @@ const V2NavDrawer = ({
   const location = useLocation();
   const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
-  const wasOpenRef = useRef(false);
 
-  // Handle escape key to close
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onClose]);
-
-  // Body scroll lock, initial focus on open, and focus restoration on close
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      if (closeButtonRef.current) {
-        closeButtonRef.current.focus();
-      }
-    } else {
-      document.body.style.overflow = '';
-      if (wasOpenRef.current && returnFocusRef?.current) {
-        returnFocusRef.current.focus();
-      }
-    }
-
-    wasOpenRef.current = isOpen;
-
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen, returnFocusRef]);
+  useModalFocusTrap({
+    isOpen,
+    containerRef: drawerRef,
+    initialFocusRef: closeButtonRef,
+    returnFocusRef,
+    onEscape: onClose,
+    lockScroll: true,
+  });
 
   if (!isOpen) {
     return null;
@@ -90,6 +64,7 @@ const V2NavDrawer = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="v2-nav-drawer-title"
+        tabIndex={-1}
         className={`v2-nav-drawer open ${isMobile ? 'v2-nav-bottom-sheet' : ''}`}
       >
         {isMobile && <div className="v2-nav-bottom-sheet-handle" aria-hidden="true" />}
