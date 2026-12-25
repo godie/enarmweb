@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
+import { alertSuccess, alertError } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
+import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -85,10 +86,7 @@ const V2AdminCasoForm = () => {
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
-  const isDirtyRef = useRef(false);
-  const markDirty = useCallback(() => {
-    isDirtyRef.current = true;
-  }, []);
+  const { markDirty, clearDirty, confirmLeave } = useUnsavedChangesGuard(history);
 
   const loadCategories = useCallback(async () => {
     setCategoriesLoading(true);
@@ -114,41 +112,19 @@ const V2AdminCasoForm = () => {
       const data = response?.data || {};
       setForm(mapLoadedCase(data));
       setRemovedQuestionIds([]);
-      isDirtyRef.current = false;
+      clearDirty();
     } catch (err) {
       console.error('Error loading clinical case:', err?.response?.status ?? err?.message ?? 'sin estado');
       setLoadError('No se pudo cargar el caso clínico.');
     } finally {
       setLoading(false);
     }
-  }, [caseId, isEdit]);
+  }, [caseId, clearDirty, isEdit]);
 
   useEffect(() => {
     loadCategories();
     if (isEdit) loadCase();
   }, [loadCategories, loadCase, isEdit]);
-
-  useEffect(() => {
-    const handleBeforeUnload = (event) => {
-      if (!isDirtyRef.current) return undefined;
-      event.preventDefault();
-      event.returnValue = '';
-      return '';
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
-
-  useEffect(() => {
-    if (typeof history?.block !== 'function') return undefined;
-    const unblock = history.block(() => {
-      if (!isDirtyRef.current) return undefined;
-      return 'Tienes cambios sin guardar. ¿Deseas salir de esta página?';
-    });
-    return () => {
-      if (typeof unblock === 'function') unblock();
-    };
-  }, [history]);
 
   const handleFieldChange = (event) => {
     const { name, value } = event.target;
@@ -288,7 +264,7 @@ const V2AdminCasoForm = () => {
     setSaving(true);
     try {
       await ExamService.saveCaso(buildPayload());
-      isDirtyRef.current = false;
+      clearDirty();
       await alertSuccess('Caso Clínico', 'Se ha guardado correctamente');
       history.push('/admin/casos/1');
     } catch (err) {
@@ -301,17 +277,10 @@ const V2AdminCasoForm = () => {
     }
   };
 
-  const goBackToCases = async () => {
-    if (isDirtyRef.current) {
-      const confirmed = await confirmDialog(
-        'Cambios sin guardar',
-        '¿Deseas salir sin guardar los cambios de este caso clínico?'
-      );
-      if (!confirmed) return;
-    }
-    isDirtyRef.current = false;
-    history.push('/admin/casos/1');
-  };
+  const goBackToCases = () => confirmLeave(
+    '/admin/casos/1',
+    '¿Deseas salir sin guardar los cambios de este caso clínico?'
+  );
 
   if (loading) {
     return (
