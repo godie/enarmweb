@@ -318,7 +318,7 @@ const V2Checkout = () => {
                     description='El pago en línea todavía no está disponible. Te avisaremos cuando la suscripción Premium esté disponible.'
                 >
                     <div className='v2-flex-col v2-gap-12 v2-mx-auto' style={{ maxWidth: '360px' }}>
-                        <button type='button' className='v2-btn-primary v2-btn-h-56 v2-btn-full' disabled>
+                        <button type='button' className='v2-btn-filled v2-btn-h-56 v2-btn-full' disabled>
                             Continuar con Stripe
                         </button>
                         <button type='button' className='v2-btn-tonal v2-btn-full' onClick={() => history.push('/dashboard')}>
@@ -356,9 +356,12 @@ const V2Checkout = () => {
             )}
 
             {error && (
-                <div className='v2-card v2-bg-error-container v2-mb-24' role='alert'>
-                    {error}
-                </div>
+                <V2AlertBanner
+                    variant='error'
+                    message={error}
+                    onDismiss={() => setError(null)}
+                    className='v2-mb-24'
+                />
             )}
 
             {notAvailable && (
@@ -479,7 +482,7 @@ const V2Checkout = () => {
                             <div className='v2-flex-col v2-gap-12'>
                                 <button
                                     type='button'
-                                    className='v2-btn-primary v2-btn-h-56 v2-btn-full'
+                                    className='v2-btn-filled v2-btn-h-56 v2-btn-full'
                                     onClick={handlePayment}
                                     disabled={loading || couponPending}
                                 >

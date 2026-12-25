@@ -132,11 +132,10 @@ const V2NationalLeaderboard = () => {
                 <div style={{ width: '40px' }} className='v2-flex v2-flex-justify-center'>
                   {player.rank <= 3 ? (
                     <i
-                      className='material-icons'
+                      className={`material-icons ${
+                        player.rank === 1 ? 'v2-medal-gold' : player.rank === 2 ? 'v2-medal-silver' : 'v2-medal-bronze'
+                      }`}
                       aria-hidden='true'
-                      style={{
-                        color: player.rank === 1 ? '#ffd700' : player.rank === 2 ? '#c0c0c0' : '#cd7f32',
-                      }}
                     >
                       emoji_events
                     </i>

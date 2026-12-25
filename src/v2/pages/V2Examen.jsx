@@ -3,6 +3,7 @@ import { useParams, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
 import { showSnackbar } from '../../services/feedbackBus';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const buildAnswerFeedback = (response, currentQuestion, selected) => {
@@ -611,22 +612,13 @@ const V2Examen = () => {
           {!showFeedback ? (
             <div className='v2-text-right'>
               {submitError && (
-                <div
-                  className='v2-card-outlined v2-bg-error-container v2-mb-16'
-                  role='alert'
-                  style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', textAlign: 'left' }}
-                >
-                  <i className='material-icons v2-text-error' aria-hidden='true'>error_outline</i>
-                  <span className='v2-body-medium v2-flex-1'>{submitError}</span>
-                  <button
-                    type='button'
-                    className='v2-btn-filled v2-btn-sm'
-                    onClick={handleSubmitAnswer}
-                    disabled={submittingAnswer || selectedAnswer === undefined}
-                  >
-                    Reintentar
-                  </button>
-                </div>
+                <V2AlertBanner
+                  variant='error'
+                  message={submitError}
+                  onRetry={handleSubmitAnswer}
+                  retryDisabled={submittingAnswer || selectedAnswer === undefined}
+                  className='v2-mb-16'
+                />
               )}
               <button
                 className='v2-btn-filled v2-btn-h-56'

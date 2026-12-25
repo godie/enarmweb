@@ -5,6 +5,7 @@ import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import { normalizePreferences } from '../utils/preferences';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const V2Onboarding = () => {
@@ -188,9 +189,12 @@ const V2Onboarding = () => {
                         ))}
                     </div>
                     {submitError && (
-                        <div className='v2-card-tonal v2-bg-error-container v2-mt-24' role='alert'>
-                            <p className='v2-body-medium'>{submitError}</p>
-                        </div>
+                        <V2AlertBanner
+                            variant='error'
+                            message={submitError}
+                            onDismiss={() => setSubmitError(null)}
+                            className='v2-mt-24'
+                        />
                     )}
                     <button
                         type='button'

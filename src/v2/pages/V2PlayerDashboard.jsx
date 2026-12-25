@@ -306,8 +306,7 @@ const V2PlayerDashboard = () => {
                   className='v2-card-tonal v2-flex-align-center v2-gap-12'
                 >
                   <i
-                    className='material-icons'
-                    style={{ color: '#ffd700' }}
+                    className='material-icons v2-medal-gold'
                     aria-hidden='true'
                   >
                     emoji_events
