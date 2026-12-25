@@ -6200,3 +6200,31 @@ button:focus-visible,
     justify-content: flex-end;
   }
 }
+
+.v2-consent-link {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 1800;
+  padding: 6px 10px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface) 92%, transparent);
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: 'Lexend', sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+  box-shadow: var(--v2-shadow-1);
+}
+
+.v2-consent-link:hover {
+  color: var(--md-sys-color-primary);
+  border-color: var(--md-sys-color-primary);
+}
+
+@media (max-width: 600px) {
+  .v2-consent-link {
+    bottom: 80px;
+  }
+}

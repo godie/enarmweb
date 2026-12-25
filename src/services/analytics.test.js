@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { gunzipSync } from 'node:zlib';
 
 const { mockPosthog } = vi.hoisted(() => ({
   mockPosthog: {
@@ -152,6 +153,9 @@ describe('analytics wrapper', () => {
       capture_pageview: false,
       capture_pageleave: false,
       disable_session_recording: true,
+      advanced_disable_flags: true,
+      advanced_disable_decide: true,
+      get_current_url: expect.any(Function),
       person_profiles: 'identified_only',
       mask_all_text: true,
       mask_all_element_attributes: true,
@@ -160,21 +164,28 @@ describe('analytics wrapper', () => {
     }));
   });
 
-  it('sanitizes URLs and sensitive properties through the PostHog sanitizer', async () => {
+  it('sanitizes URLs, route templates, and sensitive properties through the PostHog sanitizer', async () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
     await acceptAndInit(analytics);
 
-    const sanitize = mockPosthog.init.mock.calls[0][1].sanitize_properties;
+    const options = mockPosthog.init.mock.calls[0][1];
+    const sanitize = options.sanitize_properties;
+    const safeCurrentUrl = options.get_current_url;
     const sanitized = sanitize({
       $current_url: 'https://user:secret@enarm.test/reset-password?token=secret#frag',
-      $referrer: 'https://user:secret@enarm.test/login?email=user%40example.com',
+      $referrer: 'https://user:secret@enarm.test/perfil/publico/Maria-Secreta?email=user%40example.com',
+      $pathname: '/caso/caso-confidencial?token=secret',
+      page_url: 'https://enarm.test/practica?token=secret#frag',
+      forgot_url: 'https://enarm.test/forgot-password?email=user%40example.com',
+      external_link: 'https://user:secret@otro.test/guia?token=secret',
+      protocol_relative_url: '//user:secret@cdn.test/reset-password?token=secret#frag',
+      generic_url: 'https://user:secret@example.test/path?token=secret',
+      protocol_relative_asset: '//user:secret@cdn.test/asset?token=secret',
+      unknown_path: '/ruta-desconocida/Maria-Secreta?token=secret',
       $email: 'user@example.com',
       $name: 'María',
       $set: { email: 'user@example.com' },
-      page_url: 'https://enarm.test/practica?token=secret#frag',
-      external_link: 'https://user:secret@otro.test/guia?token=secret',
-      protocol_relative_url: '//user:secret@cdn.test/reset-password?token=secret#frag',
       generic_contact: 'contacto@example.com',
       generic_note: 'Correo de contacto: contacto@example.com',
       email: 'user@example.com',
@@ -184,11 +195,16 @@ describe('analytics wrapper', () => {
       safe_source: 'review',
     }, '$pageview');
 
-    expect(sanitized.$current_url).toBe('https://enarm.test/reset-password');
-    expect(sanitized.$referrer).toBe('https://enarm.test/login');
+    expect(sanitized.$current_url).toBeUndefined();
+    expect(sanitized.$referrer).toBe('https://enarm.test/perfil/publico/:userId');
+    expect(sanitized.$pathname).toBe('/caso/:identificador');
     expect(sanitized.page_url).toBe('https://enarm.test/practica');
-    expect(sanitized.external_link).toBe('https://otro.test/guia');
-    expect(sanitized.protocol_relative_url).toBe('//cdn.test/reset-password');
+    expect(sanitized.forgot_url).toBeUndefined();
+    expect(sanitized.external_link).toBe('https://otro.test/');
+    expect(sanitized.protocol_relative_url).toBeUndefined();
+    expect(sanitized.generic_url).toBe('https://example.test/');
+    expect(sanitized.protocol_relative_asset).toBe('//cdn.test/');
+    expect(sanitized.unknown_path).toBeUndefined();
     expect(sanitized.$email).toBeUndefined();
     expect(sanitized.$name).toBeUndefined();
     expect(sanitized.$set).toBeUndefined();
@@ -199,6 +215,12 @@ describe('analytics wrapper', () => {
     expect(sanitized.answer).toBeUndefined();
     expect(sanitized.safe_count).toBe(3);
     expect(sanitized.safe_source).toBe('review');
+
+    expect(safeCurrentUrl('https://enarm.test/perfil/publico/Maria?token=secret')).toBe('https://enarm.test/perfil/publico/:userId');
+    expect(safeCurrentUrl('https://enarm.test/reset-password?token=secret')).toBe('https://enarm.test/');
+    expect(analytics.sanitizeAnalyticsPath('/caso/caso-confidencial')).toBe('/caso/:identificador');
+    expect(analytics.sanitizeAnalyticsPath('/reset-password?token=secret')).toBeNull();
+    expect(analytics.sanitizeAnalyticsPath('/ruta-desconocida/Maria')).toBeNull();
   });
 
   it.each([
@@ -286,7 +308,7 @@ describe('analytics wrapper', () => {
     expect(result.current).toBe(false);
   });
 
-  it('sanitizes manual events and captures sanitized SPA pageviews', async () => {
+  it('sanitizes manual events and only captures allowed route templates as pageviews', async () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
     await acceptAndInit(analytics);
@@ -309,17 +331,172 @@ describe('analytics wrapper', () => {
 
     expect(mockPosthog.capture).toHaveBeenCalledWith('case_reviewed', {
       case_id: 9,
-      generic_url: 'https://example.test/path',
-      protocol_relative_asset: '//cdn.test/asset',
+      generic_url: 'https://example.test/',
+      protocol_relative_asset: '//cdn.test/',
       safe_source: 'review',
     });
 
     expect(analytics.capturePageview('/practica?token=secret#frag')).toBe(true);
     expect(mockPosthog.capture).toHaveBeenLastCalledWith('$pageview', { $pathname: '/practica' });
+    expect(analytics.capturePageview('/perfil/publico/Maria-Secreta?token=secret')).toBe(true);
+    expect(mockPosthog.capture).toHaveBeenLastCalledWith('$pageview', { $pathname: '/perfil/publico/:userId' });
+    expect(analytics.capturePageview('/caso/caso-confidencial')).toBe(true);
+    expect(mockPosthog.capture).toHaveBeenLastCalledWith('$pageview', { $pathname: '/caso/:identificador' });
 
-    expect(analytics.capturePageview('/reset-password?token=secret#frag')).toBe(true);
-    expect(mockPosthog.capture).toHaveBeenLastCalledWith('$pageview', { $pathname: '/reset-password' });
+    const callsBeforeBlockedRoutes = mockPosthog.capture.mock.calls.length;
+    expect(analytics.capturePageview('/reset-password?token=secret')).toBe(false);
+    expect(analytics.capturePageview('/forgot-password?email=user@example.com')).toBe(false);
+    expect(analytics.capturePageview('/ruta-desconocida/Maria-Secreta')).toBe(false);
+    expect(mockPosthog.capture).toHaveBeenCalledTimes(callsBeforeBlockedRoutes);
   });
+
+  it('syncs consent changes and logout from another tab', async () => {
+    stubConfiguredEnv();
+    const analytics = await loadAnalytics();
+    await acceptAndInit(analytics);
+    const { result } = renderHook(() => analytics.useAnalyticsConsent());
+    expect(result.current).toBe('accepted');
+    analytics.identifyUser(55);
+    expect(analytics.captureEvent('safe_event', {})).toBe(true);
+    mockPosthog.capture.mockClear();
+
+    window.localStorage.removeItem('token');
+    window.localStorage.removeItem('userInfo');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: null, storageArea: window.localStorage }));
+    expect(mockPosthog.reset).toHaveBeenCalledTimes(1);
+
+    window.localStorage.setItem('enarm_analytics_consent', 'rejected');
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'enarm_analytics_consent', newValue: 'rejected', storageArea: window.localStorage }));
+    });
+    expect(result.current).toBe('rejected');
+    expect(mockPosthog.opt_out_capturing).toHaveBeenCalledTimes(1);
+    expect(mockPosthog.reset).toHaveBeenCalledTimes(2);
+    expect(analytics.captureEvent('blocked_event', {})).toBe(false);
+    expect(analytics.identifyUser(55)).toBe(false);
+    expect(mockPosthog.capture).not.toHaveBeenCalled();
+
+    window.localStorage.setItem('enarm_analytics_consent', 'accepted');
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'enarm_analytics_consent', newValue: 'accepted', storageArea: window.localStorage }));
+    });
+    expect(result.current).toBe('accepted');
+    expect(mockPosthog.opt_in_capturing).toHaveBeenCalledTimes(1);
+    expect(analytics.captureEvent('resumed_event', {})).toBe(true);
+    expect(mockPosthog.capture).toHaveBeenCalledWith('resumed_event', {});
+
+    window.localStorage.setItem('token', 'tok-other-tab');
+    window.localStorage.setItem('userInfo', JSON.stringify({ id: 77, name: 'Otra sesión' }));
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'userInfo',
+      newValue: JSON.stringify({ id: 77, name: 'Otra sesión' }),
+      storageArea: window.localStorage,
+    }));
+    expect(mockPosthog.reset).toHaveBeenCalledTimes(3);
+    expect(mockPosthog.identify).toHaveBeenLastCalledWith('77');
+  });
+
+  it('rechecks persisted consent before sending even without a storage event', async () => {
+    stubConfiguredEnv();
+    const analytics = await loadAnalytics();
+    await acceptAndInit(analytics);
+    mockPosthog.capture.mockClear();
+
+    window.localStorage.removeItem('enarm_analytics_consent');
+    expect(analytics.captureEvent('blocked_without_event', {})).toBe(false);
+    expect(analytics.capturePageview('/practica')).toBe(false);
+    expect(analytics.identifyUser(55)).toBe(false);
+    expect(mockPosthog.capture).not.toHaveBeenCalled();
+    expect(mockPosthog.opt_out_capturing).toHaveBeenCalledTimes(1);
+    expect(mockPosthog.reset).toHaveBeenCalledTimes(1);
+    expect(analytics.getAnalyticsConsent()).toBe('unset');
+  });
+
+  it('aborts in-flight init when another tab rejects consent and can init after reaccepting', async () => {
+    stubConfiguredEnv();
+    const analytics = await loadAnalytics();
+    analytics.setAnalyticsConsent('accepted');
+    const inflight = analytics.initAnalytics();
+    window.localStorage.setItem('enarm_analytics_consent', 'rejected');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'enarm_analytics_consent', newValue: 'rejected', storageArea: window.localStorage }));
+    await expect(inflight).resolves.toBe(false);
+    expect(mockPosthog.init).not.toHaveBeenCalled();
+    expect(analytics.getAnalyticsConsent()).toBe('rejected');
+
+    window.localStorage.setItem('enarm_analytics_consent', 'accepted');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'enarm_analytics_consent', newValue: 'accepted', storageArea: window.localStorage }));
+    await expect(analytics.initAnalytics()).resolves.toBe(true);
+    expect(mockPosthog.init).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends real PostHog payloads with route templates and no sensitive path, query, or blocked properties', async () => {
+    vi.doUnmock('posthog-js');
+    vi.resetModules();
+    stubConfiguredEnv();
+    Object.defineProperty(window.navigator, 'webdriver', { value: undefined, configurable: true });
+    window.history.replaceState({}, '', '/perfil/publico/Maria-Secreta?token=secret#frag');
+
+    const requests = [];
+    const fetchMock = vi.fn(async (url, options) => {
+      const requestUrl = String(url);
+      let body = options?.body;
+      try {
+        if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+          body = gunzipSync(Buffer.from(body)).toString('utf8');
+        } else if (typeof body === 'string') {
+          body = decodeURIComponent(body.replace(/^data=/, ''));
+        }
+      } catch {
+        body = '';
+      }
+      requests.push({ url: requestUrl, body: typeof body === 'string' ? body : '' });
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const originalSendBeacon = navigator.sendBeacon;
+    const beaconMock = vi.fn(() => true);
+    Object.defineProperty(navigator, 'sendBeacon', { value: beaconMock, configurable: true });
+
+    try {
+      const analytics = await import('./analytics');
+      analytics.setAnalyticsConsent('accepted');
+      await expect(analytics.initAnalytics()).resolves.toBe(true);
+      analytics.identifyUser(42);
+      expect(analytics.capturePageview('/perfil/publico/Maria-Secreta?token=secret#frag')).toBe(true);
+      expect(analytics.captureEvent('case_reviewed', {
+        case_id: 9,
+        answer: 'B',
+        note: 'secreto-clinico',
+      })).toBe(true);
+
+      await vi.waitFor(() => {
+        const bodies = requests.map((request) => request.body).join('\n');
+        expect(bodies).toContain('$identify');
+        expect(bodies).toContain('$pageview');
+        expect(bodies).toContain('case_reviewed');
+      }, { timeout: 6000 });
+
+      const allBodies = requests.map((request) => request.body).join('\n');
+      expect(allBodies).not.toContain('Maria-Secreta');
+      expect(allBodies).not.toContain('token=secret');
+      expect(allBodies).not.toContain('secreto-clinico');
+      expect(allBodies).not.toContain('"answer"');
+      expect(allBodies).not.toContain('"note"');
+      expect(allBodies).toContain('/perfil/publico/:userId');
+      expect(requests.every((request) => request.url.startsWith('https://us.i.posthog.com/e/'))).toBe(true);
+
+      const posthog = (await import('posthog-js')).default;
+      analytics.setAnalyticsConsent('rejected');
+      expect(posthog.has_opted_out_capturing()).toBe(true);
+      analytics.setAnalyticsConsent('accepted');
+      expect(posthog.has_opted_out_capturing()).toBe(false);
+    } finally {
+      Object.defineProperty(navigator, 'sendBeacon', { value: originalSendBeacon, configurable: true });
+      vi.unstubAllGlobals();
+      window.history.replaceState({}, '', '/');
+      vi.doMock('posthog-js', () => ({ default: mockPosthog, posthog: mockPosthog }));
+    }
+  }, 10000);
 
   it('disables safely if the SDK fails to initialize', async () => {
     stubConfiguredEnv();

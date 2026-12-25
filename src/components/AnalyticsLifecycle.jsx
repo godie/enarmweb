@@ -5,6 +5,7 @@ import {
   capturePageview,
   identifyUser,
   initAnalytics,
+  sanitizeAnalyticsPath,
   useAnalyticsConsent,
 } from '../services/analytics';
 
@@ -13,7 +14,8 @@ const AnalyticsLifecycle = () => {
   const consent = useAnalyticsConsent();
 
   useEffect(() => {
-    if (consent !== 'accepted') return undefined;
+    const route = sanitizeAnalyticsPath(location.pathname);
+    if (consent !== 'accepted' || !route) return undefined;
     let cancelled = false;
 
     initAnalytics().then((ready) => {
@@ -25,7 +27,7 @@ const AnalyticsLifecycle = () => {
         user = null;
       }
       if (user?.id != null) identifyUser(user.id);
-      capturePageview(location.pathname);
+      capturePageview(route);
     });
 
     return () => {

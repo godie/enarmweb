@@ -1,4 +1,5 @@
 import {
+  clearAnalyticsConsent,
   isAnalyticsConfigured,
   setAnalyticsConsent,
   useAnalyticsConsent,
@@ -7,16 +8,31 @@ import {
 const AnalyticsConsentBanner = () => {
   const consent = useAnalyticsConsent();
 
-  if (!isAnalyticsConfigured() || consent !== 'unset') return null;
+  if (!isAnalyticsConfigured()) return null;
+
+  if (consent !== 'unset') {
+    return (
+      <button
+        type='button'
+        className='v2-consent-link'
+        aria-label='Cambiar preferencias de analítica (PostHog)'
+        onClick={() => clearAnalyticsConsent()}
+      >
+        Preferencias de analítica
+      </button>
+    );
+  }
 
   return (
     <section className='v2-consent-banner' role='region' aria-label='Preferencias de analítica'>
       <div className='v2-consent-banner-body'>
-        <p className='v2-consent-banner-title'>¿Nos ayudas a mejorar ENARM?</p>
+        <p className='v2-consent-banner-title'>Analítica de producto con PostHog</p>
         <p className='v2-consent-banner-text'>
-          Usamos analítica de uso para entender cómo se utiliza la plataforma. No
-          registramos respuestas, datos clínicos ni información personal. Puedes aceptar o
-          rechazar; tu elección se guarda y puede cambiarse después.
+          Usamos PostHog para medir páginas vistas y eventos de uso. Si inicias sesión,
+          asociamos esos eventos a tu cuenta con un ID numérico seudónimo, no con tu nombre
+          ni correo. No enviamos respuestas de exámenes ni datos clínicos. Esta elección
+          solo controla PostHog; Google Analytics/GTM no cambia. Puedes revisarla o
+          retirarla después.
         </p>
       </div>
       <div className='v2-consent-banner-actions'>
