@@ -74,7 +74,7 @@ const V2AdminDashboard = () => {
                 <i className="material-icons v2-error-icon v2-mb-16">error</i>
                 <h2 className="v2-title-large">Error</h2>
                 <p className="v2-body-large">{error || "No se pudieron obtener los datos."}</p>
-                <button className="v2-btn-primary v2-mt-24" onClick={() => window.location.reload()}>Reintentar</button>
+                <button className="v2-btn-filled v2-mt-24" onClick={() => window.location.reload()}>Reintentar</button>
             </div>
         </div>
     );
