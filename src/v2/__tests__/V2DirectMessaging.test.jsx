@@ -678,9 +678,9 @@ describe('V2DirectMessaging', () => {
     expect(UserService.getPublicProfile).not.toHaveBeenCalled();
   });
 
-  it('traps Tab/Shift+Tab inside UserSearchPanel, exposes dialog ARIA roles, and restores focus to trigger on Escape', async () => {
+  it('renders UserSearchPanel as an inline dialog that traps Tab, closes on Escape, and restores focus to the trigger button', async () => {
     document.body.style.overflow = 'auto';
-    render(
+    const { container } = render(
       <MemoryRouter>
         <V2DirectMessaging />
       </MemoryRouter>
@@ -692,33 +692,35 @@ describe('V2DirectMessaging', () => {
     fireEvent.click(newChatBtn);
 
     const dialog = screen.getByRole('dialog', { name: 'Nueva conversación' });
-    const closeBtn = screen.getByRole('button', { name: 'Cerrar búsqueda' });
-    const searchInput = screen.getByLabelText('Buscar usuario');
-
+    expect(container.contains(dialog)).toBe(true);
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveAttribute('tabindex', '-1');
-    expect(document.activeElement).toBe(searchInput);
+    // Inline mode does not lock body scroll or mark container inert
     expect(document.body.style.overflow).toBe('auto');
+    expect(Boolean(container.inert)).toBe(false);
+    expect(container.getAttribute('aria-hidden')).toBeNull();
 
-    // Tab from last control (searchInput) wraps to first (closeBtn)
+    const searchInput = screen.getByLabelText('Buscar usuario');
+    const closeBtn = screen.getByRole('button', { name: 'Cerrar búsqueda' });
+    expect(document.activeElement).toBe(searchInput);
+
+    // Tab wraps from input -> closeBtn -> input
     fireEvent.keyDown(window, { key: 'Tab' });
     expect(document.activeElement).toBe(closeBtn);
-
-    // Shift+Tab from first control wraps back to last (searchInput)
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(searchInput);
 
-    // Escape closes panel and restores focus to the new conversation trigger
+    // Escape closes panel and restores focus to new conversation trigger button
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Nueva conversación' })).toBeNull();
     expect(document.activeElement).toBe(newChatBtn);
 
     document.body.style.overflow = '';
   });
 
-  it('focuses the message composer instead of the new conversation button when selecting a search result', async () => {
+  it('keeps focus on the message input when selecting a user from UserSearchPanel', async () => {
     UserService.searchUsers.mockResolvedValue({
-      data: [{ id: 55, name: 'Dr. Nuevo', username: 'dr_nuevo', specialty: 'Cirugía' }],
+      data: [{ id: 77, name: 'Dr. Rivera', username: 'dr_rivera', specialty: 'Cardiología' }],
     });
 
     render(
@@ -731,15 +733,13 @@ describe('V2DirectMessaging', () => {
     const newChatBtn = screen.getByRole('button', { name: 'Nueva conversación' });
     fireEvent.click(newChatBtn);
 
-    const searchInput = screen.getByLabelText('Buscar usuario');
-    fireEvent.change(searchInput, { target: { value: 'Nuevo' } });
-
-    const resultBtn = await screen.findByRole('button', { name: /Dr\. Nuevo/i });
+    fireEvent.change(screen.getByLabelText('Buscar usuario'), { target: { value: 'Rivera' } });
+    const resultBtn = await screen.findByRole('button', { name: /Dr\. Rivera/i });
     fireEvent.click(resultBtn);
 
-    expect(screen.queryByRole('dialog')).toBeNull();
-    const composer = screen.getByPlaceholderText('Escribe un mensaje...');
-    expect(document.activeElement).toBe(composer);
+    expect(screen.queryByRole('dialog', { name: 'Nueva conversación' })).toBeNull();
+    const messageInput = screen.getByPlaceholderText('Escribe un mensaje...');
+    expect(document.activeElement).toBe(messageInput);
     expect(document.activeElement).not.toBe(newChatBtn);
   });
 });

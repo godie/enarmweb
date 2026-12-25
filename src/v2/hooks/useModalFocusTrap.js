@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { acquireScrollLock } from '../utils/overlayManager';
 
 export const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -16,29 +17,31 @@ export default function useModalFocusTrap({
   canEscape = true,
   initialFocusRef,
   returnFocusRef,
+  shouldRestoreFocus = true,
+  isTopMost,
   lockScroll = false,
 } = {}) {
   const onEscapeRef = useRef(onEscape);
   const canEscapeRef = useRef(canEscape);
   const initialFocusRefRef = useRef(initialFocusRef);
   const returnFocusRefRef = useRef(returnFocusRef);
+  const shouldRestoreFocusRef = useRef(shouldRestoreFocus);
+  const isTopMostRef = useRef(isTopMost);
 
   useEffect(() => {
     onEscapeRef.current = onEscape;
     canEscapeRef.current = canEscape;
     initialFocusRefRef.current = initialFocusRef;
     returnFocusRefRef.current = returnFocusRef;
+    shouldRestoreFocusRef.current = shouldRestoreFocus;
+    isTopMostRef.current = isTopMost;
   });
 
   useEffect(() => {
     if (!isOpen) return undefined;
 
     const previousFocus = document.activeElement;
-    let previousOverflow;
-    if (lockScroll) {
-      previousOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-    }
+    const releaseScrollLock = lockScroll ? acquireScrollLock() : null;
 
     const container = containerRef?.current;
     const getFocusable = (el) => Array.from(el?.querySelectorAll(FOCUSABLE_SELECTOR) || []);
@@ -51,6 +54,10 @@ export default function useModalFocusTrap({
     initialTarget?.focus?.();
 
     const handleKeyDown = (event) => {
+      if (isTopMostRef.current && !isTopMostRef.current()) {
+        return;
+      }
+
       if (event.key === 'Escape') {
         const guard = canEscapeRef.current;
         const allowed = typeof guard === 'function' ? Boolean(guard()) : Boolean(guard);
@@ -92,11 +99,14 @@ export default function useModalFocusTrap({
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      if (lockScroll) {
-        document.body.style.overflow = previousOverflow;
+      releaseScrollLock?.();
+      const restoreGuard = shouldRestoreFocusRef.current;
+      const allowRestore =
+        typeof restoreGuard === 'function' ? Boolean(restoreGuard()) : Boolean(restoreGuard);
+      if (allowRestore) {
+        const returnTarget = returnFocusRefRef.current?.current || previousFocus;
+        returnTarget?.focus?.();
       }
-      const returnTarget = returnFocusRefRef.current?.current || previousFocus;
-      returnTarget?.focus?.();
     };
   }, [isOpen, containerRef, lockScroll]);
 }

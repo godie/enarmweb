@@ -506,4 +506,39 @@ describe('V2ImageBank', () => {
 
     document.body.style.overflow = '';
   });
+
+  it('traps Tab focus, locks scroll, sets inert on background, and restores focus to triggering card button', async () => {
+    const { container } = render(<V2ImageBank />);
+    await screen.findByText('Radiografía Tórax - Neumonía');
+
+    const triggerBtn = screen.getByRole('button', { name: 'Ver detalle de Radiografía Tórax - Neumonía' });
+    triggerBtn.focus();
+    fireEvent.click(triggerBtn);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('tabindex', '-1');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(container.inert || container.getAttribute('aria-hidden') === 'true').toBe(true);
+
+    const closeIconBtn = screen.getByLabelText('Cerrar detalle de imagen');
+    const closeFooterBtn = screen.getByRole('button', { name: 'Cerrar' });
+    expect(document.activeElement).toBe(closeIconBtn);
+
+    // Shift+Tab from first wraps to last
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(closeFooterBtn);
+
+    // Tab from last wraps to first
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(closeIconBtn);
+
+    // Escape closes, clears inert & scroll lock, and restores focus to trigger button
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+    expect(Boolean(container.inert)).toBe(false);
+    expect(container.getAttribute('aria-hidden')).toBeNull();
+    expect(document.activeElement).toBe(triggerBtn);
+  });
 });

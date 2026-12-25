@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import ImageService from '../../services/ImageService';
+import V2OverlayShell from '../components/V2OverlayShell';
 import V2Spinner from '../components/V2Spinner';
-import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import '../styles/v2-theme.css';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -100,9 +100,8 @@ const V2ImageBank = () => {
     const [error, setError] = useState(null);
     const [loadMoreError, setLoadMoreError] = useState(null);
     const [selectedImage, setSelectedImage] = useState(null);
-    const lightboxRef = useRef(null);
-    const lightboxCloseBtnRef = useRef(null);
-    const lightboxTriggerRef = useRef(null);
+    const closeButtonRef = useRef(null);
+    const triggerRef = useRef(null);
 
     const closeLightbox = useCallback(() => {
         setSelectedImage(null);
@@ -224,15 +223,6 @@ const V2ImageBank = () => {
         loadImages();
     }, [loadImages]);
 
-    useModalFocusTrap({
-        isOpen: Boolean(selectedImage),
-        containerRef: lightboxRef,
-        initialFocusRef: lightboxCloseBtnRef,
-        returnFocusRef: lightboxTriggerRef,
-        onEscape: closeLightbox,
-        lockScroll: true,
-    });
-
     const hasActiveFilters = Boolean(search.trim()) || Boolean(debouncedSearch) || category !== 'All';
     const hasMorePages = pagination.current < pagination.total;
     const hasSourceCase = selectedImage?.clinical_case_id != null && selectedImage?.clinical_case_id !== '';
@@ -341,7 +331,7 @@ const V2ImageBank = () => {
                                                 className='v2-btn-tonal v2-btn-full v2-btn-justify-center'
                                                 style={{ fontSize: '14px' }}
                                                 onClick={(e) => {
-                                                    lightboxTriggerRef.current = e.currentTarget;
+                                                    triggerRef.current = e.currentTarget;
                                                     setSelectedImage(img);
                                                 }}
                                                 aria-label={`Ver detalle de ${img.title}`}
@@ -400,77 +390,74 @@ const V2ImageBank = () => {
 
             {/* Detail Modal Overlay */}
             {selectedImage && (
-                <div
-                    className="v2-nav-drawer-backdrop visible"
-                    onClick={() => setSelectedImage(null)}
-                    style={{
+                <V2OverlayShell
+                    isOpen
+                    onClose={closeLightbox}
+                    mode="portal"
+                    ariaLabelledBy="modal-image-title"
+                    backdropAsContainer
+                    backdropClassName="v2-nav-drawer-backdrop visible"
+                    backdropStyle={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         padding: '16px',
-                        zIndex: 1200
+                        zIndex: 1200,
                     }}
+                    className="v2-card v2-p-24"
+                    style={{
+                        maxWidth: '600px',
+                        width: '100%',
+                        maxHeight: '90vh',
+                        overflowY: 'auto',
+                        position: 'relative',
+                    }}
+                    initialFocusRef={closeButtonRef}
+                    returnFocusRef={triggerRef}
                 >
-                    <div
-                        ref={lightboxRef}
-                        className="v2-card v2-p-24"
-                        style={{
-                            maxWidth: '600px',
-                            width: '100%',
-                            maxHeight: '90vh',
-                            overflowY: 'auto',
-                            position: 'relative'
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="modal-image-title"
-                        tabIndex={-1}
-                    >
-                        <div className="v2-flex-justify-between v2-flex-align-center v2-mb-16">
-                            <span className="v2-badge v2-badge-primary">{selectedImage.category}</span>
-                            <button
-                                ref={lightboxCloseBtnRef}
-                                type="button"
-                                className="v2-btn-icon"
-                                onClick={closeLightbox}
-                                aria-label="Cerrar detalle de imagen"
-                                title="Cerrar [Esc]"
-                            >
-                                <i className="material-icons" aria-hidden="true">close</i>
-                            </button>
-                        </div>
-                        <h2 id="modal-image-title" className="v2-headline-medium v2-mb-16">{selectedImage.title}</h2>
-                        <div className="v2-card v2-p-0 v2-overflow-hidden v2-mb-16" style={{ background: 'var(--md-sys-color-surface-variant)' }}>
-                            <ImageMedia
-                                image={selectedImage}
-                                style={{ width: '100%', height: '240px', maxHeight: '400px', objectFit: 'contain', display: 'block' }}
-                            />
-                        </div>
-                        <div className="v2-flex v2-flex-wrap v2-flex-justify-between v2-flex-align-center v2-gap-12">
-                            <span className="v2-body-medium v2-opacity-70">Categoría: {selectedImage.category}</span>
-                            <div className="v2-flex v2-gap-12 v2-flex-wrap">
-                                {hasSourceCase && (
-                                    <button
-                                        type="button"
-                                        className="v2-btn-filled"
-                                        onClick={handlePracticeCase}
-                                    >
-                                        <i className="material-icons" aria-hidden="true">play_arrow</i>
-                                        Practicar caso
-                                    </button>
-                                )}
+                    <div className="v2-flex-justify-between v2-flex-align-center v2-mb-16">
+                        <span className="v2-badge v2-badge-primary">{selectedImage.category}</span>
+                        <button
+                            ref={closeButtonRef}
+                            type="button"
+                            className="v2-btn-icon"
+                            onClick={closeLightbox}
+                            aria-label="Cerrar detalle de imagen"
+                            title="Cerrar [Esc]"
+                        >
+                            <i className="material-icons" aria-hidden="true">close</i>
+                        </button>
+                    </div>
+                    <h2 id="modal-image-title" className="v2-headline-medium v2-mb-16">{selectedImage.title}</h2>
+                    <div className="v2-card v2-p-0 v2-overflow-hidden v2-mb-16" style={{ background: 'var(--md-sys-color-surface-variant)' }}>
+                        <ImageMedia
+                            image={selectedImage}
+                            style={{ width: '100%', height: '240px', maxHeight: '400px', objectFit: 'contain', display: 'block' }}
+                        />
+                    </div>
+                    <div className="v2-flex v2-flex-wrap v2-flex-justify-between v2-flex-align-center v2-gap-12">
+                        <span className="v2-body-medium v2-opacity-70">Categoría: {selectedImage.category}</span>
+                        <div className="v2-flex v2-gap-12 v2-flex-wrap">
+                            {hasSourceCase && (
                                 <button
                                     type="button"
-                                    className={hasSourceCase ? "v2-btn-tonal" : "v2-btn-filled"}
-                                    onClick={() => setSelectedImage(null)}
+                                    className="v2-btn-filled"
+                                    onClick={handlePracticeCase}
                                 >
-                                    Cerrar
+                                    <i className="material-icons" aria-hidden="true">play_arrow</i>
+                                    Practicar caso
                                 </button>
-                            </div>
+                            )}
+                            <button
+                                type="button"
+                                className={hasSourceCase ? "v2-btn-tonal" : "v2-btn-filled"}
+                                onClick={closeLightbox}
+                            >
+                                Cerrar
+                            </button>
                         </div>
                     </div>
-                </div>
+                </V2OverlayShell>
             )}
         </div>
     );
