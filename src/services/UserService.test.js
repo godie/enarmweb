@@ -40,15 +40,15 @@ describe("UserService", () => {
     });
   });
 
-  describe("createPlayer", () => {
-    it("should call axios.post with correct URL and player params", async () => {
+  describe("createUser", () => {
+    it("should call axios.post with correct URL and user params", async () => {
       localStorage.removeItem('token');
       const params = { name: "Test Player", score: 100 };
       const expectedUrl = "http://api.example.com/users";
       vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
       vi.mocked(axios.post).mockResolvedValue({ data: { id: 1, ...params } });
 
-      await UserService.createPlayer(params);
+      await UserService.createUser(params);
 
       expect(BaseService.getURL).toHaveBeenCalledWith("users");
       expect(axios.post).toHaveBeenCalledWith(expectedUrl, { user: params });
@@ -69,6 +69,19 @@ describe("UserService", () => {
       localStorage.removeItem('token');
     });
 
+    it("should return the response from axios.post", async () => {
+      const params = { name: "Test Player", score: 100 };
+      const responseData = { data: { id: 1, ...params } };
+      vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/users");
+      vi.mocked(axios.post).mockResolvedValue(responseData);
+
+      const result = await UserService.createUser(params);
+
+      expect(result).toEqual(responseData);
+    });
+  });
+
+  describe("getUsers", () => {
     it("passes pagination/search params to getUsers", async () => {
       const expectedUrl = "http://api.example.com/users";
       vi.spyOn(BaseService, "getURL").mockReturnValue(expectedUrl);
@@ -81,17 +94,6 @@ describe("UserService", () => {
         headers: { Authorization: "bearer t" },
         params: { page: 2, per_page: 20, q: "ana" }
       });
-    });
-
-    it("should return the response from axios.post", async () => {
-      const params = { name: "Test Player", score: 100 };
-      const responseData = { data: { id: 1, ...params } };
-      vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/users");
-      vi.mocked(axios.post).mockResolvedValue(responseData);
-
-      const result = await UserService.createPlayer(params);
-
-      expect(result).toEqual(responseData);
     });
   });
 });
