@@ -152,6 +152,8 @@ describe('analytics wrapper', () => {
       autocapture: false,
       capture_pageview: false,
       capture_pageleave: false,
+      save_campaign_params: false,
+      save_referrer: false,
       disable_session_recording: true,
       advanced_disable_flags: true,
       advanced_disable_decide: true,
@@ -164,25 +166,34 @@ describe('analytics wrapper', () => {
     }));
   });
 
-  it('sanitizes URLs, route templates, and sensitive properties through the PostHog sanitizer', async () => {
+  it('sanitizes URLs, route templates, campaign params, and sensitive properties through the PostHog sanitizer', async () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
     await acceptAndInit(analytics);
 
+    const origin = window.location.origin;
     const options = mockPosthog.init.mock.calls[0][1];
     const sanitize = options.sanitize_properties;
     const safeCurrentUrl = options.get_current_url;
     const sanitized = sanitize({
-      $current_url: 'https://user:secret@enarm.test/reset-password?token=secret#frag',
-      $referrer: 'https://user:secret@enarm.test/perfil/publico/Maria-Secreta?email=user%40example.com',
+      $current_url: `${origin}/reset-password?token=secret#frag`,
+      $referrer: `${origin}/perfil/publico/Maria-Secreta?email=user%40example.com`,
       $pathname: '/caso/caso-confidencial?token=secret',
-      page_url: 'https://enarm.test/practica?token=secret#frag',
-      forgot_url: 'https://enarm.test/forgot-password?email=user%40example.com',
+      page_url: `${origin}/practica?token=secret#frag`,
+      forgot_url: `${origin}/forgot-password?email=user%40example.com`,
       external_link: 'https://user:secret@otro.test/guia?token=secret',
       protocol_relative_url: '//user:secret@cdn.test/reset-password?token=secret#frag',
-      generic_url: 'https://user:secret@example.test/path?token=secret',
       protocol_relative_asset: '//user:secret@cdn.test/asset?token=secret',
+      generic_url: 'https://user:secret@example.test/path?token=secret',
       unknown_path: '/ruta-desconocida/Maria-Secreta?token=secret',
+      utm_source: 'CampañaSecreta',
+      utm_campaign: 'CampañaSecreta',
+      gclid: 'GCLID-SECRETO',
+      $initial_campaign_params: { utm_source: 'CampañaSecreta' },
+      $initial_utm_campaign: 'CampañaSecreta',
+      $session_entry_utm_source: 'CampañaSecreta',
+      $search_engine: 'google',
+      ph_keyword: 'MariaBusqueda',
       $email: 'user@example.com',
       $name: 'María',
       $set: { email: 'user@example.com' },
@@ -196,15 +207,23 @@ describe('analytics wrapper', () => {
     }, '$pageview');
 
     expect(sanitized.$current_url).toBeUndefined();
-    expect(sanitized.$referrer).toBe('https://enarm.test/perfil/publico/:userId');
+    expect(sanitized.$referrer).toBe(`${origin}/perfil/publico/:userId`);
     expect(sanitized.$pathname).toBe('/caso/:identificador');
-    expect(sanitized.page_url).toBe('https://enarm.test/practica');
+    expect(sanitized.page_url).toBe(`${origin}/practica`);
     expect(sanitized.forgot_url).toBeUndefined();
-    expect(sanitized.external_link).toBe('https://otro.test/');
+    expect(sanitized.external_link).toBeUndefined();
     expect(sanitized.protocol_relative_url).toBeUndefined();
-    expect(sanitized.generic_url).toBe('https://example.test/');
-    expect(sanitized.protocol_relative_asset).toBe('//cdn.test/');
+    expect(sanitized.protocol_relative_asset).toBeUndefined();
+    expect(sanitized.generic_url).toBeUndefined();
     expect(sanitized.unknown_path).toBeUndefined();
+    expect(sanitized.utm_source).toBeUndefined();
+    expect(sanitized.utm_campaign).toBeUndefined();
+    expect(sanitized.gclid).toBeUndefined();
+    expect(sanitized.$initial_campaign_params).toBeUndefined();
+    expect(sanitized.$initial_utm_campaign).toBeUndefined();
+    expect(sanitized.$session_entry_utm_source).toBeUndefined();
+    expect(sanitized.$search_engine).toBeUndefined();
+    expect(sanitized.ph_keyword).toBeUndefined();
     expect(sanitized.$email).toBeUndefined();
     expect(sanitized.$name).toBeUndefined();
     expect(sanitized.$set).toBeUndefined();
@@ -216,8 +235,9 @@ describe('analytics wrapper', () => {
     expect(sanitized.safe_count).toBe(3);
     expect(sanitized.safe_source).toBe('review');
 
-    expect(safeCurrentUrl('https://enarm.test/perfil/publico/Maria?token=secret')).toBe('https://enarm.test/perfil/publico/:userId');
-    expect(safeCurrentUrl('https://enarm.test/reset-password?token=secret')).toBe('https://enarm.test/');
+    expect(safeCurrentUrl(`${origin}/perfil/publico/Maria?token=secret`)).toBe(`${origin}/perfil/publico/:userId`);
+    expect(safeCurrentUrl(`${origin}/reset-password?token=secret`)).toBe(`${origin}/`);
+    expect(safeCurrentUrl('https://externo.test/perfil/publico/Maria')).toBe(`${origin}/`);
     expect(analytics.sanitizeAnalyticsPath('/caso/caso-confidencial')).toBe('/caso/:identificador');
     expect(analytics.sanitizeAnalyticsPath('/reset-password?token=secret')).toBeNull();
     expect(analytics.sanitizeAnalyticsPath('/ruta-desconocida/Maria')).toBeNull();
@@ -326,13 +346,13 @@ describe('analytics wrapper', () => {
       metadata: 'contacto@example.com',
       generic_url: 'https://user:secret@example.test/path?token=secret',
       protocol_relative_asset: '//user:secret@cdn.test/asset?token=secret',
+      utm_source: 'CampañaManual',
+      ph_keyword: 'BusquedaManual',
       safe_source: 'review',
     })).toBe(true);
 
     expect(mockPosthog.capture).toHaveBeenCalledWith('case_reviewed', {
       case_id: 9,
-      generic_url: 'https://example.test/',
-      protocol_relative_asset: '//cdn.test/',
       safe_source: 'review',
     });
 
@@ -434,7 +454,11 @@ describe('analytics wrapper', () => {
     vi.resetModules();
     stubConfiguredEnv();
     Object.defineProperty(window.navigator, 'webdriver', { value: undefined, configurable: true });
-    window.history.replaceState({}, '', '/perfil/publico/Maria-Secreta?token=secret#frag');
+    window.history.replaceState({}, '', '/perfil/publico/Maria-Secreta?token=secret&utm_source=MariaCampaign&utm_campaign=CampañaSecreta&gclid=GCLIDSECRET#frag');
+    Object.defineProperty(document, 'referrer', {
+      value: 'https://www.google.com/search?q=MariaExternaBusqueda&utm_source=MariaCampaign',
+      configurable: true,
+    });
 
     const requests = [];
     const fetchMock = vi.fn(async (url, options) => {
@@ -467,6 +491,13 @@ describe('analytics wrapper', () => {
         case_id: 9,
         answer: 'B',
         note: 'secreto-clinico',
+        utm_source: 'LegacyCampaign',
+        ph_keyword: 'LegacyKeyword',
+        $initial_campaign_params: { utm_source: 'LegacyCampaign' },
+      })).toBe(true);
+      expect(analytics.captureEvent('external_url_check', {
+        referrer: 'https://externo.test/privado/Maria?token=externo-secreto',
+        source_url: 'https://externo.test/otro',
       })).toBe(true);
 
       await vi.waitFor(() => {
@@ -482,6 +513,15 @@ describe('analytics wrapper', () => {
       expect(allBodies).not.toContain('secreto-clinico');
       expect(allBodies).not.toContain('"answer"');
       expect(allBodies).not.toContain('"note"');
+      expect(allBodies).not.toContain('MariaCampaign');
+      expect(allBodies).not.toContain('CampañaSecreta');
+      expect(allBodies).not.toContain('GCLIDSECRET');
+      expect(allBodies).not.toContain('MariaExternaBusqueda');
+      expect(allBodies).not.toContain('google.com');
+      expect(allBodies).not.toContain('LegacyCampaign');
+      expect(allBodies).not.toContain('LegacyKeyword');
+      expect(allBodies).not.toContain('externo');
+      expect(allBodies).not.toContain('externo-secreto');
       expect(allBodies).toContain('/perfil/publico/:userId');
       expect(requests.every((request) => request.url.startsWith('https://us.i.posthog.com/e/'))).toBe(true);
 
@@ -492,6 +532,7 @@ describe('analytics wrapper', () => {
       expect(posthog.has_opted_out_capturing()).toBe(false);
     } finally {
       Object.defineProperty(navigator, 'sendBeacon', { value: originalSendBeacon, configurable: true });
+      delete document.referrer;
       vi.unstubAllGlobals();
       window.history.replaceState({}, '', '/');
       vi.doMock('posthog-js', () => ({ default: mockPosthog, posthog: mockPosthog }));

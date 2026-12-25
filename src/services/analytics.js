@@ -78,6 +78,22 @@ export function isAnalyticsConfigured() {
     return Boolean(readConfig()) && !isEnvironmentBlocked();
 }
 
+const getAppOrigin = () => {
+    try {
+        return typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+    } catch {
+        return '';
+    }
+};
+
+const getAppHost = () => {
+    try {
+        return typeof window !== 'undefined' && window.location?.host ? window.location.host : '';
+    } catch {
+        return '';
+    }
+};
+
 const RECOVERY_ROUTE_PATTERN = /^\/(?:forgot-password|reset-password)(?:\/|$)/i;
 const ROUTE_TEMPLATES = [
     [/^\/$/, '/'],
@@ -175,11 +191,12 @@ const sanitizeUrlLike = (value) => {
         let authority = protocolRelative[1];
         const at = authority.lastIndexOf('@');
         if (at >= 0) authority = authority.slice(at + 1);
-        if (!authority) return null;
+        const appHost = getAppHost();
+        if (!authority || !appHost || authority.toLowerCase() !== appHost.toLowerCase()) return null;
         const path = extractPathname(protocolRelative[2] || '/');
         if (path && RECOVERY_ROUTE_PATTERN.test(path)) return null;
         const route = getRouteTemplate(path || '/');
-        return route ? `//${authority}${route}` : `//${authority}/`;
+        return route ? `//${authority}${route}` : null;
     }
     const absolute = trimmed.match(/^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i);
     if (absolute) {
@@ -188,10 +205,13 @@ const sanitizeUrlLike = (value) => {
         if (at >= 0) authority = authority.slice(at + 1);
         if (!authority) return null;
         const scheme = absolute[1];
+        const origin = `${scheme}://${authority}`;
+        const appOrigin = getAppOrigin();
+        if (!appOrigin || origin.toLowerCase() !== appOrigin.toLowerCase()) return null;
         const path = extractPathname(absolute[3] || '/');
         if (path && RECOVERY_ROUTE_PATTERN.test(path)) return null;
         const route = getRouteTemplate(path || '/');
-        return route ? `${scheme}://${authority}${route}` : `${scheme}://${authority}/`;
+        return route ? `${origin}${route}` : null;
     }
     if (trimmed.startsWith('/')) return getRouteTemplate(trimmed);
     return null;
@@ -200,15 +220,52 @@ const sanitizeUrlLike = (value) => {
 const sanitizeCurrentUrl = (value) => {
     const clean = sanitizeUrlLike(value);
     if (typeof clean === 'string' && clean) return clean;
-    try {
-        if (typeof value === 'string' && /^https?:\/\//i.test(value.trim())) {
-            return `${new URL(value.trim()).origin}/`;
-        }
-        const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
-        return origin ? `${origin}/` : '/';
-    } catch {
-        return '/';
-    }
+    const origin = getAppOrigin();
+    return origin ? `${origin}/` : '/';
+};
+
+const DROPPED_PROPERTY_KEYS = new Set([
+    'set',
+    'set_once',
+    'campaign_params',
+    'initial_campaign_params',
+    'initial_referrer_info',
+    'initial_person_info',
+    'person_info',
+    'referrer_info',
+    'search_engine',
+    'ph_keyword',
+]);
+const CAMPAIGN_KEYS = new Set([
+    'gad_source',
+    'mc_cid',
+    'gclid',
+    'gclsrc',
+    'dclid',
+    'gbraid',
+    'wbraid',
+    'fbclid',
+    'msclkid',
+    'twclid',
+    'li_fat_id',
+    'igshid',
+    'ttclid',
+    'rdt_cid',
+    'epik',
+    'qclid',
+    'sccid',
+    'oppref',
+    'bfcid',
+    'irclid',
+    '_kx',
+    'sscid',
+    'scid',
+    'campaign_params',
+]);
+const isCampaignProperty = (key) => {
+    const normalized = key.replace(/^\$/, '').toLowerCase();
+    const base = normalized.replace(/^(?:initial_|session_entry_)/, '');
+    return base.startsWith('utm_') || CAMPAIGN_KEYS.has(base);
 };
 
 const sanitizeProperties = (properties = {}) => {
@@ -216,7 +273,9 @@ const sanitizeProperties = (properties = {}) => {
     const sanitized = {};
     Object.entries(properties).forEach(([key, value]) => {
         if (typeof key !== 'string' || !key) return;
-        if (key === '$set' || key === '$set_once') return;
+        const normalizedKey = key.replace(/^\$/, '').toLowerCase();
+        const droppedKey = normalizedKey.replace(/^(?:initial_|session_entry_)/, '');
+        if (DROPPED_PROPERTY_KEYS.has(droppedKey) || isCampaignProperty(key)) return;
         if (BLOCKED_PROPERTY_PATTERN.test(key)) return;
         if (URL_PROPERTY_PATTERN.test(key)) {
             if (typeof value === 'string') {
@@ -481,6 +540,8 @@ export function initAnalytics() {
                 autocapture: false,
                 capture_pageview: false,
                 capture_pageleave: false,
+                save_campaign_params: false,
+                save_referrer: false,
                 disable_session_recording: true,
                 // Los flags de dominio vienen de la API; evita el request inicial de flags con URL cruda.
                 advanced_disable_flags: true,
