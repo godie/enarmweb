@@ -7,6 +7,7 @@ import { getErrorMessage } from '../utils/errorMessages';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 // Stitch: "Specialty Management Admin View".
@@ -101,9 +102,12 @@ const V2AdminEspecialidades = () => {
             </div>
 
             {error && (
-                <div className="v2-card v2-bg-error-container v2-mb-24" role="alert">
-                    <p className="v2-body-medium">{error}</p>
-                </div>
+                <V2AlertBanner
+                    variant="error"
+                    message={error}
+                    onDismiss={() => setError(null)}
+                    className="v2-mb-24"
+                />
             )}
 
             <V2AdminToolbar
