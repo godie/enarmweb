@@ -1,8 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import V2AdminToolbar, { V2TableFooter } from './V2AdminToolbar';
 
 describe('V2AdminToolbar', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('debounces search changes', async () => {
     const onSearchChange = vi.fn();
     render(<V2AdminToolbar searchLabel='Buscar usuario' onSearchChange={onSearchChange} />);
@@ -13,6 +17,59 @@ describe('V2AdminToolbar', () => {
     expect(onSearchChange).not.toHaveBeenCalled();
     await waitFor(() => expect(onSearchChange).toHaveBeenCalledWith('ana'), { timeout: 1200 });
     expect(onSearchChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('invokes the latest onSearchChange callback when rerendered during debounce window', () => {
+    vi.useFakeTimers();
+    const initialCallback = vi.fn();
+    const updatedCallback = vi.fn();
+    const { rerender } = render(
+      <V2AdminToolbar searchLabel='Buscar usuario' searchValue='' onSearchChange={initialCallback} />
+    );
+
+    const input = screen.getByLabelText('Buscar usuario');
+    fireEvent.change(input, { target: { value: 'cardiologia' } });
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    rerender(
+      <V2AdminToolbar searchLabel='Buscar usuario' searchValue='' onSearchChange={updatedCallback} />
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    expect(initialCallback).not.toHaveBeenCalled();
+    expect(updatedCallback).toHaveBeenCalledTimes(1);
+    expect(updatedCallback).toHaveBeenCalledWith('cardiologia');
+  });
+
+  it('skips duplicate callback when searchValue updates to match pending text during debounce window', () => {
+    vi.useFakeTimers();
+    const onSearchChange = vi.fn();
+    const { rerender } = render(
+      <V2AdminToolbar searchLabel='Buscar usuario' searchValue='' onSearchChange={onSearchChange} />
+    );
+
+    const input = screen.getByLabelText('Buscar usuario');
+    fireEvent.change(input, { target: { value: 'pediatria' } });
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+
+    rerender(
+      <V2AdminToolbar searchLabel='Buscar usuario' searchValue='pediatria' onSearchChange={onSearchChange} />
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+
+    expect(onSearchChange).not.toHaveBeenCalled();
   });
 
   it('renders filters and page size callbacks', () => {
