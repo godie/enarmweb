@@ -4,6 +4,7 @@ import { getErrorMessage, getRateLimitMessage } from '../utils/errorMessages';
 import PasswordService from '../../services/PasswordService';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
+import V2ConsentFooterTrigger from '../components/V2ConsentFooterTrigger';
 import '../styles/v2-theme.css';
 
 const V2ForgotPassword = () => {
@@ -35,6 +36,7 @@ const V2ForgotPassword = () => {
 
   return (
     <main className='v2-app-container v2-page-centered'>
+      <div className='v2-auth-stack'>
       <div className='v2-card v2-page-centered-content'>
         <div className='v2-mb-24'>
           <div className='v2-icon-box-xl v2-icon-box-primary v2-mx-auto v2-mb-16'>
@@ -101,6 +103,10 @@ const V2ForgotPassword = () => {
             Volver al inicio de sesión
           </Link>
         </div>
+      </div>
+      <footer className='v2-auth-footer'>
+        <V2ConsentFooterTrigger />
+      </footer>
       </div>
     </main>
   );

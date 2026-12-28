@@ -1,30 +1,64 @@
+import { useLocation } from 'react-router-dom';
 import {
-  clearAnalyticsConsent,
   isAnalyticsConfigured,
   setAnalyticsConsent,
   useAnalyticsConsent,
 } from '../services/analytics';
 
+const PUBLIC_PATHS = new Set([
+  '/',
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/reset-password',
+  '/logout',
+  '/admin/logout',
+  '/dashboard/logout',
+]);
+
+const normalizePathname = (pathname) => {
+  if (typeof pathname !== 'string' || !pathname) return '/';
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    return pathname.slice(0, -1);
+  }
+  return pathname;
+};
+
+const isActiveTimedMockExam = (pathname, search) => {
+  if (/^\/simulacro\/sesion(?:\/|$)/.test(pathname)) {
+    return true;
+  }
+  if (/^\/caso\/[^/]+$/.test(pathname)) {
+    const modo = new URLSearchParams(search || '').get('modo');
+    return typeof modo === 'string' && modo.trim().toLowerCase() === 'simulacro';
+  }
+  return false;
+};
+
+const getLayoutVariant = (pathname) => {
+  if (PUBLIC_PATHS.has(pathname)) return 'public';
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return 'admin';
+  return 'player';
+};
+
 const AnalyticsConsentBanner = () => {
   const consent = useAnalyticsConsent();
+  const location = useLocation();
 
   if (!isAnalyticsConfigured()) return null;
+  if (consent !== 'unset') return null;
 
-  if (consent !== 'unset') {
-    return (
-      <button
-        type='button'
-        className='v2-consent-link'
-        aria-label='Cambiar preferencias de analítica (PostHog)'
-        onClick={() => clearAnalyticsConsent()}
-      >
-        Preferencias de analítica
-      </button>
-    );
-  }
+  const pathname = normalizePathname(location?.pathname);
+  if (isActiveTimedMockExam(pathname, location?.search)) return null;
+
+  const layoutVariant = getLayoutVariant(pathname);
+  const bannerClassName =
+    layoutVariant === 'public'
+      ? 'v2-consent-banner'
+      : `v2-consent-banner v2-consent-banner--${layoutVariant}`;
 
   return (
-    <section className='v2-consent-banner' role='region' aria-label='Preferencias de analítica'>
+    <section className={bannerClassName} role='region' aria-label='Preferencias de analítica'>
       <div className='v2-consent-banner-body'>
         <p className='v2-consent-banner-title'>Analítica de producto con PostHog</p>
         <p className='v2-consent-banner-text'>

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import V2PixcompBadge from '../components/V2PixcompBadge';
+import V2ConsentFooterTrigger from '../components/V2ConsentFooterTrigger';
 import '../styles/v2-theme.css';
 
 const V2Landing = () => {
@@ -164,6 +165,7 @@ const V2Landing = () => {
         </div>
         <div className='v2-page-hero v2-landing-footer-badge'>
           <V2PixcompBadge tone='inverse' />
+          <V2ConsentFooterTrigger tone='inverse' />
         </div>
       </footer>
     </main>

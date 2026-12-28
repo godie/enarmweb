@@ -7,6 +7,7 @@ import GoogleSocialButton from '../components/GoogleSocialButton';
 import useGoogleAuth from '../hooks/useGoogleAuth';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
+import V2ConsentFooterTrigger from '../components/V2ConsentFooterTrigger';
 import '../styles/v2-theme.css';
 
 // Sin botón de Facebook: la API responderá 409 en registros duplicados
@@ -81,6 +82,7 @@ const V2Signup = () => {
 
   return (
     <main className='v2-app-container v2-page-centered'>
+      <div className='v2-auth-stack v2-auth-stack--wide'>
       <div className='v2-card v2-page-centered-content-wide'>
         <div className='v2-mb-16'>
           <div className='v2-icon-box-lg v2-icon-box-primary v2-mx-auto v2-mb-12'>
@@ -228,6 +230,10 @@ const V2Signup = () => {
             </Link>
           </p>
         </div>
+      </div>
+      <footer className='v2-auth-footer'>
+        <V2ConsentFooterTrigger />
+      </footer>
       </div>
     </main>
   );

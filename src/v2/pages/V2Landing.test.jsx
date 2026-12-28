@@ -1,9 +1,24 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Landing from './V2Landing';
 
+const analyticsMock = vi.hoisted(() => ({
+  configured: false,
+  clearAnalyticsConsent: vi.fn(),
+}));
+
+vi.mock('../../services/analytics', () => ({
+  isAnalyticsConfigured: () => analyticsMock.configured,
+  clearAnalyticsConsent: analyticsMock.clearAnalyticsConsent,
+}));
+
 describe('V2Landing', () => {
+  beforeEach(() => {
+    analyticsMock.configured = false;
+    analyticsMock.clearAnalyticsConsent.mockClear();
+  });
+
   it('displays plain Spanish hero preview labels without internal version or algorithm jargon', () => {
     render(
       <MemoryRouter>
@@ -20,5 +35,22 @@ describe('V2Landing', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Panel ENARM V2/i)).toBeNull();
     expect(screen.queryByText(/SM-2/i)).toBeNull();
+  });
+
+  it('renders a non-floating analytics preferences trigger in the landing footer when configured', () => {
+    analyticsMock.configured = true;
+    render(
+      <MemoryRouter>
+        <V2Landing />
+      </MemoryRouter>
+    );
+
+    const footer = document.querySelector('.v2-landing-footer');
+    const trigger = screen.getByRole('button', { name: 'Cambiar preferencias de analítica (PostHog)' });
+    expect(footer).toContainElement(trigger);
+    expect(trigger).toHaveClass('v2-consent-footer-btn', 'v2-consent-footer-btn--inverse');
+
+    fireEvent.click(trigger);
+    expect(analyticsMock.clearAnalyticsConsent).toHaveBeenCalledTimes(1);
   });
 });
