@@ -7,6 +7,7 @@ import { getErrorMessage } from '../utils/errorMessages';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { canNavigateToPage, getPageSizeOptions, getTotalPages, parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const EMPTY_FORM = {
@@ -94,11 +95,7 @@ const V2AdminUsers = () => {
             setLegacy(false);
             const list = Array.isArray(data?.users) ? data.users : [];
             setUsers(list);
-            setPagination({
-                current: Number(data?.current_page) || page,
-                perPage: Number(data?.per_page) || pageSize,
-                total: Number(data?.total_entries) || list.length,
-            });
+            setPagination(parsePaginationEnvelope(data, { fallbackPage: page, fallbackPerPage: pageSize, fallbackTotal: list.length }));
         } catch (err) {
             console.error('Error fetching users:', err?.response?.status ?? 'sin estado');
             setUsers([]);
@@ -235,7 +232,7 @@ const V2AdminUsers = () => {
             await UserService.deleteUser(user.id);
             if (legacy) {
                 setLegacyUsers((prev) => prev.filter((item) => item.id !== user.id));
-                const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filteredLegacyUsers.length - 1) / pageSize));
+                const nextTotalPages = getTotalPages(Math.max(0, filteredLegacyUsers.length - 1), pageSize);
                 setPage((prev) => Math.min(prev, nextTotalPages));
             } else if (users.length === 1 && page > 1) {
                 setPage((prev) => Math.max(1, prev - 1));
@@ -273,14 +270,12 @@ const V2AdminUsers = () => {
     );
 
     const currentPageSize = pagination?.perPage || pageSize;
-    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
+    const currentPageSizeOptions = getPageSizeOptions(currentPageSize);
     const footerTotal = legacy ? filteredLegacyUsers.length : (pagination ? pagination.total : 0);
-    const totalPages = currentPageSize > 0
-        ? Math.max(1, Math.ceil(footerTotal / currentPageSize))
-        : 1;
+    const totalPages = getTotalPages(footerTotal, currentPageSize);
     const activePage = pagination ? Math.min(pagination.current, totalPages) : Math.min(page, totalPages);
     const goToPage = (target) => {
-        if (target < 1 || target > totalPages || target === activePage) return;
+        if (!canNavigateToPage(target, totalPages, activePage)) return;
         setPage(target);
     };
     const startIndex = (activePage - 1) * currentPageSize;

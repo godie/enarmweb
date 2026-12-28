@@ -3,8 +3,9 @@ import { Link, useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
-import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
+import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { canNavigateToPage, getPageRange, getPageSizeOptions, getTotalPages, parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const STATUS_LABELS = {
@@ -56,9 +57,7 @@ const V2AdminCasos = () => {
             });
             const data = response.data || {};
             const list = Array.isArray(data.clinical_cases) ? data.clinical_cases : [];
-            const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : (list.length || 1);
-            const total = Number(data.total_entries) || 0;
-            const current = Number(data.current_page) || currentPage;
+            const nextPagination = parsePaginationEnvelope(data, { fallbackPage: currentPage, fallbackPerPage: list.length || 1, fallbackTotal: 0 });
 
             // El índice no incluye preguntas: se consulta el detalle para el conteo real.
             const counts = {};
@@ -81,7 +80,7 @@ const V2AdminCasos = () => {
 
             setCasos(list);
             setQuestionCounts(counts);
-            setPagination({ current, perPage, total });
+            setPagination(nextPagination);
         } catch (err) {
             console.error('Error loading clinical cases:', err);
             setCasos([]);
@@ -97,14 +96,13 @@ const V2AdminCasos = () => {
     }, [loadCasos]);
 
     const categoryMap = new Map(categories.map((cat) => [String(cat.id), cat.name]));
-    const totalPages = pagination.perPage > 0
-        ? Math.max(1, Math.ceil(pagination.total / pagination.perPage))
-        : 1;
+    const totalPages = getTotalPages(pagination.total, pagination.perPage);
     const currentPageSize = pagination.perPage || pageSize;
-    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
+    const currentPageSizeOptions = getPageSizeOptions(currentPageSize);
+    const footerRange = getPageRange({ current: pagination.current, perPage: currentPageSize, total: pagination.total });
 
     const goToPage = (target) => {
-        if (target < 1 || target > totalPages || target === pagination.current) return;
+        if (!canNavigateToPage(target, totalPages, pagination.current)) return;
         history.push(`/admin/casos/${target}`);
     };
 
@@ -282,38 +280,9 @@ const V2AdminCasos = () => {
                 </div>
             </div>
 
-            <V2TableFooter
-                start={pagination.total === 0 ? 0 : (pagination.current - 1) * currentPageSize + 1}
-                end={Math.min(pagination.current * currentPageSize, pagination.total)}
-                total={pagination.total}
-                itemLabel="casos"
-            />
+            <V2TableFooter start={footerRange.start} end={footerRange.end} total={pagination.total} itemLabel="casos" />
 
-            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
-                <span className="v2-label-medium v2-opacity-70">
-                    Página {pagination.current} de {totalPages} · {pagination.total} casos
-                </span>
-                <div className="v2-flex v2-flex-align-center v2-gap-8">
-                    <button
-                        type="button"
-                        className="v2-btn-tonal"
-                        onClick={() => goToPage(pagination.current - 1)}
-                        disabled={pagination.current <= 1}
-                        aria-label="Página anterior"
-                    >
-                        Anterior
-                    </button>
-                    <button
-                        type="button"
-                        className="v2-btn-tonal"
-                        onClick={() => goToPage(pagination.current + 1)}
-                        disabled={pagination.current >= totalPages}
-                        aria-label="Página siguiente"
-                    >
-                        Siguiente
-                    </button>
-                </div>
-            </div>
+            <V2PaginationControls currentPage={pagination.current} totalPages={totalPages} totalItems={pagination.total} itemLabel="casos" onPageChange={goToPage} />
         </div>
     );
 };

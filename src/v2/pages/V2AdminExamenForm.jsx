@@ -3,7 +3,9 @@ import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { alertError } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
+import { canNavigateToPage, paginateLocalList, parsePaginationEnvelope } from '../utils/pagination';
 import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
+import { V2PaginationControls } from '../components/V2AdminToolbar';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
@@ -188,9 +190,7 @@ const V2AdminExamenForm = () => {
     const first = await ExamService.getAllQuestions({ page: 1, ...baseParams });
     const data = first.data || {};
     const list = Array.isArray(data.questions) ? data.questions : [];
-    const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : 30;
-    const total = Number(data.total_entries) || list.length;
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
+    const { totalPages } = parsePaginationEnvelope(data, { fallbackPage: 1, fallbackPerPage: 30, fallbackTotal: list.length });
     let all = [...list];
     if (totalPages > 1) {
       const rest = await Promise.all(
@@ -220,9 +220,6 @@ const V2AdminExamenForm = () => {
       if (!isCurrent()) return;
       const data = response.data || {};
       const list = Array.isArray(data.questions) ? data.questions : [];
-      const total = Number(data.total_entries) || list.length;
-      const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : QUESTION_PAGE_SIZE;
-      const current = Number(data.current_page) || page;
       const matches = (question) => String(question.text || '').toLowerCase().includes(term);
       // Mientras la API no aplique ?q, si el servidor devuelve resultados mezclados
       // se cargan todas las páginas de la especialidad y se filtra/pagina local.
@@ -230,19 +227,12 @@ const V2AdminExamenForm = () => {
         const all = await loadAllCategoryQuestions(categoryId);
         if (!isCurrent()) return;
         const filtered = all.filter(matches);
-        const totalPages = Math.max(1, Math.ceil(filtered.length / QUESTION_PAGE_SIZE));
-        const localPage = Math.min(Math.max(1, page), totalPages);
-        const start = (localPage - 1) * QUESTION_PAGE_SIZE;
-        setQuestions(filtered.slice(start, start + QUESTION_PAGE_SIZE));
-        setQuestionPagination({ current: localPage, perPage: QUESTION_PAGE_SIZE, total: filtered.length, totalPages });
+        const { items, pagination: localPagination } = paginateLocalList(filtered, page, QUESTION_PAGE_SIZE);
+        setQuestions(items);
+        setQuestionPagination(localPagination);
       } else {
         setQuestions(list);
-        setQuestionPagination({
-          current,
-          perPage,
-          total,
-          totalPages: Math.max(1, Math.ceil(total / (perPage || 1))),
-        });
+        setQuestionPagination(parsePaginationEnvelope(data, { fallbackPage: page, fallbackPerPage: QUESTION_PAGE_SIZE, fallbackTotal: list.length }));
       }
     } catch (err) {
       if (!isCurrent()) return;
@@ -266,11 +256,8 @@ const V2AdminExamenForm = () => {
       if (!isCurrent()) return;
       const data = response.data || {};
       const list = Array.isArray(data.clinical_cases) ? data.clinical_cases : [];
-      const total = Number(data.total_entries) || list.length;
-      const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : CASE_PAGE_SIZE;
-      const current = Number(data.current_page) || page;
       setCases(list);
-      setCasePagination({ current, perPage, total, totalPages: Math.max(1, Math.ceil(total / (perPage || 1))) });
+      setCasePagination(parsePaginationEnvelope(data, { fallbackPage: page, fallbackPerPage: CASE_PAGE_SIZE, fallbackTotal: list.length }));
     } catch (err) {
       if (!isCurrent()) return;
       console.error('Error loading cases for exam:', err?.response?.status ?? err?.message ?? 'sin estado');
@@ -305,7 +292,7 @@ const V2AdminExamenForm = () => {
   };
 
   const handleQuestionPage = (target) => {
-    if (target < 1 || target > questionPagination.totalPages) return;
+    if (!canNavigateToPage(target, questionPagination.totalPages)) return;
     loadQuestions(target, questionSearch, questionCategory);
   };
 
@@ -361,7 +348,7 @@ const V2AdminExamenForm = () => {
   };
 
   const handleCasePage = (target) => {
-    if (target < 1 || target > casePagination.totalPages) return;
+    if (!canNavigateToPage(target, casePagination.totalPages)) return;
     loadCases(target, caseSearch);
   };
 
@@ -843,31 +830,17 @@ const V2AdminExamenForm = () => {
               </table>
             </div>
           )}
-          <div className='v2-exam-editor-pagination'>
-            <span className='v2-label-medium v2-opacity-70'>
-              Página {questionPagination.current} de {questionPagination.totalPages} · {questionPagination.total} preguntas
-            </span>
-            <div className='v2-flex v2-flex-align-center v2-gap-8'>
-              <button
-                type='button'
-                className='v2-btn-tonal v2-btn-sm'
-                onClick={() => handleQuestionPage(questionPagination.current - 1)}
-                disabled={questionPagination.current <= 1}
-                aria-label='Página anterior de preguntas'
-              >
-                Anterior
-              </button>
-              <button
-                type='button'
-                className='v2-btn-tonal v2-btn-sm'
-                onClick={() => handleQuestionPage(questionPagination.current + 1)}
-                disabled={questionPagination.current >= questionPagination.totalPages}
-                aria-label='Página siguiente de preguntas'
-              >
-                Siguiente
-              </button>
-            </div>
-          </div>
+          <V2PaginationControls
+            className='v2-exam-editor-pagination'
+            currentPage={questionPagination.current}
+            totalPages={questionPagination.totalPages}
+            totalItems={questionPagination.total}
+            itemLabel='preguntas'
+            onPageChange={handleQuestionPage}
+            buttonSize='sm'
+            prevAriaLabel='Página anterior de preguntas'
+            nextAriaLabel='Página siguiente de preguntas'
+          />
         </section>
 
         <section className='v2-card v2-mb-24'>
@@ -958,31 +931,17 @@ const V2AdminExamenForm = () => {
               </table>
             </div>
           )}
-          <div className='v2-exam-editor-pagination'>
-            <span className='v2-label-medium v2-opacity-70'>
-              Página {casePagination.current} de {casePagination.totalPages} · {casePagination.total} casos
-            </span>
-            <div className='v2-flex v2-flex-align-center v2-gap-8'>
-              <button
-                type='button'
-                className='v2-btn-tonal v2-btn-sm'
-                onClick={() => handleCasePage(casePagination.current - 1)}
-                disabled={casePagination.current <= 1}
-                aria-label='Página anterior de casos'
-              >
-                Anterior
-              </button>
-              <button
-                type='button'
-                className='v2-btn-tonal v2-btn-sm'
-                onClick={() => handleCasePage(casePagination.current + 1)}
-                disabled={casePagination.current >= casePagination.totalPages}
-                aria-label='Página siguiente de casos'
-              >
-                Siguiente
-              </button>
-            </div>
-          </div>
+          <V2PaginationControls
+            className='v2-exam-editor-pagination'
+            currentPage={casePagination.current}
+            totalPages={casePagination.totalPages}
+            totalItems={casePagination.total}
+            itemLabel='casos'
+            onPageChange={handleCasePage}
+            buttonSize='sm'
+            prevAriaLabel='Página anterior de casos'
+            nextAriaLabel='Página siguiente de casos'
+          />
         </section>
 
         {formError && (

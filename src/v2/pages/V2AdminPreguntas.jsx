@@ -2,9 +2,10 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
-import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
+import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { canNavigateToPage, getPageRange, getPageSizeOptions, getTotalPages, paginateLocalList, parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const V2AdminPreguntas = () => {
@@ -42,9 +43,7 @@ const V2AdminPreguntas = () => {
         const firstResponse = await ExamService.getAllQuestions({ page: 1, per_page: 100 });
         const firstData = firstResponse.data || {};
         let all = Array.isArray(firstData.questions) ? firstData.questions : [];
-        const perPage = Number(firstData.per_page) > 0 ? Number(firstData.per_page) : 100;
-        const total = Number(firstData.total_entries) || all.length;
-        const totalPages = Math.max(1, Math.ceil(total / perPage));
+        const { perPage, totalPages } = parsePaginationEnvelope(firstData, { fallbackPage: 1, fallbackPerPage: 100, fallbackTotal: all.length });
         if (totalPages > 1) {
             const rest = await Promise.all(
                 Array.from({ length: totalPages - 1 }, (_, index) =>
@@ -81,11 +80,9 @@ const V2AdminPreguntas = () => {
                         || (caseFilter === 'without' && !hasCase);
                     return matchesText && matchesCategory && matchesCase;
                 });
-                const localTotalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-                const localPage = Math.min(Math.max(1, queryPage), localTotalPages);
-                const startIndex = (localPage - 1) * pageSize;
-                setPreguntas(filtered.slice(startIndex, startIndex + pageSize));
-                setPagination({ current: localPage, perPage: pageSize, total: filtered.length });
+                const { items, pagination: localPagination } = paginateLocalList(filtered, queryPage, pageSize);
+                setPreguntas(items);
+                setPagination(localPagination);
                 return;
             }
 
@@ -93,11 +90,8 @@ const V2AdminPreguntas = () => {
             const response = await ExamService.getAllQuestions(params);
             const data = response.data || {};
             const list = Array.isArray(data) ? data : (Array.isArray(data.questions) ? data.questions : []);
-            const perPage = Number(data.per_page) > 0 ? Number(data.per_page) : pageSize;
-            const total = Number(data.total_entries) || list.length;
-            const current = Number(data.current_page) || queryPage;
             setPreguntas(list);
-            setPagination({ current, perPage, total });
+            setPagination(parsePaginationEnvelope(data, { fallbackPage: queryPage, fallbackPerPage: pageSize, fallbackTotal: list.length }));
         } catch (err) {
             console.error('Error loading questions:', err);
             setPreguntas([]);
@@ -112,14 +106,13 @@ const V2AdminPreguntas = () => {
     }, [loadPreguntas]);
 
     const categoryMap = new Map(categories.map((cat) => [String(cat.id), cat.name]));
-    const totalPages = pagination.perPage > 0
-        ? Math.max(1, Math.ceil(pagination.total / pagination.perPage))
-        : 1;
+    const totalPages = getTotalPages(pagination.total, pagination.perPage);
     const currentPageSize = pagination.perPage || pageSize;
-    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
+    const currentPageSizeOptions = getPageSizeOptions(currentPageSize);
+    const footerRange = getPageRange({ current: pagination.current, perPage: currentPageSize, total: pagination.total });
 
     const goToPage = (target) => {
-        if (target < 1 || target > totalPages || target === pagination.current) return;
+        if (!canNavigateToPage(target, totalPages, pagination.current)) return;
         history.push(`/admin/questions?page=${target}`);
     };
 
@@ -310,38 +303,9 @@ const V2AdminPreguntas = () => {
                 </div>
             </div>
 
-            <V2TableFooter
-                start={pagination.total === 0 ? 0 : (pagination.current - 1) * currentPageSize + 1}
-                end={Math.min(pagination.current * currentPageSize, pagination.total)}
-                total={pagination.total}
-                itemLabel="preguntas"
-            />
+            <V2TableFooter start={footerRange.start} end={footerRange.end} total={pagination.total} itemLabel="preguntas" />
 
-            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
-                <span className="v2-label-medium v2-opacity-70">
-                    Página {pagination.current} de {totalPages} · {pagination.total} preguntas
-                </span>
-                <div className="v2-flex v2-flex-align-center v2-gap-8">
-                    <button
-                        type="button"
-                        className="v2-btn-tonal"
-                        onClick={() => goToPage(pagination.current - 1)}
-                        disabled={pagination.current <= 1}
-                        aria-label="Página anterior"
-                    >
-                        Anterior
-                    </button>
-                    <button
-                        type="button"
-                        className="v2-btn-tonal"
-                        onClick={() => goToPage(pagination.current + 1)}
-                        disabled={pagination.current >= totalPages}
-                        aria-label="Página siguiente"
-                    >
-                        Siguiente
-                    </button>
-                </div>
-            </div>
+            <V2PaginationControls currentPage={pagination.current} totalPages={totalPages} totalItems={pagination.total} itemLabel="preguntas" onPageChange={goToPage} />
         </div>
     );
 };
