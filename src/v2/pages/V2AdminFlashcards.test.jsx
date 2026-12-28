@@ -102,6 +102,46 @@ describe('V2AdminFlashcards', () => {
     expect(container.querySelector('table tbody tr').textContent).toContain('¿Frente E2E 1?');
   });
 
+  it('paginates past record 50, resets on filter/pageSize change, and clamps on last-page delete', async () => {
+    const manyCards = Array.from({ length: 51 }, (_, index) => ({
+      id: index + 1,
+      front: `¿Flashcard ${index + 1}?`,
+      back: `Reverso ${index + 1}`,
+      category_id: index % 2 === 0 ? 1 : 2,
+      status: 'published',
+    }));
+    FlashcardService.getFlashcards.mockResolvedValue({ data: manyCards });
+    confirmDialog.mockResolvedValue(true);
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 1–10 de 51 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 6')).toBeTruthy();
+    expect(screen.getByLabelText('Página anterior').disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(screen.getByText('Mostrando 11–20 de 51 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 2 de 6')).toBeTruthy();
+
+    // Changing pageSize resets to page 1
+    fireEvent.change(screen.getByLabelText('Mostrar'), { target: { value: '50' } });
+    expect(screen.getByText('Mostrando 1–50 de 51 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+
+    // Navigate to record 51 on page 2
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(screen.getByText('Mostrando 51–51 de 51 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 2 de 2')).toBeTruthy();
+    expect(screen.getByText('¿Flashcard 51?')).toBeTruthy();
+    expect(screen.getByLabelText('Página siguiente').disabled).toBe(true);
+
+    // Deleting the last item on page 2 clamps back to page 1
+    fireEvent.click(screen.getByLabelText('Eliminar flashcard ¿Flashcard 51?'));
+    await waitFor(() => expect(FlashcardService.deleteFlashcard).toHaveBeenCalledWith(51));
+    expect(await screen.findByText('Mostrando 1–50 de 50 flashcards')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+    expect(screen.getByText('¿Flashcard 1?')).toBeTruthy();
+  });
+
   it('shows empty state and error with Reintentar', async () => {
     FlashcardService.getFlashcards.mockResolvedValueOnce({ data: [] });
     renderPage();

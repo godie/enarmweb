@@ -2,8 +2,11 @@ import BaseService from "./BaseService";
 
 export default class ExamService extends BaseService {
   static NO_CLINICAL_CASES_MESSAGE = 'No clinical cases available';
-  static getExams(page, categoryId) {
-    const params = categoryId ? { page, category_id: categoryId } : { page };
+  static getExams(page, categoryId, perPage) {
+    const params = {};
+    if (page !== undefined && page !== null) params.page = page;
+    if (categoryId) params.category_id = categoryId;
+    if (perPage) params.per_page = perPage;
     return this.get("exams", { params });
   }
 

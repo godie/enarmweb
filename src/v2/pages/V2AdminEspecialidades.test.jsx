@@ -93,6 +93,37 @@ describe('V2AdminEspecialidades', () => {
     consoleSpy.mockRestore();
   });
 
+  it('paginates past record 50, resets on pageSize/search change, and clamps on last-page delete', async () => {
+    const manyCats = Array.from({ length: 51 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Especialidad ${idx + 1}`,
+      description: `Descripción ${idx + 1}`,
+    }));
+    ExamService.loadCategories.mockResolvedValue({ data: manyCats });
+    CategoryAdminService.deleteCategory.mockResolvedValue({});
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 1–10 de 51 especialidades')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 6')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Mostrar'), { target: { value: '50' } });
+    expect(screen.getByText('Mostrando 1–50 de 51 especialidades')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(screen.getByText('Mostrando 51–51 de 51 especialidades')).toBeTruthy();
+    expect(screen.getByText('Especialidad 51')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Eliminar especialidad Especialidad 51'));
+    fireEvent.change(screen.getByLabelText('Contraseña de administrador'), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+
+    await waitFor(() => expect(CategoryAdminService.deleteCategory).toHaveBeenCalledWith(51, 'secret123'));
+    expect(await screen.findByText('Mostrando 1–50 de 50 especialidades')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+    expect(screen.getByText('Especialidad 1')).toBeTruthy();
+  });
+
   it('keeps dialog open with error on 403 and page error on 409', async () => {
     CategoryAdminService.deleteCategory.mockRejectedValueOnce({ response: { status: 403 } });
     renderPage();

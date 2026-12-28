@@ -59,6 +59,24 @@ describe("ExamService", () => {
         params: { page: 1, category_id: 3 },
       });
     });
+
+    it("passes per_page when provided", async () => {
+      const expectedUrl = `${baseApiUrl}/exams`;
+      await ExamService.getExams(1, undefined, 10);
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
+        ...simpleHeaders,
+        params: { page: 1, per_page: 10 },
+      });
+    });
+
+    it("omits page when undefined for unpaginated local search", async () => {
+      const expectedUrl = `${baseApiUrl}/exams`;
+      await ExamService.getExams(undefined, 3);
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
+        ...simpleHeaders,
+        params: { category_id: 3 },
+      });
+    });
   });
 
   describe("getClinicalCases", () => {

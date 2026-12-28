@@ -16,6 +16,7 @@ const V2AdminLogros = () => {
     const [error, setError] = useState(null);
     const [search, setSearch] = useState('');
     const [pageSize, setPageSize] = useState(10);
+    const [page, setPage] = useState(1);
     const [iconFilter, setIconFilter] = useState('');
     const [deletingId, setDeletingId] = useState(null);
 
@@ -48,7 +49,12 @@ const V2AdminLogros = () => {
             return matchesText && matchesIcon;
         });
     }, [logros, search, iconFilter]);
-    const visible = filtered.slice(0, pageSize);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const startIndex = (safePage - 1) * pageSize;
+    const visible = filtered.slice(startIndex, startIndex + pageSize);
+    const footerStart = filtered.length === 0 ? 0 : startIndex + 1;
+    const footerEnd = startIndex + visible.length;
 
     const onDelete = async (logro) => {
         const confirmed = await confirmDialog(
@@ -61,6 +67,8 @@ const V2AdminLogros = () => {
         try {
             await AchievementService.deleteAchievement(logro.id);
             setLogros((prev) => prev.filter((l) => l.id !== logro.id));
+            const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filtered.length - 1) / pageSize));
+            setPage((prev) => Math.min(prev, nextTotalPages));
         } catch (err) {
             console.error('Error deleting logro', err?.response?.status ?? 'sin estado');
             setError("No se pudo eliminar el logro.");
@@ -97,12 +105,18 @@ const V2AdminLogros = () => {
                 searchLabel="Buscar logro"
                 searchPlaceholder="Nombre o descripción"
                 searchValue={search}
-                onSearchChange={setSearch}
+                onSearchChange={(value) => {
+                    setSearch(value);
+                    setPage(1);
+                }}
                 filters={[{
                     id: 'logro-filter-icon',
                     label: 'Icono',
                     value: iconFilter,
-                    onChange: (event) => setIconFilter(event.target.value),
+                    onChange: (event) => {
+                        setIconFilter(event.target.value);
+                        setPage(1);
+                    },
                     options: [
                         { value: '', label: 'Todos' },
                         { value: 'with', label: 'Con icono' },
@@ -110,7 +124,10 @@ const V2AdminLogros = () => {
                     ],
                 }]}
                 pageSize={pageSize}
-                onPageSizeChange={setPageSize}
+                onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                }}
                 idPrefix="logro"
             />
 
@@ -161,7 +178,15 @@ const V2AdminLogros = () => {
                     </table>
                 </div>
             </div>
-            <V2TableFooter start={visible.length ? 1 : 0} end={visible.length} total={filtered.length} itemLabel="logros" />
+            <V2TableFooter
+                start={footerStart}
+                end={footerEnd}
+                total={filtered.length}
+                itemLabel="logros"
+                page={safePage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+            />
         </div>
     );
 };
