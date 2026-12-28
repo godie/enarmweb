@@ -3,7 +3,7 @@ import { useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
-import { showSnackbar } from '../../services/feedbackBus';
+import { copyTextWithFeedback } from '../utils/clipboard';
 import { clearAnalyticsConsent, isAnalyticsConfigured, useAnalyticsConsent } from '../../services/analytics';
 import { normalizePreferences } from '../utils/preferences';
 import { getErrorMessage } from '../utils/errorMessages';
@@ -395,8 +395,10 @@ const V2Profile = () => {
 
     const handleCopyEmail = () => {
         if (user.email) {
-            navigator.clipboard.writeText(user.email);
-            showSnackbar('Correo copiado al portapapeles', { variant: 'success' });
+            copyTextWithFeedback(user.email, {
+                successMessage: 'Correo copiado al portapapeles',
+                errorMessage: 'Error al copiar al portapapeles',
+            });
         }
     };
 

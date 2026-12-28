@@ -20,6 +20,7 @@ describe('V2SubscriptionManagement', () => {
     vi.clearAllMocks();
     featureState.stripeEnabled = true;
     featureState.loading = false;
+    PaymentService.getInvoices.mockResolvedValue({ data: { invoices: [] } });
   });
 
   it('renders the subscription returned by the backend', async () => {
@@ -447,27 +448,152 @@ describe('V2SubscriptionManagement', () => {
     ['incomplete', 'Pago pendiente', 'Plan pendiente', 'Pago pendiente', 'Pago pendiente de finalizar'],
     ['unpaid', 'Impaga', 'Plan con pago pendiente', 'Último periodo', 'Pago pendiente de regularizar'],
   ])(
-    'renders localized status and informational note without checkout CTA for pending-payment %s subscriptions',
+    'renders Stripe Billing Portal CTA without checkout CTA for delinquent %s subscriptions',
     async (status, expectedLabel, expectedEyebrow, expectedDateCaption, expectedRecoveryTitle) => {
       mockEndedSubscription(status);
+      PaymentService.createBillingPortalSession.mockResolvedValue({
+        data: { url: 'https://billing.stripe.com/p/session/bps_test' },
+      });
 
-      const history = createMemoryHistory({ initialEntries: ['/suscripcion'] });
-      render(
-        <Router history={history}>
-          <V2SubscriptionManagement />
-        </Router>
-      );
+      const originalLocation = window.location;
+      Object.defineProperty(window, 'location', {
+        value: { href: 'http://localhost/suscripcion' },
+        writable: true,
+        configurable: true,
+      });
 
-      expect(await screen.findByText('ENARM Premium Mensual')).toBeTruthy();
-      expect(screen.getAllByText(expectedLabel).length).toBeGreaterThan(0);
-      expect(screen.getByText(expectedEyebrow)).toBeTruthy();
-      expect(screen.getAllByText(expectedDateCaption).length).toBeGreaterThan(0);
-      expect(screen.getByText(expectedRecoveryTitle)).toBeTruthy();
-      expect(screen.getByText(/no se iniciará una nueva suscripción/i)).toBeTruthy();
-      expect(screen.queryByRole('button', { name: /Completar pago/i })).toBeNull();
-      expect(screen.queryByRole('button', { name: /Renovar suscripción/i })).toBeNull();
-      expect(screen.queryByRole('button', { name: /Cancelar Suscripción/i })).toBeNull();
-      expect(history.location.pathname).toBe('/suscripcion');
+      try {
+        const history = createMemoryHistory({ initialEntries: ['/suscripcion'] });
+        render(
+          <Router history={history}>
+            <V2SubscriptionManagement />
+          </Router>
+        );
+
+        expect(await screen.findByText('ENARM Premium Mensual')).toBeTruthy();
+        expect(screen.getAllByText(expectedLabel).length).toBeGreaterThan(0);
+        expect(screen.getByText(expectedEyebrow)).toBeTruthy();
+        expect(screen.getAllByText(expectedDateCaption).length).toBeGreaterThan(0);
+        expect(screen.getByText(expectedRecoveryTitle)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Completar pago/i })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Renovar suscripción/i })).toBeNull();
+        expect(screen.queryByRole('button', { name: /Cancelar Suscripción/i })).toBeNull();
+
+        const portalButton = screen.getByRole('button', { name: /Actualizar método de pago/i });
+        fireEvent.click(portalButton);
+
+        await waitFor(() => {
+          expect(PaymentService.createBillingPortalSession).toHaveBeenCalledTimes(1);
+          expect(window.location.href).toBe('https://billing.stripe.com/p/session/bps_test');
+        });
+        expect(history.location.pathname).toBe('/suscripcion');
+      } finally {
+        Object.defineProperty(window, 'location', {
+          value: originalLocation,
+          writable: true,
+          configurable: true,
+        });
+      }
     }
   );
+
+  it('shows an inline error when opening the billing portal fails', async () => {
+    mockEndedSubscription('past_due');
+    PaymentService.createBillingPortalSession.mockRejectedValue({
+      response: { status: 404, data: { error: 'No encontramos una cuenta de facturación asociada a tu suscripción.' } },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    const portalButton = await screen.findByRole('button', { name: /Actualizar método de pago/i });
+    fireEvent.click(portalButton);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /No encontramos una cuenta de facturación asociada a tu suscripción/i
+    );
+  });
+
+  it('renders real Stripe invoices in Historial with status badges and receipt links', async () => {
+    mockEndedSubscription('past_due');
+    PaymentService.getInvoices.mockResolvedValue({
+      data: {
+        invoices: [
+          {
+            id: 'in_open_1',
+            number: 'INV-002',
+            status: 'open',
+            amount_paid_cents: 0,
+            amount_due_cents: 9900,
+            currency: 'mxn',
+            created_at: '2026-12-15T12:00:00Z',
+            hosted_invoice_url: null,
+            invoice_pdf: null,
+          },
+          {
+            id: 'in_paid_1',
+            number: 'INV-001',
+            status: 'paid',
+            amount_paid_cents: 9900,
+            amount_due_cents: 9900,
+            currency: 'mxn',
+            created_at: '2026-11-15T12:00:00Z',
+            hosted_invoice_url: 'https://invoice.stripe.com/i/acct_1/in_paid_1',
+            invoice_pdf: 'https://pay.stripe.com/invoice/in_paid_1/pdf',
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Pendiente')).toBeTruthy();
+    expect(screen.getByText('Pagada')).toBeTruthy();
+    expect(screen.getAllByText(/\$99\.00 MXN/).length).toBe(2);
+    const receiptLink = screen.getByRole('link', { name: 'Ver recibo' });
+    expect(receiptLink).toHaveAttribute('href', 'https://invoice.stripe.com/i/acct_1/in_paid_1');
+    expect(receiptLink).toHaveAttribute('target', '_blank');
+  });
+
+  it('does not block plan card when invoice loading fails and supports retry inside Historial', async () => {
+    mockEndedSubscription('past_due');
+    PaymentService.getInvoices
+      .mockRejectedValueOnce(new Error('Stripe down'))
+      .mockResolvedValueOnce({
+        data: {
+          invoices: [
+            {
+              id: 'in_retry_1',
+              status: 'paid',
+              amount_paid_cents: 9900,
+              currency: 'mxn',
+              created_at: '2026-11-15T12:00:00Z',
+              hosted_invoice_url: 'https://invoice.stripe.com/i/acct_1/in_retry_1',
+            },
+          ],
+        },
+      });
+
+    render(
+      <MemoryRouter>
+        <V2SubscriptionManagement />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('ENARM Premium Mensual')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Actualizar método de pago/i })).toBeTruthy();
+    expect(await screen.findByText(/No se pudo cargar el historial de facturas/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+
+    expect(await screen.findByText('Pagada')).toBeTruthy();
+    expect(PaymentService.getInvoices).toHaveBeenCalledTimes(2);
+  });
 });

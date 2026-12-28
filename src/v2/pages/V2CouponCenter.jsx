@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import CouponService from '../../services/CouponService';
-import { showSnackbar } from '../../services/feedbackBus';
+import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
+import { copyTextWithFeedback } from '../utils/clipboard';
+import { formatCouponDiscountSummary } from '../utils/couponFormatting';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
@@ -27,6 +29,7 @@ const V2CouponCenter = () => {
     const history = useHistory();
     const { features, loading: flagsLoading } = useFeatureFlags();
     const couponsEnabled = features.couponsEnabled === true;
+    const stripeEnabled = features.stripeEnabled === true;
     const [coupons, setCoupons] = useState(EMPTY_COUPONS);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -62,8 +65,10 @@ const V2CouponCenter = () => {
     }, [flagsLoading, couponsEnabled, fetchCoupons]);
 
     const copyToClipboard = (code) => {
-        navigator.clipboard.writeText(code);
-        showSnackbar('Código copiado al portapapeles', { variant: 'success' });
+        copyTextWithFeedback(code, {
+            successMessage: 'Código copiado al portapapeles',
+            errorMessage: 'Error al copiar al portapapeles',
+        });
     };
 
     const sections = [
@@ -119,6 +124,12 @@ const V2CouponCenter = () => {
                 </div>
             ) : (
                 <div className='v2-flex-col v2-gap-24'>
+                    {!stripeEnabled && coupons.active.length > 0 && (
+                        <V2AlertBanner
+                            variant='info'
+                            message='El pago en línea todavía no está activo. Puedes copiar tus códigos para usarlos cuando esté disponible.'
+                        />
+                    )}
                     {sections.map(section => (
                         <section key={section.key}>
                             <h2 className='v2-title-large v2-mb-16'>{section.title}</h2>
@@ -126,7 +137,11 @@ const V2CouponCenter = () => {
                                 {section.items.map(coupon => {
                                     const status = coupon.expired ? 'Expirado' : coupon.used ? 'Usado' : 'Disponible';
                                     const disabled = Boolean(coupon.expired || coupon.used);
-                                    const canUseInCheckout = !disabled && coupon.redeemable === true;
+                                    const canUseInCheckout = stripeEnabled && !disabled && coupon.redeemable === true;
+                                    const discountSummary = formatCouponDiscountSummary(coupon);
+                                    const showSeparateDescription = Boolean(
+                                        coupon.description && coupon.description.trim() !== discountSummary.trim()
+                                    );
                                     return (
                                         <div key={`${section.key}-${coupon.id}`} className='v2-card v2-position-relative v2-overflow-hidden' style={{ opacity: disabled ? 0.6 : 1 }}>
                                             <div className='v2-flex-justify-between v2-flex-align-center v2-mb-12'>
@@ -135,10 +150,15 @@ const V2CouponCenter = () => {
                                                 </span>
                                                 <span className='v2-label-small v2-badge-primary'>{status}</span>
                                             </div>
+                                            <div className='v2-title-medium v2-text-bold v2-mb-12'>
+                                                {discountSummary}
+                                            </div>
                                             <div className='v2-label-large v2-mb-16 v2-text-center v2-text-bold v2-bg-surface-variant' style={{ letterSpacing: '2px', padding: '8px', borderRadius: '4px' }}>
                                                 {coupon.code}
                                             </div>
-                                            <p className='v2-body-medium v2-mb-8'>{coupon.description}</p>
+                                            {showSeparateDescription && (
+                                                <p className='v2-body-medium v2-mb-8'>{coupon.description}</p>
+                                            )}
                                             <div className='v2-label-small v2-opacity-70'>Vence: {formatExpiration(coupon.expiration_date)}</div>
 
                                             <div className='v2-flex-col v2-gap-8 v2-mt-24'>
@@ -154,7 +174,7 @@ const V2CouponCenter = () => {
                                                 )}
                                                 <button
                                                     type='button'
-                                                    className={disabled ? 'v2-btn-filled v2-btn-full' : 'v2-btn-tonal v2-btn-full'}
+                                                    className='v2-btn-tonal v2-btn-full'
                                                     disabled={disabled}
                                                     onClick={() => copyToClipboard(coupon.code)}
                                                 >

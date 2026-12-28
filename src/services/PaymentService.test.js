@@ -59,4 +59,35 @@ describe('PaymentService', () => {
     );
     expect(response.data.subscription.cancel_at_period_end).toBe(true);
   });
+
+  it('calls createBillingPortalSession on v2/payments/billing-portal-session with auth header', async () => {
+    Auth.getToken.mockReturnValue('test-token');
+    axios.post.mockResolvedValue({ data: { url: 'https://billing.stripe.com/p/session/bps_1' } });
+
+    const response = await PaymentService.createBillingPortalSession();
+
+    expect(axios.post).toHaveBeenCalledWith(
+      expect.stringContaining('v2/payments/billing-portal-session'),
+      {},
+      expect.objectContaining({
+        headers: { Authorization: 'bearer test-token' }
+      })
+    );
+    expect(response.data.url).toBe('https://billing.stripe.com/p/session/bps_1');
+  });
+
+  it('calls getInvoices on v2/payments/invoices with auth header', async () => {
+    Auth.getToken.mockReturnValue('test-token');
+    axios.get.mockResolvedValue({ data: { invoices: [{ id: 'in_1', status: 'paid' }] } });
+
+    const response = await PaymentService.getInvoices();
+
+    expect(axios.get).toHaveBeenCalledWith(
+      expect.stringContaining('v2/payments/invoices'),
+      expect.objectContaining({
+        headers: { Authorization: 'bearer test-token' }
+      })
+    );
+    expect(response.data.invoices[0].id).toBe('in_1');
+  });
 });
