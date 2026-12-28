@@ -5,8 +5,9 @@ import UserService from '../../services/UserService';
 import { confirmDialog } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2RowActions from '../components/V2RowActions';
-import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
+import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { canNavigateToPage, getPageRange, getPageSizeOptions, getTotalPages, parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const EMPTY_FORM = {
@@ -96,11 +97,7 @@ const V2AdminUsers = () => {
             setLegacy(false);
             const list = Array.isArray(data?.users) ? data.users : [];
             setUsers(list);
-            setPagination({
-                current: Number(data?.current_page) || page,
-                perPage: Number(data?.per_page) || pageSize,
-                total: Number(data?.total_entries) || list.length,
-            });
+            setPagination(parsePaginationEnvelope(data, { fallbackPage: page, fallbackPerPage: pageSize, fallbackTotal: list.length }));
         } catch (err) {
             console.error('Error fetching users:', err?.response?.status ?? 'sin estado');
             setUsers([]);
@@ -253,19 +250,18 @@ const V2AdminUsers = () => {
         setPageSize(value);
     };
 
-    const totalPages = pagination && pagination.perPage > 0
-        ? Math.max(1, Math.ceil(pagination.total / pagination.perPage))
-        : 1;
+    const totalPages = pagination ? getTotalPages(pagination.total, pagination.perPage) : 1;
     const goToPage = (target) => {
-        if (!pagination || target < 1 || target > totalPages || target === page) return;
+        if (!pagination || !canNavigateToPage(target, totalPages, page)) return;
         setPage(target);
     };
 
     const currentPageSize = pagination?.perPage || pageSize;
-    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
+    const currentPageSizeOptions = getPageSizeOptions(currentPageSize);
     const footerTotal = pagination ? pagination.total : legacyTotal;
-    const footerStart = footerTotal === 0 ? 0 : (pagination ? (pagination.current - 1) * currentPageSize + 1 : 1);
-    const footerEnd = pagination ? Math.min(pagination.current * currentPageSize, footerTotal) : users.length;
+    const { start: footerStart, end: footerEnd } = pagination
+        ? getPageRange({ current: pagination.current, perPage: currentPageSize, total: footerTotal })
+        : { start: footerTotal === 0 ? 0 : 1, end: users.length };
 
     if (loading) {
         return (
@@ -510,36 +506,16 @@ const V2AdminUsers = () => {
 
             <V2TableFooter start={footerStart} end={footerEnd} total={footerTotal} itemLabel="usuarios" />
 
-            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
-                <span className="v2-label-medium v2-opacity-70">
-                    {pagination ? `${pagination.total} usuarios` : `${users.length} usuarios`}
-                </span>
-                {!legacy && pagination && (
-                    <div className="v2-flex v2-flex-align-center v2-gap-8">
-                        <span className="v2-label-small v2-opacity-70">
-                            Página {pagination.current} de {totalPages}
-                        </span>
-                        <button
-                            type="button"
-                            className="v2-btn-tonal v2-btn-sm"
-                            onClick={() => goToPage(page - 1)}
-                            disabled={page <= 1}
-                            aria-label="Página anterior"
-                        >
-                            Anterior
-                        </button>
-                        <button
-                            type="button"
-                            className="v2-btn-tonal v2-btn-sm"
-                            onClick={() => goToPage(page + 1)}
-                            disabled={page >= totalPages}
-                            aria-label="Página siguiente"
-                        >
-                            Siguiente
-                        </button>
-                    </div>
-                )}
-            </div>
+            <V2PaginationControls
+                currentPage={pagination?.current || page}
+                totalPages={totalPages}
+                totalItems={pagination ? pagination.total : users.length}
+                itemLabel="usuarios"
+                onPageChange={goToPage}
+                buttonSize="sm"
+                summaryLayout="split"
+                showControls={Boolean(!legacy && pagination)}
+            />
         </div>
     );
 };

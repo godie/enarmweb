@@ -90,4 +90,35 @@ export const V2TableFooter = ({ start = 0, end = 0, total = 0, itemLabel = 'elem
     </div>
 );
 
+const DEFAULT_PAGINATION_CLASS = 'v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16';
+
+export const V2PaginationControls = ({
+    currentPage = 1, totalPages = 1, totalItems = 0, itemLabel = 'elementos', onPageChange,
+    className = DEFAULT_PAGINATION_CLASS, buttonSize = 'default', summaryLayout = 'combined',
+    showControls = true, prevAriaLabel = 'Página anterior', nextAriaLabel = 'Página siguiente',
+}) => {
+    const btnClass = buttonSize === 'sm' ? 'v2-btn-tonal v2-btn-sm' : 'v2-btn-tonal';
+    const pageSummary = `Página ${currentPage} de ${totalPages}`;
+    const totalSummary = `${totalItems} ${itemLabel}`;
+
+    return (
+        <div className={className}>
+            <span className='v2-label-medium v2-opacity-70'>
+                {summaryLayout === 'split' ? totalSummary : `${pageSummary} · ${totalSummary}`}
+            </span>
+            {showControls && (
+                <div className='v2-flex v2-flex-align-center v2-gap-8'>
+                    {summaryLayout === 'split' && <span className='v2-label-small v2-opacity-70'>{pageSummary}</span>}
+                    <button type='button' className={btnClass} onClick={() => onPageChange?.(currentPage - 1)} disabled={currentPage <= 1} aria-label={prevAriaLabel}>
+                        Anterior
+                    </button>
+                    <button type='button' className={btnClass} onClick={() => onPageChange?.(currentPage + 1)} disabled={currentPage >= totalPages} aria-label={nextAriaLabel}>
+                        Siguiente
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+};
+
 export default V2AdminToolbar;

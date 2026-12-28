@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import V2AdminToolbar, { V2TableFooter } from './V2AdminToolbar';
+import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from './V2AdminToolbar';
 
 describe('V2AdminToolbar', () => {
   afterEach(() => {
@@ -98,5 +98,91 @@ describe('V2AdminToolbar', () => {
   it('renders Mostrando X–Y de N footer', () => {
     render(<V2TableFooter start={1} end={10} total={23} itemLabel='casos' />);
     expect(screen.getByText('Mostrando 1–10 de 23 casos')).toBeTruthy();
+  });
+
+  it('renders V2PaginationControls in combined layout with default button size and handles navigation', () => {
+    const onPageChange = vi.fn();
+    render(
+      <V2PaginationControls
+        currentPage={2}
+        totalPages={3}
+        totalItems={25}
+        itemLabel='casos'
+        onPageChange={onPageChange}
+      />
+    );
+
+    expect(screen.getByText('Página 2 de 3 · 25 casos')).toBeTruthy();
+    const prevBtn = screen.getByRole('button', { name: 'Página anterior' });
+    const nextBtn = screen.getByRole('button', { name: 'Página siguiente' });
+    expect(prevBtn.className).toBe('v2-btn-tonal');
+    expect(nextBtn.className).toBe('v2-btn-tonal');
+    expect(prevBtn.disabled).toBe(false);
+    expect(nextBtn.disabled).toBe(false);
+
+    fireEvent.click(prevBtn);
+    expect(onPageChange).toHaveBeenCalledWith(1);
+    fireEvent.click(nextBtn);
+    expect(onPageChange).toHaveBeenCalledWith(3);
+  });
+
+  it('renders V2PaginationControls in split layout with sm buttons and hides controls when showControls is false', () => {
+    const { rerender } = render(
+      <V2PaginationControls
+        currentPage={1}
+        totalPages={1}
+        totalItems={2}
+        itemLabel='usuarios'
+        buttonSize='sm'
+        summaryLayout='split'
+        showControls={true}
+      />
+    );
+
+    expect(screen.getByText('2 usuarios')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 1')).toBeTruthy();
+    const prevBtn = screen.getByRole('button', { name: 'Página anterior' });
+    const nextBtn = screen.getByRole('button', { name: 'Página siguiente' });
+    expect(prevBtn.className).toBe('v2-btn-tonal v2-btn-sm');
+    expect(nextBtn.className).toBe('v2-btn-tonal v2-btn-sm');
+    expect(prevBtn.disabled).toBe(true);
+    expect(nextBtn.disabled).toBe(true);
+
+    rerender(
+      <V2PaginationControls
+        currentPage={1}
+        totalPages={1}
+        totalItems={2}
+        itemLabel='usuarios'
+        buttonSize='sm'
+        summaryLayout='split'
+        showControls={false}
+      />
+    );
+
+    expect(screen.getByText('2 usuarios')).toBeTruthy();
+    expect(screen.queryByText('Página 1 de 1')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Página anterior' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Página siguiente' })).toBeNull();
+  });
+
+  it('supports custom container className and ARIA labels in V2PaginationControls', () => {
+    const { container } = render(
+      <V2PaginationControls
+        className='v2-exam-editor-pagination'
+        currentPage={1}
+        totalPages={4}
+        totalItems={40}
+        itemLabel='preguntas'
+        buttonSize='sm'
+        prevAriaLabel='Página anterior de preguntas'
+        nextAriaLabel='Página siguiente de preguntas'
+      />
+    );
+
+    expect(container.querySelector('.v2-exam-editor-pagination')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 4 · 40 preguntas')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Página anterior de preguntas' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Página siguiente de preguntas' }).disabled).toBe(false);
   });
 });
