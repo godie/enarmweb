@@ -24,6 +24,8 @@ describe('V2AdminEspecialidades', () => {
   it('lists especialidades with flat actions and search', async () => {
     const { container } = renderPage();
     await waitFor(() => expect(screen.getByText('Cardiología')).toBeTruthy());
+    expect(screen.getByRole('button', { name: /Nueva especialidad/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Limpiar caché/i })).toBeNull();
     expect(container.querySelector('a[href="/admin/edit/especialidad/1"]').className).toContain('v2-btn-flat');
     expect(screen.getByLabelText('Eliminar especialidad Cardiología').className).toContain('v2-btn-flat');
     expect(screen.getByLabelText('Editar especialidad Cardiología').title).toBe('Editar especialidad Cardiología');

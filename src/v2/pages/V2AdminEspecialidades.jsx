@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import CategoryAdminService from '../../services/CategoryAdminService';
-import EnarmUtil from '../../modules/EnarmUtil';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
@@ -101,9 +100,6 @@ const V2AdminEspecialidades = () => {
             </header>
 
             <div className="v2-flex v2-gap-12 v2-mb-24">
-                <button className="v2-btn-tonal" onClick={() => EnarmUtil.clearCategories()}>
-                    <i className="material-icons">refresh</i> Limpiar caché
-                </button>
                 <button className="v2-btn-filled" onClick={() => history.push('/admin/new/especialidad')}>
                     <i className="material-icons">add</i> Nueva especialidad
                 </button>
