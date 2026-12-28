@@ -141,6 +141,67 @@ describe('V2AdminUsers', () => {
     expect(screen.getByText('Legacy User 1')).toBeTruthy();
   });
 
+  it('re-slices retained legacy users on page 1 delete so user 21 stays reachable', async () => {
+    const legacyUsers = Array.from({ length: 21 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Legacy User ${idx + 1}`,
+      email: `legacy${idx + 1}@test.com`,
+      username: `legacy${idx + 1}`,
+      role: 'player',
+    }));
+    UserService.getUsers.mockResolvedValue({ data: legacyUsers });
+    UserService.deleteUser.mockResolvedValue({});
+    confirmDialog.mockResolvedValue(true);
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 1–20 de 21 usuarios')).toBeTruthy();
+    expect(screen.queryByText('Legacy User 21')).toBeNull();
+
+    await openUserMenu('legacy1@test.com');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar usuario legacy1@test.com' }));
+    await waitFor(() => expect(UserService.deleteUser).toHaveBeenCalledWith(1));
+    expect(await screen.findByText('Legacy User 21')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–20 de 20 usuarios')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+  });
+
+  it('reloads current server page on delete so users from later pages stay reachable', async () => {
+    let serverUsers = Array.from({ length: 21 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Server User ${idx + 1}`,
+      email: `server${idx + 1}@test.com`,
+      username: `server${idx + 1}`,
+      role: 'player',
+    }));
+    UserService.getUsers.mockImplementation(async ({ page = 1, per_page = 20 } = {}) => {
+      const start = (page - 1) * per_page;
+      return {
+        data: {
+          current_page: page,
+          per_page,
+          total_entries: serverUsers.length,
+          users: serverUsers.slice(start, start + per_page),
+        },
+      };
+    });
+    UserService.deleteUser.mockImplementation(async (id) => {
+      serverUsers = serverUsers.filter((u) => u.id !== id);
+      return {};
+    });
+    confirmDialog.mockResolvedValue(true);
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 1–20 de 21 usuarios')).toBeTruthy();
+    expect(screen.queryByText('Server User 21')).toBeNull();
+
+    await openUserMenu('server1@test.com');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar usuario server1@test.com' }));
+    await waitFor(() => expect(UserService.deleteUser).toHaveBeenCalledWith(1));
+    expect(await screen.findByText('Server User 21')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–20 de 20 usuarios')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+  });
+
   it('handles empty user list', async () => {
     UserService.getUsers.mockResolvedValue({ data: { current_page: 1, per_page: 20, total_entries: 0, users: [] } });
     renderPage();

@@ -138,6 +138,42 @@ describe('V2AdminExamenes', () => {
     await waitFor(() => expect(screen.getByText('Examen 1')).toBeTruthy());
   });
 
+  it('reloads current server page on delete so records from later pages remain reachable', async () => {
+    let serverExams = Array.from({ length: 11 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Examen ${idx + 1}`,
+      description: `Desc ${idx + 1}`,
+      category_id: 1,
+      exam_questions: [],
+    }));
+    ExamService.getExams.mockImplementation(async (page = 1, _categoryId, perPage = 10) => {
+      const start = (page - 1) * perPage;
+      return {
+        data: {
+          current_page: page,
+          per_page: perPage,
+          total_entries: serverExams.length,
+          exams: serverExams.slice(start, start + perPage),
+        },
+      };
+    });
+    ExamService.deleteExam.mockImplementation(async (id) => {
+      serverExams = serverExams.filter((item) => item.id !== id);
+      return {};
+    });
+    confirmDialog.mockResolvedValue(true);
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 1–10 de 11 exámenes')).toBeTruthy();
+    expect(screen.queryByText('Examen 11')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Eliminar examen Examen 1'));
+    await waitFor(() => expect(ExamService.deleteExam).toHaveBeenCalledWith(1));
+    expect(await screen.findByText('Examen 11')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–10 de 10 exámenes')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+  });
+
   it('paginates locally without truncating when text search is active', async () => {
     const manyExams = Array.from({ length: 12 }, (_, idx) => ({
       id: idx + 1,

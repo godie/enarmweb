@@ -89,6 +89,8 @@ const V2AdminExamenes = () => {
             if (pagination) {
                 if (exams.length === 1 && page > 1) {
                     setPage((prev) => Math.max(1, prev - 1));
+                } else if (pagination.total > safePage * currentPageSize) {
+                    await loadExams(false);
                 } else {
                     setExams((prev) => prev.filter((item) => item.id !== exam.id));
                     setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
