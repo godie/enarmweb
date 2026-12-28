@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import V2FeedbackProvider from './V2FeedbackProvider';
 import V2AlertBanner from './V2AlertBanner';
+import V2AdminDialog from './V2AdminDialog';
 import { confirmAction, showSnackbar, subscribeConfirm } from '../../services/feedbackBus';
 
 vi.mock('../../services/feedbackBus', async (importOriginal) => {
@@ -198,5 +199,51 @@ describe('V2FeedbackProvider', () => {
     expect(resolve).toHaveBeenCalledWith(false);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(activeListeners).toHaveLength(1);
+  });
+
+  it('sets aria-describedby only when dialog.text is present and only closes topmost dialog on Escape', async () => {
+    const onCloseAdmin = vi.fn();
+    render(
+      <V2FeedbackProvider>
+        <V2AdminDialog labelledBy='stacked-admin-title' onClose={onCloseAdmin}>
+          <h2 id='stacked-admin-title'>Diálogo base</h2>
+          <button type='button'>Acción base</button>
+        </V2AdminDialog>
+      </V2FeedbackProvider>
+    );
+
+    expect(screen.getByRole('dialog', { name: 'Diálogo base' })).toBeInTheDocument();
+
+    let withTextPromise;
+    act(() => {
+      withTextPromise = confirmAction({
+        title: 'Confirmar con texto',
+        text: 'Detalle de confirmación.',
+      });
+    });
+
+    const topDialog = await screen.findByRole('dialog', { name: 'Confirmar con texto' });
+    expect(topDialog).toHaveAttribute('aria-describedby', 'v2-confirm-dialog-desc');
+
+    // Escape closes only the topmost confirmation dialog, not the underlying V2AdminDialog
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await expect(withTextPromise).resolves.toBe(false);
+    expect(onCloseAdmin).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Diálogo base' })).toBeInTheDocument();
+
+    let withoutTextPromise;
+    act(() => {
+      withoutTextPromise = confirmAction({
+        title: 'Confirmar sin texto',
+        text: '',
+      });
+    });
+
+    const dialogWithoutDesc = await screen.findByRole('dialog', { name: 'Confirmar sin texto' });
+    expect(dialogWithoutDesc).not.toHaveAttribute('aria-describedby');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await expect(withoutTextPromise).resolves.toBe(false);
+    expect(onCloseAdmin).not.toHaveBeenCalled();
   });
 });

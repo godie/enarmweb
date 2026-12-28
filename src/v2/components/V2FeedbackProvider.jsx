@@ -5,7 +5,7 @@ import {
   subscribeConfirm,
   subscribeSnackbar,
 } from '../../services/feedbackBus';
-import useModalFocusTrap from '../hooks/useModalFocusTrap';
+import V2OverlayShell from './V2OverlayShell';
 
 const FeedbackContext = createContext({
   showSnackbar: emitSnackbar,
@@ -20,7 +20,6 @@ export const V2FeedbackProvider = ({ children }) => {
   const [dialog, setDialog] = useState(null);
   const timerRef = useRef(null);
   const cancelBtnRef = useRef(null);
-  const dialogRef = useRef(null);
   const pendingDialogRef = useRef(null);
 
   const dismissSnackbar = useCallback(() => {
@@ -81,13 +80,9 @@ export const V2FeedbackProvider = ({ children }) => {
     setDialog(null);
   }, []);
 
-  useModalFocusTrap({
-    isOpen: Boolean(dialog),
-    containerRef: dialogRef,
-    onEscape: () => resolveDialog(false),
-    initialFocusRef: cancelBtnRef,
-    lockScroll: false,
-  });
+  const handleCancelDialog = useCallback(() => {
+    resolveDialog(false);
+  }, [resolveDialog]);
 
   const contextValue = useMemo(
     () => ({
@@ -121,23 +116,20 @@ export const V2FeedbackProvider = ({ children }) => {
         </div>
       )}
 
-      {dialog && (
-        <div
-          className='v2-confirm-backdrop'
-          role='presentation'
-          onClick={(e) => {
-            if (e.target === e.currentTarget) resolveDialog(false);
-          }}
-        >
-          <div
-            ref={dialogRef}
-            className='v2-confirm-dialog'
-            role='dialog'
-            aria-modal='true'
-            aria-labelledby='v2-confirm-dialog-title'
-            aria-describedby={dialog.text ? 'v2-confirm-dialog-desc' : undefined}
-            tabIndex={-1}
-          >
+      <V2OverlayShell
+        isOpen={Boolean(dialog)}
+        onClose={handleCancelDialog}
+        mode='portal'
+        ariaLabelledBy='v2-confirm-dialog-title'
+        ariaDescribedBy={dialog?.text ? 'v2-confirm-dialog-desc' : undefined}
+        className='v2-confirm-dialog'
+        backdropAsContainer
+        backdropClassName='v2-confirm-backdrop'
+        initialFocusRef={cancelBtnRef}
+        lockScroll={false}
+      >
+        {dialog && (
+          <>
             <div className='v2-confirm-dialog-icon' aria-hidden='true'>
               <i className='material-icons'>warning_amber</i>
             </div>
@@ -166,9 +158,9 @@ export const V2FeedbackProvider = ({ children }) => {
                 {dialog.confirmText}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </V2OverlayShell>
     </FeedbackContext.Provider>
   );
 };

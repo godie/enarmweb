@@ -267,6 +267,12 @@ describe('V2SubscriptionManagement', () => {
     expect(confirm).toBeDisabled();
     expect(maintain).toBeDisabled();
 
+    // Escape and backdrop click are blocked while cancelling is in progress
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const portalBackdrop = screen.getByRole('dialog').closest('[data-v2-overlay-portal="true"]');
+    fireEvent.click(portalBackdrop);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
     await act(async () => {
       resolveCancel({
         data: {
