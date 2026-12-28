@@ -5,8 +5,8 @@ import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
-import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2OverlayShell from '../components/V2OverlayShell';
 import '../styles/v2-theme.css';
 
 const PLAN_NAMES = {
@@ -121,7 +121,6 @@ const V2SubscriptionManagement = () => {
     const [error, setError] = useState(null);
     const [cancelling, setCancelling] = useState(false);
     const [cancelError, setCancelError] = useState(null);
-    const cancelDialogRef = useRef(null);
     const cancelTriggerRef = useRef(null);
     const maintainBtnRef = useRef(null);
     const cancellingRef = useRef(false);
@@ -161,16 +160,6 @@ const V2SubscriptionManagement = () => {
         setCancelError(null);
         setShowCancelDialog(false);
     }, []);
-
-    useModalFocusTrap({
-        isOpen: showCancelDialog,
-        containerRef: cancelDialogRef,
-        onEscape: closeCancelDialog,
-        canEscape: () => !cancellingRef.current,
-        initialFocusRef: maintainBtnRef,
-        returnFocusRef: cancelTriggerRef,
-        lockScroll: false,
-    });
 
     const handleCancel = async () => {
         if (cancellingRef.current) return;
@@ -399,57 +388,54 @@ const V2SubscriptionManagement = () => {
             )}
 
             {/* Cancel Confirmation Dialog */}
-            {showCancelDialog && (
-                <div
-                    role='presentation'
-                    style={{
-                        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-                        backgroundColor: 'var(--v2-scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
-                    }}
-                    onClick={(e) => { if (e.target === e.currentTarget) closeCancelDialog(); }}
-                >
-                    <div
-                        ref={cancelDialogRef}
-                        className="v2-card"
-                        style={{ maxWidth: '400px', width: '90%' }}
-                        role='dialog'
-                        aria-modal='true'
-                        aria-labelledby='cancel-dialog-title'
-                        tabIndex={-1}
+            <V2OverlayShell
+                isOpen={showCancelDialog}
+                onClose={closeCancelDialog}
+                mode="portal"
+                ariaLabelledBy="cancel-dialog-title"
+                className="v2-card"
+                style={{ maxWidth: '400px', width: '90%' }}
+                backdropAsContainer
+                backdropStyle={{
+                    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+                    backgroundColor: 'var(--v2-scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+                }}
+                canEscape={() => !cancellingRef.current}
+                initialFocusRef={maintainBtnRef}
+                returnFocusRef={cancelTriggerRef}
+                lockScroll={false}
+            >
+                <h3 id='cancel-dialog-title' className="v2-headline-small">¿Estás seguro?</h3>
+                <p className="v2-body-medium" style={{ margin: '16px 0 20px 0' }}>
+                    Tu acceso premium terminará al final del periodo actual. No se te cobrará de nuevo.
+                </p>
+                {cancelError && (
+                    <V2AlertBanner
+                        variant="error"
+                        message={cancelError}
+                        className="v2-mb-16"
+                    />
+                )}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+                    <button
+                        ref={maintainBtnRef}
+                        type="button"
+                        className="v2-btn-ghost"
+                        onClick={closeCancelDialog}
+                        disabled={cancelling}
                     >
-                        <h3 id='cancel-dialog-title' className="v2-headline-small">¿Estás seguro?</h3>
-                        <p className="v2-body-medium" style={{ margin: '16px 0 20px 0' }}>
-                            Tu acceso premium terminará al final del periodo actual. No se te cobrará de nuevo.
-                        </p>
-                        {cancelError && (
-                            <V2AlertBanner
-                                variant="error"
-                                message={cancelError}
-                                className="v2-mb-16"
-                            />
-                        )}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-                            <button
-                                ref={maintainBtnRef}
-                                type="button"
-                                className="v2-btn-ghost"
-                                onClick={closeCancelDialog}
-                                disabled={cancelling}
-                            >
-                                Mantener
-                            </button>
-                            <button
-                                type="button"
-                                className="v2-btn-destructive-filled"
-                                onClick={handleCancel}
-                                disabled={cancelling}
-                            >
-                                {cancelling ? 'Cancelando...' : 'Sí, cancelar'}
-                            </button>
-                        </div>
-                    </div>
+                        Mantener
+                    </button>
+                    <button
+                        type="button"
+                        className="v2-btn-destructive-filled"
+                        onClick={handleCancel}
+                        disabled={cancelling}
+                    >
+                        {cancelling ? 'Cancelando...' : 'Sí, cancelar'}
+                    </button>
                 </div>
-            )}
+            </V2OverlayShell>
         </div>
     );
 };

@@ -1,7 +1,6 @@
 import { useRef } from 'react';
-import { createPortal } from 'react-dom';
-import useModalFocusTrap from '../hooks/useModalFocusTrap';
 import V2AlertBanner from './V2AlertBanner';
+import V2OverlayShell from './V2OverlayShell';
 import '../styles/v2-theme.css';
 
 const V2AdminPasswordDialog = ({
@@ -16,30 +15,22 @@ const V2AdminPasswordDialog = ({
     error = null,
     loading = false,
 }) => {
-    const dialogRef = useRef(null);
     const inputRef = useRef(null);
 
-    useModalFocusTrap({
-        isOpen: open,
-        containerRef: dialogRef,
-        onEscape: onCancel,
-        canEscape: !loading,
-        initialFocusRef: inputRef,
-        lockScroll: true,
-    });
-
-    if (!open) return null;
-
-    return createPortal(
-        <div className="v2-dialog-backdrop" role="presentation">
-            <div
-                ref={dialogRef}
-                className="v2-dialog-card"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="v2-admin-password-dialog-title"
-                tabIndex={-1}
-            >
+    return (
+        <V2OverlayShell
+            isOpen={open}
+            onClose={onCancel}
+            mode="portal"
+            ariaLabelledBy="v2-admin-password-dialog-title"
+            className="v2-dialog-card"
+            backdropAsContainer
+            backdropClassName="v2-dialog-backdrop"
+            closeOnBackdrop={false}
+            canEscape={!loading}
+            initialFocusRef={inputRef}
+            lockScroll
+        >
                 <h2 id="v2-admin-password-dialog-title" className="v2-title-large v2-mb-8">{title}</h2>
                 <p className="v2-body-medium v2-opacity-70 v2-mb-16">{message}</p>
                 {error && (
@@ -73,9 +64,7 @@ const V2AdminPasswordDialog = ({
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>,
-        document.body
+        </V2OverlayShell>
     );
 };
 
