@@ -600,4 +600,111 @@ describe('V2FlashcardCreator', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(getSpy).toHaveBeenCalledTimes(callsAtUnmount);
   });
+
+  it('does not wedge batch busy state when starting an inline draft while batch generation is in flight', async () => {
+    let resolveBatch;
+    let resolveDraft;
+    AIService.generateFlashcards
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveBatch = resolve;
+        })
+      )
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveDraft = resolve;
+        })
+      );
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Arritmias' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    expect(screen.getByRole('button', { name: /Generando/i })).toBeDisabled();
+
+    // Switch to Manual mode and start an inline draft while batch is still in flight
+    fireEvent.click(screen.getByRole('tab', { name: /Manual/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Fibrilación auricular' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    // Resolve both in-flight requests
+    resolveBatch({
+      data: [{ id: 30, front: 'Batch Q1', back: 'Batch A1', category_id: 1, status: 'waiting_approval' }],
+    });
+    resolveDraft({
+      data: { front: 'Draft Q1', back: 'Draft A1' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Draft Q1');
+    });
+
+    // Switch back to AI mode and verify batch button re-enabled and results rendered
+    fireEvent.click(screen.getByRole('tab', { name: /Generar con IA/i }));
+    expect(await screen.findByText('Pregunta: Batch Q1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Generar flashcards/i })).not.toBeDisabled();
+  });
+
+  it('does not wedge draft busy state when starting a batch run while inline draft generation is in flight', async () => {
+    let resolveDraft;
+    let resolveBatch;
+    AIService.generateFlashcards
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveDraft = resolve;
+        })
+      )
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveBatch = resolve;
+        })
+      );
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Shock séptico' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    expect(screen.getByRole('button', { name: /Generando/i })).toBeDisabled();
+
+    // Switch to AI mode and start batch generation while draft is still in flight
+    fireEvent.click(screen.getByRole('tab', { name: /Generar con IA/i }));
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    // Resolve both in-flight requests
+    resolveDraft({
+      data: { front: 'Draft Q2', back: 'Draft A2' },
+    });
+    resolveBatch({
+      data: [{ id: 31, front: 'Batch Q2', back: 'Batch A2', category_id: 1, status: 'waiting_approval' }],
+    });
+
+    expect(await screen.findByText('Pregunta: Batch Q2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Generar flashcards/i })).not.toBeDisabled();
+
+    // Switch back to Manual mode, reopen draft panel, and verify draft input & button are not stuck disabled
+    fireEvent.click(screen.getByRole('tab', { name: /Manual/i }));
+    expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Draft Q2');
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    const aiInput = screen.getByPlaceholderText(/Tríada de Virchow/i);
+    expect(aiInput).not.toBeDisabled();
+    fireEvent.change(aiInput, { target: { value: 'Nuevo tema' } });
+    expect(screen.getByRole('button', { name: /Generar borrador/i })).not.toBeDisabled();
+  });
 });

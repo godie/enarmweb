@@ -101,14 +101,16 @@ const V2FlashcardCreator = () => {
   const [batchError, setBatchError] = useState(null);
   const [aiNotAvailable, setAiNotAvailable] = useState(false);
 
-  const pollAbortRef = useRef(null);
+  const draftAbortRef = useRef(null);
+  const batchAbortRef = useRef(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      pollAbortRef.current?.abort();
+      draftAbortRef.current?.abort();
+      batchAbortRef.current?.abort();
     };
   }, []);
 
@@ -184,9 +186,9 @@ const V2FlashcardCreator = () => {
       return;
     }
 
-    pollAbortRef.current?.abort();
+    draftAbortRef.current?.abort();
     const controller = new AbortController();
-    pollAbortRef.current = controller;
+    draftAbortRef.current = controller;
 
     setGeneratingDraft(true);
     setAiError(null);
@@ -228,7 +230,7 @@ const V2FlashcardCreator = () => {
         );
       }
     } finally {
-      if (mountedRef.current && pollAbortRef.current === controller) {
+      if (mountedRef.current && draftAbortRef.current === controller) {
         setGeneratingDraft(false);
       }
     }
@@ -242,9 +244,9 @@ const V2FlashcardCreator = () => {
     const clampedCount = Number.isNaN(parsedCount) ? 5 : Math.min(20, Math.max(1, parsedCount));
     setBatchCount(String(clampedCount));
 
-    pollAbortRef.current?.abort();
+    batchAbortRef.current?.abort();
     const controller = new AbortController();
-    pollAbortRef.current = controller;
+    batchAbortRef.current = controller;
 
     setBatchGenerating(true);
     setBatchError(null);
@@ -274,7 +276,7 @@ const V2FlashcardCreator = () => {
         );
       }
     } finally {
-      if (mountedRef.current && pollAbortRef.current === controller) {
+      if (mountedRef.current && batchAbortRef.current === controller) {
         setBatchGenerating(false);
       }
     }
