@@ -66,4 +66,38 @@ describe('V2AdminPasswordDialog accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
     expect(onConfirm).toHaveBeenCalled();
   });
+
+  it('does not close on backdrop clicks and blocks Escape while loading is true', () => {
+    const onCancel = vi.fn();
+    const { rerender } = render(
+      <V2AdminPasswordDialog
+        open
+        password="secret"
+        onPasswordChange={vi.fn()}
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+        loading={false}
+      />
+    );
+
+    fireEvent.click(document.querySelector('.v2-dialog-backdrop'));
+    expect(onCancel).not.toHaveBeenCalled();
+
+    rerender(
+      <V2AdminPasswordDialog
+        open
+        password="secret"
+        onPasswordChange={vi.fn()}
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+        loading
+      />
+    );
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancel).not.toHaveBeenCalled();
+
+    fireEvent.click(document.querySelector('.v2-dialog-backdrop'));
+    expect(onCancel).not.toHaveBeenCalled();
+  });
 });

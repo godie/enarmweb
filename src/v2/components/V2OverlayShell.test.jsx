@@ -240,6 +240,38 @@ describe('V2OverlayShell', () => {
     expect(isBackgroundIsolated(container)).toBe(false);
   });
 
+  it('forwards ariaDescribedBy to aria-describedby when provided and omits it when undefined', () => {
+    const { rerender } = render(
+      <V2OverlayShell
+        isOpen
+        onClose={vi.fn()}
+        mode="portal"
+        ariaLabel="Described dialog"
+        ariaDescribedBy="dialog-description"
+      >
+        <p id="dialog-description">Description text</p>
+        <button type="button">OK</button>
+      </V2OverlayShell>
+    );
+
+    const dialogWithDesc = screen.getByRole('dialog', { name: 'Described dialog' });
+    expect(dialogWithDesc).toHaveAttribute('aria-describedby', 'dialog-description');
+
+    rerender(
+      <V2OverlayShell
+        isOpen
+        onClose={vi.fn()}
+        mode="portal"
+        ariaLabel="Undescribed dialog"
+      >
+        <button type="button">OK</button>
+      </V2OverlayShell>
+    );
+
+    const dialogWithoutDesc = screen.getByRole('dialog', { name: 'Undescribed dialog' });
+    expect(dialogWithoutDesc).not.toHaveAttribute('aria-describedby');
+  });
+
   it('cleans up inert and scroll lock reliably when unmounted while open', () => {
     const { container, unmount } = render(
       <V2OverlayShell isOpen onClose={vi.fn()} mode="portal" ariaLabel="Unmounting dialog">

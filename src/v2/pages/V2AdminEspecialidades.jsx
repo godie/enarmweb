@@ -18,6 +18,7 @@ const V2AdminEspecialidades = () => {
     const [error, setError] = useState(null);
     const [search, setSearch] = useState('');
     const [pageSize, setPageSize] = useState(10);
+    const [page, setPage] = useState(1);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deletePassword, setDeletePassword] = useState('');
     const [deleteError, setDeleteError] = useState(null);
@@ -56,6 +57,8 @@ const V2AdminEspecialidades = () => {
         try {
             await CategoryAdminService.deleteCategory(deleteTarget.id, deletePassword);
             setEspecialidades((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+            const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filtered.length - 1) / pageSize));
+            setPage((prev) => Math.min(prev, nextTotalPages));
             setDeleteTarget(null);
             setDeletePassword('');
         } catch (err) {
@@ -81,7 +84,12 @@ const V2AdminEspecialidades = () => {
             String(item.description || '').toLowerCase().includes(term)
         );
     }, [especialidades, search]);
-    const visible = filtered.slice(0, pageSize);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const startIndex = (safePage - 1) * pageSize;
+    const visible = filtered.slice(startIndex, startIndex + pageSize);
+    const footerStart = filtered.length === 0 ? 0 : startIndex + 1;
+    const footerEnd = startIndex + visible.length;
 
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
@@ -114,9 +122,15 @@ const V2AdminEspecialidades = () => {
                 searchLabel="Buscar especialidad"
                 searchPlaceholder="Nombre o descripción"
                 searchValue={search}
-                onSearchChange={setSearch}
+                onSearchChange={(value) => {
+                    setSearch(value);
+                    setPage(1);
+                }}
                 pageSize={pageSize}
-                onPageSizeChange={setPageSize}
+                onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                }}
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
@@ -163,7 +177,15 @@ const V2AdminEspecialidades = () => {
                     </table>
                 </div>
             </div>
-            <V2TableFooter start={visible.length ? 1 : 0} end={visible.length} total={filtered.length} itemLabel="especialidades" />
+            <V2TableFooter
+                start={footerStart}
+                end={footerEnd}
+                total={filtered.length}
+                itemLabel="especialidades"
+                page={safePage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+            />
 
             <V2AdminPasswordDialog
                 open={Boolean(deleteTarget)}

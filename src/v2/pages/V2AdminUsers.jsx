@@ -1,13 +1,13 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import { confirmDialog } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2RowActions from '../components/V2RowActions';
-import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
-import { canNavigateToPage, getPageRange, getPageSizeOptions, getTotalPages, parsePaginationEnvelope } from '../utils/pagination';
+import { canNavigateToPage, getPageSizeOptions, getTotalPages, parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const EMPTY_FORM = {
@@ -51,7 +51,7 @@ const V2AdminUsers = () => {
     const [page, setPage] = useState(1);
     const [query, setQuery] = useState('');
     const [pageSize, setPageSize] = useState(20);
-    const [legacyTotal, setLegacyTotal] = useState(0);
+    const [legacyUsers, setLegacyUsers] = useState([]);
     const [showCreate, setShowCreate] = useState(false);
     const [form, setForm] = useState(EMPTY_FORM);
     const [formError, setFormError] = useState(null);
@@ -70,9 +70,8 @@ const V2AdminUsers = () => {
             if (modeRef.current === 'legacy') {
                 const response = await UserService.getUsers();
                 const list = Array.isArray(response.data) ? response.data : (response.data?.users || []);
-                const filtered = filterLocalUsers(list, query);
-                setUsers(filtered.slice(0, pageSize));
-                setLegacyTotal(filtered.length);
+                setLegacyUsers(list);
+                setUsers([]);
                 setPagination(null);
                 setLegacy(true);
                 return;
@@ -87,9 +86,8 @@ const V2AdminUsers = () => {
                 modeRef.current = 'legacy';
                 setLegacy(true);
                 setPagination(null);
-                const filtered = filterLocalUsers(data, query);
-                setUsers(filtered.slice(0, pageSize));
-                setLegacyTotal(filtered.length);
+                setLegacyUsers(data);
+                setUsers([]);
                 return;
             }
 
@@ -109,6 +107,7 @@ const V2AdminUsers = () => {
     }, [page, query, pageSize]);
 
     useEffect(() => {
+        if (modeRef.current === 'legacy') return;
         loadUsers();
     }, [loadUsers]);
 
@@ -202,11 +201,16 @@ const V2AdminUsers = () => {
         setSavingEdit(true);
         try {
             await UserService.updateUser(editingUser.id, payload);
-            setUsers((prev) => prev.map((item) => (
+            const updateItem = (item) => (
                 item.id === editingUser.id
                     ? { ...item, name: payload.name ?? item.name, email: payload.email ?? item.email, role: payload.role ?? item.role }
                     : item
-            )));
+            );
+            if (legacy) {
+                setLegacyUsers((prev) => prev.map(updateItem));
+            } else {
+                setUsers((prev) => prev.map(updateItem));
+            }
             setEditingUser(null);
         } catch (err) {
             console.error('Error updating user:', err?.response?.status ?? 'sin estado');
@@ -226,9 +230,19 @@ const V2AdminUsers = () => {
         setDeletingId(user.id);
         try {
             await UserService.deleteUser(user.id);
-            setUsers((prev) => prev.filter((item) => item.id !== user.id));
-            if (pagination) {
-                setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
+            if (legacy) {
+                setLegacyUsers((prev) => prev.filter((item) => item.id !== user.id));
+                const nextTotalPages = getTotalPages(Math.max(0, filteredLegacyUsers.length - 1), pageSize);
+                setPage((prev) => Math.min(prev, nextTotalPages));
+            } else if (users.length === 1 && page > 1) {
+                setPage((prev) => Math.max(1, prev - 1));
+            } else if (pagination && pagination.total > activePage * currentPageSize) {
+                await loadUsers(false);
+            } else {
+                setUsers((prev) => prev.filter((item) => item.id !== user.id));
+                if (pagination) {
+                    setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
+                }
             }
         } catch (err) {
             console.error('Error deleting user:', err?.response?.status ?? 'sin estado');
@@ -250,18 +264,28 @@ const V2AdminUsers = () => {
         setPageSize(value);
     };
 
-    const totalPages = pagination ? getTotalPages(pagination.total, pagination.perPage) : 1;
-    const goToPage = (target) => {
-        if (!pagination || !canNavigateToPage(target, totalPages, page)) return;
-        setPage(target);
-    };
+    const filteredLegacyUsers = useMemo(
+        () => (legacy ? filterLocalUsers(legacyUsers, query) : []),
+        [legacy, legacyUsers, query]
+    );
 
     const currentPageSize = pagination?.perPage || pageSize;
     const currentPageSizeOptions = getPageSizeOptions(currentPageSize);
-    const footerTotal = pagination ? pagination.total : legacyTotal;
-    const { start: footerStart, end: footerEnd } = pagination
-        ? getPageRange({ current: pagination.current, perPage: currentPageSize, total: footerTotal })
-        : { start: footerTotal === 0 ? 0 : 1, end: users.length };
+    const footerTotal = legacy ? filteredLegacyUsers.length : (pagination ? pagination.total : 0);
+    const totalPages = getTotalPages(footerTotal, currentPageSize);
+    const activePage = pagination ? Math.min(pagination.current, totalPages) : Math.min(page, totalPages);
+    const goToPage = (target) => {
+        if (!canNavigateToPage(target, totalPages, activePage)) return;
+        setPage(target);
+    };
+    const startIndex = (activePage - 1) * currentPageSize;
+    const visibleUsers = legacy
+        ? filteredLegacyUsers.slice(startIndex, startIndex + currentPageSize)
+        : users;
+    const footerStart = footerTotal === 0 || visibleUsers.length === 0 ? 0 : startIndex + 1;
+    const footerEnd = footerTotal === 0 || visibleUsers.length === 0
+        ? 0
+        : Math.min(startIndex + visibleUsers.length, footerTotal);
 
     if (loading) {
         return (
@@ -446,7 +470,7 @@ const V2AdminUsers = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {users.length === 0 ? (
+                            {visibleUsers.length === 0 ? (
                                 <tr>
                                     <td colSpan="6" className="v2-text-center v2-p-40">
                                         <p className="v2-body-medium v2-opacity-70 v2-m-0">
@@ -455,7 +479,7 @@ const V2AdminUsers = () => {
                                     </td>
                                 </tr>
                             ) : (
-                                users.map((user) => (
+                                visibleUsers.map((user) => (
                                     <tr key={user.id}>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">
                                             {user.name || (user.first_name ? `${user.first_name} ${user.last_name || ''}` : 'Sin nombre')}
@@ -504,17 +528,14 @@ const V2AdminUsers = () => {
                 </div>
             </div>
 
-            <V2TableFooter start={footerStart} end={footerEnd} total={footerTotal} itemLabel="usuarios" />
-
-            <V2PaginationControls
-                currentPage={pagination?.current || page}
-                totalPages={totalPages}
-                totalItems={pagination ? pagination.total : users.length}
+            <V2TableFooter
+                start={footerStart}
+                end={footerEnd}
+                total={footerTotal}
                 itemLabel="usuarios"
+                page={activePage}
+                totalPages={totalPages}
                 onPageChange={goToPage}
-                buttonSize="sm"
-                summaryLayout="split"
-                showControls={Boolean(!legacy && pagination)}
             />
         </div>
     );

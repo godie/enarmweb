@@ -20,6 +20,7 @@ const V2AdminFlashcards = () => {
     const [categories, setCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
     const [pageSize, setPageSize] = useState(10);
+    const [page, setPage] = useState(1);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
@@ -58,6 +59,8 @@ const V2AdminFlashcards = () => {
         try {
             await FlashcardService.deleteFlashcard(card.id);
             setFlashcards((prev) => prev.filter((item) => item.id !== card.id));
+            const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filteredFlashcards.length - 1) / pageSize));
+            setPage((prev) => Math.min(prev, nextTotalPages));
         } catch (err) {
             console.error('Error deleting flashcard:', err);
             const status = err.response?.status;
@@ -82,7 +85,12 @@ const V2AdminFlashcards = () => {
         });
     }, [flashcards, filters]);
 
-    const visibleFlashcards = filteredFlashcards.slice(0, pageSize);
+    const totalPages = Math.max(1, Math.ceil(filteredFlashcards.length / pageSize));
+    const safePage = Math.min(page, totalPages);
+    const startIndex = (safePage - 1) * pageSize;
+    const visibleFlashcards = filteredFlashcards.slice(startIndex, startIndex + pageSize);
+    const footerStart = filteredFlashcards.length === 0 ? 0 : startIndex + 1;
+    const footerEnd = startIndex + visibleFlashcards.length;
 
     if (loading) {
         return (
@@ -125,19 +133,28 @@ const V2AdminFlashcards = () => {
                 searchLabel="Buscar en frente/reverso"
                 searchPlaceholder="Frente o reverso"
                 searchValue={filters.text}
-                onSearchChange={(text) => setFilters((prev) => ({ ...prev, text }))}
+                onSearchChange={(text) => {
+                    setFilters((prev) => ({ ...prev, text }));
+                    setPage(1);
+                }}
                 filters={[{
                     id: 'flashcard-filter-category',
                     label: 'Especialidad',
                     value: filters.categoryId,
-                    onChange: (event) => setFilters((prev) => ({ ...prev, categoryId: event.target.value })),
+                    onChange: (event) => {
+                        setFilters((prev) => ({ ...prev, categoryId: event.target.value }));
+                        setPage(1);
+                    },
                     options: [
                         { value: '', label: 'Todas' },
                         ...categories.map((category) => ({ value: String(category.id), label: category.name })),
                     ],
                 }]}
                 pageSize={pageSize}
-                onPageSizeChange={setPageSize}
+                onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                }}
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
@@ -197,7 +214,15 @@ const V2AdminFlashcards = () => {
                     </table>
                 </div>
             </div>
-            <V2TableFooter start={visibleFlashcards.length ? 1 : 0} end={visibleFlashcards.length} total={filteredFlashcards.length} itemLabel="flashcards" />
+            <V2TableFooter
+                start={footerStart}
+                end={footerEnd}
+                total={filteredFlashcards.length}
+                itemLabel="flashcards"
+                page={safePage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+            />
         </div>
     );
 };

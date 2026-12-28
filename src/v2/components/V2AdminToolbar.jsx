@@ -21,6 +21,11 @@ const V2AdminToolbar = ({
     idPrefix = 'v2-admin-toolbar',
 }) => {
     const [text, setText] = useState(searchValue);
+    const [prevSearchValue, setPrevSearchValue] = useState(searchValue);
+    if (searchValue !== prevSearchValue) {
+        setPrevSearchValue(searchValue);
+        setText(searchValue);
+    }
     const searchRef = useRef(searchValue);
     const callbackRef = useRef(onSearchChange);
     useLayoutEffect(() => {
@@ -84,11 +89,49 @@ const V2AdminToolbar = ({
     );
 };
 
-export const V2TableFooter = ({ start = 0, end = 0, total = 0, itemLabel = 'elementos' }) => (
-    <div className='v2-admin-table-footer v2-label-medium v2-opacity-70'>
-        Mostrando {start}–{end} de {total} {itemLabel}
-    </div>
-);
+export const V2TableFooter = ({
+    start = 0,
+    end = 0,
+    total = 0,
+    itemLabel = 'elementos',
+    page = 1,
+    totalPages = 1,
+    onPageChange,
+}) => {
+    const showPagination = typeof onPageChange === 'function' && totalPages > 1;
+    return (
+        <div className='v2-admin-table-footer'>
+            <span className='v2-label-medium v2-opacity-70'>
+                Mostrando {start}–{end} de {total} {itemLabel}
+            </span>
+            {showPagination && (
+                <div className='v2-flex v2-flex-align-center v2-gap-8'>
+                    <span className='v2-label-medium v2-opacity-70'>
+                        Página {page} de {totalPages}
+                    </span>
+                    <button
+                        type='button'
+                        className='v2-btn-tonal v2-btn-sm'
+                        onClick={() => { if (page > 1) onPageChange(page - 1); }}
+                        disabled={page <= 1}
+                        aria-label='Página anterior'
+                    >
+                        Anterior
+                    </button>
+                    <button
+                        type='button'
+                        className='v2-btn-tonal v2-btn-sm'
+                        onClick={() => { if (page < totalPages) onPageChange(page + 1); }}
+                        disabled={page >= totalPages}
+                        aria-label='Página siguiente'
+                    >
+                        Siguiente
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+};
 
 const DEFAULT_PAGINATION_CLASS = 'v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16';
 

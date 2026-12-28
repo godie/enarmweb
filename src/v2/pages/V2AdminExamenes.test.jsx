@@ -91,6 +91,122 @@ describe('V2AdminExamenes', () => {
     expect(ExamService.deleteExam).not.toHaveBeenCalled();
   });
 
+  it('requests GET /exams?page=1&per_page=10 and navigates across server pages', async () => {
+    ExamService.getExams.mockImplementation(async (page, categoryId, perPage) => {
+      if (page === 2) {
+        return {
+          data: {
+            current_page: 2,
+            per_page: perPage || 10,
+            total_entries: 11,
+            exams: [{ id: 11, name: 'Examen Página 2', description: 'Desc 11', category_id: 1, exam_questions: [] }],
+          },
+        };
+      }
+      return {
+        data: {
+          current_page: 1,
+          per_page: perPage || 10,
+          total_entries: 11,
+          exams: Array.from({ length: 10 }, (_, idx) => ({
+            id: idx + 1,
+            name: `Examen ${idx + 1}`,
+            description: `Desc ${idx + 1}`,
+            category_id: 1,
+            exam_questions: [],
+          })),
+        },
+      };
+    });
+    confirmDialog.mockResolvedValue(true);
+    ExamService.deleteExam.mockResolvedValue({});
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 1–10 de 11 exámenes')).toBeTruthy();
+    expect(ExamService.getExams).toHaveBeenCalledWith(1, undefined, 10);
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    await waitFor(() => expect(ExamService.getExams).toHaveBeenCalledWith(2, undefined, 10));
+    expect(await screen.findByText('Examen Página 2')).toBeTruthy();
+    expect(screen.getByText('Mostrando 11–11 de 11 exámenes')).toBeTruthy();
+    expect(screen.getByText('Página 2 de 2')).toBeTruthy();
+
+    // Deleting the sole item on page 2 steps back to page 1
+    fireEvent.click(screen.getByLabelText('Eliminar examen Examen Página 2'));
+    await waitFor(() => expect(ExamService.deleteExam).toHaveBeenCalledWith(11));
+    await waitFor(() => expect(screen.getByText('Examen 1')).toBeTruthy());
+  });
+
+  it('reloads current server page on delete so records from later pages remain reachable', async () => {
+    let serverExams = Array.from({ length: 11 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Examen ${idx + 1}`,
+      description: `Desc ${idx + 1}`,
+      category_id: 1,
+      exam_questions: [],
+    }));
+    ExamService.getExams.mockImplementation(async (page = 1, _categoryId, perPage = 10) => {
+      const start = (page - 1) * perPage;
+      return {
+        data: {
+          current_page: page,
+          per_page: perPage,
+          total_entries: serverExams.length,
+          exams: serverExams.slice(start, start + perPage),
+        },
+      };
+    });
+    ExamService.deleteExam.mockImplementation(async (id) => {
+      serverExams = serverExams.filter((item) => item.id !== id);
+      return {};
+    });
+    confirmDialog.mockResolvedValue(true);
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 1–10 de 11 exámenes')).toBeTruthy();
+    expect(screen.queryByText('Examen 11')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Eliminar examen Examen 1'));
+    await waitFor(() => expect(ExamService.deleteExam).toHaveBeenCalledWith(1));
+    expect(await screen.findByText('Examen 11')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–10 de 10 exámenes')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+  });
+
+  it('paginates locally without truncating when text search is active', async () => {
+    const manyExams = Array.from({ length: 12 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Simulacro Cardio ${idx + 1}`,
+      description: 'Cardiología',
+      category_id: 1,
+      exam_questions: [],
+    }));
+    ExamService.getExams.mockImplementation(async (page) => {
+      if (page === undefined) return { data: manyExams };
+      return {
+        data: {
+          current_page: 1,
+          per_page: 10,
+          total_entries: 12,
+          exams: manyExams.slice(0, 10),
+        },
+      };
+    });
+
+    renderPage();
+    expect(await screen.findByText('Simulacro Cardio 1')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Buscar examen'), { target: { value: 'Cardio' } });
+    await waitFor(() => expect(ExamService.getExams).toHaveBeenCalledWith(undefined, undefined), { timeout: 1200 });
+    expect(screen.getByText('Mostrando 1–10 de 12 exámenes')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(screen.getByText('Mostrando 11–12 de 12 exámenes')).toBeTruthy();
+    expect(screen.getByText('Simulacro Cardio 12')).toBeTruthy();
+  });
+
   it('shows error with Reintentar and retries', async () => {
     ExamService.getExams.mockRejectedValueOnce(new Error('Network error'));
     renderPage();

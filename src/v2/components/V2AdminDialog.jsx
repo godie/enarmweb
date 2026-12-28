@@ -1,6 +1,4 @@
-import { useRef } from 'react';
-import { createPortal } from 'react-dom';
-import useModalFocusTrap from '../hooks/useModalFocusTrap';
+import V2OverlayShell from './V2OverlayShell';
 
 const overlayStyle = {
   position: 'fixed',
@@ -26,36 +24,19 @@ const cardStyle = {
   outline: 'none',
 };
 
-const V2AdminDialog = ({ labelledBy, onClose, children }) => {
-    const dialogRef = useRef(null);
-
-    useModalFocusTrap({
-        isOpen: true,
-        containerRef: dialogRef,
-        onEscape: onClose,
-        lockScroll: true,
-    });
-
-    return createPortal(
-        <div
-            style={overlayStyle}
-            onMouseDown={(event) => {
-                if (event.target === event.currentTarget) onClose?.();
-            }}
-        >
-            <div
-                ref={dialogRef}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby={labelledBy}
-                tabIndex={-1}
-                style={cardStyle}
-            >
-                {children}
-            </div>
-        </div>,
-        document.body
-    );
-};
+const V2AdminDialog = ({ labelledBy, onClose, children }) => (
+  <V2OverlayShell
+    isOpen
+    onClose={onClose}
+    mode="portal"
+    ariaLabelledBy={labelledBy}
+    style={cardStyle}
+    backdropAsContainer
+    backdropStyle={overlayStyle}
+    lockScroll
+  >
+    {children}
+  </V2OverlayShell>
+);
 
 export default V2AdminDialog;
