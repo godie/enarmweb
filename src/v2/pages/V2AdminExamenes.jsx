@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
@@ -13,27 +13,57 @@ const V2AdminExamenes = () => {
     const [categories, setCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
     const [pageSize, setPageSize] = useState(10);
+    const [page, setPage] = useState(1);
+    const [pagination, setPagination] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
+    const hasLoadedRef = useRef(false);
+    const requestIdRef = useRef(0);
+
+    const hasTextSearch = filters.text.trim().length > 0;
+    const fetchPage = hasTextSearch ? null : page;
 
     const loadExams = useCallback(async (showLoader = true) => {
+        const reqId = ++requestIdRef.current;
         if (showLoader) setLoading(true);
         setError(null);
         try {
-            const response = await ExamService.getExams();
-            setExams(Array.isArray(response.data) ? response.data : []);
+            const categoryParam = filters.categoryId || undefined;
+            const response = fetchPage !== null
+                ? await ExamService.getExams(fetchPage, categoryParam, pageSize)
+                : await ExamService.getExams(undefined, categoryParam);
+            if (reqId !== requestIdRef.current) return;
+
+            const data = response.data;
+            if (fetchPage !== null && data && !Array.isArray(data) && Array.isArray(data.exams)) {
+                const list = data.exams;
+                const parsedTotal = Number(data.total_entries);
+                setExams(list);
+                setPagination({
+                    current: Number(data.current_page) || fetchPage,
+                    perPage: Number(data.per_page) || pageSize,
+                    total: Number.isFinite(parsedTotal) ? parsedTotal : list.length,
+                });
+            } else {
+                const list = Array.isArray(data) ? data : (Array.isArray(data?.exams) ? data.exams : []);
+                setExams(list);
+                setPagination(null);
+            }
+            hasLoadedRef.current = true;
         } catch (err) {
+            if (reqId !== requestIdRef.current) return;
             console.error('Error loading exams:', err);
             setExams([]);
+            setPagination(null);
             setError('No se pudieron cargar los exámenes.');
         } finally {
-            if (showLoader) setLoading(false);
+            if (reqId === requestIdRef.current && showLoader) setLoading(false);
         }
-    }, []);
+    }, [fetchPage, pageSize, filters.categoryId]);
 
     useEffect(() => {
-        loadExams();
+        loadExams(!hasLoadedRef.current);
     }, [loadExams]);
 
     useEffect(() => {
@@ -56,7 +86,18 @@ const V2AdminExamenes = () => {
         setDeletingId(exam.id);
         try {
             await ExamService.deleteExam(exam.id);
-            setExams((prev) => prev.filter((item) => item.id !== exam.id));
+            if (pagination) {
+                if (exams.length === 1 && page > 1) {
+                    setPage((prev) => Math.max(1, prev - 1));
+                } else {
+                    setExams((prev) => prev.filter((item) => item.id !== exam.id));
+                    setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
+                }
+            } else {
+                setExams((prev) => prev.filter((item) => item.id !== exam.id));
+                const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filteredExams.length - 1) / pageSize));
+                setPage((prev) => Math.min(prev, nextTotalPages));
+            }
         } catch (err) {
             console.error('Error deleting exam:', err);
             setError('No se pudo eliminar el examen.');
@@ -66,6 +107,7 @@ const V2AdminExamenes = () => {
     };
 
     const filteredExams = useMemo(() => {
+        if (pagination && !hasTextSearch) return exams;
         const term = filters.text.trim().toLowerCase();
         return exams.filter((exam) => {
             const matchesText = !term
@@ -74,8 +116,21 @@ const V2AdminExamenes = () => {
             const matchesCategory = !filters.categoryId || String(exam.category_id) === String(filters.categoryId);
             return matchesText && matchesCategory;
         });
-    }, [exams, filters]);
-    const visibleExams = filteredExams.slice(0, pageSize);
+    }, [exams, filters, pagination, hasTextSearch]);
+
+    const currentPageSize = pagination?.perPage || pageSize;
+    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
+    const totalPages = pagination
+        ? Math.max(1, Math.ceil(pagination.total / currentPageSize))
+        : Math.max(1, Math.ceil(filteredExams.length / pageSize));
+    const safePage = pagination ? Math.min(pagination.current, totalPages) : Math.min(page, totalPages);
+    const startIndex = (safePage - 1) * (pagination ? currentPageSize : pageSize);
+    const visibleExams = pagination ? filteredExams : filteredExams.slice(startIndex, startIndex + pageSize);
+    const footerTotal = pagination ? pagination.total : filteredExams.length;
+    const footerStart = footerTotal === 0 || visibleExams.length === 0 ? 0 : startIndex + 1;
+    const footerEnd = footerTotal === 0 || visibleExams.length === 0
+        ? 0
+        : Math.min(startIndex + visibleExams.length, footerTotal);
 
     if (loading) {
         return (
@@ -111,19 +166,29 @@ const V2AdminExamenes = () => {
                 searchLabel="Buscar examen"
                 searchPlaceholder="Nombre o descripción"
                 searchValue={filters.text}
-                onSearchChange={(text) => setFilters((prev) => ({ ...prev, text }))}
+                onSearchChange={(text) => {
+                    setFilters((prev) => ({ ...prev, text }));
+                    setPage(1);
+                }}
                 filters={[{
                     id: 'exam-filter-category',
                     label: 'Especialidad',
                     value: filters.categoryId,
-                    onChange: (event) => setFilters((prev) => ({ ...prev, categoryId: event.target.value })),
+                    onChange: (event) => {
+                        setFilters((prev) => ({ ...prev, categoryId: event.target.value }));
+                        setPage(1);
+                    },
                     options: [
                         { value: '', label: 'Todas' },
                         ...categories.map((category) => ({ value: String(category.id), label: category.name })),
                     ],
                 }]}
-                pageSize={pageSize}
-                onPageSizeChange={setPageSize}
+                pageSize={currentPageSize}
+                onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                }}
+                pageSizeOptions={currentPageSizeOptions}
                 idPrefix="exam"
             />
 
@@ -143,7 +208,9 @@ const V2AdminExamenes = () => {
                                 <tr>
                                     <td colSpan="4" className="v2-text-center v2-p-40">
                                         <p className="v2-body-medium v2-opacity-70 v2-m-0">
-                                            {exams.length === 0 ? 'No hay exámenes configurados' : 'No se encontraron exámenes con los filtros actuales.'}
+                                            {exams.length === 0 && !hasTextSearch && !filters.categoryId
+                                                ? 'No hay exámenes configurados'
+                                                : 'No se encontraron exámenes con los filtros actuales.'}
                                         </p>
                                     </td>
                                 </tr>
@@ -182,7 +249,15 @@ const V2AdminExamenes = () => {
                     </table>
                 </div>
             </div>
-            <V2TableFooter start={visibleExams.length ? 1 : 0} end={visibleExams.length} total={filteredExams.length} itemLabel="exámenes" />
+            <V2TableFooter
+                start={footerStart}
+                end={footerEnd}
+                total={footerTotal}
+                itemLabel="exámenes"
+                page={safePage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+            />
         </div>
     );
 };

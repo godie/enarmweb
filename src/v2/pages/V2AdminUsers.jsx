@@ -70,10 +70,14 @@ const V2AdminUsers = () => {
                 const response = await UserService.getUsers();
                 const list = Array.isArray(response.data) ? response.data : (response.data?.users || []);
                 const filtered = filterLocalUsers(list, query);
-                setUsers(filtered.slice(0, pageSize));
+                const legacyTotalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+                const safePage = Math.min(page, legacyTotalPages);
+                const startIndex = (safePage - 1) * pageSize;
+                setUsers(filtered.slice(startIndex, startIndex + pageSize));
                 setLegacyTotal(filtered.length);
                 setPagination(null);
                 setLegacy(true);
+                if (safePage !== page) setPage(safePage);
                 return;
             }
 
@@ -87,8 +91,12 @@ const V2AdminUsers = () => {
                 setLegacy(true);
                 setPagination(null);
                 const filtered = filterLocalUsers(data, query);
-                setUsers(filtered.slice(0, pageSize));
+                const legacyTotalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+                const safePage = Math.min(page, legacyTotalPages);
+                const startIndex = (safePage - 1) * pageSize;
+                setUsers(filtered.slice(startIndex, startIndex + pageSize));
                 setLegacyTotal(filtered.length);
+                if (safePage !== page) setPage(safePage);
                 return;
             }
 
@@ -229,9 +237,15 @@ const V2AdminUsers = () => {
         setDeletingId(user.id);
         try {
             await UserService.deleteUser(user.id);
-            setUsers((prev) => prev.filter((item) => item.id !== user.id));
-            if (pagination) {
-                setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
+            if (users.length === 1 && page > 1) {
+                setPage((prev) => Math.max(1, prev - 1));
+            } else {
+                setUsers((prev) => prev.filter((item) => item.id !== user.id));
+                if (pagination) {
+                    setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
+                } else {
+                    setLegacyTotal((prev) => Math.max(0, prev - 1));
+                }
             }
         } catch (err) {
             console.error('Error deleting user:', err?.response?.status ?? 'sin estado');
@@ -253,19 +267,22 @@ const V2AdminUsers = () => {
         setPageSize(value);
     };
 
-    const totalPages = pagination && pagination.perPage > 0
-        ? Math.max(1, Math.ceil(pagination.total / pagination.perPage))
-        : 1;
-    const goToPage = (target) => {
-        if (!pagination || target < 1 || target > totalPages || target === page) return;
-        setPage(target);
-    };
-
     const currentPageSize = pagination?.perPage || pageSize;
     const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
     const footerTotal = pagination ? pagination.total : legacyTotal;
-    const footerStart = footerTotal === 0 ? 0 : (pagination ? (pagination.current - 1) * currentPageSize + 1 : 1);
-    const footerEnd = pagination ? Math.min(pagination.current * currentPageSize, footerTotal) : users.length;
+    const totalPages = currentPageSize > 0
+        ? Math.max(1, Math.ceil(footerTotal / currentPageSize))
+        : 1;
+    const activePage = pagination ? Math.min(pagination.current, totalPages) : Math.min(page, totalPages);
+    const goToPage = (target) => {
+        if (target < 1 || target > totalPages || target === activePage) return;
+        setPage(target);
+    };
+    const startIndex = (activePage - 1) * currentPageSize;
+    const footerStart = footerTotal === 0 || users.length === 0 ? 0 : startIndex + 1;
+    const footerEnd = footerTotal === 0 || users.length === 0
+        ? 0
+        : Math.min(startIndex + users.length, footerTotal);
 
     if (loading) {
         return (
@@ -508,38 +525,15 @@ const V2AdminUsers = () => {
                 </div>
             </div>
 
-            <V2TableFooter start={footerStart} end={footerEnd} total={footerTotal} itemLabel="usuarios" />
-
-            <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
-                <span className="v2-label-medium v2-opacity-70">
-                    {pagination ? `${pagination.total} usuarios` : `${users.length} usuarios`}
-                </span>
-                {!legacy && pagination && (
-                    <div className="v2-flex v2-flex-align-center v2-gap-8">
-                        <span className="v2-label-small v2-opacity-70">
-                            Página {pagination.current} de {totalPages}
-                        </span>
-                        <button
-                            type="button"
-                            className="v2-btn-tonal v2-btn-sm"
-                            onClick={() => goToPage(page - 1)}
-                            disabled={page <= 1}
-                            aria-label="Página anterior"
-                        >
-                            Anterior
-                        </button>
-                        <button
-                            type="button"
-                            className="v2-btn-tonal v2-btn-sm"
-                            onClick={() => goToPage(page + 1)}
-                            disabled={page >= totalPages}
-                            aria-label="Página siguiente"
-                        >
-                            Siguiente
-                        </button>
-                    </div>
-                )}
-            </div>
+            <V2TableFooter
+                start={footerStart}
+                end={footerEnd}
+                total={footerTotal}
+                itemLabel="usuarios"
+                page={activePage}
+                totalPages={totalPages}
+                onPageChange={goToPage}
+            />
         </div>
     );
 };

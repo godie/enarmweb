@@ -95,8 +95,76 @@ describe('V2AdminToolbar', () => {
     expect(onPageSize).toHaveBeenCalledWith(20);
   });
 
-  it('renders Mostrando X–Y de N footer', () => {
-    render(<V2TableFooter start={1} end={10} total={23} itemLabel='casos' />);
+  it('syncs local input text when searchValue is reset externally', () => {
+    vi.useFakeTimers();
+    const onSearchChange = vi.fn();
+    const { rerender } = render(
+      <V2AdminToolbar searchLabel='Buscar usuario' searchValue='cardio' onSearchChange={onSearchChange} />
+    );
+
+    const input = screen.getByLabelText('Buscar usuario');
+    expect(input.value).toBe('cardio');
+
+    rerender(
+      <V2AdminToolbar searchLabel='Buscar usuario' searchValue='' onSearchChange={onSearchChange} />
+    );
+
+    expect(input.value).toBe('');
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(onSearchChange).not.toHaveBeenCalled();
+  });
+
+  it('renders Mostrando X–Y de N footer without pagination when omitted or single page', () => {
+    const { rerender } = render(<V2TableFooter start={1} end={10} total={23} itemLabel='casos' />);
     expect(screen.getByText('Mostrando 1–10 de 23 casos')).toBeTruthy();
+    expect(screen.queryByLabelText('Página anterior')).toBeNull();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+
+    rerender(<V2TableFooter start={0} end={0} total={0} itemLabel='casos' page={1} totalPages={1} onPageChange={vi.fn()} />);
+    expect(screen.getByText('Mostrando 0–0 de 0 casos')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+  });
+
+  it('renders pagination controls in V2TableFooter when totalPages > 1 and respects bounds', () => {
+    const onPageChange = vi.fn();
+    const { rerender } = render(
+      <V2TableFooter
+        start={1}
+        end={10}
+        total={84}
+        itemLabel='flashcards'
+        page={1}
+        totalPages={9}
+        onPageChange={onPageChange}
+      />
+    );
+
+    expect(screen.getByText('Mostrando 1–10 de 84 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 9')).toBeTruthy();
+    expect(screen.getByLabelText('Página anterior').disabled).toBe(true);
+    expect(screen.getByLabelText('Página siguiente').disabled).toBe(false);
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+
+    rerender(
+      <V2TableFooter
+        start={81}
+        end={84}
+        total={84}
+        itemLabel='flashcards'
+        page={9}
+        totalPages={9}
+        onPageChange={onPageChange}
+      />
+    );
+    expect(screen.getByText('Página 9 de 9')).toBeTruthy();
+    expect(screen.getByLabelText('Página anterior').disabled).toBe(false);
+    expect(screen.getByLabelText('Página siguiente').disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText('Página anterior'));
+    expect(onPageChange).toHaveBeenCalledWith(8);
   });
 });

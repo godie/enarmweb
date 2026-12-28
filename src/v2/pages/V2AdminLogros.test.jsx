@@ -78,6 +78,36 @@ describe('V2AdminLogros', () => {
     expect(AchievementService.deleteAchievement).not.toHaveBeenCalled();
   });
 
+  it('paginates past record 50, resets on filter/pageSize change, and clamps on last-page delete', async () => {
+    const manyLogros = Array.from({ length: 51 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Logro ${idx + 1}`,
+      description: `Meta ${idx + 1}`,
+      points: 10,
+      icon_url: idx % 2 === 0 ? 'https://cdn/icon.png' : '',
+    }));
+    AchievementService.getAchievements.mockResolvedValue({ data: manyLogros });
+    AchievementService.deleteAchievement.mockResolvedValue({ data: {} });
+
+    renderList();
+    expect(await screen.findByText('Mostrando 1–10 de 51 logros')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 6')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Mostrar'), { target: { value: '50' } });
+    expect(screen.getByText('Mostrando 1–50 de 51 logros')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(screen.getByText('Mostrando 51–51 de 51 logros')).toBeTruthy();
+    expect(screen.getByText('Logro 51')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Eliminar logro Logro 51'));
+    await waitFor(() => expect(AchievementService.deleteAchievement).toHaveBeenCalledWith(51));
+    expect(await screen.findByText('Mostrando 1–50 de 50 logros')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+    expect(screen.getByText('Logro 1')).toBeTruthy();
+  });
+
   it('auto-retries once on load failure and renders data on retry success', async () => {
     AchievementService.getAchievements
       .mockRejectedValueOnce(new Error('cold start'))

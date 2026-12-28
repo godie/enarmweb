@@ -48,9 +48,9 @@ describe('V2AdminUsers', () => {
     expect(container.querySelector('.v2-page-full')).toBeTruthy();
     expect(screen.getByLabelText('Buscar usuario').disabled).toBe(false);
     expect(screen.getByText('Mostrando 1–2 de 2 usuarios')).toBeTruthy();
-    expect(screen.getByLabelText('Página anterior').disabled).toBe(true);
-    expect(screen.getByLabelText('Página siguiente').disabled).toBe(true);
-    expect(screen.getByText('Página 1 de 1')).toBeTruthy();
+    expect(screen.queryByLabelText('Página anterior')).toBeNull();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+    expect(screen.queryByText('Página 1 de 1')).toBeNull();
     expect(screen.getByRole('button', { name: 'Más acciones para admin@test.com' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Nuevo usuario/i }).className).toContain('v2-btn-sm');
 
@@ -99,7 +99,46 @@ describe('V2AdminUsers', () => {
     fireEvent.change(screen.getByLabelText('Buscar usuario'), { target: { value: 'ana' } });
     await waitFor(() => expect(UserService.getUsers).toHaveBeenCalledWith({ page: 1, per_page: 20, q: 'ana' }), { timeout: 1200 });
     expect(await screen.findByText('Ana')).toBeTruthy();
-    expect(screen.getByText('Página 1 de 1')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–1 de 1 usuarios')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+  });
+
+  it('paginates past record 50 in legacy array mode and clamps on last-page delete', async () => {
+    let legacyUsers = Array.from({ length: 51 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Legacy User ${idx + 1}`,
+      email: `legacy${idx + 1}@test.com`,
+      username: `legacy${idx + 1}`,
+      role: 'player',
+    }));
+    UserService.getUsers.mockImplementation(async () => ({ data: legacyUsers }));
+    UserService.deleteUser.mockImplementation(async (id) => {
+      legacyUsers = legacyUsers.filter((u) => u.id !== id);
+      return {};
+    });
+    confirmDialog.mockResolvedValue(true);
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 1–20 de 51 usuarios')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 3')).toBeTruthy();
+    expect(screen.getByLabelText('Página anterior').disabled).toBe(true);
+    expect(screen.getByLabelText('Página siguiente').disabled).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Mostrar'), { target: { value: '50' } });
+    expect(await screen.findByText('Mostrando 1–50 de 51 usuarios')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(await screen.findByText('Mostrando 51–51 de 51 usuarios')).toBeTruthy();
+    expect(screen.getByText('Legacy User 51')).toBeTruthy();
+    expect(screen.getByLabelText('Página siguiente').disabled).toBe(true);
+
+    await openUserMenu('legacy51@test.com');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar usuario legacy51@test.com' }));
+    await waitFor(() => expect(UserService.deleteUser).toHaveBeenCalledWith(51));
+    expect(await screen.findByText('Mostrando 1–50 de 50 usuarios')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+    expect(screen.getByText('Legacy User 1')).toBeTruthy();
   });
 
   it('handles empty user list', async () => {
