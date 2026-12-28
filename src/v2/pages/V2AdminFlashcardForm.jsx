@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
-import V2AlertBanner from '../components/V2AlertBanner';
+import { alertSuccess } from '../../services/AlertService';
+import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
+import V2AdminFormShell from '../components/V2AdminFormShell';
 import '../styles/v2-theme.css';
 
 const V2AdminFlashcardForm = () => {
@@ -14,13 +16,27 @@ const V2AdminFlashcardForm = () => {
     const [specialtyId, setSpecialtyId] = useState('');
     const [categories, setCategories] = useState([]);
     const [existingCard, setExistingCard] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-    const [saving, setSaving] = useState(false);
+
+    const {
+        loading,
+        setLoading,
+        saving,
+        setSaving,
+        loadError,
+        setLoadError,
+        saveError,
+        setSaveError,
+        dismissSaveError,
+        isDirty,
+        markDirty,
+        clearDirty,
+        confirmLeave,
+    } = useAdminFormLifecycle(history, { initialLoading: true });
 
     const loadData = useCallback(async () => {
         setLoading(true);
-        setError(null);
+        setLoadError(null);
+        setSaveError(null);
         try {
             const res = await ExamService.loadCategories();
             const list = Array.isArray(res.data) ? res.data : [];
@@ -33,34 +49,62 @@ const V2AdminFlashcardForm = () => {
                     setFront(card.front || '');
                     setBack(card.back || '');
                     setSpecialtyId(card.category_id != null ? String(card.category_id) : (list[0] ? String(list[0].id) : ''));
+                    clearDirty();
                 } catch (err) {
                     console.error('Error loading flashcard:', err);
                     const status = err.response?.status;
-                    setError(status === 404 || status === 405 ? 'No disponible aún.' : 'No se pudo cargar la flashcard.');
+                    setLoadError(status === 404 || status === 405 ? 'No disponible aún.' : 'No se pudo cargar la flashcard.');
                 }
-            } else if (list.length > 0) {
-                setSpecialtyId((prev) => prev || String(list[0].id));
+            } else {
+                if (list.length > 0) {
+                    setSpecialtyId((prev) => prev || String(list[0].id));
+                }
+                clearDirty();
             }
         } catch (err) {
             console.error('Error loading categories:', err);
-            setError('No se pudieron cargar las especialidades.');
+            setLoadError('No se pudieron cargar las especialidades.');
         } finally {
             setLoading(false);
         }
-    }, [id, isEdit]);
+    }, [clearDirty, id, isEdit, setLoadError, setLoading, setSaveError]);
 
     useEffect(() => {
         loadData();
     }, [loadData]);
 
+    const goBack = () => confirmLeave(
+        '/admin/flashcards',
+        '¿Deseas salir sin guardar los cambios de esta flashcard?'
+    );
+
+    const handleFrontChange = (event) => {
+        markDirty();
+        setFront(event.target.value);
+        setSaveError(null);
+    };
+
+    const handleBackChange = (event) => {
+        markDirty();
+        setBack(event.target.value);
+        setSaveError(null);
+    };
+
+    const handleSpecialtyChange = (event) => {
+        markDirty();
+        setSpecialtyId(event.target.value);
+        setSaveError(null);
+    };
+
     const handleSubmit = async (event) => {
         event.preventDefault();
+        if (saving) return;
         if (!front.trim() || !back.trim() || !specialtyId) {
-            setError('Frente, reverso y especialidad son obligatorios.');
+            setSaveError('Frente, reverso y especialidad son obligatorios.');
             return;
         }
         setSaving(true);
-        setError(null);
+        setSaveError(null);
         try {
             if (isEdit) {
                 await FlashcardService.updateFlashcard(id, {
@@ -77,14 +121,19 @@ const V2AdminFlashcardForm = () => {
                     specialty_id: Number(specialtyId),
                 });
             }
+            clearDirty();
+            await alertSuccess(
+                'Flashcards',
+                isEdit ? 'Flashcard actualizada correctamente.' : 'Flashcard creada correctamente.'
+            );
             history.push('/admin/flashcards');
         } catch (err) {
             console.error('Error saving flashcard:', err);
             const status = err.response?.status;
             if (status === 404 || status === 405) {
-                setError('No disponible aún.');
+                setSaveError('No disponible aún.');
             } else {
-                setError(isEdit
+                setSaveError(isEdit
                     ? 'No se pudo actualizar la flashcard. Inténtalo de nuevo.'
                     : 'No se pudo crear la flashcard. Inténtalo de nuevo.');
             }
@@ -93,40 +142,29 @@ const V2AdminFlashcardForm = () => {
         }
     };
 
-    if (loading) {
-        return (
-            <div className="v2-center-state v2-p-40" role="status" aria-label="Cargando especialidades">
-                <p className="v2-body-medium v2-opacity-70">Cargando especialidades…</p>
-            </div>
-        );
-    }
-
     return (
-        <div className="v2-page-container" aria-live="polite">
-            <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin/flashcards')} aria-label="Volver a flashcards">
-                    <i className="material-icons" aria-hidden="true">arrow_back</i>
-                </button>
-                <h1 className="v2-headline-small v2-m-0">{isEdit ? 'Editar flashcard' : 'Nueva flashcard'}</h1>
-            </header>
-
-            {error && (
-                <V2AlertBanner
-                    variant="error"
-                    message={error}
-                    onRetry={loadData}
-                    className="v2-mb-24"
-                />
-            )}
-
-            <form className="v2-card" onSubmit={handleSubmit}>
+        <V2AdminFormShell
+            title={isEdit ? 'Editar flashcard' : 'Nueva flashcard'}
+            onBack={goBack}
+            backAriaLabel="Volver a flashcards"
+            backDisabled={saving}
+            isDirty={isDirty}
+            loading={loading}
+            loadingLabel="Cargando especialidades…"
+            loadError={loadError}
+            onRetryLoad={loadData}
+            loadErrorBackLabel="Volver a flashcards"
+            saveError={saveError}
+            onDismissSaveError={dismissSaveError}
+        >
+            <form className="v2-card" onSubmit={handleSubmit} noValidate>
                 <div className="v2-form-group">
                     <label htmlFor="flashcard-front">Frente *</label>
                     <textarea
                         id="flashcard-front"
                         className="v2-input v2-textarea"
                         value={front}
-                        onChange={(event) => setFront(event.target.value)}
+                        onChange={handleFrontChange}
                         required
                     />
                 </div>
@@ -136,7 +174,7 @@ const V2AdminFlashcardForm = () => {
                         id="flashcard-back"
                         className="v2-input v2-textarea"
                         value={back}
-                        onChange={(event) => setBack(event.target.value)}
+                        onChange={handleBackChange}
                         required
                     />
                 </div>
@@ -146,7 +184,7 @@ const V2AdminFlashcardForm = () => {
                         id="flashcard-specialty"
                         className="v2-input v2-select"
                         value={specialtyId}
-                        onChange={(event) => setSpecialtyId(event.target.value)}
+                        onChange={handleSpecialtyChange}
                         required
                     >
                         <option value="" disabled>Selecciona una especialidad</option>
@@ -156,7 +194,7 @@ const V2AdminFlashcardForm = () => {
                     </select>
                 </div>
                 <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
-                    <button type="button" className="v2-btn-tonal" onClick={() => history.push('/admin/flashcards')} disabled={saving}>
+                    <button type="button" className="v2-btn-tonal" onClick={goBack} disabled={saving}>
                         Cancelar
                     </button>
                     <button type="submit" className="v2-btn-filled" disabled={saving || categories.length === 0}>
@@ -164,7 +202,7 @@ const V2AdminFlashcardForm = () => {
                     </button>
                 </div>
             </form>
-        </div>
+        </V2AdminFormShell>
     );
 };
 

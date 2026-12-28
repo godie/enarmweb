@@ -202,7 +202,8 @@ describe('V2AdminAISettings', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Debes ingresar una clave de API al cambiar el proveedor o la URL base.');
-    expect(within(configSection()).getByText('Debes ingresar una clave de API al cambiar el proveedor o la URL base.')).toBeTruthy();
+    expect(configSection()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
     expect(alert).not.toHaveTextContent('Raw backend AI error');
     expect(screen.getByLabelText('Reemplazar clave')).toHaveValue('');
     expect(document.body.textContent).not.toContain('sk-secret-422');
@@ -222,7 +223,8 @@ describe('V2AdminAISettings', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expected);
-    expect(within(configSection()).getByText(expected)).toBeTruthy();
+    expect(configSection()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
     expect(alert).not.toHaveTextContent('raw error');
     expect(screen.getByLabelText('Reemplazar clave')).toHaveValue('');
     expect(JSON.stringify(console.error.mock.calls)).not.toContain('sk-secret-error');

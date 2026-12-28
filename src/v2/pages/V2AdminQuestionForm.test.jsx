@@ -286,10 +286,11 @@ describe('V2AdminQuestionForm', () => {
     fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
 
     const expected = 'Cada pregunta debe tener una sola respuesta correcta confirmada.';
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Preguntas', expected));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expected);
     expect(alert).not.toHaveTextContent('Raw backend error');
+    expect(alertError).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
   });
 
   it('guards dirty changes on beforeunload, Volver and Cancelar and clears after save', async () => {
@@ -321,11 +322,24 @@ describe('V2AdminQuestionForm', () => {
     expect(await screen.findByRole('heading', { name: 'Ver pregunta #9' })).toBeTruthy();
     await waitFor(() => expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue('¿Cuál es el diagnóstico más probable?'));
     expect(screen.getByLabelText(/Texto de la pregunta/i)).toBeDisabled();
+    expect(screen.queryByText('Cambios sin guardar')).toBeNull();
     expect(screen.queryByRole('button', { name: /Guardar pregunta/i })).toBeNull();
     const editButton = screen.getByRole('button', { name: /Editar pregunta/i });
     expect(editButton).toBeTruthy();
     fireEvent.click(editButton);
     expect(mockPush).toHaveBeenCalledWith('/admin/questions/9/edit');
+  });
+
+  it('caps answer text at 255 characters and updates the live character counter', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+    const answerInputs = screen.getAllByLabelText(/^Respuesta \d+ \*$/);
+    expect(answerInputs[0]).toHaveAttribute('maxlength', '255');
+    expect(screen.getAllByText('0/255')).toHaveLength(4);
+
+    fireEvent.change(answerInputs[0], { target: { value: 'IECA o ARA II' } });
+    expect(screen.getByText('13/255')).toBeTruthy();
+    expect(screen.getByText('Cambios sin guardar')).toBeTruthy();
   });
 
   it('shows a load error with retry when the question fails to load', async () => {

@@ -1,14 +1,15 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError } from '../../services/AlertService';
+import { alertSuccess } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
-import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
-import V2Spinner from '../components/V2Spinner';
+import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
+import V2AdminFormShell from '../components/V2AdminFormShell';
 import '../styles/v2-theme.css';
 
 const QUESTION_MAX_LENGTH = 1000;
-const ANSWER_MAX_LENGTH = 500;
+const ANSWER_MAX_LENGTH = 255;
+const ANSWER_DESCRIPTION_MAX_LENGTH = 500;
 
 let clientKeyCounter = 0;
 const createClientKey = (prefix) => {
@@ -74,11 +75,21 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState(null);
-  const { markDirty, clearDirty, confirmLeave } = useUnsavedChangesGuard(history);
+  const {
+    loading,
+    setLoading,
+    saving,
+    setSaving,
+    loadError,
+    setLoadError,
+    saveError: formError,
+    setSaveError: setFormError,
+    dismissSaveError,
+    isDirty,
+    markDirty,
+    clearDirty,
+    confirmLeave,
+  } = useAdminFormLifecycle(history, { initialLoading: true, readOnly });
 
   const loadCategoriesData = useCallback(async () => {
     setCategoriesLoading(true);
@@ -111,7 +122,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       console.error('Error loading question:', err?.response?.status ?? err?.message ?? 'sin estado');
       setLoadError('No se pudo cargar la pregunta.');
     }
-  }, [clearDirty, idParam, isEdit]);
+  }, [clearDirty, idParam, isEdit, setFormError, setLoadError]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,7 +138,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     return () => {
       cancelled = true;
     };
-  }, [isEdit, loadCategoriesData, loadQuestionData]);
+  }, [isEdit, loadCategoriesData, loadQuestionData, setLoading]);
 
   useEffect(() => {
     if (readOnly || form.clinical_case_id) return undefined;
@@ -330,7 +341,6 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     } catch (err) {
       console.error('Error saving question:', err?.response?.status ?? err?.message ?? 'sin estado');
       const apiError = getErrorMessage(err, ERROR_SAVE);
-      alertError('Preguntas', apiError);
       setFormError(apiError);
     } finally {
       setSaving(false);
@@ -349,35 +359,6 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     setLoading(false);
   };
 
-  if (loading) {
-    return (
-      <div className='v2-page-container v2-page-wide'>
-        <div className='v2-center-state v2-p-40' role='status' aria-label='Cargando pregunta'>
-          <V2Spinner label='Cargando pregunta' />
-          <p className='v2-body-medium v2-opacity-70 v2-m-0'>Cargando pregunta…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className='v2-page-container v2-page-wide'>
-        <section className='v2-card v2-text-center' role='alert'>
-          <div className='v2-icon-box-xl v2-icon-box-error v2-mx-auto v2-mb-16'>
-            <i className='material-icons' style={{ fontSize: '32px' }} aria-hidden='true'>error_outline</i>
-          </div>
-          <h1 className='v2-title-large v2-mb-8'>{loadError}</h1>
-          <p className='v2-body-medium v2-opacity-70'>Revisa tu conexión e intenta de nuevo.</p>
-          <div className='v2-flex v2-flex-wrap v2-gap-12 v2-flex-justify-center v2-mt-24'>
-            <button type='button' className='v2-btn-tonal' onClick={goToList}>Volver a preguntas</button>
-            <button type='button' className='v2-btn-filled' onClick={handleRetryLoad}>Reintentar</button>
-          </div>
-        </section>
-      </div>
-    );
-  }
-
   const title = readOnly
     ? `Ver pregunta #${form.id}`
     : (isEdit ? 'Editar pregunta' : 'Nueva pregunta');
@@ -387,15 +368,22 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
   const showCaseEmptyState = hasCaseSearchTerm && !searchingCases && caseSearchCompleted && caseSuggestions.length === 0;
 
   return (
-    <div className='v2-page-container v2-page-wide v2-case-editor'>
-      <header className='v2-case-editor-header'>
-        <button type='button' className='v2-btn-tonal v2-case-editor-back' onClick={goToList} disabled={saving}>
-          <i className='material-icons' aria-hidden='true'>arrow_back</i>
-          Volver
-        </button>
-        <h1 className='v2-headline-large v2-m-0'>{title}</h1>
-      </header>
-
+    <V2AdminFormShell
+      variant='wide'
+      title={title}
+      onBack={goToList}
+      backDisabled={saving}
+      isDirty={isDirty}
+      readOnly={readOnly}
+      loading={loading}
+      loadingLabel='Cargando pregunta…'
+      loadError={loadError}
+      loadErrorDetail='Revisa tu conexión e intenta de nuevo.'
+      onRetryLoad={handleRetryLoad}
+      loadErrorBackLabel='Volver a preguntas'
+      saveError={formError}
+      onDismissSaveError={dismissSaveError}
+    >
       <form className='v2-case-editor-form' onSubmit={handleSubmit} noValidate>
         <section className='v2-card v2-mb-24'>
           <div className='v2-case-editor-section-header'>
@@ -572,9 +560,14 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
             {form.answers.map((answer, answerIndex) => (
               <div className='v2-case-editor-answer' key={answer.clientKey}>
                 <div className='v2-case-editor-answer-header'>
-                  <label htmlFor={`answer-text-${answer.clientKey}`} className='v2-case-editor-answer-title'>
-                    Respuesta {answerIndex + 1} *
-                  </label>
+                  <div className='v2-admin-answer-label-group'>
+                    <label htmlFor={`answer-text-${answer.clientKey}`} className='v2-case-editor-answer-title'>
+                      Respuesta {answerIndex + 1} *
+                    </label>
+                    <span className='v2-admin-answer-counter'>
+                      {answer.text.length}/{ANSWER_MAX_LENGTH}
+                    </span>
+                  </div>
                   <label className='v2-case-editor-correct-toggle' htmlFor={`answer-correct-${answer.clientKey}`}>
                     <input
                       id={`answer-correct-${answer.clientKey}`}
@@ -624,7 +617,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
                     value={answer.description || ''}
                     onChange={(event) => updateAnswerField(answerIndex, 'description', event.target.value)}
                     placeholder='Explica por qué esta opción es correcta o incorrecta según las GPC vigentes'
-                    maxLength={ANSWER_MAX_LENGTH}
+                    maxLength={ANSWER_DESCRIPTION_MAX_LENGTH}
                     disabled={readOnly}
                   />
                 </div>
@@ -639,13 +632,6 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
             </button>
           )}
         </section>
-
-        {formError && (
-          <div className='v2-case-editor-error v2-mt-24' role='alert'>
-            <i className='material-icons' aria-hidden='true'>error_outline</i>
-            <span>{formError}</span>
-          </div>
-        )}
 
         <div className='v2-case-editor-actions'>
           {readOnly ? (
@@ -670,7 +656,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
           )}
         </div>
       </form>
-    </div>
+    </V2AdminFormShell>
   );
 };
 
