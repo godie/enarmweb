@@ -22,6 +22,7 @@ const V2OverlayShell = ({
   id,
   as = 'div',
   ariaLabelledBy,
+  ariaDescribedBy,
   ariaLabel,
   className,
   style,
@@ -110,6 +111,7 @@ const V2OverlayShell = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       aria-label={ariaLabel}
       tabIndex={-1}
       className={className}
