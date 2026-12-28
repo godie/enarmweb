@@ -88,7 +88,13 @@ export default class ExamService extends BaseService {
     return this.delete(`clinical_cases/${id}`);
   }
 
-  static getErrorSummary() {
+  static getErrorSummary({ offset, limit } = {}) {
+    const params = {};
+    if (offset !== undefined && offset !== null) params.offset = offset;
+    if (limit !== undefined && limit !== null) params.limit = limit;
+    if (Object.keys(params).length > 0) {
+      return this.get("v2/errors/summary", { params });
+    }
     return this.get("v2/errors/summary");
   }
 

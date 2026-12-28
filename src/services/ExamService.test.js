@@ -254,5 +254,20 @@ describe("ExamService", () => {
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, expectedHeaders);
       getHeadersSpy.mockRestore();
     });
+
+    it("forwards optional offset and limit pagination params to GET v2/errors/summary", async () => {
+      const expectedUrl = `${baseApiUrl}/v2/errors/summary`;
+      const getHeadersSpy = vi.spyOn(ExamService, 'getHeaders').mockReturnValue(expectedHeaders);
+
+      await ExamService.getErrorSummary({ offset: 10, limit: 20 });
+
+      expect(BaseService.getURL).toHaveBeenCalledWith("v2/errors/summary");
+      expect(getHeadersSpy).toHaveBeenCalled();
+      expect(axios.get).toHaveBeenCalledWith(expectedUrl, {
+        ...expectedHeaders,
+        params: { offset: 10, limit: 20 },
+      });
+      getHeadersSpy.mockRestore();
+    });
   });
 });
