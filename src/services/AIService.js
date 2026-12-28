@@ -49,8 +49,8 @@ export default class AIService extends BaseService {
   static async pollJob(
     jobId,
     {
-      intervalMs = DEFAULT_POLL_INTERVAL_MS,
-      timeoutMs = DEFAULT_POLL_TIMEOUT_MS,
+      intervalMs = this.DEFAULT_POLL_INTERVAL_MS,
+      timeoutMs = this.DEFAULT_POLL_TIMEOUT_MS,
       signal,
     } = {}
   ) {
@@ -62,6 +62,9 @@ export default class AIService extends BaseService {
       }
 
       const response = await this.getJobStatus(jobId);
+      if (signal?.aborted) {
+        throw createAbortError();
+      }
       const job = response?.data;
 
       if (job?.status === "completed") {
