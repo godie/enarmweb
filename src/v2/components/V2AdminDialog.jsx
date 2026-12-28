@@ -26,7 +26,7 @@ const cardStyle = {
   outline: 'none',
 };
 
-const V2AdminDialog = ({ labelledBy, onClose, children }) => {
+const V2AdminDialog = ({ labelledBy, onClose, maxWidth = '560px', children }) => {
     const dialogRef = useRef(null);
 
     useModalFocusTrap({
@@ -49,7 +49,7 @@ const V2AdminDialog = ({ labelledBy, onClose, children }) => {
                 aria-modal="true"
                 aria-labelledby={labelledBy}
                 tabIndex={-1}
-                style={cardStyle}
+                style={{ ...cardStyle, maxWidth }}
             >
                 {children}
             </div>

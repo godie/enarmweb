@@ -71,6 +71,42 @@ describe('V2AdminContribuciones', () => {
       };
     });
     CaseModerationService.moderateCase.mockResolvedValue({ data: { id: 1, status: 'published' } });
+    CaseModerationService.getPendingQuestionContributions.mockResolvedValue({
+      data: [
+        {
+          id: 418,
+          text: '¿Cuál es el manejo inicial prioritario en IAMCEST?',
+          status: 'pending',
+          created_at: '2026-12-18T12:00:00Z',
+          clinical_case_id: 1,
+          clinical_case_name: 'Síndrome coronario agudo',
+          category_id: 1,
+          category_name: 'Urgencias',
+          author: { id: 9, name: 'Dra. Valeria Mendoza', username: 'valeria' },
+          answers: [
+            { id: 901, text: 'Trombólisis inmediata siempre', is_correct: false },
+            { id: 902, text: 'Angioplastia primaria en < 90 min', is_correct: false },
+          ],
+        },
+        {
+          id: 419,
+          text: '¿Agente etiológico más frecuente de bronquiolitis?',
+          status: 'pending',
+          created_at: '2026-12-19T12:00:00Z',
+          clinical_case_id: null,
+          clinical_case_name: null,
+          category_id: 2,
+          category_name: 'Pediatría',
+          author: { id: 10, name: 'Dr. Carlos Ruiz', username: 'cruiz' },
+          answers: [
+            { id: 903, text: 'Virus sincitial respiratorio', is_correct: false },
+            { id: 904, text: 'Adenovirus', is_correct: false },
+          ],
+        },
+      ],
+    });
+    CaseModerationService.approveQuestionContribution.mockResolvedValue({ data: { id: 418, status: 'published' } });
+    CaseModerationService.rejectQuestionContribution.mockResolvedValue({ data: { id: 418, status: 'rejected' } });
     ExamService.getCaso.mockResolvedValue({
       data: {
         id: 1,
@@ -98,7 +134,8 @@ describe('V2AdminContribuciones', () => {
     renderPage();
 
     expect(await screen.findByRole('heading', { name: 'Contribuciones' })).toBeTruthy();
-    expect(screen.getByText('Casos clínicos pendientes de revisión (2)')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Casos clínicos (2)' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Preguntas (2)' })).toBeTruthy();
     expect(ExamService.getClinicalCases).toHaveBeenCalledWith(1, { status: 'pending' });
     expect(ExamService.getClinicalCases).toHaveBeenCalledWith(2, { status: 'pending' });
 
@@ -289,5 +326,70 @@ describe('V2AdminContribuciones', () => {
     expect(await screen.findByText('No se pudieron cargar las contribuciones pendientes.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     expect(await screen.findByText('Caso E2E Pendiente 1')).toBeTruthy();
+  });
+
+  it('switches to Preguntas tab, filters by specialty/text, requires answer key to approve, and opens case preview', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Contribuciones' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Preguntas (2)' }));
+
+    expect(await screen.findByRole('heading', { name: 'Pregunta #418' })).toBeTruthy();
+    expect(screen.getByText(/Dra\. Valeria Mendoza/)).toBeTruthy();
+    expect(screen.getByText(/Caso: Síndrome coronario agudo/)).toBeTruthy();
+
+    const approveBtn = screen.getByRole('button', { name: /Aprobar y publicar/i });
+    expect(approveBtn).toBeDisabled();
+
+    // Ver caso opens the parent clinical case preview
+    fireEvent.click(screen.getByRole('button', { name: /Ver caso/i }));
+    const previewDialog = await screen.findByRole('dialog');
+    expect(await within(previewDialog).findByText('Desc 1 completa')).toBeTruthy();
+    expect(ExamService.getCaso).toHaveBeenCalledWith(1);
+    fireEvent.click(within(previewDialog).getByLabelText('Cerrar vista previa'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Select correct answer and approve
+    fireEvent.click(screen.getByLabelText(/Angioplastia primaria en < 90 min/i));
+    expect(approveBtn).not.toBeDisabled();
+    fireEvent.click(approveBtn);
+
+    await waitFor(() => {
+      expect(CaseModerationService.approveQuestionContribution).toHaveBeenCalledWith(418, 902);
+    });
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Pregunta #418' })).toBeNull());
+    expect(screen.getByRole('tab', { name: 'Preguntas (1)' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Pregunta #419' })).toBeTruthy();
+
+    // Filter by specialty
+    fireEvent.change(screen.getByLabelText('Filtrar por especialidad'), { target: { value: '1' } });
+    expect(screen.getByText('No se encontraron preguntas con los filtros actuales.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Filtrar por especialidad'), { target: { value: '' } });
+    expect(screen.getByRole('heading', { name: 'Pregunta #419' })).toBeTruthy();
+  });
+
+  it('requires a non-empty rejection reason before rejecting a pending question', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Contribuciones' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Preguntas (2)' }));
+    await screen.findByRole('heading', { name: 'Pregunta #418' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar…' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Rechazar pregunta' })).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+    expect(await within(dialog).findByText('El motivo de rechazo es obligatorio.')).toBeTruthy();
+    expect(CaseModerationService.rejectQuestionContribution).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('Motivo de rechazo *'), { target: { value: 'Enunciado ambiguo' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+
+    await waitFor(() => {
+      expect(CaseModerationService.rejectQuestionContribution).toHaveBeenCalledWith(418, 'Enunciado ambiguo');
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('tab', { name: 'Preguntas (1)' })).toBeTruthy();
   });
 });

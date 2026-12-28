@@ -23,6 +23,14 @@ export default class ExamService extends BaseService {
     return this.delete(`exams/${id}`);
   }
 
+  static reviewExamAnswerKeys(examId) {
+    return this.get(`exams/${examId}/review_answer_keys`);
+  }
+
+  static confirmExamAnswerKeys(examId, confirmations) {
+    return this.post(`exams/${examId}/confirm_answer_keys`, { confirmations });
+  }
+
   static getCaso(clinicCaseId) {
     return this.get(`clinical_cases/${clinicCaseId}`);
   }
