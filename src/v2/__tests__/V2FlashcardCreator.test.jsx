@@ -22,7 +22,8 @@ vi.mock('../../services/ExamService', () => ({
 
 vi.mock('../../services/AIService', () => ({
   default: {
-    generateFlashcards: vi.fn()
+    generateFlashcards: vi.fn(),
+    pollJob: vi.fn(),
   }
 }));
 
@@ -415,5 +416,90 @@ describe('V2FlashcardCreator', () => {
     await screen.findByText('Cardiología');
     fireEvent.click(screen.getByRole('button', { name: 'Volver atrás' }));
     expect(inAppHistory.location.pathname).toBe('/flashcards');
+  });
+
+  it('handles HTTP 202 response by polling job status and rendering completed batch flashcards', async () => {
+    AIService.generateFlashcards.mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 55, status: 'queued' },
+    });
+    AIService.pollJob.mockResolvedValueOnce({
+      status: 200,
+      data: [
+        { id: 20, front: 'Polled Q1', back: 'Polled A1', category_id: 1, status: 'waiting_approval' },
+        { id: 21, front: 'Polled Q2', back: 'Polled A2', category_id: 1, status: 'waiting_approval' },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Arritmias' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    await waitFor(() => {
+      expect(AIService.pollJob).toHaveBeenCalledWith(55, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    });
+    expect(await screen.findByText('Pregunta: Polled Q1')).toBeInTheDocument();
+    expect(screen.getByText('Respuesta: Polled A2')).toBeInTheDocument();
+  });
+
+  it('displays error banner when polled AI batch job fails', async () => {
+    AIService.generateFlashcards.mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 56, status: 'queued' },
+    });
+    AIService.pollJob.mockRejectedValueOnce({
+      response: { status: 422, data: { error: 'No se pudieron generar las flashcards' } },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    expect(
+      await screen.findByText('Error al generar flashcards con IA. Por favor, intenta de nuevo.')
+    ).toBeInTheDocument();
+  });
+
+  it('handles HTTP 202 polling for inline single-card AI draft and populates form fields', async () => {
+    AIService.generateFlashcards.mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 57, status: 'queued' },
+    });
+    AIService.pollJob.mockResolvedValueOnce({
+      status: 200,
+      data: [{ front: 'Polled Draft Front', back: 'Polled Draft Back' }],
+    });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Shock séptico' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    await waitFor(() => {
+      expect(AIService.pollJob).toHaveBeenCalledWith(57, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    });
+    expect(await screen.findByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Polled Draft Front');
+    expect(screen.getByLabelText(/Reverso.*Respuesta/i)).toHaveValue('Polled Draft Back');
   });
 });

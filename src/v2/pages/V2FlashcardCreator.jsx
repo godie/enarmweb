@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import AIService from '../../services/AIService';
@@ -101,6 +101,17 @@ const V2FlashcardCreator = () => {
   const [batchError, setBatchError] = useState(null);
   const [aiNotAvailable, setAiNotAvailable] = useState(false);
 
+  const pollAbortRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      pollAbortRef.current?.abort();
+    };
+  }, []);
+
   const {
     allSpecialties,
     visibleSpecialties,
@@ -173,16 +184,26 @@ const V2FlashcardCreator = () => {
       return;
     }
 
+    pollAbortRef.current?.abort();
+    const controller = new AbortController();
+    pollAbortRef.current = controller;
+
     setGeneratingDraft(true);
     setAiError(null);
 
     try {
-      const response = await AIService.generateFlashcards({
+      let response = await AIService.generateFlashcards({
         topic: aiPrompt.trim(),
         specialty_id: parseInt(specialtyId, 10),
         count: 1,
         save: false,
       });
+
+      if (response?.status === 202 && response?.data?.job_id) {
+        response = await AIService.pollJob(response.data.job_id, { signal: controller.signal });
+      }
+
+      if (!mountedRef.current) return;
 
       const data = response.data;
       // save=false: la IA devuelve el borrador, el usuario lo edita y lo guarda
@@ -197,15 +218,20 @@ const V2FlashcardCreator = () => {
         setAiError('No se pudo generar la flashcard. Intenta de nuevo.');
       }
     } catch (err) {
+      if (err?.name === 'AbortError' || !mountedRef.current) return;
       console.error('Error generating flashcard with AI:', err);
       // 503 = el servicio de IA no esta configurado todavia.
       if (err.response?.status === 503) {
         setAiError('La generación con IA todavía no está disponible. Escribe la flashcard a mano.');
       } else {
-        setAiError('Error al conectar con el servicio de IA. Intenta de nuevo.');
+        setAiError(
+          getErrorMessage(err, 'Error al conectar con el servicio de IA. Intenta de nuevo.')
+        );
       }
     } finally {
-      setGeneratingDraft(false);
+      if (mountedRef.current) {
+        setGeneratingDraft(false);
+      }
     }
   };
 
@@ -217,18 +243,30 @@ const V2FlashcardCreator = () => {
     const clampedCount = Number.isNaN(parsedCount) ? 5 : Math.min(20, Math.max(1, parsedCount));
     setBatchCount(String(clampedCount));
 
+    pollAbortRef.current?.abort();
+    const controller = new AbortController();
+    pollAbortRef.current = controller;
+
     setBatchGenerating(true);
     setBatchError(null);
 
     try {
       // El backend guarda las flashcards con specialty_id y status "waiting_approval".
-      const response = await AIService.generateFlashcards({
+      let response = await AIService.generateFlashcards({
         topic: batchTopic.trim(),
         count: clampedCount,
         specialty_id: parseInt(specialtyId, 10),
       });
+
+      if (response?.status === 202 && response?.data?.job_id) {
+        response = await AIService.pollJob(response.data.job_id, { signal: controller.signal });
+      }
+
+      if (!mountedRef.current) return;
+
       setBatchResults(Array.isArray(response?.data) ? response.data : []);
     } catch (err) {
+      if (err?.name === 'AbortError' || !mountedRef.current) return;
       console.error('Error generating flashcards:', err?.response?.status ?? 'sin estado');
       if (err.response?.status === 503) {
         setAiNotAvailable(true);
@@ -238,7 +276,9 @@ const V2FlashcardCreator = () => {
         );
       }
     } finally {
-      setBatchGenerating(false);
+      if (mountedRef.current) {
+        setBatchGenerating(false);
+      }
     }
   };
 
