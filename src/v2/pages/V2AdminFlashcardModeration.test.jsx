@@ -174,6 +174,43 @@ describe('V2AdminFlashcardModeration', () => {
     expect(mockPush).toHaveBeenCalledWith('/admin/flashcards');
   });
 
+  it('paginates pending flashcards beyond pageSize and clamps page when last page empties', async () => {
+    const cards = Array.from({ length: 11 }, (_, idx) => ({
+      id: idx + 1,
+      front: `Flashcard pendiente #${idx + 1}`,
+      back: `Reverso #${idx + 1}`,
+      status: 'waiting_approval',
+      category_id: 1,
+      category_name: 'Cardiología',
+    }));
+    FlashcardService.getPendingFlashcards.mockResolvedValue({ data: cards });
+    FlashcardService.approveFlashcard.mockResolvedValue({ data: { id: 11, status: 'published' } });
+
+    renderPage();
+    await screen.findByText('Flashcard pendiente #1');
+    expect(screen.getByText('Flashcard pendiente #10')).toBeTruthy();
+    expect(screen.queryByText('Flashcard pendiente #11')).toBeNull();
+    expect(screen.getByText('Mostrando 1–10 de 11 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 2 · 11 flashcards')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Página anterior' }).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    expect(screen.getByText('Flashcard pendiente #11')).toBeTruthy();
+    expect(screen.queryByText('Flashcard pendiente #1')).toBeNull();
+    expect(screen.getByText('Mostrando 11–11 de 11 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 2 de 2 · 11 flashcards')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Página siguiente' }).disabled).toBe(true);
+
+    // Approving the only card on page 2 clamps back to page 1.
+    fireEvent.click(screen.getByLabelText('Aprobar flashcard Flashcard pendiente #11'));
+    await waitFor(() => {
+      expect(FlashcardService.approveFlashcard).toHaveBeenCalledWith(11);
+      expect(screen.getByText('Flashcard pendiente #1')).toBeTruthy();
+    });
+    expect(screen.getByText('Mostrando 1–10 de 10 flashcards')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Página siguiente' })).toBeNull();
+  });
+
   it('shows empty state when nothing is pending', async () => {
     FlashcardService.getPendingFlashcards.mockResolvedValue({ data: [] });
     renderPage();

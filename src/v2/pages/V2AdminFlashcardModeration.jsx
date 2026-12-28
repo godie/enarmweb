@@ -32,6 +32,7 @@ const V2AdminFlashcardModeration = () => {
     const [categories, setCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
     const [pageSize, setPageSize] = useState(10);
+    const [page, setPage] = useState(1);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [moderatingId, setModeratingId] = useState(null);
@@ -99,7 +100,16 @@ const V2AdminFlashcardModeration = () => {
         });
     }, [cards, filters, categoryMap]);
 
-    const visibleCards = filteredCards.slice(0, pageSize);
+    const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const startIndex = (currentPage - 1) * pageSize;
+    const visibleCards = filteredCards.slice(startIndex, startIndex + pageSize);
+    const footerStart = filteredCards.length === 0 ? 0 : startIndex + 1;
+    const footerEnd = Math.min(startIndex + visibleCards.length, filteredCards.length);
+
+    const goToPage = (nextPage) => {
+        setPage(Math.max(1, Math.min(nextPage, totalPages)));
+    };
 
     const moderate = async (card, action) => {
         if (action === 'reject') {
@@ -146,19 +156,28 @@ const V2AdminFlashcardModeration = () => {
                 searchLabel="Buscar flashcard"
                 searchPlaceholder="Frente, reverso, autor o etiqueta"
                 searchValue={filters.text}
-                onSearchChange={(text) => setFilters((prev) => ({ ...prev, text }))}
+                onSearchChange={(text) => {
+                    setFilters((prev) => ({ ...prev, text }));
+                    setPage(1);
+                }}
                 filters={[{
                     id: 'moderation-filter-category',
                     label: 'Especialidad',
                     value: filters.categoryId,
-                    onChange: (event) => setFilters((prev) => ({ ...prev, categoryId: event.target.value })),
+                    onChange: (event) => {
+                        setFilters((prev) => ({ ...prev, categoryId: event.target.value }));
+                        setPage(1);
+                    },
                     options: [
                         { value: '', label: 'Todas las especialidades' },
                         ...categoryOptions,
                     ],
                 }]}
                 pageSize={pageSize}
-                onPageSizeChange={setPageSize}
+                onPageSizeChange={(nextSize) => {
+                    setPageSize(nextSize);
+                    setPage(1);
+                }}
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
@@ -247,11 +266,38 @@ const V2AdminFlashcardModeration = () => {
                 </div>
             </div>
             <V2TableFooter
-                start={visibleCards.length ? 1 : 0}
-                end={visibleCards.length}
+                start={footerStart}
+                end={footerEnd}
                 total={filteredCards.length}
                 itemLabel="flashcards"
             />
+            {totalPages > 1 && (
+                <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
+                    <span className="v2-label-medium v2-opacity-70">
+                        Página {currentPage} de {totalPages} · {filteredCards.length} flashcards
+                    </span>
+                    <div className="v2-flex v2-flex-align-center v2-gap-8">
+                        <button
+                            type="button"
+                            className="v2-btn-tonal"
+                            onClick={() => goToPage(currentPage - 1)}
+                            disabled={currentPage <= 1}
+                            aria-label="Página anterior"
+                        >
+                            Anterior
+                        </button>
+                        <button
+                            type="button"
+                            className="v2-btn-tonal"
+                            onClick={() => goToPage(currentPage + 1)}
+                            disabled={currentPage >= totalPages}
+                            aria-label="Página siguiente"
+                        >
+                            Siguiente
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
