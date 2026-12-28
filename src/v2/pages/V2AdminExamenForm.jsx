@@ -3,6 +3,7 @@ import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { alertSuccess } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
+import { createClientKey } from '../utils/adminAnswerHelpers';
 import { canNavigateToPage, paginateLocalList, parsePaginationEnvelope } from '../utils/pagination';
 import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
 import { V2PaginationControls } from '../components/V2AdminToolbar';
@@ -21,12 +22,6 @@ const ERROR_REQUIRED = 'Nombre y especialidad son obligatorios.';
 const ERROR_ACTIVE_NO_QUESTIONS = 'Un examen activo necesita al menos una pregunta. Agrega preguntas o desactívalo antes de guardar.';
 const ERROR_ACTIVE_PENDING_KEYS = 'Un examen activo necesita preguntas con clave confirmada. Confirma o corrige las claves antes de activarlo.';
 const ERROR_SAVE = 'No se pudo guardar el examen. Intenta de nuevo.';
-
-let clientKeyCounter = 0;
-const createClientKey = (prefix) => {
-  clientKeyCounter += 1;
-  return `${prefix}-new-${clientKeyCounter}`;
-};
 
 const hasUnconfirmedKey = (question) => {
   if (!question) return false;
