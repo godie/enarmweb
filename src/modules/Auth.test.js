@@ -111,17 +111,4 @@ describe('Auth', () => {
       expect(Auth.getUserInfo()).toBeNull();
     });
   });
-
-  describe('Legacy Aliases', () => {
-    it('isPlayerAuthenticated should match isUserAuthenticated', () => {
-      localStorage.setItem('token', 'abc');
-      expect(Auth.isPlayerAuthenticated()).toBe(true);
-    });
-
-    it('getFacebookUser should return stringified user info', () => {
-      const user = { facebook_id: '123' };
-      Auth.saveUserInfo(user);
-      expect(JSON.parse(Auth.getFacebookUser())).toEqual(user);
-    });
-  });
 });

@@ -24,16 +24,10 @@ const mockRenderComponentOrElement = (ComponentOrElement, props) => {
 vi.mock('../modules/Auth', () => ({
   default: {
     isUserAuthenticated: vi.fn(() => mockIsAuthenticated),
-    isPlayerAuthenticated: vi.fn(() => mockIsAuthenticated),
-    isFacebookAuthenticated: vi.fn(() => mockIsAuthenticated),
     getToken: vi.fn().mockReturnValue('fake-token'),
     authenticateUser: vi.fn(),
     deauthenticateUser: vi.fn(),
-    isFacebookUser: vi.fn().mockReturnValue(false),
-    getFacebookUser: vi.fn().mockReturnValue(null),
-    removeFacebookUser: vi.fn(),
     getUserInfo: vi.fn().mockReturnValue(null),
-    getPlayerInfo: vi.fn().mockReturnValue(null),
     isAdmin: vi.fn().mockReturnValue(false),
   }
 }));
@@ -140,15 +134,10 @@ describe('AppRoutes', () => {
 
     const { default: AuthMock } = await import('../modules/Auth');
     vi.mocked(AuthMock.isUserAuthenticated).mockImplementation(() => mockIsAuthenticated);
-    vi.mocked(AuthMock.isPlayerAuthenticated).mockImplementation(() => mockIsAuthenticated);
-    vi.mocked(AuthMock.isFacebookAuthenticated).mockImplementation(() => mockIsAuthenticated);
-    vi.mocked(AuthMock.isFacebookUser).mockImplementation(() => false);
-    vi.mocked(AuthMock.getFacebookUser).mockImplementation(() => null);
     vi.mocked(AuthMock.isAdmin).mockImplementation(() => false);
 
     const methodsToClear = [
       AuthMock.getToken, AuthMock.authenticateUser, AuthMock.deauthenticateUser,
-      AuthMock.removeFacebookUser
     ];
     methodsToClear.forEach(mockFn => { if (mockFn && mockFn.mockClear) mockFn.mockClear(); });
 
@@ -507,7 +496,6 @@ describe('AppRoutes', () => {
       const { default: RealPlayerRoute } = await vi.importActual('../components/PlayerRoute');
       const { default: RealPrivateRoute } = await vi.importActual('./PrivateRoute');
       const { default: AuthMock } = await import('../modules/Auth');
-      vi.mocked(AuthMock.isPlayerAuthenticated).mockReturnValue(true);
       vi.mocked(AuthMock.isUserAuthenticated).mockReturnValue(true);
       vi.mocked(AuthMock.isAdmin).mockReturnValue(true);
 

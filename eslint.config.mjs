@@ -28,7 +28,6 @@ export default [
                 ...globals.es2021,
                 ...globals.node, // Útil si tienes archivos de config en node
                 google: 'readonly',
-                FB: 'readonly',
             },
             parserOptions: {
                 ecmaFeatures: {
