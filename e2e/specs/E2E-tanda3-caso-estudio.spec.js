@@ -45,8 +45,9 @@ test.describe('E2E tanda3: caso de estudio', () => {
     await expect(page.getByText(/Lactante con Dificultad Respiratoria/)).toHaveCount(0);
     await expect(page.getByText('50%')).toHaveCount(0);
     await expect(page.getByText('1 de 2 correctas')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Guardar para repaso (Próximamente)' })).toBeDisabled();
-    await expect(page.getByText(/Próximamente podrás guardar este caso/)).toBeVisible();
+    await expect(page.getByText(/Guardar para repaso/i)).toHaveCount(0);
+    await expect(page.getByText(/Próximamente/i)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Volver a práctica' })).toBeVisible();
   });
 
   test('E2E tanda3 caso estudio: caso inexistente muestra error con Reintentar', async ({ page }) => {

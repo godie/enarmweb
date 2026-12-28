@@ -317,7 +317,7 @@ describe('V2Examen', () => {
     });
   });
 
-  it('shows Próximamente when the answer has no pearl description', async () => {
+  it('shows neutral explanation copy when the answer has no pearl description', async () => {
     ExamService.getCaso.mockResolvedValueOnce({
       data: {
         ...mockCaso,
@@ -345,7 +345,8 @@ describe('V2Examen', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Perla Médica')).toBeDefined();
-      expect(screen.getByText('Próximamente')).toBeDefined();
+      expect(screen.getByText('Esta pregunta aún no cuenta con explicación clínica.')).toBeDefined();
+      expect(screen.queryByText(/Próximamente/i)).toBeNull();
     });
   });
 

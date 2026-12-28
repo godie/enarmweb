@@ -151,7 +151,7 @@ const V2Contribuir = () => {
                         ) : categoriesLoading ? (
                             <p className='v2-body-medium v2-opacity-70' role='status'>Cargando especialidades…</p>
                         ) : categories.length === 0 ? (
-                            <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles. Próximamente.</p>
+                            <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles en este momento.</p>
                         ) : (
                             <div className="v2-input-outlined" style={{ marginTop: '0' }}>
                                 <label htmlFor='categoria-select'>Especialidad / Categoría *</label>

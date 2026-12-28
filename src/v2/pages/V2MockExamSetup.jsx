@@ -48,7 +48,7 @@ const V2MockExamSetup = () => {
       setExams([]);
       setExamsError(
         err?.response?.status === 403
-          ? 'Próximamente: los simulacros estarán disponibles cuando la API los exponga.'
+          ? 'Los simulacros no están disponibles para tu cuenta en este momento.'
           : 'No se pudieron cargar los simulacros disponibles.'
       );
     } finally {
@@ -253,8 +253,8 @@ const V2MockExamSetup = () => {
                 <i className='material-icons' style={{ fontSize: '40px' }} aria-hidden='true'>quiz</i>
                 <p className='v2-body-large'>
                   {exams.length === 0
-                    ? 'No hay simulacros disponibles. Próximamente.'
-                    : 'No hay simulacros disponibles para esta especialidad. Próximamente.'}
+                    ? 'No hay simulacros disponibles.'
+                    : 'No hay simulacros disponibles para esta especialidad.'}
                 </p>
               </div>
             ) : (
@@ -300,7 +300,7 @@ const V2MockExamSetup = () => {
                         {count === null ? 'Preguntas: por confirmar' : `${count} preguntas`}
                       </span>
                       <span className='v2-label-medium'>
-                        {exam.time_limit ? `${exam.time_limit} min` : 'Tiempo: Próximamente'}
+                        {exam.time_limit ? `${exam.time_limit} min` : 'Sin límite de tiempo'}
                       </span>
                     </button>
                   );
@@ -339,7 +339,7 @@ const V2MockExamSetup = () => {
                   <div className='v2-flex-justify-between'>
                     <span>Tiempo</span>
                     <span className='v2-text-bold'>
-                      {selectedExam.time_limit ? `${selectedExam.time_limit} min` : 'Próximamente'}
+                      {selectedExam.time_limit ? `${selectedExam.time_limit} min` : 'Sin límite de tiempo'}
                     </span>
                   </div>
                   {selectedExam.passing_score != null && (
