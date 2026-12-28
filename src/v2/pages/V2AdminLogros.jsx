@@ -14,7 +14,9 @@ const V2AdminLogros = () => {
     const [logros, setLogros] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [search, setSearch] = useState('');
+    const [resetKey, setResetKey] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     const [page, setPage] = useState(1);
     const [iconFilter, setIconFilter] = useState('');
@@ -56,6 +58,15 @@ const V2AdminLogros = () => {
     const footerStart = filtered.length === 0 ? 0 : startIndex + 1;
     const footerEnd = startIndex + visible.length;
 
+    const hasActiveFilters = Boolean(search.trim() || iconFilter);
+
+    const handleClearFilters = () => {
+        setSearch('');
+        setIconFilter('');
+        setPage(1);
+        setResetKey((prev) => prev + 1);
+    };
+
     const onDelete = async (logro) => {
         const confirmed = await confirmDialog(
             'Eliminar logro',
@@ -63,12 +74,14 @@ const V2AdminLogros = () => {
         );
         if (!confirmed) return;
         setError(null);
+        setSuccessMessage(null);
         setDeletingId(logro.id);
         try {
             await AchievementService.deleteAchievement(logro.id);
             setLogros((prev) => prev.filter((l) => l.id !== logro.id));
             const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filtered.length - 1) / pageSize));
             setPage((prev) => Math.min(prev, nextTotalPages));
+            setSuccessMessage('Logro eliminado correctamente.');
         } catch (err) {
             console.error('Error deleting logro', err?.response?.status ?? 'sin estado');
             setError("No se pudo eliminar el logro.");
@@ -91,6 +104,15 @@ const V2AdminLogros = () => {
                     <i className="material-icons">emoji_events</i> Agregar un nuevo logro
                 </button>
             </div>
+
+            {successMessage && (
+                <V2AlertBanner
+                    variant="success"
+                    message={successMessage}
+                    onDismiss={() => setSuccessMessage(null)}
+                    className="v2-mb-24"
+                />
+            )}
 
             {error && (
                 <V2AlertBanner
@@ -128,6 +150,7 @@ const V2AdminLogros = () => {
                     setPageSize(size);
                     setPage(1);
                 }}
+                resetKey={resetKey}
                 idPrefix="logro"
             />
 
@@ -146,7 +169,22 @@ const V2AdminLogros = () => {
                             {loading ? (
                                 <tr><td colSpan="4" className="v2-text-center v2-p-40" role="status" aria-label="Cargando logros">Cargando…</td></tr>
                             ) : visible.length === 0 ? (
-                                <tr><td colSpan="4" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">{logros.length === 0 ? 'No hay logros configurados.' : 'No se encontraron logros.'}</p></td></tr>
+                                <tr>
+                                    <td colSpan="4" className="v2-text-center v2-p-40">
+                                        <p className="v2-body-medium v2-opacity-70 v2-m-0">
+                                            {logros.length === 0 ? 'No hay logros configurados.' : 'No se encontraron logros.'}
+                                        </p>
+                                        {hasActiveFilters && (
+                                            <button
+                                                type="button"
+                                                className="v2-btn-tonal v2-btn-sm v2-mt-12"
+                                                onClick={handleClearFilters}
+                                            >
+                                                Limpiar filtros
+                                            </button>
+                                        )}
+                                    </td>
+                                </tr>
                             ) : visible.map((logro) => (
                                 <tr key={logro.id}>
                                     <td className="v2-body-medium v2-px-24">{logro.name}</td>

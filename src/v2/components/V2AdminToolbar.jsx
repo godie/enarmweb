@@ -18,12 +18,18 @@ const V2AdminToolbar = ({
     pageSize,
     onPageSizeChange,
     pageSizeOptions = [10, 20, 50],
+    onClearFilters,
+    clearFiltersLabel = 'Limpiar filtros',
+    showClearFilters = Boolean(onClearFilters),
+    resetKey = 0,
     idPrefix = 'v2-admin-toolbar',
 }) => {
     const [text, setText] = useState(searchValue);
     const [prevSearchValue, setPrevSearchValue] = useState(searchValue);
-    if (searchValue !== prevSearchValue) {
+    const [prevResetKey, setPrevResetKey] = useState(resetKey);
+    if (searchValue !== prevSearchValue || resetKey !== prevResetKey) {
         setPrevSearchValue(searchValue);
+        setPrevResetKey(resetKey);
         setText(searchValue);
     }
     const searchRef = useRef(searchValue);
@@ -41,6 +47,11 @@ const V2AdminToolbar = ({
         }, DEBOUNCE_MS);
         return () => clearTimeout(timer);
     }, [text]);
+
+    const handleClearClick = () => {
+        setText('');
+        onClearFilters?.();
+    };
 
     return (
         <div className='v2-admin-toolbar'>
@@ -83,6 +94,17 @@ const V2AdminToolbar = ({
                             <option key={size} value={size}>{size}</option>
                         ))}
                     </select>
+                </div>
+            )}
+            {onClearFilters && showClearFilters && (
+                <div className='v2-admin-toolbar-clear'>
+                    <button
+                        type='button'
+                        className='v2-btn-tonal v2-btn-sm'
+                        onClick={handleClearClick}
+                    >
+                        {clearFiltersLabel}
+                    </button>
                 </div>
             )}
         </div>

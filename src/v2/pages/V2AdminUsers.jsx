@@ -33,11 +33,31 @@ const getCurrentUser = () => {
     }
 };
 
-const filterLocalUsers = (list, query) => {
+const filterLocalUsers = (list, query, role = '') => {
     const term = query.trim().toLowerCase();
-    if (!term) return list;
-    return list.filter((user) => [user.name, user.email, user.username]
-        .some((value) => String(value || '').toLowerCase().includes(term)));
+    return list.filter((user) => {
+        const matchesQuery = !term || [user.name, user.email, user.username]
+            .some((value) => String(value || '').toLowerCase().includes(term));
+        const matchesRole = !role || (user.role || 'player') === role;
+        return matchesQuery && matchesRole;
+    });
+};
+
+const renderUserStatus = (user) => {
+    const hasVerificationField = typeof user.email_verified === 'boolean' || user.email_verified_at !== undefined;
+    if (!hasVerificationField) {
+        return <span className="v2-opacity-60">—</span>;
+    }
+    const isVerified = user.email_verified === true || Boolean(user.email_verified_at);
+    if (isVerified) {
+        return (
+            <span className="v2-badge v2-badge-primary">
+                <i className="material-icons v2-badge-icon" aria-hidden="true">check_circle</i>
+                Verificado
+            </span>
+        );
+    }
+    return <span className="v2-badge v2-badge-secondary">Pendiente</span>;
 };
 
 const V2AdminUsers = () => {
@@ -46,10 +66,13 @@ const V2AdminUsers = () => {
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [legacy, setLegacy] = useState(false);
     const [pagination, setPagination] = useState(null);
     const [page, setPage] = useState(1);
     const [query, setQuery] = useState('');
+    const [roleFilter, setRoleFilter] = useState('');
+    const [resetKey, setResetKey] = useState(0);
     const [pageSize, setPageSize] = useState(20);
     const [legacyUsers, setLegacyUsers] = useState([]);
     const [showCreate, setShowCreate] = useState(false);
@@ -79,6 +102,7 @@ const V2AdminUsers = () => {
 
             const params = { page, per_page: pageSize };
             if (query.trim()) params.q = query.trim();
+            if (roleFilter) params.role = roleFilter;
             const response = await UserService.getUsers(params);
             const data = response.data;
 
@@ -104,7 +128,7 @@ const V2AdminUsers = () => {
         } finally {
             if (showLoader) setLoading(false);
         }
-    }, [page, query, pageSize]);
+    }, [page, query, roleFilter, pageSize]);
 
     useEffect(() => {
         if (modeRef.current === 'legacy') return;
@@ -143,11 +167,13 @@ const V2AdminUsers = () => {
         if (!legacy) payload.role = form.role;
 
         setCreating(true);
+        setSuccessMessage(null);
         try {
             await UserService.createUser(payload);
             setShowCreate(false);
             setForm(EMPTY_FORM);
             await loadUsers(false);
+            setSuccessMessage('Usuario creado correctamente.');
         } catch (err) {
             console.error('Error creating user:', err?.response?.status ?? 'sin estado');
             const message = err.response?.status === 409
@@ -199,6 +225,7 @@ const V2AdminUsers = () => {
             }
         }
         setSavingEdit(true);
+        setSuccessMessage(null);
         try {
             await UserService.updateUser(editingUser.id, payload);
             const updateItem = (item) => (
@@ -211,7 +238,11 @@ const V2AdminUsers = () => {
             } else {
                 setUsers((prev) => prev.map(updateItem));
             }
+            const nextMessage = editMode === 'role'
+                ? 'Rol actualizado correctamente.'
+                : 'Usuario actualizado correctamente.';
             setEditingUser(null);
+            setSuccessMessage(nextMessage);
         } catch (err) {
             console.error('Error updating user:', err?.response?.status ?? 'sin estado');
             setEditError('No se pudo actualizar el usuario.');
@@ -227,6 +258,7 @@ const V2AdminUsers = () => {
         );
         if (!confirmed) return;
         setError(null);
+        setSuccessMessage(null);
         setDeletingId(user.id);
         try {
             await UserService.deleteUser(user.id);
@@ -244,6 +276,7 @@ const V2AdminUsers = () => {
                     setPagination((prev) => (prev ? { ...prev, total: Math.max(0, prev.total - 1) } : prev));
                 }
             }
+            setSuccessMessage('Usuario eliminado correctamente.');
         } catch (err) {
             console.error('Error deleting user:', err?.response?.status ?? 'sin estado');
             setError('No se pudo eliminar el usuario.');
@@ -259,14 +292,28 @@ const V2AdminUsers = () => {
         setQuery(term);
     };
 
+    const handleRoleChange = (event) => {
+        setPage(1);
+        setRoleFilter(event.target.value);
+    };
+
+    const handleClearFilters = () => {
+        setQuery('');
+        setRoleFilter('');
+        setPage(1);
+        setResetKey((prev) => prev + 1);
+    };
+
     const handlePageSizeChange = (value) => {
         setPage(1);
         setPageSize(value);
     };
 
+    const hasActiveFilters = Boolean(query.trim() || roleFilter);
+
     const filteredLegacyUsers = useMemo(
-        () => (legacy ? filterLocalUsers(legacyUsers, query) : []),
-        [legacy, legacyUsers, query]
+        () => (legacy ? filterLocalUsers(legacyUsers, query, roleFilter) : []),
+        [legacy, legacyUsers, query, roleFilter]
     );
 
     const currentPageSize = pagination?.perPage || pageSize;
@@ -301,8 +348,21 @@ const V2AdminUsers = () => {
                 <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
-                <h1 className="v2-headline-small">Gestión de Usuarios</h1>
+                <h1 className="v2-headline-small v2-m-0">Gestión de Usuarios</h1>
+                <button type="button" className="v2-btn-filled v2-btn-sm" style={{ marginLeft: 'auto' }} onClick={openCreate}>
+                    <i className="material-icons" aria-hidden="true">person_add</i>
+                    Nuevo usuario
+                </button>
             </header>
+
+            {successMessage && (
+                <V2AlertBanner
+                    variant="success"
+                    message={successMessage}
+                    onDismiss={() => setSuccessMessage(null)}
+                    className="v2-mb-24"
+                />
+            )}
 
             {error && (
                 <V2AlertBanner
@@ -318,18 +378,24 @@ const V2AdminUsers = () => {
                 searchPlaceholder="Nombre, email o usuario"
                 searchValue={query}
                 onSearchChange={handleSearchChange}
+                filters={[{
+                    id: 'users-filter-role',
+                    label: 'Rol',
+                    value: roleFilter,
+                    onChange: handleRoleChange,
+                    options: [
+                        { value: '', label: 'Todos' },
+                        ...ROLE_OPTIONS,
+                    ],
+                }]}
                 pageSize={currentPageSize}
                 onPageSizeChange={handlePageSizeChange}
                 pageSizeOptions={currentPageSizeOptions}
+                onClearFilters={handleClearFilters}
+                showClearFilters={visibleUsers.length > 0}
+                resetKey={resetKey}
                 idPrefix="users"
             />
-
-            <div className="v2-flex v2-flex-wrap v2-gap-12 v2-mb-24">
-                <button type="button" className="v2-btn-filled v2-btn-sm" onClick={openCreate}>
-                    <i className="material-icons" aria-hidden="true">person_add</i>
-                    Nuevo usuario
-                </button>
-            </div>
 
             {editingUser && (
                 <form className="v2-card v2-mb-24" onSubmit={handleEditSave}>
@@ -474,8 +540,17 @@ const V2AdminUsers = () => {
                                 <tr>
                                     <td colSpan="6" className="v2-text-center v2-p-40">
                                         <p className="v2-body-medium v2-opacity-70 v2-m-0">
-                                            {query ? 'No se encontraron usuarios con esa búsqueda.' : 'No hay usuarios registrados.'}
+                                            {hasActiveFilters ? 'No se encontraron usuarios con los filtros actuales.' : 'No hay usuarios registrados.'}
                                         </p>
+                                        {hasActiveFilters && (
+                                            <button
+                                                type="button"
+                                                className="v2-btn-tonal v2-btn-sm v2-mt-12"
+                                                onClick={handleClearFilters}
+                                            >
+                                                Limpiar filtros
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ) : (
@@ -490,7 +565,7 @@ const V2AdminUsers = () => {
                                             {ROLE_OPTIONS.find((option) => option.value === (user.role || 'player'))?.label || user.role}
                                         </td>
                                         <td className="v2-body-medium v2-px-24 v2-py-16">
-                                            <span className="v2-opacity-60">—</span>
+                                            {renderUserStatus(user)}
                                         </td>
                                         <td className="v2-text-right v2-px-24 v2-py-16">
                                             <V2RowActions

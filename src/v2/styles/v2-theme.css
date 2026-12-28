@@ -984,6 +984,7 @@ button:focus-visible,
 .v2-grid-span-2 { grid-column: span 2; }
 .v2-profile-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 32px; }
 .v2-text-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-text-nowrap { white-space: nowrap; }
 .v2-overflow-hidden { overflow: hidden; }
 .v2-overflow-y-auto { overflow-y: auto; }
 .v2-min-h-screen { min-height: 100vh; }
@@ -1449,6 +1450,11 @@ button:focus-visible,
   padding: 4px 12px;
   border-radius: 8px;
   font-weight: 500;
+  white-space: nowrap;
+}
+.v2-badge-icon {
+  font-size: 16px;
+  line-height: 1;
 }
 .v2-badge-primary {
   background-color: var(--md-sys-color-primary-container);
@@ -3902,6 +3908,12 @@ button:focus-visible,
 
 .v2-admin-toolbar-pagesize {
   flex: 0 0 100px;
+}
+
+.v2-admin-toolbar-clear {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
 }
 
 .v2-admin-table-footer {

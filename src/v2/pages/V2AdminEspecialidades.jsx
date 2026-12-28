@@ -1,8 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import CategoryAdminService from '../../services/CategoryAdminService';
-import EnarmUtil from '../../modules/EnarmUtil';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
@@ -15,8 +14,11 @@ const V2AdminEspecialidades = () => {
     const history = useHistory();
     const [especialidades, setEspecialidades] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [search, setSearch] = useState('');
+    const [resetKey, setResetKey] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     const [page, setPage] = useState(1);
     const [deleteTarget, setDeleteTarget] = useState(null);
@@ -24,15 +26,35 @@ const V2AdminEspecialidades = () => {
     const [deleteError, setDeleteError] = useState(null);
     const [deleting, setDeleting] = useState(false);
 
-    useEffect(() => {
-        ExamService.loadCategories()
-            .then((res) => setEspecialidades(Array.isArray(res.data) ? res.data : []))
-            .catch((err) => {
-                console.error("Error fetching especialidades:", err?.response?.status ?? err?.message);
-                setError("No se pudieron cargar las especialidades.");
-            })
-            .finally(() => setLoading(false));
+    const loadCategories = useCallback(async ({ showLoader = true, notifySuccess = false } = {}) => {
+        if (showLoader) {
+            setLoading(true);
+        } else {
+            setRefreshing(true);
+        }
+        setError(null);
+        if (notifySuccess) setSuccessMessage(null);
+        try {
+            const res = await ExamService.loadCategories();
+            setEspecialidades(Array.isArray(res.data) ? res.data : []);
+            if (notifySuccess) {
+                setSuccessMessage('Especialidades actualizadas correctamente.');
+            }
+        } catch (err) {
+            console.error("Error fetching especialidades:", err?.response?.status ?? err?.message);
+            setError("No se pudieron cargar las especialidades.");
+        } finally {
+            if (showLoader) {
+                setLoading(false);
+            } else {
+                setRefreshing(false);
+            }
+        }
     }, []);
+
+    useEffect(() => {
+        loadCategories({ showLoader: true, notifySuccess: false });
+    }, [loadCategories]);
 
     const openDelete = (especialidad) => {
         setDeleteTarget(especialidad);
@@ -53,6 +75,7 @@ const V2AdminEspecialidades = () => {
             return;
         }
         setDeleteError(null);
+        setSuccessMessage(null);
         setDeleting(true);
         try {
             await CategoryAdminService.deleteCategory(deleteTarget.id, deletePassword);
@@ -61,6 +84,7 @@ const V2AdminEspecialidades = () => {
             setPage((prev) => Math.min(prev, nextTotalPages));
             setDeleteTarget(null);
             setDeletePassword('');
+            setSuccessMessage('Especialidad eliminada correctamente.');
         } catch (err) {
             console.error("Error deleting especialidad:", err?.response?.status ?? err?.message);
             const status = err.response?.status;
@@ -74,6 +98,14 @@ const V2AdminEspecialidades = () => {
         } finally {
             setDeleting(false);
         }
+    };
+
+    const hasActiveFilters = Boolean(search.trim());
+
+    const handleClearFilters = () => {
+        setSearch('');
+        setPage(1);
+        setResetKey((prev) => prev + 1);
     };
 
     const filtered = useMemo(() => {
@@ -101,13 +133,27 @@ const V2AdminEspecialidades = () => {
             </header>
 
             <div className="v2-flex v2-gap-12 v2-mb-24">
-                <button className="v2-btn-tonal" onClick={() => EnarmUtil.clearCategories()}>
-                    <i className="material-icons">refresh</i> Limpiar caché
+                <button
+                    type="button"
+                    className="v2-btn-tonal"
+                    onClick={() => loadCategories({ showLoader: false, notifySuccess: true })}
+                    disabled={refreshing}
+                >
+                    <i className="material-icons" aria-hidden="true">refresh</i> {refreshing ? 'Actualizando…' : 'Actualizar'}
                 </button>
-                <button className="v2-btn-filled" onClick={() => history.push('/admin/new/especialidad')}>
-                    <i className="material-icons">add</i> Nueva especialidad
+                <button type="button" className="v2-btn-filled" onClick={() => history.push('/admin/new/especialidad')}>
+                    <i className="material-icons" aria-hidden="true">add</i> Nueva especialidad
                 </button>
             </div>
+
+            {successMessage && (
+                <V2AlertBanner
+                    variant="success"
+                    message={successMessage}
+                    onDismiss={() => setSuccessMessage(null)}
+                    className="v2-mb-24"
+                />
+            )}
 
             {error && (
                 <V2AlertBanner
@@ -131,6 +177,8 @@ const V2AdminEspecialidades = () => {
                     setPageSize(size);
                     setPage(1);
                 }}
+                resetKey={resetKey}
+                idPrefix="especialidad"
             />
 
             <div className="v2-card v2-p-0 v2-overflow-hidden">
@@ -147,7 +195,22 @@ const V2AdminEspecialidades = () => {
                             {loading ? (
                                 <tr><td colSpan="3" className="v2-text-center v2-p-40" role="status" aria-label="Cargando especialidades">Cargando…</td></tr>
                             ) : visible.length === 0 ? (
-                                <tr><td colSpan="3" className="v2-text-center v2-p-40"><p className="v2-body-medium v2-opacity-70">{especialidades.length === 0 ? 'No hay especialidades registradas.' : 'No se encontraron especialidades.'}</p></td></tr>
+                                <tr>
+                                    <td colSpan="3" className="v2-text-center v2-p-40">
+                                        <p className="v2-body-medium v2-opacity-70 v2-m-0">
+                                            {especialidades.length === 0 ? 'No hay especialidades registradas.' : 'No se encontraron especialidades.'}
+                                        </p>
+                                        {hasActiveFilters && (
+                                            <button
+                                                type="button"
+                                                className="v2-btn-tonal v2-btn-sm v2-mt-12"
+                                                onClick={handleClearFilters}
+                                            >
+                                                Limpiar filtros
+                                            </button>
+                                        )}
+                                    </td>
+                                </tr>
                             ) : visible.map((e) => (
                                 <tr key={e.id}>
                                     <td className="v2-body-medium v2-px-24">{e.name}</td>

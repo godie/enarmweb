@@ -69,7 +69,9 @@ describe('V2AdminCasos', () => {
     expect(rows[0].textContent).toContain('Pendiente');
     expect(rows[0].children[3].textContent).toBe('3');
     expect(rows[1].children[3].textContent).toBe('0');
-    expect(screen.getByText('Página 1 de 3 · 5 casos')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–2 de 5 casos')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 3')).toBeTruthy();
+    expect(screen.queryByText('Página 1 de 3 · 5 casos')).toBeNull();
     expect(container.querySelector('a[href="/caso-estudio/10"]')).toBeTruthy();
     expect(container.querySelector('a[href="/caso-estudio/10"]').className).toContain('v2-btn-flat');
     expect(container.querySelector('a[href="/admin/edit/caso/10"]')).toBeTruthy();
@@ -84,7 +86,8 @@ describe('V2AdminCasos', () => {
     await screen.findByText('Casos Clínicos (5)');
 
     fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
-    expect(await screen.findByText('Página 2 de 3 · 5 casos')).toBeTruthy();
+    expect(await screen.findByText('Página 2 de 3')).toBeTruthy();
+    expect(screen.getByText('Mostrando 3–4 de 5 casos')).toBeTruthy();
     await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(2, { per_page: 10 }));
     expect(container.querySelector('table tbody tr').textContent).toContain('Caso C');
   });
@@ -142,5 +145,30 @@ describe('V2AdminCasos', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     expect(await screen.findByText('Casos Clínicos (5)')).toBeTruthy();
     expect(ExamService.getClinicalCases).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows dismissible success banner on delete and clears empty filtered state', async () => {
+    confirmDialog.mockResolvedValue(true);
+    ExamService.deleteClinicalCase.mockResolvedValue({});
+    ExamService.getClinicalCases.mockImplementation(async (_page, params = {}) => {
+      if (params.q === 'inexistente') {
+        return { data: { current_page: 1, per_page: 10, total_entries: 0, clinical_cases: [] } };
+      }
+      return { data: page1 };
+    });
+
+    renderPage();
+    await screen.findByText('Casos Clínicos (5)');
+
+    fireEvent.click(screen.getByLabelText('Eliminar caso Caso A'));
+    expect(await screen.findByText('Caso clínico eliminado correctamente.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje' }));
+    expect(screen.queryByText('Caso clínico eliminado correctamente.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Buscar caso'), { target: { value: 'inexistente' } });
+    expect(await screen.findByText('No se encontraron casos clínicos.', {}, { timeout: 1200 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(await screen.findByText('Caso A')).toBeTruthy();
+    expect(screen.getByLabelText('Buscar caso').value).toBe('');
   });
 });

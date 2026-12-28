@@ -92,7 +92,9 @@ describe('V2AdminPreguntas', () => {
     expect(rows[0].textContent).toContain('4');
     expect(rows[1].textContent).toContain('Pediatría');
     expect(rows[1].textContent).toContain('Suelta');
-    expect(screen.getByText('Página 1 de 3 · 5 preguntas')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–2 de 5 preguntas')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 3')).toBeTruthy();
+    expect(screen.queryByText('Página 1 de 3 · 5 preguntas')).toBeNull();
     expect(container.querySelector('a[href="/admin/questions/10"]').className).toContain('v2-btn-flat');
     expect(container.querySelector('a[href="/admin/questions/10/edit"]').className).toContain('v2-btn-flat');
     expect(screen.getByLabelText('Eliminar pregunta 10').className).toContain('v2-btn-flat');
@@ -105,7 +107,8 @@ describe('V2AdminPreguntas', () => {
     await screen.findByText('Gestión de Preguntas (5)');
 
     fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
-    expect(await screen.findByText('Página 2 de 3 · 5 preguntas')).toBeTruthy();
+    expect(await screen.findByText('Página 2 de 3')).toBeTruthy();
+    expect(screen.getByText('Mostrando 3–4 de 5 preguntas')).toBeTruthy();
     await waitFor(() => expect(ExamService.getAllQuestions).toHaveBeenCalledWith({ page: 2, per_page: 10 }));
     expect(container.querySelector('table tbody tr').textContent).toContain('¿Pregunta página 2?');
   });
@@ -118,7 +121,7 @@ describe('V2AdminPreguntas', () => {
     fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '2' } });
     await waitFor(() => expect(screen.getByText('Gestión de Preguntas (3)')).toBeTruthy());
     expect(container.querySelectorAll('table tbody tr').length).toBe(3);
-    expect(screen.getByText('Página 1 de 1 · 3 preguntas')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–3 de 3 preguntas')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Caso clínico'), { target: { value: 'with' } });
     await waitFor(() => expect(screen.getByText('Gestión de Preguntas (1)')).toBeTruthy());
@@ -164,5 +167,22 @@ describe('V2AdminPreguntas', () => {
     expect(await screen.findByText('No se pudieron cargar las preguntas.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     expect(await screen.findByText('Gestión de Preguntas (5)')).toBeTruthy();
+  });
+
+  it('shows dismissible success banner on delete and clears empty filtered state', async () => {
+    confirmDialog.mockResolvedValue(true);
+    renderPage();
+    await screen.findByText('Gestión de Preguntas (5)');
+
+    fireEvent.click(screen.getByLabelText('Eliminar pregunta 10'));
+    expect(await screen.findByText('Pregunta eliminada correctamente.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje' }));
+    expect(screen.queryByText('Pregunta eliminada correctamente.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Buscar pregunta'), { target: { value: 'inexistente' } });
+    expect(await screen.findByText('No se encontraron preguntas.', {}, { timeout: 1200 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(await screen.findByText('¿Pregunta E2E uno?')).toBeTruthy();
+    expect(screen.getByLabelText('Buscar pregunta').value).toBe('');
   });
 });

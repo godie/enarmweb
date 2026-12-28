@@ -44,7 +44,7 @@ describe('V2AdminUsers', () => {
 
     expect(await screen.findByText('Admin User')).toBeTruthy();
     expect(screen.getByText('premium@test.com')).toBeTruthy();
-    expect(screen.getByText('Admin')).toBeTruthy();
+    expect(screen.getByText('Admin', { selector: 'td' })).toBeTruthy();
     expect(container.querySelector('.v2-page-full')).toBeTruthy();
     expect(screen.getByLabelText('Buscar usuario').disabled).toBe(false);
     expect(screen.getByText('Mostrando 1–2 de 2 usuarios')).toBeTruthy();
@@ -55,7 +55,7 @@ describe('V2AdminUsers', () => {
     expect(screen.getByRole('button', { name: /Nuevo usuario/i }).className).toContain('v2-btn-sm');
 
     fireEvent.click(screen.getByRole('button', { name: /Nuevo usuario/i }));
-    expect(screen.getByLabelText('Rol').disabled).toBe(false);
+    expect(screen.getByLabelText('Rol', { selector: '#new-user-role' }).disabled).toBe(false);
     expect(screen.queryByText(/Asignar rol al crear estará disponible próximamente/i)).toBeNull();
   });
 
@@ -237,7 +237,7 @@ describe('V2AdminUsers', () => {
     fireEvent.change(screen.getByLabelText('Email *'), { target: { value: 'e2e@test.com' } });
     fireEvent.change(screen.getByLabelText('Contraseña *'), { target: { value: 'secret123' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña *'), { target: { value: 'secret123' } });
-    fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'admin' } });
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#new-user-role' }), { target: { value: 'admin' } });
     fireEvent.click(screen.getByRole('button', { name: /Crear usuario/i }));
 
     await waitFor(() => {
@@ -289,7 +289,7 @@ describe('V2AdminUsers', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Cambiar rol de premium@test.com' }));
     expect(screen.getByRole('heading', { name: 'Cambiar rol' })).toBeTruthy();
     expect(screen.queryByLabelText('Nombre')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'specialist' } });
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#edit-user-role' }), { target: { value: 'specialist' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
     await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(2, { role: 'specialist' }));
@@ -307,7 +307,7 @@ describe('V2AdminUsers', () => {
     expect(screen.getByLabelText('Email').value).toBe('premium@test.com');
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Premium Editado' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'editado@test.com' } });
-    fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'specialist' } });
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#edit-user-role' }), { target: { value: 'specialist' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
     await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(2, {
@@ -430,5 +430,84 @@ describe('V2AdminUsers', () => {
     expect(createLogged).not.toContain('FAKE_ADMIN_HEADER');
     expect(createLogged).not.toContain('FAKE_PASSWORD');
     expect(console.error).toHaveBeenCalledWith('Error creating user:', 500);
+  });
+
+  it('filters users by role server-side, displays Verificado/Pendiente badges, and clears filters', async () => {
+    const richUsers = [
+      { id: 1, name: 'Dra. Sofía', email: 'sofia@test.com', username: 'sofia', role: 'admin', email_verified: true, email_verified_at: '2026-12-01T10:00:00Z' },
+      { id: 2, name: 'Dr. Alejandro', email: 'alejandro@test.com', username: 'alejandro', role: 'specialist', email_verified: false, email_verified_at: null },
+    ];
+    UserService.getUsers.mockImplementation(async (params = {}) => {
+      if (params.role === 'specialist' && params.q === 'nadie') {
+        return { data: { current_page: 1, per_page: 20, total_entries: 0, users: [] } };
+      }
+      if (params.role === 'specialist') {
+        return { data: { current_page: 1, per_page: 20, total_entries: 1, users: [richUsers[1]] } };
+      }
+      return { data: { current_page: 1, per_page: 20, total_entries: 2, users: richUsers } };
+    });
+
+    renderPage();
+    expect(await screen.findByText('Dra. Sofía')).toBeTruthy();
+    expect(screen.getByText('Verificado')).toBeTruthy();
+    expect(screen.getByText('Pendiente')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#users-filter-role' }), { target: { value: 'specialist' } });
+    await waitFor(() => expect(UserService.getUsers).toHaveBeenCalledWith({ page: 1, per_page: 20, role: 'specialist' }));
+    expect(await screen.findByText('Dr. Alejandro')).toBeTruthy();
+    expect(screen.queryByText('Dra. Sofía')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Buscar usuario'), { target: { value: 'nadie' } });
+    expect(await screen.findByText('No se encontraron usuarios con los filtros actuales.', {}, { timeout: 1200 })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(await screen.findByText('Dra. Sofía')).toBeTruthy();
+    expect(screen.getByLabelText('Buscar usuario').value).toBe('');
+    expect(screen.getByLabelText('Rol', { selector: '#users-filter-role' }).value).toBe('');
+  });
+
+  it('filters users by role locally in legacy array mode', async () => {
+    const legacyList = [
+      { id: 1, name: 'Admin Legacy', email: 'admin@legacy.com', username: 'alegacy', role: 'admin' },
+      { id: 2, name: 'Spec Legacy', email: 'spec@legacy.com', username: 'slegacy', role: 'specialist' },
+    ];
+    UserService.getUsers.mockResolvedValue({ data: legacyList });
+    renderPage();
+    expect(await screen.findByText('Admin Legacy')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#users-filter-role' }), { target: { value: 'specialist' } });
+    expect(screen.getByText('Spec Legacy')).toBeTruthy();
+    expect(screen.queryByText('Admin Legacy')).toBeNull();
+  });
+
+  it('shows dismissible success banner after create, edit, and delete', async () => {
+    confirmDialog.mockResolvedValue(true);
+    UserService.createUser.mockResolvedValue({ data: { id: 3 } });
+    UserService.updateUser.mockResolvedValue({ data: { id: 2, name: 'Premium Editado', role: 'player' } });
+    UserService.deleteUser.mockResolvedValue({});
+    renderPage();
+    await screen.findByText('Admin User');
+
+    // Create
+    fireEvent.click(screen.getByRole('button', { name: /Nuevo usuario/i }));
+    fireEvent.change(screen.getByLabelText('Email *'), { target: { value: 'nuevo@test.com' } });
+    fireEvent.change(screen.getByLabelText('Contraseña *'), { target: { value: 'secret123' } });
+    fireEvent.change(screen.getByLabelText('Confirmar contraseña *'), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Crear usuario/i }));
+    expect(await screen.findByText('Usuario creado correctamente.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje' }));
+    expect(screen.queryByText('Usuario creado correctamente.')).toBeNull();
+
+    // Edit
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones para premium@test.com' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar usuario premium@test.com' }));
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Premium Editado' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Usuario actualizado correctamente.')).toBeTruthy();
+
+    // Delete
+    await openUserMenu('premium@test.com');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar usuario premium@test.com' }));
+    expect(await screen.findByText('Usuario eliminado correctamente.')).toBeTruthy();
   });
 });

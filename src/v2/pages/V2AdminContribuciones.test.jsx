@@ -391,5 +391,28 @@ describe('V2AdminContribuciones', () => {
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByRole('tab', { name: 'Preguntas (1)' })).toBeTruthy();
+    expect(screen.getByText('Pregunta rechazada correctamente.')).toBeTruthy();
+  });
+
+  it('shows dismissible success banners after approving/rejecting cases and approving questions', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Contribuciones' });
+
+    fireEvent.click(screen.getByLabelText('Aprobar contribución Caso E2E Pendiente 1'));
+    expect(await screen.findByText('Contribución aprobada y publicada correctamente.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje' }));
+    expect(screen.queryByText('Contribución aprobada y publicada correctamente.')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Rechazar contribución Caso E2E Pendiente 2'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo de rechazo *'), { target: { value: 'Falta evidencia' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+    expect(await screen.findByText('Contribución rechazada correctamente.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Preguntas (2)' }));
+    await screen.findByRole('heading', { name: 'Pregunta #418' });
+    fireEvent.click(screen.getByLabelText(/Angioplastia primaria/i));
+    fireEvent.click(screen.getByRole('button', { name: /Aprobar y publicar/i }));
+    expect(await screen.findByText('Pregunta aprobada y publicada correctamente.')).toBeTruthy();
   });
 });

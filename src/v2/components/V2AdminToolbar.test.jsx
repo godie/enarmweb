@@ -116,6 +116,47 @@ describe('V2AdminToolbar', () => {
     expect(onSearchChange).not.toHaveBeenCalled();
   });
 
+  it('clears pending un-debounced input text immediately on Limpiar filtros click or resetKey change', () => {
+    vi.useFakeTimers();
+    const onSearchChange = vi.fn();
+    const onClearFilters = vi.fn();
+    const { rerender } = render(
+      <V2AdminToolbar
+        searchLabel='Buscar usuario'
+        searchValue=''
+        onSearchChange={onSearchChange}
+        onClearFilters={onClearFilters}
+        resetKey={0}
+      />
+    );
+
+    const input = screen.getByLabelText('Buscar usuario');
+    fireEvent.change(input, { target: { value: 'sin-debounce' } });
+    expect(input.value).toBe('sin-debounce');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe('');
+
+    fireEvent.change(input, { target: { value: 'otro' } });
+    expect(input.value).toBe('otro');
+    rerender(
+      <V2AdminToolbar
+        searchLabel='Buscar usuario'
+        searchValue=''
+        onSearchChange={onSearchChange}
+        onClearFilters={onClearFilters}
+        resetKey={1}
+      />
+    );
+    expect(input.value).toBe('');
+
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+    expect(onSearchChange).not.toHaveBeenCalled();
+  });
+
   it('renders Mostrando X–Y de N footer without pagination when omitted or single page', () => {
     const { rerender } = render(<V2TableFooter start={1} end={10} total={23} itemLabel='casos' />);
     expect(screen.getByText('Mostrando 1–10 de 23 casos')).toBeTruthy();

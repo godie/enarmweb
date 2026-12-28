@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
-import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
 import V2AlertBanner from '../components/V2AlertBanner';
 import { canNavigateToPage, getPageRange, getPageSizeOptions, getTotalPages, paginateLocalList, parsePaginationEnvelope } from '../utils/pagination';
@@ -21,8 +21,10 @@ const V2AdminPreguntas = () => {
     const [pagination, setPagination] = useState({ current: queryPage, perPage: 0, total: 0 });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
     const [search, setSearch] = useState('');
+    const [resetKey, setResetKey] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     const [categoryFilter, setCategoryFilter] = useState('');
     const [caseFilter, setCaseFilter] = useState('');
@@ -131,6 +133,16 @@ const V2AdminPreguntas = () => {
         setter(value);
     };
 
+    const hasActiveFilters = Boolean(search.trim() || categoryFilter || caseFilter);
+
+    const handleClearFilters = () => {
+        if (queryPage !== 1) history.push('/admin/questions?page=1');
+        setSearch('');
+        setCategoryFilter('');
+        setCaseFilter('');
+        setResetKey((prev) => prev + 1);
+    };
+
     const effectiveCategory = (question) => {
         if (question.clinical_case) {
             return {
@@ -151,11 +163,13 @@ const V2AdminPreguntas = () => {
         );
         if (!confirmed) return;
         setError(null);
+        setSuccessMessage(null);
         setDeletingId(question.id);
         try {
             await ExamService.deleteQuestion(question.id);
             allQuestionsRef.current = null;
             await loadPreguntas(false);
+            setSuccessMessage('Pregunta eliminada correctamente.');
         } catch (err) {
             console.error('Error deleting question:', err);
             setError('No se pudo eliminar la pregunta.');
@@ -184,6 +198,15 @@ const V2AdminPreguntas = () => {
                     Nueva pregunta
                 </Link>
             </header>
+
+            {successMessage && (
+                <V2AlertBanner
+                    variant="success"
+                    message={successMessage}
+                    onDismiss={() => setSuccessMessage(null)}
+                    className="v2-mb-24"
+                />
+            )}
 
             {error && (
                 <V2AlertBanner
@@ -225,6 +248,7 @@ const V2AdminPreguntas = () => {
                 pageSize={currentPageSize}
                 onPageSizeChange={handlePageSizeChange}
                 pageSizeOptions={currentPageSizeOptions}
+                resetKey={resetKey}
                 idPrefix="question"
             />
 
@@ -246,6 +270,15 @@ const V2AdminPreguntas = () => {
                                 <tr>
                                     <td colSpan="6" className="v2-text-center v2-p-40">
                                         <p className="v2-body-medium v2-opacity-70 v2-m-0">No se encontraron preguntas.</p>
+                                        {hasActiveFilters && (
+                                            <button
+                                                type="button"
+                                                className="v2-btn-tonal v2-btn-sm v2-mt-12"
+                                                onClick={handleClearFilters}
+                                            >
+                                                Limpiar filtros
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ) : (
@@ -303,9 +336,15 @@ const V2AdminPreguntas = () => {
                 </div>
             </div>
 
-            <V2TableFooter start={footerRange.start} end={footerRange.end} total={pagination.total} itemLabel="preguntas" />
-
-            <V2PaginationControls currentPage={pagination.current} totalPages={totalPages} totalItems={pagination.total} itemLabel="preguntas" onPageChange={goToPage} />
+            <V2TableFooter
+                start={footerRange.start}
+                end={footerRange.end}
+                total={pagination.total}
+                itemLabel="preguntas"
+                page={pagination.current}
+                totalPages={totalPages}
+                onPageChange={goToPage}
+            />
         </div>
     );
 };

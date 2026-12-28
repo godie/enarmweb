@@ -3,7 +3,7 @@ import { Link, useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
-import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
+import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
 import { canNavigateToPage, getPageRange, getPageSizeOptions, getTotalPages, parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
@@ -28,7 +28,9 @@ const V2AdminCasos = () => {
     const [pagination, setPagination] = useState({ current: currentPage, perPage: 0, total: 0 });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [search, setSearch] = useState('');
+    const [resetKey, setResetKey] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     const [categoryFilter, setCategoryFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
@@ -122,6 +124,16 @@ const V2AdminCasos = () => {
         setter(value);
     };
 
+    const hasActiveFilters = Boolean(search.trim() || categoryFilter || statusFilter);
+
+    const handleClearFilters = () => {
+        if (pagination.current !== 1) history.push('/admin/casos/1');
+        setSearch('');
+        setCategoryFilter('');
+        setStatusFilter('');
+        setResetKey((prev) => prev + 1);
+    };
+
     const handleDelete = async (caso) => {
         const confirmed = await confirmDialog(
             'Eliminar caso clínico',
@@ -129,6 +141,7 @@ const V2AdminCasos = () => {
         );
         if (!confirmed) return;
         setError(null);
+        setSuccessMessage(null);
         setDeletingId(caso.id);
         try {
             await ExamService.deleteClinicalCase(caso.id);
@@ -138,6 +151,7 @@ const V2AdminCasos = () => {
                 setCasos((prev) => prev.filter((item) => item.id !== caso.id));
                 setPagination((prev) => ({ ...prev, total: Math.max(0, prev.total - 1) }));
             }
+            setSuccessMessage('Caso clínico eliminado correctamente.');
         } catch (err) {
             console.error('Error deleting clinical case:', err);
             setError('No se pudo eliminar el caso clínico.');
@@ -166,6 +180,15 @@ const V2AdminCasos = () => {
                     Nuevo caso
                 </Link>
             </header>
+
+            {successMessage && (
+                <V2AlertBanner
+                    variant="success"
+                    message={successMessage}
+                    onDismiss={() => setSuccessMessage(null)}
+                    className="v2-mb-24"
+                />
+            )}
 
             {error && (
                 <V2AlertBanner
@@ -208,6 +231,7 @@ const V2AdminCasos = () => {
                 pageSize={currentPageSize}
                 onPageSizeChange={handlePageSizeChange}
                 pageSizeOptions={currentPageSizeOptions}
+                resetKey={resetKey}
                 idPrefix="caso"
             />
 
@@ -228,6 +252,15 @@ const V2AdminCasos = () => {
                                 <tr>
                                     <td colSpan="5" className="v2-text-center v2-p-40">
                                         <p className="v2-body-medium v2-opacity-70 v2-m-0">No se encontraron casos clínicos.</p>
+                                        {hasActiveFilters && (
+                                            <button
+                                                type="button"
+                                                className="v2-btn-tonal v2-btn-sm v2-mt-12"
+                                                onClick={handleClearFilters}
+                                            >
+                                                Limpiar filtros
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ) : (
@@ -280,9 +313,15 @@ const V2AdminCasos = () => {
                 </div>
             </div>
 
-            <V2TableFooter start={footerRange.start} end={footerRange.end} total={pagination.total} itemLabel="casos" />
-
-            <V2PaginationControls currentPage={pagination.current} totalPages={totalPages} totalItems={pagination.total} itemLabel="casos" onPageChange={goToPage} />
+            <V2TableFooter
+                start={footerRange.start}
+                end={footerRange.end}
+                total={pagination.total}
+                itemLabel="casos"
+                page={pagination.current}
+                totalPages={totalPages}
+                onPageChange={goToPage}
+            />
         </div>
     );
 };
