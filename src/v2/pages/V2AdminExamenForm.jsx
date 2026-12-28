@@ -7,7 +7,11 @@ import { canNavigateToPage, paginateLocalList, parsePaginationEnvelope } from '.
 import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
 import { V2PaginationControls } from '../components/V2AdminToolbar';
 import V2Spinner from '../components/V2Spinner';
+import V2AdminDialog from '../components/V2AdminDialog';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
+
+const OPTION_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 const QUESTION_PAGE_SIZE = 10;
 const CASE_PAGE_SIZE = 10;
@@ -83,6 +87,15 @@ const V2AdminExamenForm = () => {
   });
   const [addingCaseId, setAddingCaseId] = useState(null);
   const [caseNotice, setCaseNotice] = useState(null);
+
+  const [keyReviewOpen, setKeyReviewOpen] = useState(false);
+  const [keyReviewLoading, setKeyReviewLoading] = useState(false);
+  const [keyReviewError, setKeyReviewError] = useState(null);
+  const [keyReviewQuestions, setKeyReviewQuestions] = useState([]);
+  const [keyReviewSelections, setKeyReviewSelections] = useState({});
+  const [keyReviewSubmitting, setKeyReviewSubmitting] = useState(false);
+  const [keyReviewNotice, setKeyReviewNotice] = useState(null);
+  const keyReviewRequestRef = useRef(0);
 
   const { markDirty, clearDirty, confirmLeave } = useUnsavedChangesGuard(history);
   const isMountedRef = useRef(true);
@@ -459,6 +472,101 @@ const V2AdminExamenForm = () => {
     setLoading(false);
   };
 
+  const loadKeyReview = useCallback(async () => {
+    if (!isEdit) return;
+    keyReviewRequestRef.current += 1;
+    const requestId = keyReviewRequestRef.current;
+    setKeyReviewLoading(true);
+    setKeyReviewError(null);
+    try {
+      const response = await ExamService.reviewExamAnswerKeys(identificador);
+      if (keyReviewRequestRef.current !== requestId) return;
+      const list = Array.isArray(response?.data?.questions) ? response.data.questions : [];
+      setKeyReviewQuestions(list);
+      setKeyReviewSelections({});
+    } catch (err) {
+      if (keyReviewRequestRef.current !== requestId) return;
+      console.error('Error loading exam answer keys review:', { status: err?.response?.status ?? 'network_error' });
+      setKeyReviewQuestions([]);
+      setKeyReviewError(getErrorMessage(err, 'No se pudieron cargar las claves pendientes del examen.'));
+    } finally {
+      if (keyReviewRequestRef.current === requestId) setKeyReviewLoading(false);
+    }
+  }, [identificador, isEdit]);
+
+  const openKeyReview = () => {
+    setKeyReviewOpen(true);
+    setKeyReviewNotice(null);
+    loadKeyReview();
+  };
+
+  const closeKeyReview = () => {
+    if (keyReviewSubmitting) return;
+    keyReviewRequestRef.current += 1;
+    setKeyReviewOpen(false);
+    setKeyReviewError(null);
+  };
+
+  const handleSelectReviewAnswer = (questionId, answerId) => {
+    setKeyReviewSelections((prev) => ({ ...prev, [questionId]: answerId }));
+    setKeyReviewError(null);
+  };
+
+  const handleConfirmAnswerKeys = async (event) => {
+    event.preventDefault();
+    if (keyReviewSubmitting || keyReviewQuestions.length === 0) return;
+    const allSelected = keyReviewQuestions.every((q) => Boolean(keyReviewSelections[q.id]));
+    if (!allSelected) {
+      setKeyReviewError('Selecciona una respuesta correcta para cada pregunta pendiente.');
+      return;
+    }
+
+    setKeyReviewSubmitting(true);
+    setKeyReviewError(null);
+    try {
+      const confirmations = keyReviewQuestions.map((question) => ({
+        question_id: question.id,
+        answer_id: Number(keyReviewSelections[question.id]),
+      }));
+      await ExamService.confirmExamAnswerKeys(identificador, confirmations);
+
+      const confirmedIds = new Set(keyReviewQuestions.map((question) => question.id));
+      let refreshedByQuestionId = null;
+      try {
+        const refreshed = await ExamService.getExam(identificador);
+        const refreshedQuestions = Array.isArray(refreshed?.data?.exam_questions)
+          ? refreshed.data.exam_questions
+          : [];
+        refreshedByQuestionId = new Map(
+          refreshedQuestions.map((eq) => [eq.question_id, hasUnconfirmedKey(eq.question)])
+        );
+      } catch (refreshErr) {
+        console.error('Error refreshing exam after key confirmation:', { status: refreshErr?.response?.status ?? 'network_error' });
+      }
+
+      updateSelected((prev) => prev.map((item) => {
+        if (refreshedByQuestionId && refreshedByQuestionId.has(item.questionId)) {
+          return { ...item, needsReview: refreshedByQuestionId.get(item.questionId) };
+        }
+        if (confirmedIds.has(item.questionId)) {
+          return { ...item, needsReview: false };
+        }
+        return item;
+      }));
+
+      setFormError(null);
+      setKeyReviewOpen(false);
+      setKeyReviewQuestions([]);
+      setKeyReviewSelections({});
+      setKeyReviewNotice('Claves confirmadas correctamente. Ya puedes activar y guardar el examen.');
+    } catch (err) {
+      console.error('Error confirming exam answer keys:', { status: err?.response?.status ?? 'network_error' });
+      setKeyReviewError(getErrorMessage(err, 'No se pudieron confirmar las claves. Revisa las opciones e intenta de nuevo.'));
+    } finally {
+      setKeyReviewSubmitting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className='v2-page-container v2-page-wide'>
@@ -624,10 +732,30 @@ const V2AdminExamenForm = () => {
                 Un examen activo requiere al menos una pregunta con clave confirmada.
               </p>
               {activeWarning && (
-                <p className='v2-exam-editor-active-warning' role='status'>
+                <div className='v2-exam-editor-active-warning' role='status'>
                   <i className='material-icons' aria-hidden='true'>warning_amber</i>
-                  {activeWarning}
-                </p>
+                  <div className='v2-flex-1'>
+                    <span>{activeWarning}</span>
+                    {isEdit && pendingKeyCount > 0 && (
+                      <div className='v2-mt-8'>
+                        <button
+                          type='button'
+                          className='v2-btn-filled v2-btn-sm'
+                          onClick={openKeyReview}
+                        >
+                          Revisar y confirmar claves ({pendingKeyCount})
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              {keyReviewNotice && (
+                <V2AlertBanner
+                  variant='success'
+                  message={keyReviewNotice}
+                  className='v2-mt-8'
+                />
               )}
             </div>
           </div>
@@ -643,6 +771,26 @@ const V2AdminExamenForm = () => {
             </div>
             <span className='v2-exam-editor-count'>Preguntas seleccionadas ({selected.length})</span>
           </div>
+
+          {isEdit && pendingKeyCount > 0 && (
+            <div className='v2-exam-key-review-bar v2-mb-16' role='status'>
+              <div className='v2-flex v2-flex-align-center v2-gap-8'>
+                <i className='material-icons' aria-hidden='true'>warning_amber</i>
+                <span className='v2-body-medium'>
+                  {pendingKeyCount === 1
+                    ? 'Hay 1 pregunta pendiente de confirmar clave.'
+                    : `Hay ${pendingKeyCount} preguntas pendientes de confirmar clave.`}
+                </span>
+              </div>
+              <button
+                type='button'
+                className='v2-btn-filled v2-btn-sm'
+                onClick={openKeyReview}
+              >
+                Confirmar claves pendientes
+              </button>
+            </div>
+          )}
 
           {selected.length === 0 ? (
             <div className='v2-exam-editor-empty'>
@@ -961,6 +1109,133 @@ const V2AdminExamenForm = () => {
           </button>
         </div>
       </form>
+
+      {keyReviewOpen && (
+        <V2AdminDialog labelledBy='key-review-dialog-title' onClose={closeKeyReview} maxWidth='680px'>
+          <div className='v2-flex v2-flex-align-center v2-justify-between v2-gap-12 v2-mb-12'>
+            <h2 id='key-review-dialog-title' className='v2-title-large v2-m-0'>
+              Revisar y confirmar claves
+            </h2>
+            <button
+              type='button'
+              className='v2-btn-flat'
+              onClick={closeKeyReview}
+              disabled={keyReviewSubmitting}
+              aria-label='Cerrar revisión de claves'
+              title='Cerrar'
+            >
+              <i className='material-icons' aria-hidden='true'>close</i>
+            </button>
+          </div>
+
+          <p className='v2-body-medium v2-opacity-70 v2-mb-16'>
+            Revisa la sugerencia y justificación de la IA, y selecciona una opción correcta para cada pregunta pendiente.
+          </p>
+
+          {keyReviewError && (
+            <V2AlertBanner
+              variant='error'
+              message={keyReviewError}
+              onRetry={keyReviewQuestions.length === 0 ? loadKeyReview : undefined}
+              className='v2-mb-16'
+            />
+          )}
+
+          {keyReviewLoading ? (
+            <div className='v2-center-state v2-p-40' role='status' aria-label='Cargando claves pendientes'>
+              <V2Spinner label='Cargando claves pendientes' />
+              <p className='v2-body-medium v2-opacity-70 v2-m-0'>Cargando preguntas pendientes…</p>
+            </div>
+          ) : keyReviewQuestions.length === 0 ? (
+            <div>
+              <p className='v2-body-medium v2-opacity-70 v2-mb-16'>
+                No hay preguntas guardadas pendientes de confirmar clave en este examen. Si agregaste preguntas nuevas, guarda primero el examen.
+              </p>
+              <div className='v2-flex v2-justify-end'>
+                <button type='button' className='v2-btn-tonal v2-btn-sm' onClick={closeKeyReview}>
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleConfirmAnswerKeys} noValidate>
+              {keyReviewQuestions.map((question, qIndex) => {
+                const chosenAnswerId = keyReviewSelections[question.id] ?? '';
+                return (
+                  <div key={question.id} className='v2-key-review-item'>
+                    <h3 className='v2-title-medium v2-m-0 v2-mb-8'>
+                      {qIndex + 1}. {question.text}
+                    </h3>
+
+                    {question.key_suggestion_justification && (
+                      <div className='v2-key-review-justification'>
+                        <p className='v2-label-medium v2-m-0 v2-mb-4'>Justificación sugerida por IA</p>
+                        <p className='v2-body-small v2-m-0'>{question.key_suggestion_justification}</p>
+                      </div>
+                    )}
+
+                    <fieldset className='v2-question-options v2-m-0'>
+                      <legend className='v2-label-medium v2-opacity-70'>
+                        Selecciona la respuesta correcta
+                      </legend>
+                      {(question.answers || []).map((answer, aIndex) => {
+                        const letter = OPTION_LETTERS[aIndex] || String(aIndex + 1);
+                        const isSelected = String(chosenAnswerId) === String(answer.id);
+                        return (
+                          <label
+                            key={answer.id}
+                            className={`v2-question-option ${isSelected ? 'v2-question-option--selected' : ''}`}
+                          >
+                            <input
+                              type='radio'
+                              name={`review-question-${question.id}`}
+                              value={String(answer.id)}
+                              checked={isSelected}
+                              onChange={() => handleSelectReviewAnswer(question.id, answer.id)}
+                            />
+                            <span className='v2-body-medium v2-flex-1'>
+                              <strong>{letter})</strong> {answer.text}
+                            </span>
+                            {answer.suggested_correct && (
+                              <span className='v2-badge v2-badge-specialty'>Sugerida por IA</span>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </fieldset>
+                  </div>
+                );
+              })}
+
+              <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-12 v2-mt-16'>
+                <span className='v2-label-medium v2-opacity-70'>
+                  Seleccionadas {Object.keys(keyReviewSelections).length} de {keyReviewQuestions.length}
+                </span>
+                <div className='v2-flex v2-gap-12'>
+                  <button
+                    type='button'
+                    className='v2-btn-tonal v2-btn-sm'
+                    onClick={closeKeyReview}
+                    disabled={keyReviewSubmitting}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type='submit'
+                    className='v2-btn-filled v2-btn-sm'
+                    disabled={
+                      keyReviewSubmitting
+                      || keyReviewQuestions.some((q) => !keyReviewSelections[q.id])
+                    }
+                  >
+                    {keyReviewSubmitting ? 'Confirmando…' : 'Confirmar claves'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+        </V2AdminDialog>
+      )}
     </div>
   );
 };

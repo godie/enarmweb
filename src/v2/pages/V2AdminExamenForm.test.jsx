@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import V2AdminExamenForm from './V2AdminExamenForm';
 import ExamService from '../../services/ExamService';
 import { alertError, confirmDialog } from '../../services/AlertService';
@@ -613,5 +613,111 @@ describe('V2AdminExamenForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('heading', { name: 'Editar examen' })).toBeTruthy();
     expect(await screen.findByDisplayValue('Examen viejo')).toBeTruthy();
+  });
+
+  it('opens key review dialog for saved exam with needs_review questions, confirms keys atomically, refreshes state, and allows activation', async () => {
+    mockParams = { identificador: '5' };
+    const examWithPending = {
+      ...loadedExam,
+      active: false,
+      exam_questions: [
+        {
+          id: 11,
+          question_id: 301,
+          points: 2,
+          position: 1,
+          question: {
+            id: 301,
+            text: '¿Pregunta pendiente?',
+            category_id: 1,
+            category: { id: 1, name: 'Urgencias' },
+            needs_review: true,
+          },
+        },
+        {
+          id: 12,
+          question_id: 102,
+          points: 1,
+          position: 2,
+          question: {
+            id: 102,
+            text: '¿Otra pregunta?',
+            category_id: 2,
+            category: { id: 2, name: 'Pediatría' },
+            needs_review: false,
+          },
+        },
+      ],
+    };
+    const examAfterConfirm = {
+      ...examWithPending,
+      exam_questions: [
+        {
+          ...examWithPending.exam_questions[0],
+          question: { ...examWithPending.exam_questions[0].question, needs_review: false },
+        },
+        examWithPending.exam_questions[1],
+      ],
+    };
+
+    ExamService.getExam
+      .mockResolvedValueOnce({ data: examWithPending })
+      .mockResolvedValueOnce({ data: examAfterConfirm });
+    ExamService.reviewExamAnswerKeys.mockResolvedValue({
+      data: {
+        exam_id: 5,
+        active: false,
+        questions: [
+          {
+            id: 301,
+            text: '¿Pregunta pendiente?',
+            key_suggestion_justification: 'La guía clínica recomienda esta conducta inicial.',
+            answers: [
+              { id: 11, text: 'Opción A', suggested_correct: false },
+              { id: 12, text: 'Opción B', suggested_correct: true },
+            ],
+          },
+        ],
+      },
+    });
+    ExamService.confirmExamAnswerKeys.mockResolvedValue({ data: { confirmed: 1, active: false } });
+
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Editar examen' })).toBeTruthy();
+
+    // Toggle active on to see warning + trigger button
+    fireEvent.click(screen.getByLabelText('Activo'));
+    expect(screen.getByRole('button', { name: /Revisar y confirmar claves \(1\)/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Revisar y confirmar claves \(1\)/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(ExamService.reviewExamAnswerKeys).toHaveBeenCalledWith('5');
+    expect(await within(dialog).findByText('La guía clínica recomienda esta conducta inicial.')).toBeTruthy();
+    expect(within(dialog).getByText('Sugerida por IA')).toBeTruthy();
+
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Confirmar claves' });
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByLabelText(/Opción B/i));
+    expect(confirmBtn).not.toBeDisabled();
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(ExamService.confirmExamAnswerKeys).toHaveBeenCalledWith('5', [
+        { question_id: 301, answer_id: 12 },
+      ]);
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText('Sin clave confirmada')).toBeNull();
+    expect(screen.getByLabelText('Activo')).toBeChecked();
+
+    // Now the admin can save and activate the exam
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar examen' }));
+    await waitFor(() => {
+      expect(ExamService.saveExam).toHaveBeenCalledWith(expect.objectContaining({
+        id: 5,
+        active: true,
+      }));
+    });
   });
 });

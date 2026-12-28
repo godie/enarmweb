@@ -3,6 +3,8 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2AdminFlashcardModeration from './V2AdminFlashcardModeration';
 import FlashcardService from '../../services/FlashcardService';
+import ExamService from '../../services/ExamService';
+import { confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -14,22 +16,56 @@ vi.mock('react-router-dom', async () => {
 });
 
 vi.mock('../../services/FlashcardService');
+vi.mock('../../services/ExamService');
+vi.mock('../../services/AlertService', () => ({
+  confirmDialog: vi.fn(),
+  alertSuccess: vi.fn(),
+  alertError: vi.fn(),
+}));
 
 const renderPage = () => render(
   <MemoryRouter><V2AdminFlashcardModeration /></MemoryRouter>
 );
 
 describe('V2AdminFlashcardModeration', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    confirmDialog.mockResolvedValue(true);
+    ExamService.loadCategories.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Cardiología' },
+        { id: 2, name: 'Pediatría' },
+      ],
+    });
+  });
 
-  it('lists pending cards and approving removes the row', async () => {
+  it('lists pending cards with specialty, author, tags, date, edit link, and approving removes the row', async () => {
     FlashcardService.getPendingFlashcards.mockResolvedValue({
-      data: [{ id: 1, front: '¿Q1?', back: 'A1', status: 'waiting_approval' }],
+      data: [{
+        id: 1,
+        front: '¿Q1?',
+        back: 'A1',
+        status: 'waiting_approval',
+        category_id: 1,
+        category_name: 'Cardiología',
+        author: { id: 5, name: 'Dra. Sofía', username: 'sofia' },
+        tags: 'ecg,urgencias',
+        created_at: '2026-12-18T12:00:00Z',
+      }],
     });
     FlashcardService.approveFlashcard.mockResolvedValue({ data: { id: 1, status: 'published' } });
 
     renderPage();
     await waitFor(() => expect(screen.getByText('¿Q1?')).toBeTruthy());
+
+    expect(screen.getAllByText('Cardiología').length).toBeGreaterThan(0);
+    expect(screen.getByText('Dra. Sofía')).toBeTruthy();
+    expect(screen.getByText('ecg')).toBeTruthy();
+    expect(screen.getByText('urgencias')).toBeTruthy();
+    expect(screen.getByText(/2026/)).toBeTruthy();
+
+    const editLink = screen.getByLabelText('Editar flashcard ¿Q1?');
+    expect(editLink.getAttribute('href')).toBe('/admin/flashcards/1/edit');
 
     fireEvent.click(screen.getByLabelText('Aprobar flashcard ¿Q1?'));
     await waitFor(() => {
@@ -38,7 +74,30 @@ describe('V2AdminFlashcardModeration', () => {
     });
   });
 
-  it('rejects a pending card and removes the row', async () => {
+  it('opens confirmDialog before rejecting and does not call rejectFlashcard when cancelled', async () => {
+    confirmDialog.mockResolvedValueOnce(false);
+    FlashcardService.getPendingFlashcards.mockResolvedValue({
+      data: [{
+        id: 2,
+        front: '¿Q2?',
+        back: 'A2',
+        status: 'waiting_approval',
+        category_id: 2,
+        category_name: 'Pediatría',
+      }],
+    });
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText('¿Q2?')).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText('Rechazar flashcard ¿Q2?'));
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    expect(FlashcardService.rejectFlashcard).not.toHaveBeenCalled();
+    expect(screen.getByText('¿Q2?')).toBeTruthy();
+  });
+
+  it('rejects a pending card and removes the row when confirmDialog is accepted', async () => {
+    confirmDialog.mockResolvedValueOnce(true);
     FlashcardService.getPendingFlashcards.mockResolvedValue({
       data: [{ id: 2, front: '¿Q2?', back: 'A2', status: 'waiting_approval' }],
     });
@@ -49,9 +108,50 @@ describe('V2AdminFlashcardModeration', () => {
 
     fireEvent.click(screen.getByLabelText('Rechazar flashcard ¿Q2?'));
     await waitFor(() => {
+      expect(confirmDialog).toHaveBeenCalled();
       expect(FlashcardService.rejectFlashcard).toHaveBeenCalledWith(2);
       expect(screen.queryByText('¿Q2?')).toBeNull();
     });
+  });
+
+  it('filters pending flashcards by specialty and text search', async () => {
+    FlashcardService.getPendingFlashcards.mockResolvedValue({
+      data: [
+        {
+          id: 10,
+          front: 'Manejo de fibrilación auricular',
+          back: 'Control de frecuencia',
+          status: 'waiting_approval',
+          category_id: 1,
+          category_name: 'Cardiología',
+          author: { id: 1, name: 'Dr. Uno' },
+          tags: 'arritmias',
+        },
+        {
+          id: 11,
+          front: 'Bronquiolitis en lactantes',
+          back: 'Soporte respiratorio',
+          status: 'waiting_approval',
+          category_id: 2,
+          category_name: 'Pediatría',
+          author: { id: 2, name: 'Dra. Dos' },
+          tags: 'vias-aereas',
+        },
+      ],
+    });
+
+    renderPage();
+    await screen.findByText('Manejo de fibrilación auricular');
+    expect(screen.getByText('Bronquiolitis en lactantes')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '2' } });
+    expect(screen.queryByText('Manejo de fibrilación auricular')).toBeNull();
+    expect(screen.getByText('Bronquiolitis en lactantes')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Especialidad'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Buscar flashcard'), { target: { value: 'arritmias' } });
+    await waitFor(() => expect(screen.queryByText('Bronquiolitis en lactantes')).toBeNull());
+    expect(screen.getByText('Manejo de fibrilación auricular')).toBeTruthy();
   });
 
   it('shows error with Reintentar when pending load fails', async () => {
@@ -72,6 +172,43 @@ describe('V2AdminFlashcardModeration', () => {
     expect(screen.getByLabelText('Rechazar flashcard ¿Q3?').className).toContain('v2-btn-flat');
     fireEvent.click(screen.getByRole('button', { name: 'Volver a flashcards' }));
     expect(mockPush).toHaveBeenCalledWith('/admin/flashcards');
+  });
+
+  it('paginates pending flashcards beyond pageSize and clamps page when last page empties', async () => {
+    const cards = Array.from({ length: 11 }, (_, idx) => ({
+      id: idx + 1,
+      front: `Flashcard pendiente #${idx + 1}`,
+      back: `Reverso #${idx + 1}`,
+      status: 'waiting_approval',
+      category_id: 1,
+      category_name: 'Cardiología',
+    }));
+    FlashcardService.getPendingFlashcards.mockResolvedValue({ data: cards });
+    FlashcardService.approveFlashcard.mockResolvedValue({ data: { id: 11, status: 'published' } });
+
+    renderPage();
+    await screen.findByText('Flashcard pendiente #1');
+    expect(screen.getByText('Flashcard pendiente #10')).toBeTruthy();
+    expect(screen.queryByText('Flashcard pendiente #11')).toBeNull();
+    expect(screen.getByText('Mostrando 1–10 de 11 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 1 de 2 · 11 flashcards')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Página anterior' }).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    expect(screen.getByText('Flashcard pendiente #11')).toBeTruthy();
+    expect(screen.queryByText('Flashcard pendiente #1')).toBeNull();
+    expect(screen.getByText('Mostrando 11–11 de 11 flashcards')).toBeTruthy();
+    expect(screen.getByText('Página 2 de 2 · 11 flashcards')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Página siguiente' }).disabled).toBe(true);
+
+    // Approving the only card on page 2 clamps back to page 1.
+    fireEvent.click(screen.getByLabelText('Aprobar flashcard Flashcard pendiente #11'));
+    await waitFor(() => {
+      expect(FlashcardService.approveFlashcard).toHaveBeenCalledWith(11);
+      expect(screen.getByText('Flashcard pendiente #1')).toBeTruthy();
+    });
+    expect(screen.getByText('Mostrando 1–10 de 10 flashcards')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Página siguiente' })).toBeNull();
   });
 
   it('shows empty state when nothing is pending', async () => {

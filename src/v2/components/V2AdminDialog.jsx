@@ -24,13 +24,13 @@ const cardStyle = {
   outline: 'none',
 };
 
-const V2AdminDialog = ({ labelledBy, onClose, children }) => (
+const V2AdminDialog = ({ labelledBy, onClose, maxWidth = '560px', children }) => (
   <V2OverlayShell
     isOpen
     onClose={onClose}
     mode="portal"
     ariaLabelledBy={labelledBy}
-    style={cardStyle}
+    style={{ ...cardStyle, maxWidth }}
     backdropAsContainer
     backdropStyle={overlayStyle}
     lockScroll
