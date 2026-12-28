@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2FlashcardStudy from '../pages/V2FlashcardStudy';
 import FlashcardService from '../../services/FlashcardService';
+import ExamService from '../../services/ExamService';
 
 // Mock services
 vi.mock('../../services/FlashcardService', () => ({
@@ -10,6 +11,12 @@ vi.mock('../../services/FlashcardService', () => ({
     getDueFlashcards: vi.fn(),
     reviewFlashcard: vi.fn()
   }
+}));
+
+vi.mock('../../services/ExamService', () => ({
+  default: {
+    loadCategories: vi.fn(),
+  },
 }));
 
 // Respuesta real de GET /flashcards/due: user_flashcards con flashcard anidada
@@ -537,5 +544,51 @@ describe('V2FlashcardStudy', () => {
     expect(screen.getByRole('link', { name: /Ver Todas/i })).toHaveAttribute('href', '/flashcards');
     expect(screen.getByRole('link', { name: /Crear flashcard/i })).toHaveAttribute('href', '/flashcards/crear');
     expect(screen.getByRole('link', { name: /Generar con IA/i })).toHaveAttribute('href', '/flashcards/generar');
+  });
+
+  it('reads ?especialidad= query param, passes it to getDueFlashcards, and shows active specialty filter in header', async () => {
+    ExamService.loadCategories.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Cardiología' },
+        { id: 2, name: 'Pediatría' },
+      ],
+    });
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [
+        {
+          id: 30,
+          flashcard_id: 3,
+          flashcard: {
+            id: 3,
+            front: 'Tratamiento de primera línea en IC-FEr',
+            back: 'IECA/ARNI + BB + ARM + iSGLT2',
+            category_id: 1,
+          },
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/repaso?especialidad=1']}>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Tratamiento de primera línea en IC-FEr')).toBeInTheDocument();
+    expect(FlashcardService.getDueFlashcards).toHaveBeenCalledWith('1');
+    expect(await screen.findByText('Filtro: Cardiología')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Repasar todas/i })).toHaveAttribute('href', '/flashcards/repaso');
+  });
+
+  it('calls getDueFlashcards without categoryId when ?especialidad= is absent', async () => {
+    render(
+      <MemoryRouter initialEntries={['/flashcards/repaso']}>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Repaso Flashcards');
+    expect(FlashcardService.getDueFlashcards).toHaveBeenCalledWith(undefined);
+    expect(screen.queryByText(/Filtro:/)).not.toBeInTheDocument();
   });
 });

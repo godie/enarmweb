@@ -4,41 +4,18 @@ import FlashcardService from '../../services/FlashcardService';
 import Auth from '../../modules/Auth';
 import useMySpecialties from '../hooks/useMySpecialties';
 import { getErrorStatus, loadPendingReviews } from '../../utils/flashcardReviewQueue';
+import {
+  readStoredHubSpecialtyIds,
+  saveStoredHubSpecialtyIds,
+} from '../utils/flashcardHubSpecialties';
 import '../styles/v2-theme.css';
 
-const HUB_SPECIALTIES_STORAGE_PREFIX = 'enarm_flashcard_hub_specialties_v1';
 const GENERAL_CATEGORY_ID = '__general__';
 
 const getCardCategoryId = (card) => {
   if (card?.category_id != null) return String(card.category_id);
   if (card?.category?.id != null) return String(card.category.id);
   return null;
-};
-
-const getHubSpecialtiesStorageKey = (userId) => (
-  `${HUB_SPECIALTIES_STORAGE_PREFIX}:${userId ?? 'anonymous'}`
-);
-
-const readStoredSpecialtyIds = (key) => {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) return null;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return null;
-    return [...new Set(parsed.map((id) => String(id)).filter(Boolean))];
-  } catch {
-    return null;
-  }
-};
-
-const saveStoredSpecialtyIds = (key, ids) => {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(key, JSON.stringify(ids));
-  } catch {
-    // Ignore storage quota or private-mode errors
-  }
 };
 
 const HubLoadingSkeleton = () => (
@@ -68,10 +45,7 @@ const V2FlashcardsHub = () => {
       return null;
     }
   }, []);
-  const storageKey = useMemo(
-    () => getHubSpecialtiesStorageKey(currentUser?.id),
-    [currentUser?.id]
-  );
+  const currentUserId = currentUser?.id;
 
   const querySpecialtyId = useMemo(
     () => new URLSearchParams(location.search).get('especialidad') || '',
@@ -80,11 +54,13 @@ const V2FlashcardsHub = () => {
 
   const [flashcards, setFlashcards] = useState([]);
   const [uncategorizedCount, setUncategorizedCount] = useState(0);
-  const [dueCount, setDueCount] = useState(0);
-  const [dueLoaded, setDueLoaded] = useState(false);
+  const [totalDueCount, setTotalDueCount] = useState(0);
+  const [totalDueLoaded, setTotalDueLoaded] = useState(false);
+  const [scopedDueCount, setScopedDueCount] = useState(0);
+  const [scopedDueLoaded, setScopedDueLoaded] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [selectedSpecialtyIds, setSelectedSpecialtyIds] = useState(
-    () => readStoredSpecialtyIds(storageKey)
+    () => readStoredHubSpecialtyIds(currentUserId)
   );
   const [specialtySearch, setSpecialtySearch] = useState('');
   const [expandedCards, setExpandedCards] = useState({});
@@ -93,6 +69,7 @@ const V2FlashcardsHub = () => {
   const [pendingSyncCount] = useState(() => loadPendingReviews().length);
 
   const requestIdRef = useRef(0);
+  const scopedDueRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
   const appliedQuerySpecialtyRef = useRef('');
 
@@ -128,6 +105,19 @@ const V2FlashcardsHub = () => {
     () => new Set(selectedSpecialties.map((spec) => String(spec.id))),
     [selectedSpecialties]
   );
+
+  const profilePreferredIds = useMemo(
+    () => (Array.isArray(preferredIds) ? preferredIds.map((id) => String(id)).filter(Boolean) : []),
+    [preferredIds]
+  );
+
+  const hasDivergedFromProfile = useMemo(() => {
+    if (specialtiesLoading || selectedSpecialtyIds === null) return false;
+    const currentIds = selectedSpecialties.map((spec) => String(spec.id));
+    if (currentIds.length !== profilePreferredIds.length) return true;
+    const profileSet = new Set(profilePreferredIds);
+    return currentIds.some((id) => !profileSet.has(id));
+  }, [profilePreferredIds, selectedSpecialties, selectedSpecialtyIds, specialtiesLoading]);
 
   const effectiveCategoryId = selectedCategoryId && selectedCategoryId !== GENERAL_CATEGORY_ID
     ? selectedCategoryId
@@ -177,37 +167,52 @@ const V2FlashcardsHub = () => {
     }
   }, [isUncategorizedCard]);
 
-  const fetchDueCount = useCallback(async () => {
+  const fetchTotalDueCount = useCallback(async () => {
     try {
       const res = await FlashcardService.getDueFlashcards();
       if (!isMountedRef.current) return;
       const list = Array.isArray(res?.data) ? res.data : [];
-      setDueCount(list.length);
-      setDueLoaded(true);
+      setTotalDueCount(list.length);
+      setTotalDueLoaded(true);
     } catch (err) {
       if (!isMountedRef.current) return;
       console.error('Error loading due flashcards summary:', { status: getErrorStatus(err) });
-      setDueCount(0);
-      setDueLoaded(true);
+      setTotalDueCount(0);
+      setTotalDueLoaded(true);
+    }
+  }, []);
+
+  const fetchScopedDueCount = useCallback(async (categoryId) => {
+    const currentRequestId = ++scopedDueRequestIdRef.current;
+    setScopedDueLoaded(false);
+
+    try {
+      const res = await FlashcardService.getDueFlashcards(categoryId);
+      if (!isMountedRef.current || currentRequestId !== scopedDueRequestIdRef.current) return;
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setScopedDueCount(list.length);
+      setScopedDueLoaded(true);
+    } catch (err) {
+      if (!isMountedRef.current || currentRequestId !== scopedDueRequestIdRef.current) return;
+      console.error('Error loading scoped due flashcards summary:', { status: getErrorStatus(err) });
+      setScopedDueCount(0);
+      setScopedDueLoaded(true);
     }
   }, []);
 
   useEffect(() => {
-    fetchDueCount();
-  }, [fetchDueCount]);
+    fetchTotalDueCount();
+  }, [fetchTotalDueCount]);
 
   useEffect(() => {
     if (selectedSpecialtyIds !== null || specialtiesLoading) return;
-    const defaults = Array.isArray(preferredIds)
-      ? preferredIds.map((id) => String(id)).filter(Boolean)
-      : [];
-    setSelectedSpecialtyIds(defaults);
-  }, [selectedSpecialtyIds, specialtiesLoading, preferredIds]);
+    setSelectedSpecialtyIds(profilePreferredIds);
+  }, [selectedSpecialtyIds, specialtiesLoading, profilePreferredIds]);
 
   useEffect(() => {
     if (selectedSpecialtyIds === null) return;
-    saveStoredSpecialtyIds(storageKey, selectedSpecialtyIds);
-  }, [selectedSpecialtyIds, storageKey]);
+    saveStoredHubSpecialtyIds(currentUserId, selectedSpecialtyIds);
+  }, [selectedSpecialtyIds, currentUserId]);
 
   useEffect(() => {
     if (!querySpecialtyId || specialtiesLoading || selectedSpecialtyIds === null) return;
@@ -296,6 +301,29 @@ const V2FlashcardsHub = () => {
     setSpecialtySearch('');
   };
 
+  const handleRemoveSpecialty = (specialtyId) => {
+    const idToRemove = String(specialtyId);
+    setSelectedSpecialtyIds((prev) => (
+      Array.isArray(prev) ? prev.filter((id) => String(id) !== idToRemove) : []
+    ));
+    if (selectedCategoryId === idToRemove) {
+      setSelectedCategoryId('');
+      setExpandedCards({});
+    }
+  };
+
+  const handleResetSpecialtiesFromProfile = () => {
+    setSelectedSpecialtyIds(profilePreferredIds);
+    if (
+      selectedCategoryId
+      && selectedCategoryId !== GENERAL_CATEGORY_ID
+      && !profilePreferredIds.includes(selectedCategoryId)
+    ) {
+      setSelectedCategoryId('');
+      setExpandedCards({});
+    }
+  };
+
   const toggleCardAnswer = (cardId) => {
     setExpandedCards((prev) => ({
       ...prev,
@@ -309,6 +337,24 @@ const V2FlashcardsHub = () => {
   const isFilteredToSingleSpecialty = hasSelectedSpecialties
     && Boolean(selectedCategoryId)
     && selectedCategoryId !== GENERAL_CATEGORY_ID;
+  const activeSpecialtyName = isFilteredToSingleSpecialty
+    ? (categoryNameById.get(String(effectiveCategoryId)) || '')
+    : '';
+
+  useEffect(() => {
+    if (!isFilteredToSingleSpecialty || !effectiveCategoryId) {
+      scopedDueRequestIdRef.current += 1;
+      setScopedDueLoaded(false);
+      return;
+    }
+    fetchScopedDueCount(effectiveCategoryId);
+  }, [effectiveCategoryId, fetchScopedDueCount, isFilteredToSingleSpecialty]);
+
+  const activeDueLoaded = isFilteredToSingleSpecialty ? scopedDueLoaded : totalDueLoaded;
+  const activeDueCount = isFilteredToSingleSpecialty ? scopedDueCount : totalDueCount;
+  const reviewHref = isFilteredToSingleSpecialty
+    ? `/flashcards/repaso?especialidad=${encodeURIComponent(effectiveCategoryId)}`
+    : '/flashcards/repaso';
 
   return (
     <div className='v2-page-container v2-flashcards-hub-container'>
@@ -336,16 +382,24 @@ const V2FlashcardsHub = () => {
           </div>
           <div>
             <h2 className='v2-title-large v2-m-0'>
-              {dueLoaded
-                ? dueCount > 0
-                  ? `${dueCount} ${dueCount === 1 ? 'flashcard pendiente' : 'flashcards pendientes'} para hoy`
-                  : '¡Todo al día con tus repasos!'
+              {activeDueLoaded
+                ? activeDueCount > 0
+                  ? isFilteredToSingleSpecialty && activeSpecialtyName
+                    ? `${activeDueCount} ${activeDueCount === 1 ? 'flashcard pendiente' : 'flashcards pendientes'} en ${activeSpecialtyName}`
+                    : `${activeDueCount} ${activeDueCount === 1 ? 'flashcard pendiente' : 'flashcards pendientes'} para hoy`
+                  : isFilteredToSingleSpecialty && activeSpecialtyName
+                    ? `¡Todo al día en ${activeSpecialtyName}!`
+                    : '¡Todo al día con tus repasos!'
                 : 'Consultando repasos pendientes...'}
             </h2>
             <p className='v2-body-medium v2-opacity-70 v2-mt-4 v2-mb-0'>
-              {dueCount > 0
-                ? 'Continúa tu sesión de repetición espaciada para consolidar lo aprendido.'
-                : 'No tienes tarjetas vencidas hoy. Explora el mazo o crea nuevas tarjetas.'}
+              {isFilteredToSingleSpecialty && activeSpecialtyName
+                ? activeDueCount > 0
+                  ? 'Continúa tu sesión de repetición espaciada en esta especialidad.'
+                  : `No tienes tarjetas vencidas en ${activeSpecialtyName}. Explora el mazo o repasa otras especialidades.`
+                : activeDueCount > 0
+                  ? 'Continúa tu sesión de repetición espaciada para consolidar lo aprendido.'
+                  : 'No tienes tarjetas vencidas hoy. Explora el mazo o crea nuevas tarjetas.'}
             </p>
             {pendingSyncCount > 0 && (
               <p className='v2-label-medium v2-text-error v2-mt-8 v2-mb-0'>
@@ -354,10 +408,19 @@ const V2FlashcardsHub = () => {
             )}
           </div>
         </div>
-        <Link to='/flashcards/repaso' className='v2-btn-filled v2-text-decoration-none'>
-          <i className='material-icons' aria-hidden='true'>play_arrow</i>
-          Repasar pendientes
-        </Link>
+        <div className='v2-flashcards-hub-summary-actions'>
+          <Link to={reviewHref} className='v2-btn-filled v2-text-decoration-none'>
+            <i className='material-icons' aria-hidden='true'>play_arrow</i>
+            {isFilteredToSingleSpecialty && activeSpecialtyName
+              ? `Repasar ${activeSpecialtyName}`
+              : 'Repasar pendientes'}
+          </Link>
+          {isFilteredToSingleSpecialty && (
+            <Link to='/flashcards/repaso' className='v2-flashcards-hub-summary-secondary'>
+              {totalDueLoaded ? `Repasar todas (${totalDueCount})` : 'Repasar todas'}
+            </Link>
+          )}
+        </div>
       </section>
 
       {/* Selected specialties + search to add */}
@@ -366,16 +429,28 @@ const V2FlashcardsHub = () => {
           <label htmlFor='flashcard-specialty-search' className='v2-label-large'>
             Especialidades
           </label>
-          <div className='v2-flashcards-hub-search'>
-            <i className='material-icons' aria-hidden='true'>search</i>
-            <input
-              id='flashcard-specialty-search'
-              type='search'
-              placeholder='Buscar y agregar especialidad'
-              value={specialtySearch}
-              onChange={(event) => setSpecialtySearch(event.target.value)}
-              disabled={specialtiesLoading}
-            />
+          <div className='v2-flashcards-hub-specialties-actions'>
+            <div className='v2-flashcards-hub-search'>
+              <i className='material-icons' aria-hidden='true'>search</i>
+              <input
+                id='flashcard-specialty-search'
+                type='search'
+                placeholder='Buscar y agregar especialidad'
+                value={specialtySearch}
+                onChange={(event) => setSpecialtySearch(event.target.value)}
+                disabled={specialtiesLoading}
+              />
+            </div>
+            {hasDivergedFromProfile && (
+              <button
+                type='button'
+                className='v2-flashcards-hub-reset-btn'
+                onClick={handleResetSpecialtiesFromProfile}
+              >
+                <i className='material-icons' aria-hidden='true'>sync</i>
+                <span>Restablecer desde perfil</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -396,15 +471,28 @@ const V2FlashcardsHub = () => {
               const isSelected = selectedCategoryId === specId
                 || (!showAllChip && selectedCategoryId === '');
               return (
-                <button
+                <div
                   key={spec.id}
-                  type='button'
-                  className={`v2-flashcards-filter-chip ${isSelected ? 'is-selected' : ''}`}
-                  onClick={() => handleSelectCategory(specId)}
-                  aria-pressed={isSelected}
+                  className={`v2-flashcards-filter-chip-group ${isSelected ? 'is-selected' : ''}`}
                 >
-                  {spec.name}
-                </button>
+                  <button
+                    type='button'
+                    className='v2-flashcards-filter-chip-label'
+                    onClick={() => handleSelectCategory(specId)}
+                    aria-pressed={isSelected}
+                  >
+                    {spec.name}
+                  </button>
+                  <button
+                    type='button'
+                    className='v2-flashcards-filter-chip-remove'
+                    onClick={() => handleRemoveSpecialty(specId)}
+                    aria-label={`Quitar ${spec.name}`}
+                    title={`Quitar ${spec.name}`}
+                  >
+                    <i className='material-icons' aria-hidden='true'>close</i>
+                  </button>
+                </div>
               );
             })}
             {uncategorizedCount > 0 && (

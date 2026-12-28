@@ -137,6 +137,7 @@ describe('V2Profile', () => {
   });
 
   it('toggles a specialty and saves preferences with updateUser (PATCH)', async () => {
+    window.localStorage.setItem('enarm_flashcard_hub_specialties_v1:123', JSON.stringify(['1', '3']));
     renderPage();
     const button = await screen.findByRole('button', { name: 'Pediatria' });
     expect(button.className).not.toContain('v2-selected');
@@ -153,6 +154,7 @@ describe('V2Profile', () => {
       ...mockUser,
       preferences: { specialties: [2], priority_category_id: 2 },
     });
+    expect(window.localStorage.getItem('enarm_flashcard_hub_specialties_v1:123')).toBeNull();
   });
 
   it('shows real priority specialty from saved preferences when present', async () => {

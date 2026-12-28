@@ -276,4 +276,95 @@ describe('V2FlashcardsHub', () => {
     expect(errorSpy).toHaveBeenCalledWith('Error loading flashcards hub:', { status: 500 });
     errorSpy.mockRestore();
   });
+
+  it('removes a specialty chip inline, persists removal, and resets active filter to Todas when removing the active chip', async () => {
+    renderPage();
+
+    await screen.findByText('¿Cuáles son los criterios mayores de Framingham?');
+
+    // Select Cardiología first
+    fireEvent.click(screen.getByRole('button', { name: 'Cardiología' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Cardiología' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // Remove active Cardiología chip
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar Cardiología' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Cardiología' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Pediatría' })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(`${STORAGE_PREFIX}:7`))).toEqual(['2']);
+    expect(screen.getByRole('button', { name: /Restablecer desde perfil/i })).toBeInTheDocument();
+  });
+
+  it('shows Restablecer desde perfil when hub chips diverge and restores profile specialties in one click', async () => {
+    window.localStorage.setItem(`${STORAGE_PREFIX}:7`, JSON.stringify(['3']));
+
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Neurología' })).toBeInTheDocument();
+    const resetButton = screen.getByRole('button', { name: /Restablecer desde perfil/i });
+    fireEvent.click(resetButton);
+
+    expect(await screen.findByRole('button', { name: 'Cardiología' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pediatría' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Neurología' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Restablecer desde perfil/i })).not.toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(`${STORAGE_PREFIX}:7`))).toEqual(['1', '2']);
+  });
+
+  it('treats ?especialidad= deep link as a removable chip without locking it permanently', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      id: 7,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    });
+    FlashcardService.getFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '3') return Promise.resolve({ data: [mockAllFlashcards[2]] });
+      return Promise.resolve({ data: mockAllFlashcards });
+    });
+
+    renderPage('/flashcards?especialidad=3');
+
+    expect(await screen.findByRole('button', { name: 'Neurología' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar Neurología' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Neurología' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Cardiología' })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(`${STORAGE_PREFIX}:7`))).toEqual(['1']);
+  });
+
+  it('scopes due count and review CTA when a specialty chip is selected and shows a secondary link to all due cards', async () => {
+    FlashcardService.getDueFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '1') {
+        return Promise.resolve({ data: [{ id: 1, flashcard_id: 101 }, { id: 2, flashcard_id: 104 }] });
+      }
+      return Promise.resolve({
+        data: [
+          { id: 1, flashcard_id: 101 },
+          { id: 2, flashcard_id: 104 },
+          { id: 3, flashcard_id: 102 },
+          { id: 4, flashcard_id: 103 },
+        ],
+      });
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('4 flashcards pendientes para hoy')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cardiología' }));
+
+    expect(await screen.findByText('2 flashcards pendientes en Cardiología')).toBeInTheDocument();
+    expect(FlashcardService.getDueFlashcards).toHaveBeenCalledWith('1');
+
+    const primaryLink = screen.getByRole('link', { name: /Repasar Cardiología/i });
+    expect(primaryLink).toHaveAttribute('href', '/flashcards/repaso?especialidad=1');
+
+    const secondaryLink = screen.getByRole('link', { name: /Repasar todas \(4\)/i });
+    expect(secondaryLink).toHaveAttribute('href', '/flashcards/repaso');
+  });
 });

@@ -684,7 +684,7 @@ const V2FlashcardCreator = () => {
                           {batchResults.length} {batchResults.length === 1 ? 'flashcard generada' : 'flashcards generadas'}
                         </h2>
                         <p className='v2-label-medium v2-opacity-70 v2-mt-4 v2-mb-0'>
-                          Guardadas y en espera de aprobación por un administrador.
+                          Guardadas y listas para tu repaso personal inmediato. Quedan en espera de aprobación por un administrador para mostrarse a otros estudiantes.
                         </p>
                       </div>
                       {selectedSpecialty && (
