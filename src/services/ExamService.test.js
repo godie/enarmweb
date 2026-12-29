@@ -1,6 +1,6 @@
 import { vi, describe, beforeEach, afterEach, it, expect } from "vitest";
 import axios from "axios";
-import ExamService from "./ExamService";
+import ExamService, { CATEGORIES_CACHE_TTL_MS } from "./ExamService";
 import BaseService from "./BaseService";
 import Auth from "../modules/Auth";
 import { MOCK_TOKEN } from "../test/testConstants";
@@ -21,6 +21,7 @@ describe("ExamService", () => {
 
   beforeEach(() => {
     // Setup mocks before each test
+    ExamService.clearCategoriesCache();
     vi.mocked(Auth.getToken).mockReturnValue(MOCK_TOKEN);
     vi.spyOn(BaseService, "getURL").mockImplementation(path => `${baseApiUrl}/${path}`);
     vi.spyOn(BaseService, "getHeaders").mockImplementation(() => ({
@@ -33,6 +34,8 @@ describe("ExamService", () => {
 
   afterEach(() => {
     // Clear and restore all mocks after each test
+    vi.useRealTimers();
+    ExamService.clearCategoriesCache();
     vi.restoreAllMocks();
     vi.clearAllMocks();
   });
@@ -142,6 +145,82 @@ describe("ExamService", () => {
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, expectedHeaders);
       getHeadersSpy.mockRestore();
     });
+
+    it("deduplicates concurrent calls into a single GET /categories request", async () => {
+      let resolveRequest;
+      vi.mocked(axios.get).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRequest = resolve;
+        })
+      );
+
+      const p1 = ExamService.loadCategories();
+      const p2 = ExamService.loadCategories();
+
+      expect(axios.get).toHaveBeenCalledTimes(1);
+
+      const payload = { data: [{ id: 1, name: "Cardiología" }] };
+      resolveRequest(payload);
+
+      const [res1, res2] = await Promise.all([p1, p2]);
+      expect(res1).toBe(payload);
+      expect(res2).toBe(payload);
+    });
+
+    it("reuses cached categories within TTL and refetches after TTL expires", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+
+      const firstPayload = { data: [{ id: 1, name: "Cardiología" }] };
+      vi.mocked(axios.get).mockResolvedValueOnce(firstPayload);
+
+      const first = await ExamService.loadCategories();
+      expect(first).toBe(firstPayload);
+
+      vi.advanceTimersByTime(CATEGORIES_CACHE_TTL_MS - 1000);
+      const cached = await ExamService.loadCategories();
+      expect(cached).toBe(firstPayload);
+      expect(axios.get).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(1000);
+      const refreshedPayload = { data: [{ id: 1, name: "Cardiología" }, { id: 2, name: "Pediatría" }] };
+      vi.mocked(axios.get).mockResolvedValueOnce(refreshedPayload);
+
+      const refreshed = await ExamService.loadCategories();
+      expect(refreshed).toBe(refreshedPayload);
+      expect(axios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it("bypasses cache when forceRefresh is true", async () => {
+      const firstPayload = { data: [{ id: 1, name: "Cardiología" }] };
+      const refreshedPayload = { data: [{ id: 2, name: "Pediatría" }] };
+      vi.mocked(axios.get)
+        .mockResolvedValueOnce(firstPayload)
+        .mockResolvedValueOnce(refreshedPayload);
+
+      await ExamService.loadCategories();
+      const forced = await ExamService.loadCategories({ forceRefresh: true });
+
+      expect(forced).toBe(refreshedPayload);
+      expect(axios.get).toHaveBeenCalledTimes(2);
+
+      const subsequent = await ExamService.loadCategories();
+      expect(subsequent).toBe(refreshedPayload);
+      expect(axios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not cache rejected requests and allows subsequent retry", async () => {
+      vi.mocked(axios.get).mockRejectedValueOnce(new Error("categories failed"));
+
+      await expect(ExamService.loadCategories()).rejects.toThrow("categories failed");
+
+      const recovered = { data: [{ id: 3, name: "Neurología" }] };
+      vi.mocked(axios.get).mockResolvedValueOnce(recovered);
+
+      const res = await ExamService.loadCategories();
+      expect(res).toBe(recovered);
+      expect(axios.get).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("saveCaso", () => {
@@ -224,6 +303,33 @@ describe("ExamService", () => {
       expect(getHeadersSpy).toHaveBeenCalled();
       expect(axios.put).toHaveBeenCalledWith(expectedUrl, { category: categoryExisting }, expectedHeaders);
       expect(axios.post).not.toHaveBeenCalled();
+    });
+
+    it("invalidates the categories cache after saving a category", async () => {
+      vi.mocked(axios.get)
+        .mockResolvedValueOnce({ data: [{ id: 1, name: "Old" }] })
+        .mockResolvedValueOnce({ data: [{ id: 1, name: "Updated" }] });
+
+      await ExamService.loadCategories();
+      expect(axios.get).toHaveBeenCalledTimes(1);
+
+      await ExamService.saveCategory(categoryNew);
+      const refreshed = await ExamService.loadCategories();
+
+      expect(refreshed.data).toEqual([{ id: 1, name: "Updated" }]);
+      expect(axios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the categories cache intact when saveCategory fails", async () => {
+      vi.mocked(axios.get).mockResolvedValueOnce({ data: [{ id: 1, name: "Existing" }] });
+      vi.mocked(axios.post).mockRejectedValueOnce(new Error("save failed"));
+
+      await ExamService.loadCategories();
+      await expect(ExamService.saveCategory(categoryNew)).rejects.toThrow("save failed");
+
+      const cached = await ExamService.loadCategories();
+      expect(cached.data).toEqual([{ id: 1, name: "Existing" }]);
+      expect(axios.get).toHaveBeenCalledTimes(1);
     });
   });
 

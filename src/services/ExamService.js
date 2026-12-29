@@ -1,5 +1,19 @@
 import BaseService from "./BaseService";
 
+export const CATEGORIES_CACHE_TTL_MS = 5 * 60 * 1000;
+
+let cachedCategoriesResponse = null;
+let cachedCategoriesExpiresAt = 0;
+let inFlightCategoriesPromise = null;
+let categoriesCacheVersion = 0;
+
+export function clearCategoriesCache() {
+  categoriesCacheVersion += 1;
+  cachedCategoriesResponse = null;
+  cachedCategoriesExpiresAt = 0;
+  inFlightCategoriesPromise = null;
+}
+
 export default class ExamService extends BaseService {
   static NO_CLINICAL_CASES_MESSAGE = 'No clinical cases available';
   static getExams(page, categoryId, perPage) {
@@ -38,8 +52,43 @@ export default class ExamService extends BaseService {
     return this.get(`clinical_cases/${clinicCaseId}`);
   }
 
-  static loadCategories() {
-    return this.get("categories");
+  static clearCategoriesCache() {
+    clearCategoriesCache();
+  }
+
+  static loadCategories({ forceRefresh = false, ttlMs = CATEGORIES_CACHE_TTL_MS } = {}) {
+    if (!forceRefresh) {
+      if (cachedCategoriesResponse !== null && Date.now() < cachedCategoriesExpiresAt) {
+        return Promise.resolve(cachedCategoriesResponse);
+      }
+      if (cachedCategoriesResponse !== null) {
+        cachedCategoriesResponse = null;
+        cachedCategoriesExpiresAt = 0;
+      }
+      if (inFlightCategoriesPromise) {
+        return inFlightCategoriesPromise;
+      }
+    } else {
+      categoriesCacheVersion += 1;
+    }
+
+    const requestVersion = categoriesCacheVersion;
+    const promise = this.get("categories")
+      .then((response) => {
+        if (categoriesCacheVersion === requestVersion) {
+          cachedCategoriesResponse = response;
+          cachedCategoriesExpiresAt = Date.now() + ttlMs;
+        }
+        return response;
+      })
+      .finally(() => {
+        if (inFlightCategoriesPromise === promise) {
+          inFlightCategoriesPromise = null;
+        }
+      });
+
+    inFlightCategoriesPromise = promise;
+    return promise;
   }
 
   static saveCaso(caso) {
@@ -61,7 +110,10 @@ export default class ExamService extends BaseService {
 
   static saveCategory(category) {
     // Backend exige params.require(:category); sin envolver, el form V1 siempre fallaba.
-    return this.upsert("categories", category.id, { category });
+    return this.upsert("categories", category.id, { category }).then((response) => {
+      clearCategoriesCache();
+      return response;
+    });
   }
 
   static getCategory(id) {
