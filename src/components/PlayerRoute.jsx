@@ -5,7 +5,7 @@ const PlayerRoute = ({ component: Component, render, children, ...rest }) => (
   <Route
     {...rest}
     render={(props) => {
-      if (!Auth.isPlayerAuthenticated()) {
+      if (!Auth.isUserAuthenticated()) {
         return (
           <Redirect
             to={{

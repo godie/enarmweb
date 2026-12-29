@@ -6,7 +6,6 @@ import Auth from "../modules/Auth";
 export default function Logout() {
   useEffect(() => {
     Auth.deauthenticateUser();
-    Auth.deauthenticatePlayer();
   }, []);
   return <Redirect to="/" />;
 }
