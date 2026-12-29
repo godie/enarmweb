@@ -9,6 +9,7 @@ import useGoogleAuth from '../hooks/useGoogleAuth';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import V2PixcompBadge from '../components/V2PixcompBadge';
+import V2ConsentFooterTrigger from '../components/V2ConsentFooterTrigger';
 import '../styles/v2-theme.css';
 
 // Sin botón de Facebook: la API responderá 409 en registros duplicados
@@ -233,6 +234,7 @@ const V2Login = () => {
       </div>
       <footer className='v2-auth-footer'>
         <V2PixcompBadge />
+        <V2ConsentFooterTrigger />
       </footer>
       </div>
     </main>
