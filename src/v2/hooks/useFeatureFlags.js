@@ -14,9 +14,18 @@ export const normalizeFeatureFlags = (data) => ({
 });
 
 const useFeatureFlags = () => {
-  const [state, setState] = useState({ features: DEFAULT_FEATURE_FLAGS, loading: true });
+  const [state, setState] = useState(() => {
+    const cached = typeof FeatureService.getCachedFeatures === 'function'
+      ? FeatureService.getCachedFeatures()
+      : null;
+    if (cached) {
+      return { features: normalizeFeatureFlags(cached?.data), loading: false };
+    }
+    return { features: DEFAULT_FEATURE_FLAGS, loading: true };
+  });
 
   useEffect(() => {
+    if (!state.loading) return undefined;
     let active = true;
 
     FeatureService.getFeatures()
@@ -32,7 +41,7 @@ const useFeatureFlags = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [state.loading]);
 
   return state;
 };

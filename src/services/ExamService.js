@@ -1,6 +1,25 @@
 import BaseService from "./BaseService";
 
+export const CATEGORIES_CACHE_TTL_MS = 5 * 60 * 1000;
+
+let cachedCategoriesResponse = null;
+let cachedCategoriesAt = 0;
+let inFlightCategoriesPromise = null;
+
+const isCategoriesCacheValid = () => (
+  cachedCategoriesResponse !== null && (Date.now() - cachedCategoriesAt) < CATEGORIES_CACHE_TTL_MS
+);
+
+export const clearCategoriesCache = () => {
+  cachedCategoriesResponse = null;
+  cachedCategoriesAt = 0;
+  inFlightCategoriesPromise = null;
+};
+
 export default class ExamService extends BaseService {
+  static clearCategoriesCache() {
+    clearCategoriesCache();
+  }
   static NO_CLINICAL_CASES_MESSAGE = 'No clinical cases available';
   static getExams(page, categoryId, perPage) {
     const params = {};
@@ -38,8 +57,33 @@ export default class ExamService extends BaseService {
     return this.get(`clinical_cases/${clinicCaseId}`);
   }
 
-  static loadCategories() {
-    return this.get("categories");
+  static loadCategories({ forceRefresh = false } = {}) {
+    if (!forceRefresh && isCategoriesCacheValid()) {
+      return Promise.resolve(cachedCategoriesResponse);
+    }
+
+    if (!forceRefresh && inFlightCategoriesPromise) {
+      return inFlightCategoriesPromise;
+    }
+
+    const request = this.get("categories")
+      .then((response) => {
+        if (inFlightCategoriesPromise === request) {
+          cachedCategoriesResponse = response;
+          cachedCategoriesAt = Date.now();
+          inFlightCategoriesPromise = null;
+        }
+        return response;
+      })
+      .catch((error) => {
+        if (inFlightCategoriesPromise === request) {
+          inFlightCategoriesPromise = null;
+        }
+        throw error;
+      });
+
+    inFlightCategoriesPromise = request;
+    return request;
   }
 
   static saveCaso(caso) {
@@ -61,7 +105,10 @@ export default class ExamService extends BaseService {
 
   static saveCategory(category) {
     // Backend exige params.require(:category); sin envolver, el form V1 siempre fallaba.
-    return this.upsert("categories", category.id, { category });
+    return this.upsert("categories", category.id, { category }).then((response) => {
+      clearCategoriesCache();
+      return response;
+    });
   }
 
   static getCategory(id) {

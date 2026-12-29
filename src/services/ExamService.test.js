@@ -1,6 +1,7 @@
 import { vi, describe, beforeEach, afterEach, it, expect } from "vitest";
 import axios from "axios";
-import ExamService from "./ExamService";
+import ExamService, { CATEGORIES_CACHE_TTL_MS, clearCategoriesCache } from "./ExamService";
+import CategoryAdminService from "./CategoryAdminService";
 import BaseService from "./BaseService";
 import Auth from "../modules/Auth";
 import { MOCK_TOKEN } from "../test/testConstants";
@@ -20,6 +21,7 @@ describe("ExamService", () => {
   };
 
   beforeEach(() => {
+    clearCategoriesCache();
     // Setup mocks before each test
     vi.mocked(Auth.getToken).mockReturnValue(MOCK_TOKEN);
     vi.spyOn(BaseService, "getURL").mockImplementation(path => `${baseApiUrl}/${path}`);
@@ -29,9 +31,12 @@ describe("ExamService", () => {
     vi.mocked(axios.get).mockResolvedValue({ data: {} });
     vi.mocked(axios.post).mockResolvedValue({ data: {} });
     vi.mocked(axios.put).mockResolvedValue({ data: {} });
+    vi.mocked(axios.delete).mockResolvedValue({ data: {} });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    clearCategoriesCache();
     // Clear and restore all mocks after each test
     vi.restoreAllMocks();
     vi.clearAllMocks();
@@ -141,6 +146,88 @@ describe("ExamService", () => {
       expect(getHeadersSpy).toHaveBeenCalled();
       expect(axios.get).toHaveBeenCalledWith(expectedUrl, expectedHeaders);
       getHeadersSpy.mockRestore();
+    });
+
+    it("deduplicates concurrent in-flight calls to one GET /categories request", async () => {
+      let resolveRequest;
+      vi.mocked(axios.get).mockReturnValueOnce(new Promise((resolve) => {
+        resolveRequest = resolve;
+      }));
+
+      const first = ExamService.loadCategories();
+      const second = ExamService.loadCategories();
+
+      expect(axios.get).toHaveBeenCalledTimes(1);
+      expect(first).toBe(second);
+
+      const response = { data: [{ id: 1, name: "Cardiología" }] };
+      resolveRequest(response);
+
+      await expect(first).resolves.toEqual(response);
+      await expect(second).resolves.toEqual(response);
+    });
+
+    it("caches categories within TTL and refetches on forceRefresh or after TTL expires", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+
+      const initial = { data: [{ id: 1, name: "Urgencias" }] };
+      const refreshed = { data: [{ id: 2, name: "Pediatría" }] };
+      vi.mocked(axios.get)
+        .mockResolvedValueOnce(initial)
+        .mockResolvedValueOnce(refreshed)
+        .mockResolvedValueOnce(initial);
+
+      await expect(ExamService.loadCategories()).resolves.toEqual(initial);
+      await expect(ExamService.loadCategories()).resolves.toEqual(initial);
+      expect(axios.get).toHaveBeenCalledTimes(1);
+
+      await expect(ExamService.loadCategories({ forceRefresh: true })).resolves.toEqual(refreshed);
+      expect(axios.get).toHaveBeenCalledTimes(2);
+
+      vi.advanceTimersByTime(CATEGORIES_CACHE_TTL_MS + 1);
+      await expect(ExamService.loadCategories()).resolves.toEqual(initial);
+      expect(axios.get).toHaveBeenCalledTimes(3);
+    });
+
+    it("does not cache failed requests so retry can recover", async () => {
+      vi.mocked(axios.get)
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockResolvedValueOnce({ data: [{ id: 1, name: "Urgencias" }] });
+
+      await expect(ExamService.loadCategories()).rejects.toThrow("timeout");
+      await expect(ExamService.loadCategories()).resolves.toEqual({ data: [{ id: 1, name: "Urgencias" }] });
+      expect(axios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it("invalidates cache after saveCategory and CategoryAdminService mutations", async () => {
+      const first = { data: [{ id: 1, name: "Cardiología" }] };
+      const second = { data: [{ id: 1, name: "Cardiología" }, { id: 2, name: "Neurología" }] };
+      vi.mocked(axios.get)
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(second)
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(second)
+        .mockResolvedValueOnce(first);
+
+      await ExamService.loadCategories();
+      expect(axios.get).toHaveBeenCalledTimes(1);
+
+      await ExamService.saveCategory({ name: "Neurología" });
+      await expect(ExamService.loadCategories()).resolves.toEqual(second);
+      expect(axios.get).toHaveBeenCalledTimes(2);
+
+      await CategoryAdminService.createCategory({ name: "Pediatría" }, "pass");
+      await expect(ExamService.loadCategories()).resolves.toEqual(first);
+      expect(axios.get).toHaveBeenCalledTimes(3);
+
+      await CategoryAdminService.updateCategory(1, { name: "Cardio" }, "pass");
+      await expect(ExamService.loadCategories()).resolves.toEqual(second);
+      expect(axios.get).toHaveBeenCalledTimes(4);
+
+      await CategoryAdminService.deleteCategory(1, "pass");
+      await expect(ExamService.loadCategories()).resolves.toEqual(first);
+      expect(axios.get).toHaveBeenCalledTimes(5);
     });
   });
 
