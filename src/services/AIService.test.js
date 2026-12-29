@@ -49,6 +49,62 @@ describe('AIService async job polling', () => {
     vi.restoreAllMocks();
   });
 
+  const MULTIPART_HEADERS = {
+    headers: {
+      Authorization: 'bearer test-token',
+      'Content-Type': 'multipart/form-data',
+    },
+    params: {},
+  };
+
+  const generationEndpoints = [
+    ['generateFlashcards', [{ topic: 'Diabetes' }], 'v2/ai/generate-flashcards', { topic: 'Diabetes' }, HEADERS],
+    ['generateQuestion', ['Prompt'], 'ai/generate_question', { prompt: 'Prompt' }, HEADERS],
+    ['generateClinicalCase', ['Caso'], 'ai/generate_clinical_case', { prompt: 'Caso' }, HEADERS],
+    ['bulkCreateExam', [{ file: 'pdf' }], 'ai/bulk_create_exam', { file: 'pdf' }, MULTIPART_HEADERS],
+  ];
+
+  it.each(generationEndpoints)(
+    'returns the synchronous response for %s without polling',
+    async (methodName, args, path, payload, expectedConfig) => {
+      axios.post.mockResolvedValueOnce({ status: 200, data: { ok: true } });
+
+      const response = await AIService[methodName](...args, { intervalMs: 5, timeoutMs: 2000 });
+
+      expect(axios.post).toHaveBeenCalledWith(
+        `http://api.example.com/${path}`,
+        payload,
+        expectedConfig
+      );
+      expect(axios.get).not.toHaveBeenCalled();
+      expect(response.data).toEqual({ ok: true });
+    }
+  );
+
+  it.each(generationEndpoints)(
+    'polls GET /v2/ai/jobs/:id when %s returns HTTP 202',
+    async (methodName, args, path, payload, expectedConfig) => {
+      axios.post.mockResolvedValueOnce({
+        status: 202,
+        data: { job_id: 43, status: 'queued' },
+      });
+      axios.get.mockResolvedValueOnce({
+        status: 200,
+        data: { job_id: 43, status: 'completed', result: { ok: true } },
+      });
+
+      const response = await AIService[methodName](...args, { intervalMs: 5, timeoutMs: 2000 });
+
+      expect(axios.post).toHaveBeenCalledWith(
+        `http://api.example.com/${path}`,
+        payload,
+        expectedConfig
+      );
+      expect(axios.get).toHaveBeenCalledWith('http://api.example.com/v2/ai/jobs/43', HEADERS);
+      expect(response.data).toEqual({ ok: true });
+    }
+  );
+
   it('polls GET /v2/ai/jobs/:id when generateFlashcards returns HTTP 202 until completed', async () => {
     const payload = { topic: 'Diabetes', count: 2, specialty_id: 1 };
     const flashcards = [

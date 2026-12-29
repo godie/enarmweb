@@ -95,12 +95,30 @@ export default class AIService extends BaseService {
     }
   }
 
-  static async generateFlashcards(payload, pollOptions) {
-    const response = await this.post("v2/ai/generate-flashcards", payload);
+  static async postAndPoll(path, payload, pollOptions, requestOptions) {
+    const response = await this.post(path, payload, requestOptions);
     if (response?.status === 202 && response?.data?.job_id) {
       return this.pollJob(response.data.job_id, pollOptions);
     }
     return response;
+  }
+
+  static generateQuestion(prompt, pollOptions) {
+    return this.postAndPoll("ai/generate_question", { prompt }, pollOptions);
+  }
+
+  static generateClinicalCase(prompt, pollOptions) {
+    return this.postAndPoll("ai/generate_clinical_case", { prompt }, pollOptions);
+  }
+
+  static bulkCreateExam(formData, pollOptions) {
+    return this.postAndPoll("ai/bulk_create_exam", formData, pollOptions, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  }
+
+  static generateFlashcards(payload, pollOptions) {
+    return this.postAndPoll("v2/ai/generate-flashcards", payload, pollOptions);
   }
 
   // Configuracion admin de IA. La clave es write-only: nunca se lee de vuelta.
