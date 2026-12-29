@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useHistory } from 'react-router-dom';
 import UserExamService from '../../services/UserExamService';
 import Auth from '../../modules/Auth';
+import { trackMockExamCompleted } from '../../services/analyticsEvents';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
@@ -75,6 +76,12 @@ const V2MockExamSession = () => {
       const maxScore = examQuestions.reduce((sum, eq) => sum + (Number(eq.points) || 1), 0);
       const score = res?.data?.score ?? res?.data?.user_exam?.score ?? 0;
       const user = Auth.getUserInfo();
+      trackMockExamCompleted({
+        totalQuestions: examQuestions.length,
+        score,
+        maxScore,
+        timeElapsedSeconds: timeElapsed,
+      });
       history.push({
         pathname: '/simulacro/resumen',
         state: {

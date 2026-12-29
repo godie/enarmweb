@@ -3,6 +3,7 @@ import { Link, useHistory } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
+import { trackOnboardingCompleted } from '../../services/analyticsEvents';
 import { normalizePreferences } from '../utils/preferences';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import V2AlertBanner from '../components/V2AlertBanner';
@@ -74,6 +75,11 @@ const V2Onboarding = () => {
             };
             await UserService.updateUser(user.id, { preferences: updatedPreferences });
             Auth.saveUserInfo({ ...user, preferences: updatedPreferences });
+            trackOnboardingCompleted({
+                destination,
+                hasPrioritySpecialty: priorityCategoryId != null,
+                hasExamYear: updatedPreferences.exam_year != null,
+            });
             if (destination === 'practice') {
                 const query = priorityCategoryId != null
                     ? `?category_id=${encodeURIComponent(priorityCategoryId)}`

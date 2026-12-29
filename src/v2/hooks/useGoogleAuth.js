@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
+import { trackLoginCompleted, trackSignupCompleted } from '../../services/analyticsEvents';
 import Auth from '../../modules/Auth';
 import { getErrorMessage, getRateLimitMessage } from '../utils/errorMessages';
 
@@ -109,6 +110,11 @@ export default function useGoogleAuth({
         preferences: res.data.preferences,
       });
 
+      if (context === 'signup') {
+        trackSignupCompleted('google');
+      } else {
+        trackLoginCompleted('google');
+      }
       history.replace(resolveDestination(res.data));
     } catch (err) {
       console.error(logLabel, err?.response?.status ?? 'sin estado');
@@ -121,7 +127,7 @@ export default function useGoogleAuth({
     } finally {
       updateLoading(false);
     }
-  }, [history]);
+  }, [context, history]);
 
   useEffect(() => {
     googleCallbackRef.current = handleGoogleResponse;

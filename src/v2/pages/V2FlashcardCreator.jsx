@@ -2,6 +2,10 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import AIService from '../../services/AIService';
+import {
+  trackFlashcardCreated,
+  trackFlashcardsAiGenerated,
+} from '../../services/analyticsEvents';
 import useMySpecialties, { SPECIALTIES_FALLBACK_HINT } from '../hooks/useMySpecialties';
 import { goBackOrFallback } from '../utils/navigation';
 import { getErrorMessage } from '../utils/errorMessages';
@@ -170,6 +174,7 @@ const V2FlashcardCreator = () => {
         back: back.trim(),
         specialty_id: parseInt(specialtyId, 10),
       });
+      trackFlashcardCreated();
       setShowSuccess(true);
     } catch (err) {
       console.error('Error saving flashcard:', err);
@@ -211,6 +216,7 @@ const V2FlashcardCreator = () => {
       // desde el formulario (evita duplicados).
       const suggestion = Array.isArray(data) ? data[0] : data;
       if (suggestion && suggestion.front && suggestion.back) {
+        trackFlashcardsAiGenerated({ mode: 'draft', requestedCount: 1, resultCount: 1 });
         setFront(suggestion.front);
         setBack(suggestion.back);
         setShowAIGenerator(false);
@@ -264,7 +270,13 @@ const V2FlashcardCreator = () => {
 
       if (controller.signal.aborted || !mountedRef.current) return;
 
-      setBatchResults(Array.isArray(response?.data) ? response.data : []);
+      const results = Array.isArray(response?.data) ? response.data : [];
+      trackFlashcardsAiGenerated({
+        mode: 'batch',
+        requestedCount: clampedCount,
+        resultCount: results.length,
+      });
+      setBatchResults(results);
     } catch (err) {
       if (err?.name === 'AbortError' || controller.signal.aborted || !mountedRef.current) return;
       console.error('Error generating flashcards:', err?.response?.status ?? 'sin estado');

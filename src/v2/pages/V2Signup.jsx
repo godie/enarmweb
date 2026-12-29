@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useHistory, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
+import { trackSignupCompleted } from '../../services/analyticsEvents';
 import Auth from '../../modules/Auth';
 import { getErrorMessage } from '../utils/errorMessages';
 import GoogleSocialButton from '../components/GoogleSocialButton';
@@ -67,6 +68,7 @@ const V2Signup = () => {
         role: response.data.role,
         preferences: response.data.preferences
       });
+      trackSignupCompleted('email');
       history.push('/onboarding');
     } catch (err) {
       console.error('Error al registrarse', err?.response?.status ?? 'sin estado');
