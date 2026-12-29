@@ -9,7 +9,7 @@
 - Before PRs: `npm run lint`, `npm test`, `npm run build`. E2E: `npm run test:e2e` only when explicitly authorized; production E2E is read-only unless `E2E_ALLOW_PROD_WRITES=1`.
 - `npm run verify:agent` runs static checks + Vitest and writes a summary to ignored `.verification-artifacts/` (test environment only).
 - `docs/FUNCTION_MAP.json` is the quick map of entrypoints and core modules; keep it accurate when moving key files.
-- Architecture rule: `src/commons`, `src/modules`, and `src/services` must not import from `src/v2`.
+- Architecture rule: `src/modules` and `src/services` must not import from `src/v2`.
 
 ## Testing Standards
 - Runner: Vitest + jsdom + Testing Library (`src/test/setupTests.js`). Tests live beside code as `*.test.js` / `*.test.jsx`.
