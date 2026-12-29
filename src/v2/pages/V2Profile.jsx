@@ -5,6 +5,7 @@ import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import { showSnackbar } from '../../services/feedbackBus';
 import { clearAnalyticsConsent, isAnalyticsConfigured, useAnalyticsConsent } from '../../services/analytics';
+import { requestAnalyticsConsentFocus } from '../../utils/analyticsConsentFocus';
 import { normalizePreferences } from '../utils/preferences';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
@@ -768,7 +769,10 @@ const V2Profile = () => {
                                     <button
                                         type='button'
                                         className='v2-btn-tonal'
-                                        onClick={() => clearAnalyticsConsent()}
+                                        onClick={(event) => {
+                                            requestAnalyticsConsentFocus(event.currentTarget);
+                                            clearAnalyticsConsent();
+                                        }}
                                     >
                                         Cambiar
                                     </button>

@@ -1,26 +1,41 @@
+import { useSyncExternalStore } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import AnalyticsConsentBanner from './AnalyticsConsentBanner';
+import V2ConsentFooterTrigger from '../v2/components/V2ConsentFooterTrigger';
 
 const analyticsState = vi.hoisted(() => ({
   consent: 'unset',
   configured: true,
   setConsent: vi.fn(),
   clearConsent: vi.fn(),
+  listeners: new Set(),
+  emit() {
+    this.listeners.forEach((listener) => listener());
+  },
 }));
 
 vi.mock('../services/analytics', () => ({
   isAnalyticsConfigured: () => analyticsState.configured,
-  useAnalyticsConsent: () => analyticsState.consent,
+  useAnalyticsConsent: () =>
+    useSyncExternalStore(
+      (listener) => {
+        analyticsState.listeners.add(listener);
+        return () => analyticsState.listeners.delete(listener);
+      },
+      () => analyticsState.consent
+    ),
   setAnalyticsConsent: (value) => {
     analyticsState.setConsent(value);
     analyticsState.consent = value;
+    analyticsState.emit();
     return true;
   },
   clearAnalyticsConsent: () => {
     analyticsState.clearConsent();
     analyticsState.consent = 'unset';
+    analyticsState.emit();
     return true;
   },
 }));
@@ -134,5 +149,98 @@ describe('AnalyticsConsentBanner', () => {
       'v2-consent-banner',
       'v2-consent-banner--player'
     );
+  });
+
+  it('does not steal focus when the initial unset banner appears automatically', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AnalyticsConsentBanner />
+        <main>
+          <button type='button'>Acción principal</button>
+        </main>
+        <footer>
+          <V2ConsentFooterTrigger />
+        </footer>
+      </MemoryRouter>
+    );
+
+    const banner = screen.getByRole('region', { name: 'Preferencias de analítica' });
+    expect(banner).toBeInTheDocument();
+    expect(banner.contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('moves focus into the banner on keyboard activation from the footer trigger and restores focus on decision', () => {
+    analyticsState.consent = 'accepted';
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AnalyticsConsentBanner />
+        <footer>
+          <V2ConsentFooterTrigger />
+        </footer>
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole('region', { name: 'Preferencias de analítica' })).toBeNull();
+
+    const trigger = screen.getByRole('button', { name: 'Cambiar preferencias de analítica (PostHog)' });
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    // Simulate keyboard activation (Enter on native button triggers click)
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.click(trigger);
+
+    const banner = screen.getByRole('region', { name: 'Preferencias de analítica' });
+    const rejectBtn = screen.getByRole('button', { name: 'Rechazar' });
+    const acceptBtn = screen.getByRole('button', { name: 'Aceptar' });
+    expect(banner).toBeInTheDocument();
+    expect(document.activeElement).toBe(rejectBtn);
+
+    // Deciding via keyboard on Aceptar closes the banner and restores focus to the footer trigger
+    acceptBtn.focus();
+    fireEvent.keyDown(acceptBtn, { key: 'Enter' });
+    fireEvent.click(acceptBtn);
+
+    expect(screen.queryByRole('region', { name: 'Preferencias de analítica' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    // Reopening via Space and rejecting also restores focus to the footer trigger
+    fireEvent.keyDown(trigger, { key: ' ' });
+    fireEvent.click(trigger);
+
+    const reopenedRejectBtn = screen.getByRole('button', { name: 'Rechazar' });
+    expect(document.activeElement).toBe(reopenedRejectBtn);
+
+    fireEvent.keyDown(reopenedRejectBtn, { key: ' ' });
+    fireEvent.click(reopenedRejectBtn);
+
+    expect(screen.queryByRole('region', { name: 'Preferencias de analítica' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('moves focus into an already-open banner when activated explicitly from the footer trigger', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AnalyticsConsentBanner />
+        <footer>
+          <V2ConsentFooterTrigger />
+        </footer>
+      </MemoryRouter>
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Cambiar preferencias de analítica (PostHog)' });
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.click(trigger);
+
+    const rejectBtn = screen.getByRole('button', { name: 'Rechazar' });
+    expect(document.activeElement).toBe(rejectBtn);
+
+    fireEvent.click(rejectBtn);
+    expect(screen.queryByRole('region', { name: 'Preferencias de analítica' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 });
