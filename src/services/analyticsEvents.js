@@ -3,6 +3,7 @@ import { captureEvent } from './analytics';
 export const ANALYTICS_EVENT_NAMES = Object.freeze({
   LOGIN_COMPLETED: 'login_completed',
   SIGNUP_COMPLETED: 'signup_completed',
+  GOOGLE_AUTH_COMPLETED: 'google_auth_completed',
   ONBOARDING_COMPLETED: 'onboarding_completed',
   PRACTICE_ANSWER_SUBMITTED: 'practice_answer_submitted',
   PRACTICE_SESSION_COMPLETED: 'practice_session_completed',
@@ -12,12 +13,19 @@ export const ANALYTICS_EVENT_NAMES = Object.freeze({
   FLASHCARDS_AI_GENERATED: 'flashcards_ai_generated',
 });
 
-const AUTH_METHODS = new Set(['email', 'google']);
+const EMAIL_AUTH_METHODS = new Set(['email']);
+const GOOGLE_AUTH_SCREENS = new Set(['login', 'signup']);
+const ONBOARDING_DESTINATIONS = new Set(['practice', 'dashboard']);
+const PRACTICE_MODES = new Set(['aprendizaje', 'simulacro']);
+const AI_GENERATION_MODES = new Set(['draft', 'batch']);
 const RATINGS = new Set(['again', 'hard', 'good', 'easy']);
 
-const normalizeAuthMethod = (method) => (AUTH_METHODS.has(method) ? method : 'unknown');
-const normalizeDestination = (destination) => (destination === 'practice' ? 'practice' : 'dashboard');
-const normalizeMode = (mode) => (mode === 'simulacro' || mode === 'batch' ? mode : (mode === 'draft' ? 'draft' : 'aprendizaje'));
+const normalizeAllowed = (value, allowed, fallback) => (allowed.has(value) ? value : fallback);
+const normalizeAuthMethod = (method) => normalizeAllowed(method, EMAIL_AUTH_METHODS, 'unknown');
+const normalizeGoogleScreen = (screen) => normalizeAllowed(screen, GOOGLE_AUTH_SCREENS, 'unknown');
+const normalizeDestination = (destination) => normalizeAllowed(destination, ONBOARDING_DESTINATIONS, 'dashboard');
+const normalizePracticeMode = (mode) => normalizeAllowed(mode, PRACTICE_MODES, 'aprendizaje');
+const normalizeAiMode = (mode) => normalizeAllowed(mode, AI_GENERATION_MODES, 'draft');
 const toCount = (value) => (Number.isFinite(value) && value >= 0 ? Math.trunc(value) : 0);
 
 const ratingFromQuality = (quality) => {
@@ -35,6 +43,14 @@ export function trackSignupCompleted(method) {
   return captureEvent(ANALYTICS_EVENT_NAMES.SIGNUP_COMPLETED, { method: normalizeAuthMethod(method) });
 }
 
+// Google login finds or creates the account, so the API response does not
+// reliably confirm creation; keep the screen as a separate dimension.
+export function trackGoogleAuthCompleted(screen) {
+  return captureEvent(ANALYTICS_EVENT_NAMES.GOOGLE_AUTH_COMPLETED, {
+    screen: normalizeGoogleScreen(screen),
+  });
+}
+
 export function trackOnboardingCompleted({
   destination = 'dashboard',
   hasPrioritySpecialty = false,
@@ -49,7 +65,7 @@ export function trackOnboardingCompleted({
 
 export function trackPracticeAnswerSubmitted({ mode = 'aprendizaje', isCorrect = false } = {}) {
   return captureEvent(ANALYTICS_EVENT_NAMES.PRACTICE_ANSWER_SUBMITTED, {
-    mode: normalizeMode(mode),
+    mode: normalizePracticeMode(mode),
     is_correct: Boolean(isCorrect),
   });
 }
@@ -61,7 +77,7 @@ export function trackPracticeSessionCompleted({
   timeElapsedSeconds = 0,
 } = {}) {
   return captureEvent(ANALYTICS_EVENT_NAMES.PRACTICE_SESSION_COMPLETED, {
-    mode: normalizeMode(mode),
+    mode: normalizePracticeMode(mode),
     total_questions: toCount(totalQuestions),
     correct_answers: toCount(correctAnswers),
     time_elapsed_seconds: toCount(timeElapsedSeconds),
@@ -102,7 +118,7 @@ export function trackFlashcardsAiGenerated({
   resultCount = 0,
 } = {}) {
   return captureEvent(ANALYTICS_EVENT_NAMES.FLASHCARDS_AI_GENERATED, {
-    mode: normalizeMode(mode),
+    mode: normalizeAiMode(mode),
     requested_count: toCount(requestedCount),
     result_count: toCount(resultCount),
   });
