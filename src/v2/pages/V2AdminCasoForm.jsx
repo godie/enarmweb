@@ -5,31 +5,30 @@ import { alertSuccess } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
 import V2AdminFormShell from '../components/V2AdminFormShell';
+import V2AdminAnswerListEditor from '../components/V2AdminAnswerListEditor';
+import {
+  QUESTION_MAX_LENGTH,
+  ANSWER_MAX_LENGTH,
+  ERROR_VALIDATION,
+  createClientKey,
+  createInitialAnswers,
+  mapLoadedAnswers,
+  getCorrectAnswerCount,
+  addAnswerItem,
+  removeAnswerItem,
+  setCorrectAnswerItem,
+  updateAnswerItemField,
+  buildAnswersAttributes,
+} from '../utils/adminAnswerHelpers';
 import '../styles/v2-theme.css';
 
 const DESCRIPTION_MAX_LENGTH = 2000;
-const QUESTION_MAX_LENGTH = 1000;
-const ANSWER_MAX_LENGTH = 255;
-
-let clientKeyCounter = 0;
-const createClientKey = (prefix) => {
-  clientKeyCounter += 1;
-  return `${prefix}-new-${clientKeyCounter}`;
-};
-
-const createEmptyAnswer = () => ({
-  id: 0,
-  clientKey: createClientKey('answer'),
-  text: '',
-  is_correct: false,
-  description: '',
-});
 
 const createEmptyQuestion = () => ({
   id: 0,
   clientKey: createClientKey('question'),
   text: '',
-  answers: [createEmptyAnswer(), createEmptyAnswer(), createEmptyAnswer(), createEmptyAnswer()],
+  answers: createInitialAnswers(),
   removedAnswerIds: [],
 });
 
@@ -39,17 +38,6 @@ const createInitialForm = () => ({
   status: 'pending',
   description: '',
   questions: [createEmptyQuestion()],
-});
-
-const mapLoadedAnswers = (answers) => (Array.isArray(answers) ? answers : []).map((answer) => {
-  const id = Number(answer?.id) > 0 ? Number(answer.id) : 0;
-  return {
-    id,
-    clientKey: id > 0 ? `answer-${id}` : createClientKey('answer'),
-    text: answer?.text || '',
-    is_correct: Boolean(answer?.is_correct),
-    description: answer?.description || '',
-  };
 });
 
 const mapLoadedCase = (data) => ({
@@ -69,7 +57,6 @@ const mapLoadedCase = (data) => ({
   }),
 });
 
-const ERROR_VALIDATION = 'Completa los campos obligatorios marcados con * y selecciona una respuesta correcta antes de guardar.';
 const ERROR_SAVE = 'No se pudo guardar el caso clínico. Intenta de nuevo.';
 
 const V2AdminCasoForm = () => {
@@ -174,46 +161,19 @@ const V2AdminCasoForm = () => {
     setFormError(null);
   };
 
-  const addAnswer = (questionIndex) => {
-    updateQuestion(questionIndex, (question) => ({
-      ...question,
-      answers: [...question.answers, createEmptyAnswer()],
-    }));
-  };
+  const addAnswer = (questionIndex) => updateQuestion(questionIndex, addAnswerItem);
 
-  const removeAnswer = (questionIndex, answerIndex) => {
-    updateQuestion(questionIndex, (question) => {
-      const target = question.answers[answerIndex];
-      return {
-        ...question,
-        answers: question.answers.filter((_, index) => index !== answerIndex),
-        removedAnswerIds: target?.id > 0
-          ? [...(question.removedAnswerIds || []), target.id]
-          : (question.removedAnswerIds || []),
-      };
-    });
-  };
+  const removeAnswer = (questionIndex, answerIndex) => (
+    updateQuestion(questionIndex, (question) => removeAnswerItem(question, answerIndex))
+  );
 
-  const setCorrectAnswer = (questionIndex, answerIndex) => {
-    updateQuestion(questionIndex, (question) => ({
-      ...question,
-      answers: question.answers.map((answer, index) => ({
-        ...answer,
-        is_correct: index === answerIndex,
-      })),
-    }));
-  };
+  const setCorrectAnswer = (questionIndex, answerIndex) => (
+    updateQuestion(questionIndex, (question) => setCorrectAnswerItem(question, answerIndex))
+  );
 
-  const updateAnswerField = (questionIndex, answerIndex, field, value) => {
-    updateQuestion(questionIndex, (question) => ({
-      ...question,
-      answers: question.answers.map((answer, index) => (
-        index === answerIndex ? { ...answer, [field]: value } : answer
-      )),
-    }));
-  };
-
-  const getCorrectCount = (question) => question.answers.filter((answer) => answer.is_correct).length;
+  const updateAnswerField = (questionIndex, answerIndex, field, value) => (
+    updateQuestion(questionIndex, (question) => updateAnswerItemField(question, answerIndex, field, value))
+  );
 
   const getValidationError = () => {
     const hasMissingRequiredFields = !form.name.trim()
@@ -227,12 +187,12 @@ const V2AdminCasoForm = () => {
       ));
     if (hasMissingRequiredFields) return ERROR_VALIDATION;
     const hasLoadedInvalidKey = form.questions.some((question) => (
-      question.id > 0 && getCorrectCount(question) !== 1
+      question.id > 0 && getCorrectAnswerCount(question.answers) !== 1
     ));
     if (hasLoadedInvalidKey) {
       return 'Elige una sola respuesta correcta en las preguntas marcadas antes de guardar.';
     }
-    if (form.questions.some((question) => getCorrectCount(question) !== 1)) return ERROR_VALIDATION;
+    if (form.questions.some((question) => getCorrectAnswerCount(question.answers) !== 1)) return ERROR_VALIDATION;
     return null;
   };
 
@@ -240,15 +200,7 @@ const V2AdminCasoForm = () => {
     const questionsAttributes = form.questions.map((question) => ({
       ...(question.id > 0 ? { id: question.id } : {}),
       text: question.text.trim(),
-      answers_attributes: [
-        ...question.answers.map((answer) => ({
-          ...(answer.id > 0 ? { id: answer.id } : {}),
-          text: answer.text.trim(),
-          is_correct: Boolean(answer.is_correct),
-          description: (answer.description || '').trim(),
-        })),
-        ...(question.removedAnswerIds || []).map((id) => ({ id, _destroy: true })),
-      ],
+      answers_attributes: buildAnswersAttributes(question.answers, question.removedAnswerIds),
     }));
     removedQuestionIds.forEach((id) => {
       questionsAttributes.push({ id, _destroy: true });
@@ -415,7 +367,7 @@ const V2AdminCasoForm = () => {
           )}
 
           {form.questions.map((question, questionIndex) => {
-            const correctCount = getCorrectCount(question);
+            const correctCount = getCorrectAnswerCount(question.answers);
             const hasInvalidLoadedKey = question.id > 0 && correctCount !== 1;
             return (
             <section className='v2-case-editor-question v2-bg-surface-variant v2-mb-16' key={question.clientKey}>
@@ -453,82 +405,21 @@ const V2AdminCasoForm = () => {
                 />
               </div>
 
-              <div className='v2-case-editor-answers'>
-                {question.answers.map((answer, answerIndex) => {
-                  const answerKey = `${questionIndex}-${answerIndex}`;
-                  return (
-                    <div className='v2-case-editor-answer' key={answer.clientKey}>
-                      <div className='v2-case-editor-answer-header'>
-                        <div className='v2-admin-answer-label-group'>
-                          <label htmlFor={`answer-text-${answerKey}`} className='v2-case-editor-answer-title'>
-                            Respuesta {answerIndex + 1} *
-                          </label>
-                          <span className='v2-admin-answer-counter'>
-                            {answer.text.length}/{ANSWER_MAX_LENGTH}
-                          </span>
-                        </div>
-                        <label className='v2-case-editor-correct-toggle' htmlFor={`answer-correct-${answerKey}`}>
-                          <input
-                            id={`answer-correct-${answerKey}`}
-                            type='radio'
-                            name={hasInvalidLoadedKey
-                              ? `question-${questionIndex}-correct-${answerIndex}`
-                              : `question-${questionIndex}-correct`}
-                            checked={Boolean(answer.is_correct)}
-                            onChange={() => setCorrectAnswer(questionIndex, answerIndex)}
-                            onClick={hasInvalidLoadedKey ? () => setCorrectAnswer(questionIndex, answerIndex) : undefined}
-                          />
-                          <span>¿Es la respuesta correcta?</span>
-                        </label>
-                        <button
-                          type='button'
-                          className='v2-case-editor-icon-btn v2-case-editor-answer-delete'
-                          onClick={() => removeAnswer(questionIndex, answerIndex)}
-                          aria-label={`Eliminar respuesta ${answerIndex + 1} de pregunta ${questionIndex + 1}`}
-                          title='Eliminar respuesta'
-                        >
-                          <i className='material-icons' aria-hidden='true'>delete_outline</i>
-                        </button>
-                      </div>
-
-                      <input
-                        id={`answer-text-${answerKey}`}
-                        type='text'
-                        name={`questions[${questionIndex}][answers][${answerIndex}][text]`}
-                        className='v2-input'
-                        value={answer.text}
-                        onChange={(event) => updateAnswerField(questionIndex, answerIndex, 'text', event.target.value)}
-                        placeholder={`Escribe el texto de la respuesta ${answerIndex + 1}`}
-                        aria-required='true'
-                        maxLength={ANSWER_MAX_LENGTH}
-                      />
-
-                      <div className='v2-form-group v2-m-0'>
-                        <label htmlFor={`answer-description-${answerKey}`} className='v2-label-medium'>
-                          Justificación académica
-                        </label>
-                        <textarea
-                          id={`answer-description-${answerKey}`}
-                          name={`questions[${questionIndex}][answers][${answerIndex}][description]`}
-                          className='v2-input v2-case-editor-justification'
-                          value={answer.description || ''}
-                          onChange={(event) => updateAnswerField(questionIndex, answerIndex, 'description', event.target.value)}
-                          placeholder='Explica por qué esta opción es correcta o incorrecta según las GPC vigentes'
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button
-                type='button'
-                className='v2-btn-tonal v2-case-editor-add-option'
-                onClick={() => addAnswer(questionIndex)}
-              >
-                <i className='material-icons' aria-hidden='true'>add</i>
-                Agregar opción
-              </button>
+              <V2AdminAnswerListEditor
+                answers={question.answers}
+                hasInvalidLoadedKey={hasInvalidLoadedKey}
+                radioNamePrefix={`question-${questionIndex}-correct`}
+                fieldNamePrefix={`questions[${questionIndex}][answers]`}
+                getAnswerIdSuffix={(_answer, answerIndex) => `${questionIndex}-${answerIndex}`}
+                textMaxLength={ANSWER_MAX_LENGTH}
+                descriptionLabel='Justificación académica'
+                addButtonLabel='Agregar opción'
+                getDeleteAriaLabel={(answerIndex) => `Eliminar respuesta ${answerIndex + 1} de pregunta ${questionIndex + 1}`}
+                onAdd={() => addAnswer(questionIndex)}
+                onRemove={(answerIndex) => removeAnswer(questionIndex, answerIndex)}
+                onSetCorrect={(answerIndex) => setCorrectAnswer(questionIndex, answerIndex)}
+                onFieldChange={(answerIndex, field, value) => updateAnswerField(questionIndex, answerIndex, field, value)}
+              />
             </section>
             );
           })}

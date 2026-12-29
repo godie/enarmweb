@@ -5,25 +5,23 @@ import { alertSuccess } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
 import V2AdminFormShell from '../components/V2AdminFormShell';
+import V2AdminAnswerListEditor from '../components/V2AdminAnswerListEditor';
+import {
+  QUESTION_MAX_LENGTH,
+  ANSWER_MAX_LENGTH,
+  ERROR_VALIDATION,
+  createInitialAnswers,
+  mapLoadedAnswers,
+  getCorrectAnswerCount,
+  addAnswerItem,
+  removeAnswerItem,
+  setCorrectAnswerItem,
+  updateAnswerItemField,
+  buildAnswersAttributes,
+} from '../utils/adminAnswerHelpers';
 import '../styles/v2-theme.css';
 
-const QUESTION_MAX_LENGTH = 1000;
-const ANSWER_MAX_LENGTH = 255;
 const ANSWER_DESCRIPTION_MAX_LENGTH = 500;
-
-let clientKeyCounter = 0;
-const createClientKey = (prefix) => {
-  clientKeyCounter += 1;
-  return `${prefix}-new-${clientKeyCounter}`;
-};
-
-const createEmptyAnswer = () => ({
-  id: 0,
-  clientKey: createClientKey('answer'),
-  text: '',
-  is_correct: false,
-  description: '',
-});
 
 const createInitialForm = () => ({
   id: 0,
@@ -31,7 +29,7 @@ const createInitialForm = () => ({
   category_id: '',
   clinical_case_id: null,
   clinical_case: null,
-  answers: [createEmptyAnswer(), createEmptyAnswer(), createEmptyAnswer(), createEmptyAnswer()],
+  answers: createInitialAnswers(),
   removedAnswerIds: [],
 });
 
@@ -43,21 +41,11 @@ const mapLoadedQuestion = (data) => {
     category_id: data?.category_id != null ? String(data.category_id) : '',
     clinical_case_id: data?.clinical_case_id != null ? Number(data.clinical_case_id) : null,
     clinical_case: data?.clinical_case || null,
-    answers: (Array.isArray(data?.answers) ? data.answers : []).map((answer) => {
-      const answerId = Number(answer?.id) > 0 ? Number(answer.id) : 0;
-      return {
-        id: answerId,
-        clientKey: answerId > 0 ? `answer-${answerId}` : createClientKey('answer'),
-        text: answer?.text || '',
-        is_correct: Boolean(answer?.is_correct),
-        description: answer?.description || '',
-      };
-    }),
+    answers: mapLoadedAnswers(data?.answers),
     removedAnswerIds: [],
   };
 };
 
-const ERROR_VALIDATION = 'Completa los campos obligatorios marcados con * y selecciona una respuesta correcta antes de guardar.';
 const ERROR_INVALID_KEY = 'Elige una sola respuesta correcta antes de guardar.';
 const ERROR_SAVE = 'No se pudo guardar la pregunta. Intenta de nuevo.';
 
@@ -189,8 +177,6 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     || '';
   const effectiveCategoryValue = hasClinicalCase ? inheritedCategoryId : form.category_id;
 
-  const getCorrectCount = (question) => question.answers.filter((answer) => answer.is_correct).length;
-
   const handleTextChange = (event) => {
     const value = event.target.value;
     markDirty();
@@ -248,46 +234,25 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
 
   const updateAnswerField = (answerIndex, field, value) => {
     markDirty();
-    setForm((prev) => ({
-      ...prev,
-      answers: prev.answers.map((answer, index) => (
-        index === answerIndex ? { ...answer, [field]: value } : answer
-      )),
-    }));
+    setForm((prev) => updateAnswerItemField(prev, answerIndex, field, value));
     setFormError(null);
   };
 
   const addAnswer = () => {
     markDirty();
-    setForm((prev) => ({ ...prev, answers: [...prev.answers, createEmptyAnswer()] }));
+    setForm(addAnswerItem);
     setFormError(null);
   };
 
   const removeAnswer = (answerIndex) => {
     markDirty();
-    setForm((prev) => {
-      const target = prev.answers[answerIndex];
-      const removedAnswerIds = prev.removedAnswerIds || [];
-      return {
-        ...prev,
-        answers: prev.answers.filter((_, index) => index !== answerIndex),
-        removedAnswerIds: target?.id > 0 && !removedAnswerIds.includes(target.id)
-          ? [...removedAnswerIds, target.id]
-          : removedAnswerIds,
-      };
-    });
+    setForm((prev) => removeAnswerItem(prev, answerIndex));
     setFormError(null);
   };
 
   const setCorrectAnswer = (answerIndex) => {
     markDirty();
-    setForm((prev) => ({
-      ...prev,
-      answers: prev.answers.map((answer, index) => ({
-        ...answer,
-        is_correct: index === answerIndex,
-      })),
-    }));
+    setForm((prev) => setCorrectAnswerItem(prev, answerIndex));
     setFormError(null);
   };
 
@@ -297,8 +262,9 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       || form.answers.some((answer) => !answer.text.trim())
       || (!form.clinical_case_id && !form.category_id);
     if (missingRequired) return ERROR_VALIDATION;
-    if (form.id > 0 && getCorrectCount(form) !== 1) return ERROR_INVALID_KEY;
-    if (getCorrectCount(form) !== 1) return ERROR_VALIDATION;
+    const correctAnswerCount = getCorrectAnswerCount(form.answers);
+    if (form.id > 0 && correctAnswerCount !== 1) return ERROR_INVALID_KEY;
+    if (correctAnswerCount !== 1) return ERROR_VALIDATION;
     return null;
   };
 
@@ -309,15 +275,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     category_id: form.clinical_case_id
       ? null
       : (form.category_id ? Number(form.category_id) : null),
-    answers_attributes: [
-      ...form.answers.map((answer) => ({
-        ...(answer.id > 0 ? { id: answer.id } : {}),
-        text: answer.text.trim(),
-        description: (answer.description || '').trim(),
-        is_correct: Boolean(answer.is_correct),
-      })),
-      ...(form.removedAnswerIds || []).map((id) => ({ id, _destroy: true })),
-    ],
+    answers_attributes: buildAnswersAttributes(form.answers, form.removedAnswerIds),
   });
 
   const handleSubmit = async (event) => {
@@ -362,7 +320,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
   const title = readOnly
     ? `Ver pregunta #${form.id}`
     : (isEdit ? 'Editar pregunta' : 'Nueva pregunta');
-  const correctCount = getCorrectCount(form);
+  const correctCount = getCorrectAnswerCount(form.answers);
   const hasInvalidLoadedKey = form.id > 0 && correctCount !== 1;
   const hasCaseSearchTerm = !hasClinicalCase && caseSearch.trim().length >= 2;
   const showCaseEmptyState = hasCaseSearchTerm && !searchingCases && caseSearchCompleted && caseSuggestions.length === 0;
@@ -556,81 +514,23 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
             <p className='v2-body-medium v2-opacity-70'>No hay respuestas. Agrega una opción para continuar.</p>
           )}
 
-          <div className='v2-case-editor-answers'>
-            {form.answers.map((answer, answerIndex) => (
-              <div className='v2-case-editor-answer' key={answer.clientKey}>
-                <div className='v2-case-editor-answer-header'>
-                  <div className='v2-admin-answer-label-group'>
-                    <label htmlFor={`answer-text-${answer.clientKey}`} className='v2-case-editor-answer-title'>
-                      Respuesta {answerIndex + 1} *
-                    </label>
-                    <span className='v2-admin-answer-counter'>
-                      {answer.text.length}/{ANSWER_MAX_LENGTH}
-                    </span>
-                  </div>
-                  <label className='v2-case-editor-correct-toggle' htmlFor={`answer-correct-${answer.clientKey}`}>
-                    <input
-                      id={`answer-correct-${answer.clientKey}`}
-                      type='radio'
-                      name={hasInvalidLoadedKey ? `question-correct-${answerIndex}` : 'question-correct'}
-                      checked={Boolean(answer.is_correct)}
-                      onChange={() => setCorrectAnswer(answerIndex)}
-                      onClick={hasInvalidLoadedKey && answer.is_correct ? () => setCorrectAnswer(answerIndex) : undefined}
-                      disabled={readOnly}
-                    />
-                    <span>¿Es la respuesta correcta?</span>
-                  </label>
-                  {!readOnly && (
-                    <button
-                      type='button'
-                      className='v2-case-editor-icon-btn v2-case-editor-answer-delete'
-                      onClick={() => removeAnswer(answerIndex)}
-                      aria-label={`Eliminar respuesta ${answerIndex + 1}`}
-                      title='Eliminar respuesta'
-                    >
-                      <i className='material-icons' aria-hidden='true'>delete_outline</i>
-                    </button>
-                  )}
-                </div>
-
-                <input
-                  id={`answer-text-${answer.clientKey}`}
-                  type='text'
-                  name={`answers[${answerIndex}][text]`}
-                  className='v2-input'
-                  value={answer.text}
-                  onChange={(event) => updateAnswerField(answerIndex, 'text', event.target.value)}
-                  placeholder={`Escribe el texto de la respuesta ${answerIndex + 1}`}
-                  aria-required='true'
-                  maxLength={ANSWER_MAX_LENGTH}
-                  disabled={readOnly}
-                />
-
-                <div className='v2-form-group v2-m-0'>
-                  <label htmlFor={`answer-description-${answer.clientKey}`} className='v2-label-medium'>
-                    Explicación académica
-                  </label>
-                  <textarea
-                    id={`answer-description-${answer.clientKey}`}
-                    name={`answers[${answerIndex}][description]`}
-                    className='v2-input v2-case-editor-justification'
-                    value={answer.description || ''}
-                    onChange={(event) => updateAnswerField(answerIndex, 'description', event.target.value)}
-                    placeholder='Explica por qué esta opción es correcta o incorrecta según las GPC vigentes'
-                    maxLength={ANSWER_DESCRIPTION_MAX_LENGTH}
-                    disabled={readOnly}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {!readOnly && (
-            <button type='button' className='v2-btn-tonal v2-case-editor-add-option' onClick={addAnswer}>
-              <i className='material-icons' aria-hidden='true'>add</i>
-              Agregar respuesta
-            </button>
-          )}
+          <V2AdminAnswerListEditor
+            answers={form.answers}
+            hasInvalidLoadedKey={hasInvalidLoadedKey}
+            readOnly={readOnly}
+            radioNamePrefix='question-correct'
+            fieldNamePrefix='answers'
+            getAnswerIdSuffix={(answer) => answer.clientKey}
+            textMaxLength={ANSWER_MAX_LENGTH}
+            descriptionMaxLength={ANSWER_DESCRIPTION_MAX_LENGTH}
+            descriptionLabel='Explicación académica'
+            addButtonLabel='Agregar respuesta'
+            getDeleteAriaLabel={(answerIndex) => `Eliminar respuesta ${answerIndex + 1}`}
+            onAdd={addAnswer}
+            onRemove={removeAnswer}
+            onSetCorrect={setCorrectAnswer}
+            onFieldChange={updateAnswerField}
+          />
         </section>
 
         <div className='v2-case-editor-actions'>
