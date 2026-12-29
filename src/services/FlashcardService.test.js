@@ -23,6 +23,21 @@ describe("FlashcardService", () => {
     expect(axios.get).toHaveBeenCalledWith("http://api.example.com/flashcards/due", headers);
   });
 
+  it("requests due flashcards scoped by category_id when provided", async () => {
+    const headers = { headers: { Authorization: "bearer token" }, params: {} };
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/flashcards/due");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
+    vi.mocked(axios.get).mockResolvedValue({ data: [] });
+
+    await FlashcardService.getDueFlashcards(12);
+
+    expect(BaseService.getURL).toHaveBeenCalledWith("flashcards/due");
+    expect(axios.get).toHaveBeenCalledWith("http://api.example.com/flashcards/due", {
+      headers: { Authorization: "bearer token" },
+      params: { category_id: 12 },
+    });
+  });
+
   it("updates flashcard via admin endpoint with flashcard body", async () => {
     const headers = { headers: { Authorization: "bearer token" }, params: {} };
     vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/v2/admin/flashcards/7");

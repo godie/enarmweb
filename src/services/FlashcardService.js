@@ -9,8 +9,8 @@ export default class FlashcardService extends BaseService {
     return this.get(`flashcards/${id}`);
   }
 
-  static getDueFlashcards() {
-    return this.get("flashcards/due");
+  static getDueFlashcards(categoryId) {
+    return this.get("flashcards/due", categoryId ? { params: { category_id: categoryId } } : undefined);
   }
 
   static reviewFlashcard(id, quality) {

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { MemoryRouter, Route } from 'react-router-dom';
 import V2FlashcardStudy from '../pages/V2FlashcardStudy';
 import FlashcardService from '../../services/FlashcardService';
+import ExamService from '../../services/ExamService';
 
 // Mock services
 vi.mock('../../services/FlashcardService', () => ({
@@ -10,6 +11,12 @@ vi.mock('../../services/FlashcardService', () => ({
     getDueFlashcards: vi.fn(),
     reviewFlashcard: vi.fn()
   }
+}));
+
+vi.mock('../../services/ExamService', () => ({
+  default: {
+    loadCategories: vi.fn(),
+  },
 }));
 
 // Respuesta real de GET /flashcards/due: user_flashcards con flashcard anidada
@@ -537,5 +544,125 @@ describe('V2FlashcardStudy', () => {
     expect(screen.getByRole('link', { name: /Ver Todas/i })).toHaveAttribute('href', '/flashcards');
     expect(screen.getByRole('link', { name: /Crear flashcard/i })).toHaveAttribute('href', '/flashcards/crear');
     expect(screen.getByRole('link', { name: /Generar con IA/i })).toHaveAttribute('href', '/flashcards/generar');
+  });
+
+  it('reads ?especialidad= query param, passes it to getDueFlashcards, and shows active specialty filter in header', async () => {
+    ExamService.loadCategories.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Cardiología' },
+        { id: 2, name: 'Pediatría' },
+      ],
+    });
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [
+        {
+          id: 30,
+          flashcard_id: 3,
+          flashcard: {
+            id: 3,
+            front: 'Tratamiento de primera línea en IC-FEr',
+            back: 'IECA/ARNI + BB + ARM + iSGLT2',
+            category_id: 1,
+          },
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/repaso?especialidad=1']}>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Tratamiento de primera línea en IC-FEr')).toBeInTheDocument();
+    expect(FlashcardService.getDueFlashcards).toHaveBeenCalledWith('1');
+    expect(await screen.findByText('Filtro: Cardiología')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Repasar todas/i })).toHaveAttribute('href', '/flashcards/repaso');
+  });
+
+  it('calls getDueFlashcards without categoryId when ?especialidad= is absent', async () => {
+    render(
+      <MemoryRouter initialEntries={['/flashcards/repaso']}>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Repaso Flashcards');
+    expect(FlashcardService.getDueFlashcards).toHaveBeenCalledWith(undefined);
+    expect(screen.queryByText(/Filtro:/)).not.toBeInTheDocument();
+  });
+
+  it('ignores stale due flashcard responses when navigating back to a specialty before an unfiltered request completes', async () => {
+    ExamService.loadCategories.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Cardiología' },
+        { id: 2, name: 'Pediatría' },
+      ],
+    });
+
+    const cardioCard = {
+      id: 30,
+      flashcard_id: 3,
+      flashcard: {
+        id: 3,
+        front: 'Tratamiento de primera línea en IC-FEr',
+        back: 'IECA/ARNI + BB + ARM + iSGLT2',
+        category_id: 1,
+      },
+    };
+    const pediatricsCard = {
+      id: 40,
+      flashcard_id: 4,
+      flashcard: {
+        id: 4,
+        front: 'Agente causal de epiglotitis aguda',
+        back: 'Haemophilus influenzae tipo b',
+        category_id: 2,
+      },
+    };
+
+    let resolveUnfiltered;
+    FlashcardService.getDueFlashcards
+      .mockResolvedValueOnce({ data: [cardioCard] })
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveUnfiltered = resolve;
+      }))
+      .mockResolvedValueOnce({ data: [cardioCard] });
+
+    let routerHistory;
+    render(
+      <MemoryRouter initialEntries={['/flashcards/repaso?especialidad=1']}>
+        <Route
+          render={({ history }) => {
+            routerHistory = history;
+            return <V2FlashcardStudy />;
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Tratamiento de primera línea en IC-FEr')).toBeInTheDocument();
+
+    // Navigate to unfiltered session ("Repasar todas")
+    fireEvent.click(screen.getByRole('link', { name: /Repasar todas/i }));
+    await waitFor(() => {
+      expect(FlashcardService.getDueFlashcards).toHaveBeenNthCalledWith(2, undefined);
+    });
+
+    // Navigate back to specialty session before unfiltered request finishes
+    act(() => {
+      routerHistory.goBack();
+    });
+    expect(await screen.findByText('Tratamiento de primera línea en IC-FEr')).toBeInTheDocument();
+    expect(FlashcardService.getDueFlashcards).toHaveBeenNthCalledWith(3, '1');
+
+    // Late resolution of the obsolete unfiltered request must not replace the specialty deck
+    await act(async () => {
+      resolveUnfiltered({ data: [pediatricsCard] });
+      await Promise.resolve();
+    });
+    expect(screen.getByText('Tratamiento de primera línea en IC-FEr')).toBeInTheDocument();
+    expect(screen.queryByText('Agente causal de epiglotitis aguda')).not.toBeInTheDocument();
+    expect(screen.getByText('Filtro: Cardiología')).toBeInTheDocument();
   });
 });

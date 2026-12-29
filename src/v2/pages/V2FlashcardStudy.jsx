@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useHistory, useLocation } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
+import useMySpecialties from '../hooks/useMySpecialties';
 import {
   enqueuePendingReview,
   flushPendingReviews,
@@ -88,6 +89,8 @@ const SyncQueueBanner = ({
 // Empty state - no cards due
 const EmptyState = ({
   onGoBack,
+  specialtyName,
+  isFilteredBySpecialty,
   pendingCount,
   isSyncing,
   syncNotice,
@@ -112,9 +115,17 @@ const EmptyState = ({
     </div>
     <h2 className='v2-headline-medium'>¡Todo al día!</h2>
     <p className='v2-body-large v2-opacity-70' style={{ maxWidth: '400px' }}>
-      No tienes flashcards pendientes para hoy. ¡Vuelve mañana para más repasos!
+      {isFilteredBySpecialty
+        ? `No tienes flashcards pendientes${specialtyName ? ` en ${specialtyName}` : ' en esta especialidad'} para hoy.`
+        : 'No tienes flashcards pendientes para hoy. ¡Vuelve mañana para más repasos!'}
     </p>
     <div className='v2-flex v2-flex-wrap v2-flex-justify-center v2-gap-12 v2-mt-16'>
+      {isFilteredBySpecialty && (
+        <Link to='/flashcards/repaso' className='v2-btn-tonal v2-text-decoration-none'>
+          <i className='material-icons' aria-hidden='true'>play_arrow</i>
+          Repasar todas las pendientes
+        </Link>
+      )}
       <Link to='/flashcards' className='v2-btn-tonal v2-text-decoration-none'>
         <i className='material-icons' aria-hidden='true'>style</i>
         Ver Todas
@@ -321,6 +332,12 @@ const ErrorState = ({ message, onRetry }) => (
 
 const V2FlashcardStudy = () => {
   const history = useHistory();
+  const location = useLocation();
+  const specialtyId = useMemo(
+    () => (new URLSearchParams(location.search).get('especialidad') || '').trim(),
+    [location.search]
+  );
+  const { allSpecialties } = useMySpecialties({ loadCategories: Boolean(specialtyId) });
 
   // State
   const [loading, setLoading] = useState(true);
@@ -338,11 +355,13 @@ const V2FlashcardStudy = () => {
 
   const isFlushingRef = useRef(false);
   const isMountedRef = useRef(true);
+  const fetchRequestIdRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      fetchRequestIdRef.current += 1;
     };
   }, []);
 
@@ -357,6 +376,29 @@ const V2FlashcardStudy = () => {
   const currentCard = useMemo(() => {
     return flashcards[currentIndex] || null;
   }, [flashcards, currentIndex]);
+
+  const activeSpecialtyName = useMemo(() => {
+    if (!specialtyId) return null;
+    const match = allSpecialties.find((spec) => String(spec?.id) === String(specialtyId));
+    if (match?.name) return match.name;
+    if (typeof currentCard?.category === 'string' && currentCard.category && currentCard.category !== 'General') {
+      return currentCard.category;
+    }
+    if (currentCard?.category?.name) return currentCard.category.name;
+    return null;
+  }, [allSpecialties, currentCard, specialtyId]);
+
+  const currentCardCategoryLabel = useMemo(() => {
+    if (typeof currentCard?.category === 'string' && currentCard.category && currentCard.category !== 'General') {
+      return currentCard.category;
+    }
+    if (currentCard?.category?.name) return currentCard.category.name;
+    if (currentCard?.category_id != null) {
+      const match = allSpecialties.find((spec) => String(spec?.id) === String(currentCard.category_id));
+      if (match?.name) return match.name;
+    }
+    return activeSpecialtyName || 'General';
+  }, [activeSpecialtyName, allSpecialties, currentCard]);
 
   // Progress percentage
   const progress = useMemo(() => {
@@ -416,11 +458,13 @@ const V2FlashcardStudy = () => {
 
   // Fetch due flashcards
   const fetchDueFlashcards = useCallback(async () => {
+    const requestId = ++fetchRequestIdRef.current;
     setLoading(true);
     setError(null);
 
     try {
-      const res = await FlashcardService.getDueFlashcards();
+      const res = await FlashcardService.getDueFlashcards(specialtyId || undefined);
+      if (!isMountedRef.current || requestId !== fetchRequestIdRef.current) return;
       const data = Array.isArray(res.data) ? res.data : [];
       // GET /flashcards/due devuelve user_flashcards con la flashcard anidada.
       const cards = data.map((item) => {
@@ -431,20 +475,25 @@ const V2FlashcardStudy = () => {
           category: card?.category || 'General',
         };
       });
-      if (!isMountedRef.current) return;
       setFlashcards(cards);
     } catch (err) {
+      if (!isMountedRef.current || requestId !== fetchRequestIdRef.current) return;
       console.error('Error fetching flashcards:', { status: getErrorStatus(err) });
-      if (!isMountedRef.current) return;
       setFlashcards([]);
       setError('No se pudieron cargar las flashcards. Inténtalo de nuevo.');
     } finally {
-      if (isMountedRef.current) setLoading(false);
+      if (isMountedRef.current && requestId === fetchRequestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [specialtyId]);
 
-  // Initial fetch
+  // Initial fetch and reset when specialty filter changes
   useEffect(() => {
+    setCurrentIndex(0);
+    setIsFlipped(false);
+    setIsSessionComplete(false);
+    setSessionStats({ total: 0, good: 0, again: 0 });
     fetchDueFlashcards();
   }, [fetchDueFlashcards]);
 
@@ -582,6 +631,8 @@ const V2FlashcardStudy = () => {
       <div className='v2-flashcard-study-container'>
         <EmptyState
           onGoBack={handleGoHome}
+          specialtyName={activeSpecialtyName}
+          isFilteredBySpecialty={Boolean(specialtyId)}
           pendingCount={pendingReviews.length}
           isSyncing={isSyncingQueue}
           syncNotice={syncNotice}
@@ -617,10 +668,23 @@ const V2FlashcardStudy = () => {
         <div className='v2-flashcard-study-header-top'>
           <div>
             <h1 className='v2-headline-medium v2-m-0'>Repaso Flashcards</h1>
-            <div className='v2-flex-align-center v2-gap-8 v2-mt-8'>
+            <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-8 v2-mt-8'>
               <span className='v2-badge v2-badge-primary'>
-                {currentCard?.category || 'General'}
+                {currentCardCategoryLabel}
               </span>
+              {specialtyId && (
+                <>
+                  <span className='v2-badge v2-badge-tertiary'>
+                    Filtro: {activeSpecialtyName || `Especialidad #${specialtyId}`}
+                  </span>
+                  <Link
+                    to='/flashcards/repaso'
+                    className='v2-label-medium v2-text-primary v2-flashcard-study-clear-filter'
+                  >
+                    Repasar todas
+                  </Link>
+                </>
+              )}
             </div>
           </div>
 

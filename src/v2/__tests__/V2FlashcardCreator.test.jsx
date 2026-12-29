@@ -282,6 +282,12 @@ describe('V2FlashcardCreator', () => {
 
     expect(await screen.findByText('Pregunta: Batch Q1')).toBeInTheDocument();
     expect(screen.getByText('Respuesta: Batch A2')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Guardadas y listas para tu repaso personal inmediato/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/en espera de aprobación por un administrador para mostrarse a otros estudiantes/i)
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Ver en Cardiología/i }));
     expect(history.location.pathname).toBe('/flashcards');

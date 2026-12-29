@@ -9,6 +9,7 @@ import { normalizePreferences } from '../utils/preferences';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
+import { clearStoredHubSpecialtyIds } from '../utils/flashcardHubSpecialties';
 import '../styles/v2-theme.css';
 
 const formatDate = (value) => {
@@ -436,6 +437,7 @@ const V2Profile = () => {
             await UserService.updateUser(user.id, { preferences: preferencesPayload });
             if (mountedRef.current && isSessionCurrent(session)) {
                 commitPreferences(session, preferencesPayload);
+                clearStoredHubSpecialtyIds(session.id);
             }
         } catch (err) {
             console.error('Error saving preferences:', err?.response?.status ?? 'sin estado');
