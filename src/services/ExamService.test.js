@@ -168,6 +168,21 @@ describe("ExamService", () => {
     });
   });
 
+  describe("uploadClinicalCaseImage", () => {
+    it("posts FormData with image field to clinical_cases/:id/image", async () => {
+      const file = new File(["png-bytes"], "ecg.png", { type: "image/png" });
+      await ExamService.uploadClinicalCaseImage(42, file);
+
+      expect(BaseService.getURL).toHaveBeenCalledWith("clinical_cases/42/image");
+      expect(axios.post).toHaveBeenCalledTimes(1);
+      const [url, body, config] = vi.mocked(axios.post).mock.calls[0];
+      expect(url).toBe(`${baseApiUrl}/clinical_cases/42/image`);
+      expect(body).toBeInstanceOf(FormData);
+      expect(body.get("image")).toBe(file);
+      expect(config).toEqual(simpleHeaders);
+    });
+  });
+
   describe("sendAnswers", () => {
     const answersNew = { questionId: 1, answer: "A" }; // No ID
     const answersExisting = { id: 1, questionId: 1, answer: "B" };

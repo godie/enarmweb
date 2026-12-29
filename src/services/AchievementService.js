@@ -13,6 +13,12 @@ export default class AchievementService extends BaseService {
     return this.put(`achievements/${id}`, { achievement });
   }
 
+  static uploadAchievementIcon(id, file) {
+    const formData = new FormData();
+    formData.append("icon", file);
+    return this.post(`achievements/${id}/icon`, formData);
+  }
+
   static deleteAchievement(id) {
     return this.delete(`achievements/${id}`);
   }

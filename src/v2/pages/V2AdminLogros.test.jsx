@@ -138,18 +138,18 @@ describe('V2AdminLogros', () => {
 
     await waitFor(() => {
       expect(AchievementService.createAchievement).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'Nuevo logro', points: 50, criteria: { type: 'manual' } })
+        expect.objectContaining({ name: 'Nuevo logro', points: 50, criteria: { type: 'exams_completed', count: 1 } })
       );
     });
   });
 
-  it('sends criteria {type: manual} by default and shows error without logging sensitive axios config', async () => {
+  it('sends supported exams_completed criteria by default and shows error without logging sensitive axios config', async () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const sensitiveError = {
       message: 'Request failed with status code 422',
       response: { status: 422, data: { errors: ['Criteria can\'t be blank'] } },
       config: {
-        data: JSON.stringify({ achievement: { name: 'E2E T5 Logro', criteria: { type: 'manual' } }, token: 'secret-logro-token' }),
+        data: JSON.stringify({ achievement: { name: 'E2E T5 Logro', criteria: { type: 'exams_completed', count: 1 } }, token: 'secret-logro-token' }),
         headers: { Authorization: 'bearer secret-logro-auth' },
       },
     };
@@ -161,7 +161,7 @@ describe('V2AdminLogros', () => {
     fireEvent.click(screen.getByText('Guardar logro'));
 
     expect(await screen.findByText('No se pudo guardar el logro.')).toBeTruthy();
-    expect(AchievementService.createAchievement).toHaveBeenCalledWith(expect.objectContaining({ criteria: { type: 'manual' } }));
+    expect(AchievementService.createAchievement).toHaveBeenCalledWith(expect.objectContaining({ criteria: { type: 'exams_completed', count: 1 } }));
     const serialized = JSON.stringify(consoleSpy.mock.calls);
     expect(serialized).not.toContain('secret-logro-token');
     expect(serialized).not.toContain('secret-logro-auth');
@@ -169,9 +169,9 @@ describe('V2AdminLogros', () => {
     consoleSpy.mockRestore();
   });
 
-  it('omits criteria on PUT when editing a logro', async () => {
+  it('preserves supported criteria on PUT when editing a logro', async () => {
     AchievementService.getAchievements.mockResolvedValue({
-      data: [{ id: 7, name: 'Logro real', description: 'Desc', icon_url: '', points: 10, criteria: { type: 'streak', days: 7 } }],
+      data: [{ id: 7, name: 'Logro real', description: 'Desc', icon_url: '', points: 10, criteria: { type: 'exams_completed', count: 5 } }],
     });
     AchievementService.updateAchievement.mockResolvedValue({ data: { id: 7 } });
     render(
@@ -184,9 +184,8 @@ describe('V2AdminLogros', () => {
     fireEvent.click(screen.getByText('Guardar logro'));
     await waitFor(() => expect(AchievementService.updateAchievement).toHaveBeenCalledWith(
       '7',
-      { name: 'Logro real', description: 'Desc editada', icon_url: '', points: 10 }
+      { name: 'Logro real', description: 'Desc editada', icon_url: '', points: 10, criteria: { type: 'exams_completed', count: 5 } }
     ));
-    expect(AchievementService.updateAchievement.mock.calls[0][1]).not.toHaveProperty('criteria');
   });
 
   it('blocks edit form when GET fails and allows retry without mutating', async () => {

@@ -67,6 +67,7 @@ describe('V2AdminCasoForm', () => {
     ExamService.loadCategories.mockResolvedValue({ data: categories });
     ExamService.getCaso.mockResolvedValue({ data: loadedCase });
     ExamService.saveCaso.mockResolvedValue({ data: { id: 99 } });
+    ExamService.uploadClinicalCaseImage.mockResolvedValue({ data: { id: 99, image_url: 'https://cdn.example/case.png' } });
     alertSuccess.mockResolvedValue({ isConfirmed: true });
     alertError.mockResolvedValue({ isConfirmed: true });
     confirmDialog.mockResolvedValue(true);
@@ -476,5 +477,86 @@ describe('V2AdminCasoForm', () => {
         ],
       },
     ]);
+  });
+
+  it('omits status on update when editing a pending draft without changing status', async () => {
+    mockParams = { identificador: '55' };
+    ExamService.getCaso.mockResolvedValueOnce({
+      data: { ...loadedCase, status: 'pending', image_url: 'https://cdn.example/existing.png' },
+    });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByLabelText(/Estado/i)).toHaveValue('pending'));
+    expect(screen.getByText('Puedes guardar cambios mientras el caso siga en borrador')).toBeTruthy();
+    expect(screen.getByAltText('Vista previa de la imagen clínica')).toHaveAttribute('src', 'https://cdn.example/existing.png');
+
+    fireEvent.change(screen.getByLabelText(/Nombre del caso/i), { target: { value: 'Caso borrador editado' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+
+    await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(1));
+    const payload = ExamService.saveCaso.mock.calls[0][0];
+    expect(payload.id).toBe(55);
+    expect(payload.name).toBe('Caso borrador editado');
+    expect(payload.status).toBeUndefined();
+  });
+
+  it('enables rejected status, requires rejection_reason, and sends both status and rejection_reason', async () => {
+    mockParams = { identificador: '55' };
+    ExamService.getCaso.mockResolvedValueOnce({
+      data: { ...loadedCase, status: 'pending' },
+    });
+    renderPage();
+
+    await waitFor(() => expect(screen.getByLabelText(/Estado/i)).toHaveValue('pending'));
+    const rejectedOption = screen.getByRole('option', { name: 'Rechazado' });
+    expect(rejectedOption.disabled).toBe(false);
+
+    fireEvent.change(screen.getByLabelText(/Estado/i), { target: { value: 'rejected' } });
+    expect(screen.getByLabelText(/Motivo de rechazo/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+    expect(await screen.findByText('Indica el motivo de rechazo antes de guardar.')).toBeTruthy();
+    expect(ExamService.saveCaso).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Motivo de rechazo/i), { target: { value: '  Falta referencia GPC  ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+
+    await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(1));
+    const payload = ExamService.saveCaso.mock.calls[0][0];
+    expect(payload.status).toBe('rejected');
+    expect(payload.rejection_reason).toBe('Falta referencia GPC');
+  });
+
+  it('validates clinical image type and size inline and uploads valid PNG after creating a new case', async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-case-image');
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo caso clínico' });
+    await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+
+    const imageInput = screen.getByLabelText(/Imagen clínica/i);
+
+    const invalidFile = new File(['gif-data'], 'anim.gif', { type: 'image/gif' });
+    fireEvent.change(imageInput, { target: { files: [invalidFile] } });
+    expect(screen.getByText('La imagen debe ser PNG o JPG.')).toBeTruthy();
+
+    const oversizedFile = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'huge.jpg', { type: 'image/jpeg' });
+    fireEvent.change(imageInput, { target: { files: [oversizedFile] } });
+    expect(screen.getByText('La imagen no debe superar 5 MB.')).toBeTruthy();
+
+    const validFile = new File(['png-data'], 'ecg.png', { type: 'image/png' });
+    fireEvent.change(imageInput, { target: { files: [validFile] } });
+    expect(screen.queryByText('La imagen no debe superar 5 MB.')).toBeNull();
+    expect(screen.getByAltText('Vista previa de la imagen clínica')).toHaveAttribute('src', 'blob:mock-case-image');
+
+    fillValidForm();
+    fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
+
+    await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(ExamService.uploadClinicalCaseImage).toHaveBeenCalledWith(99, validFile));
+    expect(mockPush).toHaveBeenCalledWith('/admin/casos/1');
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
   });
 });

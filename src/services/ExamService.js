@@ -55,6 +55,12 @@ export default class ExamService extends BaseService {
     );
   }
 
+  static uploadClinicalCaseImage(id, file) {
+    const formData = new FormData();
+    formData.append("image", file);
+    return this.post(`clinical_cases/${id}/image`, formData);
+  }
+
   static sendAnswers(playerAnswers) {
     return this.upsert("user_answers", playerAnswers.id, playerAnswers);
   }

@@ -91,11 +91,59 @@ describe('V2AdminFlashcardForm', () => {
         back: 'Reverso viejo',
         category_id: 2,
         status: 'published',
-        tags: ['tag1'],
+        tags: 'tag1',
       });
     });
     expect(alertSuccess).toHaveBeenCalledWith('Flashcards', 'Flashcard actualizada correctamente.');
     expect(mockPush).toHaveBeenCalledWith('/admin/flashcards');
+  });
+
+  it('previews comma-separated tags inline and persists them on create', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByLabelText('Especialidad *').value).toBe('1'));
+    expect(screen.queryByLabelText('Estado')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Frente *'), { target: { value: 'Dosis adrenalina' } });
+    fireEvent.change(screen.getByLabelText('Reverso *'), { target: { value: '1 mg IV cada 3-5 min' } });
+    fireEvent.change(screen.getByLabelText(/Etiquetas/i), { target: { value: 'cardiología, urgencias, RCP' } });
+
+    const preview = screen.getByLabelText('Vista previa de etiquetas');
+    expect(preview).toHaveTextContent('cardiología');
+    expect(preview).toHaveTextContent('urgencias');
+    expect(preview).toHaveTextContent('RCP');
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar flashcard/i }));
+
+    await waitFor(() => {
+      expect(FlashcardService.createFlashcard).toHaveBeenCalledWith({
+        front: 'Dosis adrenalina',
+        back: '1 mg IV cada 3-5 min',
+        specialty_id: 1,
+        tags: 'cardiología, urgencias, RCP',
+      });
+    });
+  });
+
+  it('allows editing tags and status on an existing flashcard', async () => {
+    mockParams = { id: '5' };
+    renderPage();
+    await waitFor(() => expect(screen.getByLabelText('Frente *').value).toBe('Frente viejo'));
+    expect(screen.getByLabelText('Estado')).toHaveValue('published');
+    expect(screen.getByLabelText(/^Etiquetas/i)).toHaveValue('tag1');
+
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'waiting_approval' } });
+    fireEvent.change(screen.getByLabelText(/^Etiquetas/i), { target: { value: 'pediatría, neonato' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
+
+    await waitFor(() => {
+      expect(FlashcardService.updateFlashcard).toHaveBeenCalledWith('5', {
+        front: 'Frente viejo',
+        back: 'Reverso viejo',
+        category_id: 2,
+        status: 'waiting_approval',
+        tags: 'pediatría, neonato',
+      });
+    });
   });
 
   it('shows No disponible aún when update endpoint returns 404 without Reintentar', async () => {

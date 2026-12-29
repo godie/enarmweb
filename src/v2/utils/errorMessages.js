@@ -49,6 +49,7 @@ export const ERROR_CODE_MESSAGES = {
   invalid_answers: 'Las respuestas enviadas no son válidas. Inténtalo de nuevo.',
   duplicate_answer: 'Ya registraste una respuesta para una de las preguntas de este examen.',
   invalid_key: 'Cada pregunta debe tener una sola respuesta correcta confirmada.',
+  invalid_transition: 'No se puede cambiar el estado a borrador desde publicado.',
   ai_api_key_required_on_endpoint_change: 'Debes ingresar una clave de API al cambiar el proveedor o la URL base.',
 };
 
