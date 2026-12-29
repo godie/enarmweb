@@ -225,7 +225,7 @@ describe('V2AdminApp', () => {
     expect(await screen.findByText('Casos Clínicos (5)')).toBeTruthy();
     expect(ExamService.loadCategories).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
-    expect(await screen.findByText('Página 2 de 3 · 5 casos')).toBeTruthy();
+    expect(await screen.findByText('Página 2 de 3')).toBeTruthy();
     await waitFor(() => expect(ExamService.getClinicalCases).toHaveBeenCalledWith(2, {
       per_page: 10, q: 'Caso', category_id: '1', status: 'pending',
     }));

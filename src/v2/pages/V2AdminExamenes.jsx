@@ -11,18 +11,22 @@ const V2AdminExamenes = () => {
     const history = useHistory();
     const [exams, setExams] = useState([]);
     const [categories, setCategories] = useState([]);
-    const [filters, setFilters] = useState({ text: '', categoryId: '' });
+    const [filters, setFilters] = useState({ text: '', categoryId: '', status: '' });
+    const [resetKey, setResetKey] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     const [page, setPage] = useState(1);
     const [pagination, setPagination] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
     const hasLoadedRef = useRef(false);
     const requestIdRef = useRef(0);
 
     const hasTextSearch = filters.text.trim().length > 0;
-    const fetchPage = hasTextSearch ? null : page;
+    const hasLocalFilter = hasTextSearch || Boolean(filters.status);
+    const hasActiveFilters = hasLocalFilter || Boolean(filters.categoryId);
+    const fetchPage = hasLocalFilter ? null : page;
 
     const loadExams = useCallback(async (showLoader = true) => {
         const reqId = ++requestIdRef.current;
@@ -83,6 +87,7 @@ const V2AdminExamenes = () => {
         );
         if (!confirmed) return;
         setError(null);
+        setSuccessMessage(null);
         setDeletingId(exam.id);
         try {
             await ExamService.deleteExam(exam.id);
@@ -100,6 +105,7 @@ const V2AdminExamenes = () => {
                 const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filteredExams.length - 1) / pageSize));
                 setPage((prev) => Math.min(prev, nextTotalPages));
             }
+            setSuccessMessage('Examen eliminado correctamente.');
         } catch (err) {
             console.error('Error deleting exam:', err);
             setError('No se pudo eliminar el examen.');
@@ -108,17 +114,32 @@ const V2AdminExamenes = () => {
         }
     };
 
+    const categoryMap = useMemo(
+        () => new Map(categories.map((category) => [String(category.id), category.name])),
+        [categories]
+    );
+
+    const handleClearFilters = () => {
+        setFilters({ text: '', categoryId: '', status: '' });
+        setPage(1);
+        setResetKey((prev) => prev + 1);
+    };
+
     const filteredExams = useMemo(() => {
-        if (pagination && !hasTextSearch) return exams;
+        if (pagination && !hasLocalFilter) return exams;
         const term = filters.text.trim().toLowerCase();
         return exams.filter((exam) => {
             const matchesText = !term
                 || String(exam.name || '').toLowerCase().includes(term)
                 || String(exam.description || '').toLowerCase().includes(term);
             const matchesCategory = !filters.categoryId || String(exam.category_id) === String(filters.categoryId);
-            return matchesText && matchesCategory;
+            const isActive = exam.active !== false;
+            const matchesStatus = !filters.status
+                || (filters.status === 'active' && isActive)
+                || (filters.status === 'inactive' && !isActive);
+            return matchesText && matchesCategory && matchesStatus;
         });
-    }, [exams, filters, pagination, hasTextSearch]);
+    }, [exams, filters, pagination, hasLocalFilter]);
 
     const currentPageSize = pagination?.perPage || pageSize;
     const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
@@ -155,6 +176,15 @@ const V2AdminExamenes = () => {
                 </Link>
             </header>
 
+            {successMessage && (
+                <V2AlertBanner
+                    variant="success"
+                    message={successMessage}
+                    onDismiss={() => setSuccessMessage(null)}
+                    className="v2-mb-24"
+                />
+            )}
+
             {error && (
                 <V2AlertBanner
                     variant="error"
@@ -172,25 +202,42 @@ const V2AdminExamenes = () => {
                     setFilters((prev) => ({ ...prev, text }));
                     setPage(1);
                 }}
-                filters={[{
-                    id: 'exam-filter-category',
-                    label: 'Especialidad',
-                    value: filters.categoryId,
-                    onChange: (event) => {
-                        setFilters((prev) => ({ ...prev, categoryId: event.target.value }));
-                        setPage(1);
+                filters={[
+                    {
+                        id: 'exam-filter-category',
+                        label: 'Especialidad',
+                        value: filters.categoryId,
+                        onChange: (event) => {
+                            setFilters((prev) => ({ ...prev, categoryId: event.target.value }));
+                            setPage(1);
+                        },
+                        options: [
+                            { value: '', label: 'Todas' },
+                            ...categories.map((category) => ({ value: String(category.id), label: category.name })),
+                        ],
                     },
-                    options: [
-                        { value: '', label: 'Todas' },
-                        ...categories.map((category) => ({ value: String(category.id), label: category.name })),
-                    ],
-                }]}
+                    {
+                        id: 'exam-filter-status',
+                        label: 'Estado',
+                        value: filters.status,
+                        onChange: (event) => {
+                            setFilters((prev) => ({ ...prev, status: event.target.value }));
+                            setPage(1);
+                        },
+                        options: [
+                            { value: '', label: 'Todos' },
+                            { value: 'active', label: 'Activo' },
+                            { value: 'inactive', label: 'Inactivo' },
+                        ],
+                    },
+                ]}
                 pageSize={currentPageSize}
                 onPageSizeChange={(size) => {
                     setPageSize(size);
                     setPage(1);
                 }}
                 pageSizeOptions={currentPageSizeOptions}
+                resetKey={resetKey}
                 idPrefix="exam"
             />
 
@@ -199,53 +246,75 @@ const V2AdminExamenes = () => {
                     <table className="v2-table">
                         <thead className="v2-bg-surface-variant">
                             <tr>
-                                <th className="v2-label-medium v2-px-24 v2-py-16">Nombre</th>
-                                <th className="v2-label-medium v2-px-24 v2-py-16">Descripción</th>
-                                <th className="v2-label-medium v2-px-24 v2-py-16">Casos Clínicos</th>
-                                <th className="v2-label-medium v2-px-24 v2-py-16 v2-text-right">Acciones</th>
+                                <th className="v2-label-medium v2-px-16 v2-py-16">Nombre</th>
+                                <th className="v2-label-medium v2-px-16 v2-py-16">Descripción</th>
+                                <th className="v2-label-medium v2-px-16 v2-py-16 v2-text-nowrap">Preguntas</th>
+                                <th className="v2-label-medium v2-px-16 v2-py-16 v2-text-nowrap">Especialidad</th>
+                                <th className="v2-label-medium v2-px-16 v2-py-16 v2-text-nowrap">Estado</th>
+                                <th className="v2-label-medium v2-px-16 v2-py-16 v2-text-right v2-text-nowrap">Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
                             {visibleExams.length === 0 ? (
                                 <tr>
-                                    <td colSpan="4" className="v2-text-center v2-p-40">
+                                    <td colSpan="6" className="v2-text-center v2-p-40">
                                         <p className="v2-body-medium v2-opacity-70 v2-m-0">
-                                            {exams.length === 0 && !hasTextSearch && !filters.categoryId
+                                            {exams.length === 0 && !hasActiveFilters
                                                 ? 'No hay exámenes configurados'
                                                 : 'No se encontraron exámenes con los filtros actuales.'}
                                         </p>
+                                        {hasActiveFilters && (
+                                            <button
+                                                type="button"
+                                                className="v2-btn-tonal v2-btn-sm v2-mt-12"
+                                                onClick={handleClearFilters}
+                                            >
+                                                Limpiar filtros
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ) : (
-                                visibleExams.map((exam) => (
-                                    <tr key={exam.id}>
-                                        <td className="v2-body-medium v2-px-24 v2-py-16">{exam.name}</td>
-                                        <td className="v2-body-medium v2-px-24 v2-py-16">{exam.description || 'Sin descripción'}</td>
-                                        <td className="v2-body-medium v2-px-24 v2-py-16">
-                                            {Array.isArray(exam.exam_questions) ? exam.exam_questions.length : 0}
-                                        </td>
-                                        <td className="v2-text-right v2-px-24 v2-py-16">
-                                            <V2RowActions
-                                                actions={[
-                                                    {
-                                                        key: 'edit',
-                                                        label: `Editar examen ${exam.name}`,
-                                                        icon: 'edit',
-                                                        to: `/admin/edit/exam/${exam.id}`,
-                                                    },
-                                                    {
-                                                        key: 'delete',
-                                                        label: `Eliminar examen ${exam.name}`,
-                                                        icon: 'delete',
-                                                        danger: true,
-                                                        onClick: () => handleDelete(exam),
-                                                        disabled: deletingId === exam.id,
-                                                    },
-                                                ]}
-                                            />
-                                        </td>
-                                    </tr>
-                                ))
+                                visibleExams.map((exam) => {
+                                    const isActive = exam.active !== false;
+                                    return (
+                                        <tr key={exam.id}>
+                                            <td className="v2-body-medium v2-px-16 v2-py-16">{exam.name}</td>
+                                            <td className="v2-body-medium v2-px-16 v2-py-16">{exam.description || 'Sin descripción'}</td>
+                                            <td className="v2-body-medium v2-px-16 v2-py-16 v2-text-nowrap">
+                                                {Array.isArray(exam.exam_questions) ? exam.exam_questions.length : 0}
+                                            </td>
+                                            <td className="v2-body-medium v2-px-16 v2-py-16 v2-text-nowrap">
+                                                {categoryMap.get(String(exam.category_id)) || 'Sin especialidad'}
+                                            </td>
+                                            <td className="v2-body-medium v2-px-16 v2-py-16 v2-text-nowrap">
+                                                <span className={`v2-badge ${isActive ? 'v2-badge-primary' : 'v2-badge-secondary'}`}>
+                                                    {isActive ? 'Activo' : 'Inactivo'}
+                                                </span>
+                                            </td>
+                                            <td className="v2-text-right v2-px-16 v2-py-16 v2-text-nowrap">
+                                                <V2RowActions
+                                                    actions={[
+                                                        {
+                                                            key: 'edit',
+                                                            label: `Editar examen ${exam.name}`,
+                                                            icon: 'edit',
+                                                            to: `/admin/edit/exam/${exam.id}`,
+                                                        },
+                                                        {
+                                                            key: 'delete',
+                                                            label: `Eliminar examen ${exam.name}`,
+                                                            icon: 'delete',
+                                                            danger: true,
+                                                            onClick: () => handleDelete(exam),
+                                                            disabled: deletingId === exam.id,
+                                                        },
+                                                    ]}
+                                                />
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>

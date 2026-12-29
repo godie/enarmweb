@@ -212,4 +212,21 @@ describe('V2AdminLogros', () => {
     expect(AchievementService.updateAchievement).not.toHaveBeenCalled();
   });
 
+  it('shows dismissible success banner on delete and clears empty filtered state', async () => {
+    AchievementService.deleteAchievement.mockResolvedValue({ data: {} });
+    renderList();
+    await waitFor(() => expect(screen.getByText('Primera sangre')).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText('Eliminar logro Primera sangre'));
+    expect(await screen.findByText('Logro eliminado correctamente.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje' }));
+    expect(screen.queryByText('Logro eliminado correctamente.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Buscar logro'), { target: { value: 'inexistente' } });
+    expect(await screen.findByText('No se encontraron logros.', {}, { timeout: 1200 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByLabelText('Buscar logro').value).toBe('');
+    expect(screen.getByText('Maestro')).toBeTruthy();
+  });
+
 });

@@ -153,4 +153,35 @@ describe('V2AdminFlashcards', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     await waitFor(() => expect(FlashcardService.getFlashcards).toHaveBeenCalledTimes(3));
   });
+
+  it('filters by all four moderation statuses, clears filters, and shows success banner on delete', async () => {
+    const allStatusCards = [
+      { id: 1, front: 'Card Published', back: 'Back 1', category_id: 1, status: 'published' },
+      { id: 2, front: 'Card Pending', back: 'Back 2', category_id: 1, status: 'pending' },
+      { id: 3, front: 'Card Waiting', back: 'Back 3', category_id: 2, status: 'waiting_approval' },
+      { id: 4, front: 'Card Rejected', back: 'Back 4', category_id: 2, status: 'not_approved' },
+    ];
+    FlashcardService.getFlashcards.mockResolvedValue({ data: allStatusCards });
+    confirmDialog.mockResolvedValue(true);
+
+    renderPage();
+    expect(await screen.findByText('Card Published')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'not_approved' } });
+    expect(screen.getByText('Card Rejected')).toBeTruthy();
+    expect(screen.queryByText('Card Published')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'pending' } });
+    expect(screen.getByText('Card Pending')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Buscar en frente/reverso'), { target: { value: 'no-match' } });
+    expect(await screen.findByText('No se encontraron flashcards con los filtros actuales.', {}, { timeout: 1200 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByLabelText('Buscar en frente/reverso').value).toBe('');
+    expect(screen.getByLabelText('Estado').value).toBe('');
+    expect(screen.getByText('Card Published')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Eliminar flashcard Card Rejected'));
+    expect(await screen.findByText('Flashcard eliminada correctamente.')).toBeTruthy();
+  });
 });

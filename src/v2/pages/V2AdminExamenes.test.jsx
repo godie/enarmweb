@@ -214,4 +214,45 @@ describe('V2AdminExamenes', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     expect(await screen.findByText('Examen E2E')).toBeTruthy();
   });
+
+  it('shows Preguntas, Especialidad, and Estado columns, filters by Estado, clears filters, and confirms delete', async () => {
+    ExamService.getExams.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Examen Cardio', description: 'Desc 1', category_id: 1, active: true, exam_questions: [{ id: 1 }, { id: 2 }] },
+        { id: 2, name: 'Examen Inactivo', description: 'Desc 2', category_id: 2, active: false, exam_questions: [] },
+      ],
+    });
+    confirmDialog.mockResolvedValue(true);
+    ExamService.deleteExam.mockResolvedValue({});
+
+    const { container } = renderPage();
+    expect(await screen.findByText('Examen Cardio')).toBeTruthy();
+
+    expect(screen.getByRole('columnheader', { name: 'Preguntas' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Especialidad' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Estado' })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Casos Clínicos' })).toBeNull();
+
+    const rows = container.querySelectorAll('table tbody tr');
+    expect(rows[0].textContent).toContain('Urgencias');
+    expect(rows[0].textContent).toContain('Activo');
+    expect(rows[1].textContent).toContain('Pediatría');
+    expect(rows[1].textContent).toContain('Inactivo');
+
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'inactive' } });
+    expect(container.querySelectorAll('table tbody tr').length).toBe(1);
+    expect(screen.getByText('Examen Inactivo')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Buscar examen'), { target: { value: 'inexistente' } });
+    expect(await screen.findByText('No se encontraron exámenes con los filtros actuales.', {}, { timeout: 1200 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByLabelText('Buscar examen').value).toBe('');
+    expect(screen.getByLabelText('Estado').value).toBe('');
+    expect(container.querySelectorAll('table tbody tr').length).toBe(2);
+
+    fireEvent.click(screen.getByLabelText('Eliminar examen Examen Cardio'));
+    expect(await screen.findByText('Examen eliminado correctamente.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje' }));
+    expect(screen.queryByText('Examen eliminado correctamente.')).toBeNull();
+  });
 });

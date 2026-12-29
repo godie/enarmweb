@@ -147,4 +147,33 @@ describe('V2AdminEspecialidades', () => {
     expect(await screen.findByText('La especialidad tiene contenido asociado y no se puede eliminar.')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('reloads categories via Actualizar with confirmation banner, clears filters, and shows success banner on delete', async () => {
+    ExamService.loadCategories
+      .mockResolvedValueOnce({ data: cats })
+      .mockResolvedValueOnce({
+        data: [...cats, { id: 3, name: 'Neurología', description: 'Sistema nervioso' }],
+      });
+    CategoryAdminService.deleteCategory.mockResolvedValue({});
+
+    renderPage();
+    expect(await screen.findByText('Cardiología')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Limpiar caché/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Actualizar/i }));
+    expect(await screen.findByText('Neurología')).toBeTruthy();
+    expect(screen.getByText('Especialidades actualizadas correctamente.')).toBeTruthy();
+    expect(ExamService.loadCategories).toHaveBeenCalledTimes(2);
+
+    fireEvent.change(screen.getByLabelText('Buscar especialidad'), { target: { value: 'ninguna' } });
+    expect(await screen.findByText('No se encontraron especialidades.', {}, { timeout: 1200 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByLabelText('Buscar especialidad').value).toBe('');
+    expect(screen.getByText('Cardiología')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Eliminar especialidad Cardiología'));
+    fireEvent.change(screen.getByLabelText('Contraseña de administrador'), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    expect(await screen.findByText('Especialidad eliminada correctamente.')).toBeTruthy();
+  });
 });

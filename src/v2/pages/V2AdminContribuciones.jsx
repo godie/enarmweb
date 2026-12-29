@@ -31,6 +31,7 @@ const V2AdminContribuciones = () => {
     const [categoriesError, setCategoriesError] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [questionsError, setQuestionsError] = useState(null);
     const [processingId, setProcessingId] = useState(null);
     const [processingQuestionId, setProcessingQuestionId] = useState(null);
@@ -173,6 +174,7 @@ const V2AdminContribuciones = () => {
         );
         if (!confirmed) return;
         setError(null);
+        setSuccessMessage(null);
         setProcessingId(item.id);
         try {
             await CaseModerationService.moderateCase(item.id, {
@@ -180,6 +182,7 @@ const V2AdminContribuciones = () => {
                 moderation_notes: notesFor(item).trim(),
             });
             setCases((prev) => prev.filter((entry) => entry.id !== item.id));
+            setSuccessMessage('Contribución aprobada y publicada correctamente.');
         } catch (err) {
             console.error('Error approving contribution:', err?.response?.status || err?.message);
             setError('No se pudo actualizar la contribución.');
@@ -200,6 +203,7 @@ const V2AdminContribuciones = () => {
             return;
         }
         setQuestionActionError(null);
+        setSuccessMessage(null);
         setProcessingQuestionId(question.id);
         try {
             await CaseModerationService.approveQuestionContribution(question.id, Number(selectedAnswerId));
@@ -209,6 +213,7 @@ const V2AdminContribuciones = () => {
                 delete next[question.id];
                 return next;
             });
+            setSuccessMessage('Pregunta aprobada y publicada correctamente.');
         } catch (err) {
             console.error('Error approving question contribution:', { status: err?.response?.status ?? 'network_error' });
             setQuestionActionError('No se pudo aprobar la pregunta. Intenta de nuevo.');
@@ -254,6 +259,7 @@ const V2AdminContribuciones = () => {
 
         if (rejectTarget.type === 'case') {
             setError(null);
+            setSuccessMessage(null);
             setProcessingId(rejectTarget.item.id);
             try {
                 await CaseModerationService.moderateCase(rejectTarget.item.id, {
@@ -264,6 +270,7 @@ const V2AdminContribuciones = () => {
                 setCases((prev) => prev.filter((entry) => entry.id !== rejectTarget.item.id));
                 setRejectTarget(null);
                 setRejectReason('');
+                setSuccessMessage('Contribución rechazada correctamente.');
             } catch (err) {
                 console.error('Error rejecting contribution:', err?.response?.status || err?.message);
                 setRejectError('No se pudo rechazar la contribución.');
@@ -274,12 +281,14 @@ const V2AdminContribuciones = () => {
         }
 
         setQuestionActionError(null);
+        setSuccessMessage(null);
         setProcessingQuestionId(rejectTarget.item.id);
         try {
             await CaseModerationService.rejectQuestionContribution(rejectTarget.item.id, trimmedReason);
             setPendingQuestions((prev) => prev.filter((entry) => entry.id !== rejectTarget.item.id));
             setRejectTarget(null);
             setRejectReason('');
+            setSuccessMessage('Pregunta rechazada correctamente.');
         } catch (err) {
             console.error('Error rejecting question contribution:', { status: err?.response?.status ?? 'network_error' });
             setRejectError('No se pudo rechazar la pregunta.');
@@ -366,6 +375,15 @@ const V2AdminContribuciones = () => {
                     Preguntas ({pendingQuestions.length})
                 </button>
             </div>
+
+            {successMessage && (
+                <V2AlertBanner
+                    variant="success"
+                    message={successMessage}
+                    onDismiss={() => setSuccessMessage(null)}
+                    className="v2-mb-24"
+                />
+            )}
 
             {categoriesError && (
                 <V2AlertBanner
