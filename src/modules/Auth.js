@@ -58,54 +58,6 @@ class Auth {
     const info = localStorage.getItem(Auth.USER_INFO_KEY);
     return info ? JSON.parse(info) : null;
   }
-
-  static removeUserInfo() {
-    localStorage.removeItem(Auth.USER_INFO_KEY);
-  }
-
-  /**
-   * ALIASES PARA COMPATIBILIDAD (Legacy)
-   */
-  static authenticatePlayer(token) {
-    this.authenticateUser(token);
-  }
-
-  static isPlayerAuthenticated() {
-    return this.isUserAuthenticated();
-  }
-
-  static deauthenticatePlayer() {
-    this.deauthenticateUser();
-  }
-
-  static savePlayerInfo(info) {
-    this.saveUserInfo(info);
-  }
-
-  static getPlayerInfo() {
-    return this.getUserInfo();
-  }
-
-  static removePlayerInfo() {
-    this.removeUserInfo();
-  }
-
-  static saveFacebookUser(fbuser) {
-    this.saveUserInfo(fbuser);
-  }
-
-  static isFacebookUser() {
-    const info = this.getUserInfo();
-    return info && info.facebook_id;
-  }
-
-  static getFacebookUser() {
-    return JSON.stringify(this.getUserInfo());
-  }
-
-  static removeFacebookUser() {
-    this.removeUserInfo();
-  }
 }
 
 export default Auth;

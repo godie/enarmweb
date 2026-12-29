@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, Link } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
@@ -487,6 +487,15 @@ const V2Profile = () => {
                            <i className='material-icons v2-text-primary' style={{ fontSize: '20px' }}>workspace_premium</i>
                            <span className='v2-label-large'>Aspirante: {priorityCategory.name}</span>
                         </div>
+                      )}
+                      {user?.id && (
+                        <Link
+                          to={`/perfil/publico/${user.id}`}
+                          className='v2-btn-tonal v2-text-decoration-none'
+                        >
+                          <i className='material-icons' style={{ fontSize: '20px' }} aria-hidden='true'>emoji_events</i>
+                          Ver perfil público y logros
+                        </Link>
                       )}
                    </div>
                 </section>

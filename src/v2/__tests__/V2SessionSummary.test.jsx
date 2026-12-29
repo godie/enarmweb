@@ -165,6 +165,36 @@ describe('V2SessionSummary', () => {
     await waitFor(() => {});
   });
 
+  it('keeps loading indicator while leaderboard rank is loading', () => {
+    LeaderboardService.getNationalLeaderboard.mockReturnValueOnce(new Promise(() => {}));
+
+    render(
+      <MemoryRouter>
+        <V2SessionSummary />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('...')).toBeDefined();
+    expect(screen.getByText('Cargando')).toBeDefined();
+    expect(screen.queryByText('Sin clasificar')).toBeNull();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
+  });
+
+  it('shows Sin clasificar when currentRank is null after loading', async () => {
+    LeaderboardService.getNationalLeaderboard.mockResolvedValueOnce({
+      data: { currentUser: null, topPlayers: [] }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2SessionSummary />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Sin clasificar')).toBeDefined();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
+  });
+
   it('handles API error gracefully', async () => {
     LeaderboardService.getNationalLeaderboard.mockRejectedValueOnce(new Error('API Error'));
     

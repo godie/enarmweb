@@ -10,7 +10,6 @@ export default [
         // Reemplaza ignorePatterns
         ignores: [
             'dist',
-            '.eslintrc.cjs',
             'vite.config.js',
             'e2e/test-results',
             'e2e/playwright-report',
@@ -28,7 +27,6 @@ export default [
                 ...globals.es2021,
                 ...globals.node, // Útil si tienes archivos de config en node
                 google: 'readonly',
-                FB: 'readonly',
             },
             parserOptions: {
                 ecmaFeatures: {
@@ -67,7 +65,6 @@ export default [
     {
         // Frontera de capas: la capa común/legacy no debe depender de V2.
         files: [
-            'src/commons/**/*.{js,jsx}',
             'src/modules/**/*.{js,jsx}',
             'src/services/**/*.{js,jsx}',
         ],
@@ -75,7 +72,7 @@ export default [
             'no-restricted-imports': ['error', {
                 patterns: [{
                     group: ['**/v2', '**/v2/**'],
-                    message: 'src/commons, src/modules y src/services no deben importar desde src/v2. Si es imprescindible, documenta una excepción con TODO + issue.',
+                    message: 'src/modules y src/services no deben importar desde src/v2. Si es imprescindible, documenta una excepción con TODO + issue.',
                 }],
             }],
         },

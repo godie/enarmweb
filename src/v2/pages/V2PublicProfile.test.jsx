@@ -152,6 +152,26 @@ describe('V2PublicProfile', () => {
     expect(screen.queryByRole('button', { name: /Enviar mensaje/i })).toBeNull();
   });
 
+  it('shows second-person empty achievements copy when viewing own profile', async () => {
+    Auth.getUserInfo.mockReturnValue({ id: 7, name: 'Dr. Test' });
+    UserService.getPublicProfile.mockResolvedValue({
+      data: {
+        ...mockProfile,
+        achievements: []
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
+    expect(screen.getByText('Aún no tienes logros.')).toBeTruthy();
+    expect(screen.queryByText('Aún no tiene logros.')).toBeNull();
+  });
+
   it('falls back to initials badge when avatar image fails to load', async () => {
     render(
       <MemoryRouter>

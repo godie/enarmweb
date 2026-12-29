@@ -184,7 +184,9 @@ const V2PublicProfile = () => {
                         </div>
 
                         {achievements.length === 0 ? (
-                            <p className='v2-body-medium v2-opacity-70 v2-text-center v2-m-0'>Aún no tiene logros.</p>
+                            <p className='v2-body-medium v2-opacity-70 v2-text-center v2-m-0'>
+                                {isOwnProfile ? 'Aún no tienes logros.' : 'Aún no tiene logros.'}
+                            </p>
                         ) : (
                             <div className='v2-public-profile-achievements-grid'>
                                 {achievements.map((ach) => (

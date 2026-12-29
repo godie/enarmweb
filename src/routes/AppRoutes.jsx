@@ -115,7 +115,7 @@ export default function AppRoutes() {
       <Route path="/especialidad/:id" render={({ match }) => <Redirect to={`/practica?especialidad=${match.params.id}`} />} />
 
       {/* ── Public Routes ── */}
-      <Route path="/" exact render={() => Auth.isPlayerAuthenticated() ? <Redirect to="/dashboard" /> : <V2Landing />} />
+      <Route path="/" exact render={() => Auth.isUserAuthenticated() ? <Redirect to="/dashboard" /> : <V2Landing />} />
       <Route path="/login" exact component={V2Login} />
       <Route path="/signup" exact component={V2Signup} />
       <Route path="/forgot-password" exact component={V2ForgotPassword} />

@@ -4,6 +4,7 @@ import { MemoryRouter, Router } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import V2PlayerDashboard from '../pages/V2PlayerDashboard';
 import UserService from '../../services/UserService';
+import Auth from '../../modules/Auth';
 
 vi.mock('../../services/UserService', () => ({
   default: {
@@ -27,6 +28,7 @@ const renderPage = () => render(
 describe('V2PlayerDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    Auth.getUserInfo.mockReturnValue({ name: 'García', id: 7 });
     UserService.getUserStats.mockResolvedValue({
       data: {
         total_answers: 20,
@@ -154,5 +156,23 @@ describe('V2PlayerDashboard', () => {
 
     expect(await screen.findByText(/Dr. García/)).toBeDefined();
     expect(screen.queryByText(/Pago en proceso de confirmación/i)).toBeNull();
+  });
+
+  it('routes the achievements link to /perfil/publico/:userId with Ver todos label', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Primer logro real')).toBeDefined();
+    const achievementsLink = screen.getByRole('link', { name: 'Ver todos los logros' });
+    expect(achievementsLink).toHaveAttribute('href', '/perfil/publico/7');
+    expect(achievementsLink).toHaveTextContent('Ver todos');
+  });
+
+  it('hides the achievements link when user.id is absent', async () => {
+    Auth.getUserInfo.mockReturnValue({ name: 'García' });
+    renderPage();
+
+    expect(await screen.findByText(/Dr. García/)).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Ver todos los logros' })).toBeNull();
+    expect(UserService.getAchievements).not.toHaveBeenCalled();
   });
 });

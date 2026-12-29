@@ -63,7 +63,8 @@ describe('V2NationalLeaderboard', () => {
     renderLeaderboard();
 
     expect(await screen.findByText('Aún no hay participantes en el ranking')).toBeTruthy();
-    expect(screen.getByText('Próximamente habrá posiciones disponibles.')).toBeTruthy();
+    expect(screen.getByText('Completa una sesión de práctica para aparecer en el ranking.')).toBeTruthy();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
   });
 
   it('shows error state on API failure and retries without mock data', async () => {

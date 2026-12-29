@@ -69,7 +69,7 @@ const V2Onboarding = () => {
             const updatedPreferences = {
                 ...existing,
                 priority_category_id: priorityCategoryId,
-                exam_year: selectedYear,
+                exam_year: selectedYear ?? existing.exam_year ?? null,
                 specialties: selectedSpecs,
             };
             await UserService.updateUser(user.id, { preferences: updatedPreferences });
@@ -174,7 +174,7 @@ const V2Onboarding = () => {
             {step === 2 && (
                 <section className='v2-card v2-card-elevated v2-p-40'>
                     <h2 className='v2-headline-medium v2-mb-16'>¿Cuándo es tu examen?</h2>
-                    <p className='v2-body-large v2-opacity-70 v2-mb-32'>Selecciona el año en que presentarás el examen.</p>
+                    <p className='v2-body-large v2-opacity-70 v2-mb-32'>Opcional: selecciona el año en que presentarás el examen o continúa sin elegirlo.</p>
                     <div className='v2-flex v2-gap-20 v2-flex-justify-center'>
                         {years.map((y) => (
                             <button
@@ -199,7 +199,7 @@ const V2Onboarding = () => {
                     <button
                         type='button'
                         className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-48'
-                        disabled={!selectedYear || saving}
+                        disabled={saving}
                         onClick={() => handleFinish('practice')}
                     >
                         {saving ? 'Guardando...' : 'Practicar primer caso'}
@@ -208,7 +208,7 @@ const V2Onboarding = () => {
                     <button
                         type='button'
                         className='v2-btn-tonal v2-btn-full v2-btn-h-56 v2-mt-16'
-                        disabled={!selectedYear || saving}
+                        disabled={saving}
                         onClick={() => handleFinish('dashboard')}
                     >
                         Ir al inicio
@@ -218,14 +218,20 @@ const V2Onboarding = () => {
                         <button
                             type='button'
                             className='v2-btn-ghost v2-label-large'
+                            disabled={saving}
                             onClick={() => setStep(1)}
                         >
                             <i className='material-icons' aria-hidden='true'>arrow_back</i>
                             Atrás
                         </button>
-                        <Link to='/dashboard' className='v2-btn-ghost v2-label-large v2-text-decoration-none'>
+                        <button
+                            type='button'
+                            className='v2-btn-ghost v2-label-large'
+                            disabled={saving}
+                            onClick={() => handleFinish('dashboard')}
+                        >
                             Saltar por ahora
-                        </Link>
+                        </button>
                     </div>
                 </section>
             )}

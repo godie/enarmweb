@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Router } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
@@ -20,12 +20,6 @@ vi.mock('../../services/ExamService', () => ({
   }
 }));
 
-vi.mock('../../services/AIService', () => ({
-  default: {
-    generateFlashcards: vi.fn()
-  }
-}));
-
 // Mock data
 const mockSpecialties = [
   { id: 1, name: 'Cardiología' },
@@ -33,17 +27,25 @@ const mockSpecialties = [
   { id: 3, name: 'Pediatría' }
 ];
 
+const ORIGINAL_POLL_INTERVAL_MS = AIService.DEFAULT_POLL_INTERVAL_MS;
+
 describe('V2FlashcardCreator', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    AIService.DEFAULT_POLL_INTERVAL_MS = ORIGINAL_POLL_INTERVAL_MS;
     // Default: API returns specialties
     ExamService.loadCategories.mockResolvedValue({
       data: mockSpecialties
     });
     FlashcardService.createFlashcard.mockResolvedValue({ data: { id: 1 } });
-    AIService.generateFlashcards.mockResolvedValue({
+    vi.spyOn(AIService, 'generateFlashcards').mockResolvedValue({
       data: { front: 'AI generated question', back: 'AI generated answer' }
     });
+  });
+
+  afterEach(() => {
+    AIService.DEFAULT_POLL_INTERVAL_MS = ORIGINAL_POLL_INTERVAL_MS;
+    vi.restoreAllMocks();
   });
 
   it('renders loading state initially', () => {
@@ -234,7 +236,8 @@ describe('V2FlashcardCreator', () => {
           specialty_id: 1,
           count: 1,
           save: false
-        })
+        }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
       );
     });
   });
@@ -267,11 +270,14 @@ describe('V2FlashcardCreator', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(AIService.generateFlashcards).toHaveBeenCalledWith({
-        topic: 'IAMCEST',
-        count: 2,
-        specialty_id: 1,
-      });
+      expect(AIService.generateFlashcards).toHaveBeenCalledWith(
+        {
+          topic: 'IAMCEST',
+          count: 2,
+          specialty_id: 1,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
     });
 
     expect(await screen.findByText('Pregunta: Batch Q1')).toBeInTheDocument();
@@ -415,5 +421,290 @@ describe('V2FlashcardCreator', () => {
     await screen.findByText('Cardiología');
     fireEvent.click(screen.getByRole('button', { name: 'Volver atrás' }));
     expect(inAppHistory.location.pathname).toBe('/flashcards');
+  });
+
+  it('handles HTTP 202 response through real AIService polling and renders completed batch flashcards', async () => {
+    AIService.generateFlashcards.mockRestore();
+    AIService.DEFAULT_POLL_INTERVAL_MS = 10;
+    vi.spyOn(AIService, 'post').mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 55, status: 'queued' },
+    });
+    const getSpy = vi.spyOn(AIService, 'get')
+      .mockResolvedValueOnce({ status: 200, data: { job_id: 55, status: 'running' } })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          job_id: 55,
+          status: 'completed',
+          result: [
+            { id: 20, front: 'Polled Q1', back: 'Polled A1', category_id: 1, status: 'waiting_approval' },
+            { id: 21, front: 'Polled Q2', back: 'Polled A2', category_id: 1, status: 'waiting_approval' },
+          ],
+        },
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Arritmias' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    expect(await screen.findByText('Pregunta: Polled Q1')).toBeInTheDocument();
+    expect(screen.getByText('Respuesta: Polled A2')).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(getSpy).toHaveBeenCalledWith('v2/ai/jobs/55');
+  });
+
+  it('displays error banner when polled AI batch job fails through real AIService path', async () => {
+    AIService.generateFlashcards.mockRestore();
+    AIService.DEFAULT_POLL_INTERVAL_MS = 10;
+    vi.spyOn(AIService, 'post').mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 56, status: 'queued' },
+    });
+    vi.spyOn(AIService, 'get').mockResolvedValueOnce({
+      status: 200,
+      data: {
+        job_id: 56,
+        status: 'failed',
+        error: 'No se pudieron generar las flashcards',
+        error_status: 422,
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    expect(
+      await screen.findByText('Error al generar flashcards con IA. Por favor, intenta de nuevo.')
+    ).toBeInTheDocument();
+  });
+
+  it('handles HTTP 202 polling through real AIService for inline single-card AI draft and populates form fields', async () => {
+    AIService.generateFlashcards.mockRestore();
+    AIService.DEFAULT_POLL_INTERVAL_MS = 10;
+    vi.spyOn(AIService, 'post').mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 57, status: 'queued' },
+    });
+    const getSpy = vi.spyOn(AIService, 'get')
+      .mockResolvedValueOnce({ status: 200, data: { job_id: 57, status: 'running' } })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          job_id: 57,
+          status: 'completed',
+          result: [{ front: 'Polled Draft Front', back: 'Polled Draft Back' }],
+        },
+      });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Shock séptico' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Polled Draft Front');
+    });
+    expect(screen.getByLabelText(/Reverso.*Respuesta/i)).toHaveValue('Polled Draft Back');
+    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(getSpy).toHaveBeenCalledWith('v2/ai/jobs/57');
+  });
+
+  it('cancels service-owned batch polling when component unmounts', async () => {
+    AIService.generateFlashcards.mockRestore();
+    AIService.DEFAULT_POLL_INTERVAL_MS = 20;
+    vi.spyOn(AIService, 'post').mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 58, status: 'queued' },
+    });
+    const getSpy = vi.spyOn(AIService, 'get').mockResolvedValue({
+      status: 200,
+      data: { job_id: 58, status: 'running' },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Hipertensión' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalled();
+    });
+
+    unmount();
+    const callsAtUnmount = getSpy.mock.calls.length;
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(getSpy).toHaveBeenCalledTimes(callsAtUnmount);
+  });
+
+  it('cancels service-owned inline draft polling when component unmounts', async () => {
+    AIService.generateFlashcards.mockRestore();
+    AIService.DEFAULT_POLL_INTERVAL_MS = 20;
+    vi.spyOn(AIService, 'post').mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 59, status: 'queued' },
+    });
+    const getSpy = vi.spyOn(AIService, 'get').mockResolvedValue({
+      status: 200,
+      data: { job_id: 59, status: 'running' },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Sepsis' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalled();
+    });
+
+    unmount();
+    const callsAtUnmount = getSpy.mock.calls.length;
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(getSpy).toHaveBeenCalledTimes(callsAtUnmount);
+  });
+
+  it('does not wedge batch busy state when starting an inline draft while batch generation is in flight', async () => {
+    let resolveBatch;
+    let resolveDraft;
+    AIService.generateFlashcards
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveBatch = resolve;
+        })
+      )
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveDraft = resolve;
+        })
+      );
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Arritmias' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    expect(screen.getByRole('button', { name: /Generando/i })).toBeDisabled();
+
+    // Switch to Manual mode and start an inline draft while batch is still in flight
+    fireEvent.click(screen.getByRole('tab', { name: /Manual/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Fibrilación auricular' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    // Resolve both in-flight requests
+    resolveBatch({
+      data: [{ id: 30, front: 'Batch Q1', back: 'Batch A1', category_id: 1, status: 'waiting_approval' }],
+    });
+    resolveDraft({
+      data: { front: 'Draft Q1', back: 'Draft A1' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Draft Q1');
+    });
+
+    // Switch back to AI mode and verify batch button re-enabled and results rendered
+    fireEvent.click(screen.getByRole('tab', { name: /Generar con IA/i }));
+    expect(await screen.findByText('Pregunta: Batch Q1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Generar flashcards/i })).not.toBeDisabled();
+  });
+
+  it('does not wedge draft busy state when starting a batch run while inline draft generation is in flight', async () => {
+    let resolveDraft;
+    let resolveBatch;
+    AIService.generateFlashcards
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveDraft = resolve;
+        })
+      )
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveBatch = resolve;
+        })
+      );
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Shock séptico' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    expect(screen.getByRole('button', { name: /Generando/i })).toBeDisabled();
+
+    // Switch to AI mode and start batch generation while draft is still in flight
+    fireEvent.click(screen.getByRole('tab', { name: /Generar con IA/i }));
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Diabetes' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    // Resolve both in-flight requests
+    resolveDraft({
+      data: { front: 'Draft Q2', back: 'Draft A2' },
+    });
+    resolveBatch({
+      data: [{ id: 31, front: 'Batch Q2', back: 'Batch A2', category_id: 1, status: 'waiting_approval' }],
+    });
+
+    expect(await screen.findByText('Pregunta: Batch Q2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Generar flashcards/i })).not.toBeDisabled();
+
+    // Switch back to Manual mode, reopen draft panel, and verify draft input & button are not stuck disabled
+    fireEvent.click(screen.getByRole('tab', { name: /Manual/i }));
+    expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Draft Q2');
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    const aiInput = screen.getByPlaceholderText(/Tríada de Virchow/i);
+    expect(aiInput).not.toBeDisabled();
+    fireEvent.change(aiInput, { target: { value: 'Nuevo tema' } });
+    expect(screen.getByRole('button', { name: /Generar borrador/i })).not.toBeDisabled();
   });
 });

@@ -100,4 +100,76 @@ describe('V2Onboarding', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
     expect(await screen.findByText('Urgencias')).toBeTruthy();
   });
+
+  it('persists Step 1 specialties and preserves existing exam_year when skipping Step 2', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      id: 7,
+      name: 'E2E Player',
+      preferences: { theme: 'dark', exam_year: 2027 },
+    });
+    const { history } = renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Urgencias/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Pediatria/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
+
+    expect(screen.getByText(/Opcional:/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Practicar primer caso/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /Ir al inicio/i })).not.toBeDisabled();
+    expect(screen.queryByRole('link', { name: /Saltar por ahora/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Saltar por ahora/i }));
+
+    await waitFor(() => {
+      expect(UserService.updateUser).toHaveBeenCalledWith(7, {
+        preferences: {
+          theme: 'dark',
+          priority_category_id: 1,
+          exam_year: 2027,
+          specialties: [1, 2],
+        },
+      });
+    });
+    expect(Auth.saveUserInfo).toHaveBeenCalled();
+    expect(history.location.pathname).toBe('/dashboard');
+  });
+
+  it('allows continuing to practice from Step 2 without selecting an exam year', async () => {
+    const { history } = renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Urgencias/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
+
+    const practiceBtn = screen.getByRole('button', { name: /Practicar primer caso/i });
+    expect(practiceBtn).not.toBeDisabled();
+    fireEvent.click(practiceBtn);
+
+    await waitFor(() => {
+      expect(UserService.updateUser).toHaveBeenCalledWith(7, {
+        preferences: {
+          theme: 'dark',
+          priority_category_id: 1,
+          exam_year: null,
+          specialties: [1],
+        },
+      });
+    });
+    expect(history.location.pathname).toBe('/caso/random');
+    expect(history.location.search).toBe('?category_id=1');
+  });
+
+  it('shows error banner and stays on Step 2 if saving fails during Step 2 skip', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    UserService.updateUser.mockRejectedValueOnce(new Error('Server error'));
+    const { history } = renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Urgencias/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Saltar por ahora/i }));
+
+    expect(await screen.findByText('No se pudieron guardar tus preferencias. Intenta de nuevo.')).toBeTruthy();
+    expect(screen.getByText('¿Cuándo es tu examen?')).toBeTruthy();
+    expect(history.location.pathname).toBe('/onboarding');
+    consoleErrorSpy.mockRestore();
+  });
 });

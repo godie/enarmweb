@@ -230,7 +230,7 @@ const V2SessionSummary = () => {
         <div className='v2-card v2-p-20'>
           <i className='material-icons' style={{ color: currentRank != null ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline)', fontSize: '32px' }} aria-hidden='true'>leaderboard</i>
           <h2 className='v2-headline-medium' style={{ margin: '12px 0 4px' }}>
-            {loading ? '...' : currentRank != null ? `#${currentRank}` : 'Próximamente'}
+            {loading ? '...' : currentRank != null ? `#${currentRank}` : 'Sin clasificar'}
           </h2>
           <span className='v2-label-large v2-opacity-70'>
             {loading ? 'Cargando' : currentRank != null ? 'Posición actual' : 'Ranking'}

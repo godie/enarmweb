@@ -126,7 +126,7 @@ describe('V2CaseStudy', () => {
     expect(ExamService.getCaso).toHaveBeenCalledTimes(2);
   });
 
-  it('save to review is disabled with Próximamente', async () => {
+  it('does not render placeholder bookmark card or Próximamente copy', async () => {
     render(
       <MemoryRouter>
         <V2CaseStudy />
@@ -134,9 +134,9 @@ describe('V2CaseStudy', () => {
     );
 
     await screen.findByText('Caso de Trauma Básico');
-    expect(screen.getByText(/Próximamente podrás guardar este caso/)).toBeTruthy();
-    const saveButton = screen.getByRole('button', { name: /Guardar para repaso/i });
-    expect(saveButton.disabled).toBe(true);
+    expect(screen.queryByText(/Guardar para repaso/i)).toBeNull();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Guardar para repaso/i })).toBeNull();
   });
 
   it('navigates back when in-app history exists and falls back to /practica on deep link', async () => {
@@ -146,7 +146,8 @@ describe('V2CaseStudy', () => {
       </MemoryRouter>
     );
 
-    await screen.findByText('Siguiente Caso');
+    await screen.findByRole('button', { name: 'Volver a práctica' });
+    expect(screen.queryByText('Siguiente Caso')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
     expect(mockGoBack).toHaveBeenCalledTimes(1);
 
@@ -154,7 +155,7 @@ describe('V2CaseStudy', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
     expect(mockPush).toHaveBeenCalledWith('/practica');
 
-    fireEvent.click(screen.getByText('Siguiente Caso'));
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a práctica' }));
     expect(mockPush).toHaveBeenCalledWith('/practica');
   });
 

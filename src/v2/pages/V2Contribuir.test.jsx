@@ -132,6 +132,18 @@ describe('V2Contribuir Component', () => {
     await waitFor(() => expect(ExamService.saveCaso).toHaveBeenCalledTimes(2));
   });
 
+  it('shows neutral empty state when no specialties are available', async () => {
+    ExamService.loadCategories.mockResolvedValueOnce({ data: [] });
+    render(
+      <MemoryRouter>
+        <V2Contribuir />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('No hay especialidades disponibles en este momento.')).toBeTruthy();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
+  });
+
   it('shows categories error with Reintentar and retries loading', async () => {
     ExamService.loadCategories.mockRejectedValueOnce(new Error('Network'));
     render(

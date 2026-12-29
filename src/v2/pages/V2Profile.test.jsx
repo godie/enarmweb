@@ -901,4 +901,21 @@ describe('V2Profile', () => {
     expect(analyticsMock.clearAnalyticsConsent).toHaveBeenCalledTimes(1);
     await waitFor(() => {});
   });
+
+  it('renders a public profile and achievements shortcut link when user.id is present', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    const publicProfileLink = screen.getByRole('link', { name: /Ver perfil público y logros/i });
+    expect(publicProfileLink).toHaveAttribute('href', '/perfil/publico/123');
+    expect(publicProfileLink.className).toContain('v2-btn-tonal');
+  });
+
+  it('hides the public profile shortcut link when user.id is absent', async () => {
+    Auth.getUserInfo.mockReturnValue({ name: 'No ID Doctor', email: 'noid@doctor.com' });
+    renderPage();
+
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Ver perfil público y logros/i })).toBeNull();
+  });
 });

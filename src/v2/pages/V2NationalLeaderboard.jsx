@@ -105,7 +105,7 @@ const V2NationalLeaderboard = () => {
             <i className='material-icons' style={{ fontSize: '56px' }} aria-hidden='true'>leaderboard</i>
           </div>
           <h2 className='v2-headline-medium'>Aún no hay participantes en el ranking</h2>
-          <p className='v2-body-large v2-opacity-70'>Próximamente habrá posiciones disponibles.</p>
+          <p className='v2-body-large v2-opacity-70'>Completa una sesión de práctica para aparecer en el ranking.</p>
         </div>
       )}
 
