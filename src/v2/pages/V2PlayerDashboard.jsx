@@ -289,13 +289,15 @@ const V2PlayerDashboard = () => {
         <section className='v2-card'>
           <div className='v2-flex-justify-between v2-flex-align-center v2-mb-20'>
           <h2 className='v2-title-large'>Logros Recientes</h2>
-            <Link 
-              to='/perfil' 
-              className='v2-label-large v2-text-primary v2-text-decoration-none'
-              aria-label='Ver todos los logros'
-            >
-              Ver perfil
-            </Link>
+            {user?.id && (
+              <Link
+                to={`/perfil/publico/${user.id}`}
+                className='v2-label-large v2-text-primary v2-text-decoration-none'
+                aria-label='Ver todos los logros'
+              >
+                Ver todos
+              </Link>
+            )}
           </div>
           
           {achievements.length > 0 ? (
