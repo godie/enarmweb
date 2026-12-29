@@ -9,6 +9,14 @@ function createAbortError() {
   return err;
 }
 
+function isAbortError(err) {
+  return (
+    err?.name === "AbortError" ||
+    err?.name === "CanceledError" ||
+    err?.code === "ERR_CANCELED"
+  );
+}
+
 function createJobError(status, message, extra = {}) {
   const err = new Error(message || "No se pudo completar la generación con IA.");
   err.response = {
@@ -42,8 +50,10 @@ export default class AIService extends BaseService {
   static DEFAULT_POLL_INTERVAL_MS = DEFAULT_POLL_INTERVAL_MS;
   static DEFAULT_POLL_TIMEOUT_MS = DEFAULT_POLL_TIMEOUT_MS;
 
-  static getJobStatus(jobId) {
-    return this.get(`v2/ai/jobs/${jobId}`);
+  static getJobStatus(jobId, { signal } = {}) {
+    return signal !== undefined
+      ? this.get(`v2/ai/jobs/${jobId}`, { signal })
+      : this.get(`v2/ai/jobs/${jobId}`);
   }
 
   static async pollJob(
@@ -61,7 +71,16 @@ export default class AIService extends BaseService {
         throw createAbortError();
       }
 
-      const response = await this.getJobStatus(jobId);
+      let response;
+      try {
+        response = await this.getJobStatus(jobId, signal !== undefined ? { signal } : undefined);
+      } catch (err) {
+        if (isAbortError(err) || signal?.aborted) {
+          throw createAbortError();
+        }
+        throw err;
+      }
+
       if (signal?.aborted) {
         throw createAbortError();
       }
@@ -96,7 +115,30 @@ export default class AIService extends BaseService {
   }
 
   static async postAndPoll(path, payload, pollOptions, requestOptions) {
-    const response = await this.post(path, payload, requestOptions);
+    const signal = pollOptions?.signal ?? requestOptions?.signal;
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+
+    const mergedRequestOptions =
+      signal !== undefined
+        ? { ...requestOptions, signal }
+        : requestOptions;
+
+    let response;
+    try {
+      response = await this.post(path, payload, mergedRequestOptions);
+    } catch (err) {
+      if (isAbortError(err) || signal?.aborted) {
+        throw createAbortError();
+      }
+      throw err;
+    }
+
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+
     if (response?.status === 202 && response?.data?.job_id) {
       return this.pollJob(response.data.job_id, pollOptions);
     }
