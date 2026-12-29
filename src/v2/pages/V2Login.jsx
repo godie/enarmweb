@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
+import { trackLoginCompleted } from '../../services/analyticsEvents';
 import Auth from '../../modules/Auth';
 import { getErrorMessage, getRateLimitMessage } from '../utils/errorMessages';
 import { useFeedback } from '../components/V2FeedbackProvider';
@@ -75,6 +76,7 @@ const V2Login = () => {
         preferences: response.data.preferences
       });
 
+      trackLoginCompleted('email');
       const destination = response.data.role === 'admin' ? '/admin' : '/dashboard';
       history.push(destination);
     } catch (err) {

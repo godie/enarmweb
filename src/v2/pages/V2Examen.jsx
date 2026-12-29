@@ -3,6 +3,10 @@ import { useParams, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
 import { showSnackbar } from '../../services/feedbackBus';
+import {
+  trackPracticeAnswerSubmitted,
+  trackPracticeSessionCompleted,
+} from '../../services/analyticsEvents';
 import { useFeedback } from '../components/V2FeedbackProvider';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
@@ -229,6 +233,10 @@ const V2Examen = () => {
       setGradedAnswers(nextGradedAnswers);
       setXpEarned(prev => prev + nextFeedback.xpGain);
       setTotalXp(nextTotalXp);
+      trackPracticeAnswerSubmitted({
+        mode: studyMode,
+        isCorrect: nextFeedback.isCorrect,
+      });
 
       if (isSimulacroMode) {
         if (currentQuestionIndex < caso.questions.length - 1) {
@@ -237,6 +245,12 @@ const V2Examen = () => {
           setShowFeedback(false);
         } else {
           setIsTimerRunning(false);
+          trackPracticeSessionCompleted({
+            mode: 'simulacro',
+            totalQuestions: caso.questions.length,
+            correctAnswers: Object.values(nextGradedAnswers).filter((item) => item?.isCorrect).length,
+            timeElapsedSeconds: timeElapsed,
+          });
           history.push({
             pathname: '/simulacro/resumen',
             state: {
@@ -262,7 +276,7 @@ const V2Examen = () => {
       submittingRef.current = false;
       setSubmittingAnswer(false);
     }
-  }, [selectedAnswers, currentQuestionIndex, caso, gradedAnswers, totalXp, isSimulacroMode, timeElapsed, user, history]);
+  }, [selectedAnswers, currentQuestionIndex, caso, gradedAnswers, totalXp, isSimulacroMode, studyMode, timeElapsed, user, history]);
 
   // Handle next question / finish
   const handleNext = useCallback(() => {
@@ -273,6 +287,12 @@ const V2Examen = () => {
       setSubmitError(null);
       setIsTimerRunning(true);
     } else {
+      trackPracticeSessionCompleted({
+        mode: studyMode,
+        totalQuestions: caso.questions.length,
+        correctAnswers: Object.values(gradedAnswers).filter((item) => item?.isCorrect).length,
+        timeElapsedSeconds: timeElapsed,
+      });
       // Navigate to session summary using server-graded results.
       history.push({
         pathname: '/simulacro/resumen',
@@ -286,7 +306,7 @@ const V2Examen = () => {
         }
       });
     }
-  }, [currentQuestionIndex, caso, gradedAnswers, totalXp, timeElapsed, user, history]);
+  }, [currentQuestionIndex, caso, gradedAnswers, totalXp, studyMode, timeElapsed, user, history]);
 
   // Skip / Exit session
   const handleExit = useCallback(async () => {
