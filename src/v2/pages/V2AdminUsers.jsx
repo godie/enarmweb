@@ -233,8 +233,20 @@ const V2AdminUsers = () => {
                     ? { ...item, name: payload.name ?? item.name, email: payload.email ?? item.email, role: payload.role ?? item.role }
                     : item
             );
+            const updatedUser = updateItem(editingUser);
+            const matchesCurrentFilters = filterLocalUsers([updatedUser], query, roleFilter).length > 0;
             if (legacy) {
                 setLegacyUsers((prev) => prev.map(updateItem));
+                if (!matchesCurrentFilters) {
+                    const nextTotalPages = getTotalPages(Math.max(0, filteredLegacyUsers.length - 1), pageSize);
+                    setPage((prev) => Math.min(prev, nextTotalPages));
+                }
+            } else if (!matchesCurrentFilters) {
+                if (users.length === 1 && page > 1) {
+                    setPage((prev) => Math.max(1, prev - 1));
+                } else {
+                    await loadUsers(false);
+                }
             } else {
                 setUsers((prev) => prev.map(updateItem));
             }

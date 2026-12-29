@@ -510,4 +510,93 @@ describe('V2AdminUsers', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Eliminar usuario premium@test.com' }));
     expect(await screen.findByText('Usuario eliminado correctamente.')).toBeTruthy();
   });
+
+  it('reloads filtered paged users and updates total after a role edit removes a user from the active role filter', async () => {
+    let serverUsers = [
+      { id: 1, name: 'Dra. Sofía', email: 'sofia@test.com', username: 'sofia', role: 'specialist' },
+      { id: 2, name: 'Dr. Mateo', email: 'mateo@test.com', username: 'mateo', role: 'specialist' },
+    ];
+    UserService.getUsers.mockImplementation(async ({ page = 1, per_page = 20, role } = {}) => {
+      const filtered = role ? serverUsers.filter((u) => u.role === role) : serverUsers;
+      const start = (page - 1) * per_page;
+      return {
+        data: {
+          current_page: page,
+          per_page,
+          total_entries: filtered.length,
+          users: filtered.slice(start, start + per_page),
+        },
+      };
+    });
+    UserService.updateUser.mockImplementation(async (id, payload) => {
+      serverUsers = serverUsers.map((u) => (u.id === id ? { ...u, ...payload } : u));
+      return { data: { id, ...payload } };
+    });
+
+    renderPage();
+    await screen.findByText('Dra. Sofía');
+
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#users-filter-role' }), { target: { value: 'specialist' } });
+    await waitFor(() => expect(UserService.getUsers).toHaveBeenCalledWith({ page: 1, per_page: 20, role: 'specialist' }));
+    expect(screen.getByText('Mostrando 1–2 de 2 usuarios')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones para sofia@test.com' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Cambiar rol de sofia@test.com' }));
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#edit-user-role' }), { target: { value: 'player' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(1, { role: 'player' }));
+    await waitFor(() => expect(screen.queryByText('Dra. Sofía')).toBeNull());
+    expect(screen.getByText('Dr. Mateo')).toBeTruthy();
+    expect(screen.getByText('Mostrando 1–1 de 1 usuarios')).toBeTruthy();
+    expect(screen.getByText('Rol actualizado correctamente.')).toBeTruthy();
+  });
+
+  it('navigates to the previous page when a role edit removes the last matching user on a paged page > 1', async () => {
+    let serverUsers = Array.from({ length: 21 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Especialista ${idx + 1}`,
+      email: `esp${idx + 1}@test.com`,
+      username: `esp${idx + 1}`,
+      role: 'specialist',
+    }));
+    UserService.getUsers.mockImplementation(async ({ page = 1, per_page = 20, role } = {}) => {
+      const filtered = role ? serverUsers.filter((u) => u.role === role) : serverUsers;
+      const start = (page - 1) * per_page;
+      return {
+        data: {
+          current_page: page,
+          per_page,
+          total_entries: filtered.length,
+          users: filtered.slice(start, start + per_page),
+        },
+      };
+    });
+    UserService.updateUser.mockImplementation(async (id, payload) => {
+      serverUsers = serverUsers.map((u) => (u.id === id ? { ...u, ...payload } : u));
+      return { data: { id, ...payload } };
+    });
+
+    renderPage();
+    await screen.findByText('Especialista 1');
+
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#users-filter-role' }), { target: { value: 'specialist' } });
+    await waitFor(() => expect(UserService.getUsers).toHaveBeenCalledWith({ page: 1, per_page: 20, role: 'specialist' }));
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(await screen.findByText('Especialista 21')).toBeTruthy();
+    expect(screen.getByText('Mostrando 21–21 de 21 usuarios')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones para esp21@test.com' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Cambiar rol de esp21@test.com' }));
+    fireEvent.change(screen.getByLabelText('Rol', { selector: '#edit-user-role' }), { target: { value: 'player' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(21, { role: 'player' }));
+    expect(await screen.findByText('Especialista 1')).toBeTruthy();
+    expect(screen.queryByText('Especialista 21')).toBeNull();
+    expect(screen.getByText('Mostrando 1–20 de 20 usuarios')).toBeTruthy();
+    expect(screen.queryByLabelText('Página siguiente')).toBeNull();
+    expect(screen.getByText('Rol actualizado correctamente.')).toBeTruthy();
+  });
 });
