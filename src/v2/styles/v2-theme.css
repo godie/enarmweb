@@ -1998,19 +1998,45 @@ button:focus-visible,
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background-color: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 15px;
+}
+.v2-messaging-conversation-item.selected .v2-messaging-avatar {
+  box-shadow: 0 0 0 2px var(--md-sys-color-surface);
+}
+.v2-messaging-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.v2-messaging-avatar-initials {
+  line-height: 1;
+  letter-spacing: 0.02em;
+  user-select: none;
 }
 .v2-messaging-avatar-sm {
   width: 36px;
   height: 36px;
+  font-size: 13px;
 }
 .v2-messaging-avatar-sm i {
   font-size: 18px;
+}
+.v2-messaging-avatar-lg {
+  width: 72px;
+  height: 72px;
+  font-size: 24px;
+}
+.v2-messaging-avatar-lg i {
+  font-size: 36px;
 }
 .v2-messaging-conversation-content {
   flex: 1;
@@ -2082,6 +2108,13 @@ button:focus-visible,
   padding: 0;
   min-width: 40px;
 }
+.v2-messaging-messages-wrapper {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 .v2-messaging-messages-area {
   flex: 1;
   overflow-y: auto;
@@ -2089,6 +2122,111 @@ button:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.v2-messaging-load-older-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.v2-messaging-load-older-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-radius: var(--md-sys-shape-corner-full);
+  border: none;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.v2-messaging-load-older-btn:hover:not(:disabled) {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-primary);
+}
+.v2-messaging-load-older-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.v2-messaging-load-older-btn i {
+  font-size: 16px;
+}
+.v2-messaging-new-messages-pill {
+  position: absolute;
+  right: 24px;
+  bottom: 16px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--md-sys-shape-corner-full);
+  border: none;
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+.v2-messaging-new-messages-pill:hover {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+.v2-messaging-new-messages-pill:active {
+  transform: scale(0.97);
+}
+.v2-messaging-new-messages-pill i {
+  font-size: 16px;
+}
+.v2-messaging-empty-thread {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 32px 20px;
+}
+.v2-messaging-empty-thread-name {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+}
+.v2-messaging-empty-thread-specialty {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-size: 12px;
+  font-weight: 500;
+}
+.v2-messaging-empty-thread-prompt {
+  max-width: 320px;
+}
+.v2-messaging-profile-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  padding: 32px 24px;
+}
+.v2-messaging-profile-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
 }
 .v2-messaging-bubble-container {
   display: flex;
