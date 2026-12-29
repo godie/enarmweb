@@ -89,4 +89,50 @@ describe('V2AdminFormShell', () => {
     expect(screen.queryByText('Cambios sin guardar')).toBeNull();
     expect(screen.getByText('Solo lectura')).toBeTruthy();
   });
+
+  it('scrolls the saveError banner into view and focuses it when a save error appears', () => {
+    const scrollIntoView = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    try {
+      const { rerender } = render(
+        <V2AdminFormShell
+          title='Editar pregunta'
+          variant='wide'
+          saveError={null}
+          onDismissSaveError={vi.fn()}
+          onBack={vi.fn()}
+        >
+          <input aria-label='Enunciado' />
+        </V2AdminFormShell>
+      );
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      rerender(
+        <V2AdminFormShell
+          title='Editar pregunta'
+          variant='wide'
+          saveError='Corrige las respuestas antes de guardar.'
+          onDismissSaveError={vi.fn()}
+          onBack={vi.fn()}
+        >
+          <input aria-label='Enunciado' />
+        </V2AdminFormShell>
+      );
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+
+      const alertBanner = screen.getByRole('alert');
+      expect(document.activeElement).toBe(alertBanner.parentElement);
+    } finally {
+      if (originalScrollIntoView) {
+        Element.prototype.scrollIntoView = originalScrollIntoView;
+      } else {
+        delete Element.prototype.scrollIntoView;
+      }
+    }
+  });
 });

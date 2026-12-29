@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import V2AlertBanner from './V2AlertBanner';
 import V2Spinner from './V2Spinner';
 
@@ -23,6 +24,27 @@ const V2AdminFormShell = ({
   onDismissSaveError,
   children,
 }) => {
+  const saveErrorRef = useRef(null);
+
+  useEffect(() => {
+    if (!saveError || loading || loadError) return;
+    const node = saveErrorRef.current;
+    if (!node) return;
+    if (typeof node.scrollIntoView === 'function') {
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      node.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }
+    if (typeof node.focus === 'function') {
+      node.focus({ preventScroll: true });
+    }
+  }, [saveError, loading, loadError]);
+
   const isWide = variant === 'wide';
   const containerClass = [
     'v2-page-container',
@@ -124,12 +146,13 @@ const V2AdminFormShell = ({
     <div className={containerClass} aria-live='polite'>
       {header}
       {saveError && (
-        <V2AlertBanner
-          variant='error'
-          message={saveError}
-          onDismiss={onDismissSaveError}
-          className='v2-mb-24'
-        />
+        <div ref={saveErrorRef} tabIndex={-1} className='v2-mb-24'>
+          <V2AlertBanner
+            variant='error'
+            message={saveError}
+            onDismiss={onDismissSaveError}
+          />
+        </div>
       )}
       {children}
     </div>
