@@ -168,24 +168,8 @@ const V2CaseStudy = () => {
                         <div className="v2-headline-medium">{questions.length}</div>
                     </section>
 
-                    <section className='v2-card'>
-                        <h2 className='v2-title-medium v2-mb-12'>Guardar para repaso</h2>
-                        <p className='v2-body-medium v2-opacity-70'>
-                            Próximamente podrás guardar este caso para repasarlo más tarde.
-                        </p>
-                        <button
-                            className='v2-btn-tonal v2-btn-full v2-mt-16'
-                            disabled
-                            title='Próximamente'
-                            aria-label='Guardar para repaso (Próximamente)'
-                        >
-                            <i className="material-icons" style={{ marginRight: '8px' }} aria-hidden='true'>bookmark</i>
-                            Guardar para repaso
-                        </button>
-                    </section>
-
                     <button className='v2-btn-filled v2-btn-h-56' onClick={() => history.push('/practica')}>
-                        Siguiente Caso
+                        Volver a práctica
                     </button>
                 </div>
             </div>

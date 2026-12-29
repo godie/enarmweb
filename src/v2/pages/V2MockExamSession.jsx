@@ -131,7 +131,7 @@ const V2MockExamSession = () => {
     return (
       <div className='v2-center-state v2-min-h-60vh v2-gap-16' role='alert'>
         <i className='material-icons v2-text-primary' style={{ fontSize: '64px' }} aria-hidden='true'>error_outline</i>
-        <h2 className='v2-title-large'>Este simulacro no tiene preguntas. Próximamente.</h2>
+        <h2 className='v2-title-large'>Este simulacro aún no tiene preguntas disponibles.</h2>
         <button className='v2-btn-filled' onClick={() => history.push('/dashboard')}>Volver al Inicio</button>
       </div>
     );

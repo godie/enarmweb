@@ -27,7 +27,7 @@ test.describe('E2E tanda2: simulacro', () => {
     expect(examsApi.status).toBe(200);
     expect(Array.isArray(examsApi.data), 'GET /exams debe devolver un arreglo').toBe(true);
     if (examsApi.data.length === 0) {
-      await expect(page.getByText('No hay simulacros disponibles. Próximamente.')).toBeVisible();
+      await expect(page.getByText('No hay simulacros disponibles.')).toBeVisible();
       await expect(page.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
     } else {
       for (const exam of examsApi.data) {

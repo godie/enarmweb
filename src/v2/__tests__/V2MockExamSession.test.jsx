@@ -97,12 +97,13 @@ describe('V2MockExamSession', () => {
     await waitFor(() => expect(UserExamService.getUserExam).toHaveBeenCalledTimes(2));
   });
 
-  it('shows upcoming state when the exam has no questions', async () => {
+  it('shows neutral empty state when the exam has no questions', async () => {
     UserExamService.getUserExam.mockResolvedValueOnce({
       data: { ...mockUserExam, exam: { ...mockUserExam.exam, exam_questions: [] } },
     });
     renderPage();
 
-    expect(await screen.findByText('Este simulacro no tiene preguntas. Próximamente.')).toBeTruthy();
+    expect(await screen.findByText('Este simulacro aún no tiene preguntas disponibles.')).toBeTruthy();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
   });
 });

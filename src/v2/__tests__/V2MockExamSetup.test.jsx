@@ -74,14 +74,34 @@ describe('V2MockExamSetup', () => {
     expect(await screen.findByTestId('session-route')).toHaveTextContent('55');
   });
 
-  it('shows upcoming/empty state when there are no exams', async () => {
+  it('shows neutral empty state when there are no exams', async () => {
     ExamService.getExams.mockResolvedValueOnce({ data: [] });
     renderPage();
 
-    expect(await screen.findByText('No hay simulacros disponibles. Próximamente.')).toBeTruthy();
+    expect(await screen.findByText('No hay simulacros disponibles.')).toBeTruthy();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
     expect(screen.getByText('Aún no hay simulacros disponibles.')).toBeTruthy();
     expect(screen.queryByText('Se habilitará cuando el examen tenga preguntas')).toBeNull();
     expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
+  });
+
+  it('shows neutral 403 error copy without Próximamente or API jargon', async () => {
+    ExamService.getExams.mockRejectedValueOnce({ response: { status: 403 } });
+    renderPage();
+
+    expect(await screen.findByText('Los simulacros no están disponibles para tu cuenta en este momento.')).toBeTruthy();
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
+    expect(screen.queryByText(/\bAPI\b/)).toBeNull();
+  });
+
+  it('shows neutral empty state when selected specialty has no exams', async () => {
+    ExamService.getExams.mockResolvedValueOnce({ data: [mockExams[0]] });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pediatria' }));
+    const emptyMessages = await screen.findAllByText('No hay simulacros disponibles para esta especialidad.');
+    expect(emptyMessages.length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
   });
 
   it('shows error state when exams fail and no mock exams', async () => {
@@ -98,8 +118,8 @@ describe('V2MockExamSetup', () => {
     renderPage();
 
     expect(await screen.findByText('No se pudieron cargar los simulacros disponibles.')).toBeTruthy();
-    expect(screen.queryByText('No hay simulacros disponibles. Próximamente.')).toBeNull();
-    expect(screen.queryByText('No hay simulacros disponibles para esta especialidad. Próximamente.')).toBeNull();
+    expect(screen.queryByText('No hay simulacros disponibles.')).toBeNull();
+    expect(screen.queryByText('No hay simulacros disponibles para esta especialidad.')).toBeNull();
     expect(screen.queryByText('Se habilitará cuando el examen tenga preguntas')).toBeNull();
     expect(screen.getByText('Reintenta la carga para habilitar el simulacro.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
@@ -119,8 +139,8 @@ describe('V2MockExamSetup', () => {
     renderPage();
 
     expect(screen.getByText('Cargando simulacros…')).toBeTruthy();
-    expect(screen.queryByText('No hay simulacros disponibles. Próximamente.')).toBeNull();
-    expect(screen.queryByText('No hay simulacros disponibles para esta especialidad. Próximamente.')).toBeNull();
+    expect(screen.queryByText('No hay simulacros disponibles.')).toBeNull();
+    expect(screen.queryByText('No hay simulacros disponibles para esta especialidad.')).toBeNull();
     expect(screen.queryByText('Se habilitará cuando el examen tenga preguntas')).toBeNull();
     expect(screen.getByText('Cargando simulacros disponibles…')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).toBeDisabled();
@@ -305,6 +325,29 @@ describe('V2MockExamSetup', () => {
     expect(screen.queryByText('Elige un simulacro disponible para comenzar')).toBeNull();
     expect(screen.getByText('Simulacro')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Comenzar Simulacro/i })).not.toBeDisabled();
+  });
+
+  it.each([
+    ['null', null],
+    ['0', 0],
+  ])('displays Sin límite de tiempo in both card and summary when time_limit is %s', async (_label, timeLimit) => {
+    const untimedExam = {
+      id: 40,
+      name: 'Simulacro Libre',
+      category_id: 1,
+      time_limit: timeLimit,
+      exam_questions: [{ id: 401 }],
+    };
+    ExamService.getExams.mockResolvedValueOnce({ data: [untimedExam] });
+    renderPage();
+
+    const examButton = (await screen.findByText('Simulacro Libre')).closest('button');
+    expect(examButton.textContent).toContain('Sin límite de tiempo');
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
+
+    fireEvent.click(examButton);
+    expect(screen.getAllByText('Sin límite de tiempo')).toHaveLength(2);
+    expect(screen.queryByText(/Próximamente/i)).toBeNull();
   });
 
 });

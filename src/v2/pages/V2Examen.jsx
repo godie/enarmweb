@@ -7,6 +7,8 @@ import { useFeedback } from '../components/V2FeedbackProvider';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
+const EMPTY_EXPLANATION_COPY = 'Esta pregunta aún no cuenta con explicación clínica.';
+
 const buildAnswerFeedback = (response, currentQuestion, selected) => {
   const results = response?.data?.results;
   const result = Array.isArray(results)
@@ -725,7 +727,7 @@ const V2Examen = () => {
                   </p>
                 )}
                 <p className='v2-body-large v2-line-height-relaxed'>
-                  {pearlText || 'Próximamente'}
+                  {pearlText || EMPTY_EXPLANATION_COPY}
                 </p>
               </div>
 
