@@ -11,11 +11,20 @@ import {
 import '../styles/v2-theme.css';
 
 const GENERAL_CATEGORY_ID = '__general__';
+const HUB_PAGE_SIZE = 24;
 
-const getCardCategoryId = (card) => {
-  if (card?.category_id != null) return String(card.category_id);
-  if (card?.category?.id != null) return String(card.category.id);
-  return null;
+const mergeUniqueCards = (existingCards, incomingCards) => {
+  const seen = new Set(existingCards.map((card) => card?.id).filter((id) => id !== undefined && id !== null));
+  const merged = [...existingCards];
+  for (const card of incomingCards) {
+    const id = card?.id;
+    if (id !== undefined && id !== null) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    merged.push(card);
+  }
+  return merged;
 };
 
 const HubLoadingSkeleton = () => (
@@ -66,11 +75,13 @@ const V2FlashcardsHub = () => {
   }, [history, location.hash, location.pathname, location.search]);
 
   const [flashcards, setFlashcards] = useState([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalEntries, setTotalEntries] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(null);
   const [uncategorizedCount, setUncategorizedCount] = useState(0);
-  const [totalDueCount, setTotalDueCount] = useState(0);
-  const [totalDueLoaded, setTotalDueLoaded] = useState(false);
-  const [scopedDueCount, setScopedDueCount] = useState(0);
-  const [scopedDueLoaded, setScopedDueLoaded] = useState(false);
+  const [dueSummary, setDueSummary] = useState({ total_due: 0, by_category: {} });
+  const [dueSummaryLoaded, setDueSummaryLoaded] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [selectedSpecialtyIds, setSelectedSpecialtyIds] = useState(
     () => readStoredHubSpecialtyIds(currentUserId)
@@ -82,9 +93,9 @@ const V2FlashcardsHub = () => {
   const [pendingSyncCount] = useState(() => loadPendingReviews().length);
 
   const requestIdRef = useRef(0);
-  const scopedDueRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
   const appliedQuerySpecialtyRef = useRef('');
+  const sliceCacheRef = useRef(new Map());
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -149,73 +160,139 @@ const V2FlashcardsHub = () => {
     return 'General';
   }, [categoryNameById]);
 
-  const isUncategorizedCard = useCallback((card) => {
-    if (getCardCategoryId(card) !== null) return false;
-    const label = getCategoryLabel(card);
-    return !label || label === 'General';
-  }, [getCategoryLabel]);
+  const normalizedSelectedSpecialtyIds = useMemo(() => {
+    if (!Array.isArray(selectedSpecialtyIds)) return [];
+    return [...new Set(selectedSpecialtyIds.map((id) => String(id)).filter(Boolean))].sort();
+  }, [selectedSpecialtyIds]);
 
-  const fetchFlashcards = useCallback(async (categoryId) => {
+  const activeFilter = useMemo(() => {
+    if (selectedSpecialtyIds === null || normalizedSelectedSpecialtyIds.length === 0) {
+      return null;
+    }
+    if (selectedCategoryId === GENERAL_CATEGORY_ID) {
+      return {
+        key: 'general',
+        params: { uncategorized_only: true },
+      };
+    }
+    if (effectiveCategoryId) {
+      return {
+        key: `category:${effectiveCategoryId}`,
+        params: { category_id: effectiveCategoryId },
+      };
+    }
+    return {
+      key: `all:${normalizedSelectedSpecialtyIds.join(',')}`,
+      params: {
+        category_ids: normalizedSelectedSpecialtyIds,
+        include_uncategorized: true,
+      },
+    };
+  }, [effectiveCategoryId, normalizedSelectedSpecialtyIds, selectedCategoryId, selectedSpecialtyIds]);
+
+  const fetchFlashcardsSlice = useCallback(async (filter, { page = 1, append = false, force = false } = {}) => {
+    if (!filter) return;
+
+    if (!append && !force) {
+      const cached = sliceCacheRef.current.get(filter.key);
+      if (cached) {
+        requestIdRef.current += 1;
+        setFlashcards(cached.items);
+        setCurrentPage(cached.currentPage);
+        setTotalEntries(cached.totalEntries);
+        setError(null);
+        setLoadMoreError(null);
+        setLoading(false);
+        setLoadingMore(false);
+        return;
+      }
+    }
+
     const currentRequestId = ++requestIdRef.current;
-    setLoading(true);
-    setError(null);
+    if (append) {
+      setLoadingMore(true);
+      setLoadMoreError(null);
+    } else {
+      setLoading(true);
+      setError(null);
+      setLoadMoreError(null);
+    }
 
     try {
-      const res = await FlashcardService.getFlashcards(categoryId || undefined);
+      const res = await FlashcardService.getFlashcards({
+        ...filter.params,
+        page,
+        per_page: HUB_PAGE_SIZE,
+      });
       if (!isMountedRef.current || currentRequestId !== requestIdRef.current) return;
-      const list = Array.isArray(res?.data) ? res.data : [];
-      setFlashcards(list);
-      if (!categoryId) {
-        setUncategorizedCount(list.filter(isUncategorizedCard).length);
+
+      const data = res?.data;
+      const isPaginated = Boolean(data && !Array.isArray(data) && Array.isArray(data.flashcards));
+      const pageItems = isPaginated
+        ? data.flashcards
+        : (Array.isArray(data) ? data : []);
+      const resolvedPage = isPaginated ? Number(data.current_page ?? page) : page;
+      const resolvedTotal = isPaginated ? Number(data.total_entries ?? pageItems.length) : pageItems.length;
+
+      if (isPaginated && data.uncategorized_count !== undefined && data.uncategorized_count !== null) {
+        setUncategorizedCount(Number(data.uncategorized_count));
       }
+
+      const previousItems = append ? (sliceCacheRef.current.get(filter.key)?.items || []) : [];
+      const nextItems = append ? mergeUniqueCards(previousItems, pageItems) : pageItems;
+
+      sliceCacheRef.current.set(filter.key, {
+        items: nextItems,
+        currentPage: resolvedPage,
+        totalEntries: resolvedTotal,
+      });
+
+      setFlashcards(nextItems);
+      setCurrentPage(resolvedPage);
+      setTotalEntries(resolvedTotal);
     } catch (err) {
       if (!isMountedRef.current || currentRequestId !== requestIdRef.current) return;
       console.error('Error loading flashcards hub:', { status: getErrorStatus(err) });
-      setFlashcards([]);
-      setError('No se pudieron cargar las flashcards. Inténtalo de nuevo.');
+      if (append) {
+        setLoadMoreError('No se pudieron cargar más flashcards. Inténtalo de nuevo.');
+      } else {
+        setFlashcards([]);
+        setCurrentPage(1);
+        setTotalEntries(0);
+        setError('No se pudieron cargar las flashcards. Inténtalo de nuevo.');
+      }
     } finally {
       if (isMountedRef.current && currentRequestId === requestIdRef.current) {
-        setLoading(false);
+        if (append) {
+          setLoadingMore(false);
+        } else {
+          setLoading(false);
+        }
       }
-    }
-  }, [isUncategorizedCard]);
-
-  const fetchTotalDueCount = useCallback(async () => {
-    try {
-      const res = await FlashcardService.getDueFlashcards();
-      if (!isMountedRef.current) return;
-      const list = Array.isArray(res?.data) ? res.data : [];
-      setTotalDueCount(list.length);
-      setTotalDueLoaded(true);
-    } catch (err) {
-      if (!isMountedRef.current) return;
-      console.error('Error loading due flashcards summary:', { status: getErrorStatus(err) });
-      setTotalDueCount(0);
-      setTotalDueLoaded(true);
     }
   }, []);
 
-  const fetchScopedDueCount = useCallback(async (categoryId) => {
-    const currentRequestId = ++scopedDueRequestIdRef.current;
-    setScopedDueLoaded(false);
-
+  const fetchDueSummary = useCallback(async () => {
     try {
-      const res = await FlashcardService.getDueFlashcards(categoryId);
-      if (!isMountedRef.current || currentRequestId !== scopedDueRequestIdRef.current) return;
-      const list = Array.isArray(res?.data) ? res.data : [];
-      setScopedDueCount(list.length);
-      setScopedDueLoaded(true);
+      const res = await FlashcardService.getDueSummary();
+      if (!isMountedRef.current) return;
+      const totalDue = Number(res?.data?.total_due ?? 0);
+      const byCategory = res?.data?.by_category && typeof res.data.by_category === 'object'
+        ? res.data.by_category
+        : {};
+      setDueSummary({ total_due: totalDue, by_category: byCategory });
+      setDueSummaryLoaded(true);
     } catch (err) {
-      if (!isMountedRef.current || currentRequestId !== scopedDueRequestIdRef.current) return;
-      console.error('Error loading scoped due flashcards summary:', { status: getErrorStatus(err) });
-      setScopedDueCount(0);
-      setScopedDueLoaded(true);
+      if (!isMountedRef.current) return;
+      console.error('Error loading due flashcards summary:', { status: getErrorStatus(err) });
+      setDueSummary({ total_due: 0, by_category: {} });
+      setDueSummaryLoaded(true);
     }
   }, []);
 
   useEffect(() => {
-    fetchTotalDueCount();
-  }, [fetchTotalDueCount]);
+    fetchDueSummary();
+  }, [fetchDueSummary]);
 
   useEffect(() => {
     if (selectedSpecialtyIds !== null || specialtiesLoading) return;
@@ -248,49 +325,32 @@ const V2FlashcardsHub = () => {
 
   useEffect(() => {
     if (selectedSpecialtyIds === null) return;
-    if (selectedSpecialties.length === 0) {
+    if (!activeFilter) {
       requestIdRef.current += 1;
       setFlashcards([]);
+      setCurrentPage(1);
+      setTotalEntries(0);
       setUncategorizedCount(0);
       setError(null);
+      setLoadMoreError(null);
       setLoading(false);
+      setLoadingMore(false);
       return;
     }
-    fetchFlashcards(effectiveCategoryId);
-  }, [effectiveCategoryId, fetchFlashcards, selectedSpecialties.length, selectedSpecialtyIds]);
+    fetchFlashcardsSlice(activeFilter, { page: 1, append: false });
+  }, [activeFilter, fetchFlashcardsSlice, selectedSpecialtyIds]);
 
   const visibleFlashcards = useMemo(() => {
-    if (!selectedSpecialtyIds || selectedSpecialtyIds.length === 0) return [];
-    if (selectedCategoryId === GENERAL_CATEGORY_ID) {
-      return flashcards.filter(isUncategorizedCard);
-    }
+    if (!activeFilter) return [];
+    return flashcards;
+  }, [activeFilter, flashcards]);
 
-    const activeId = selectedCategoryId;
-    return flashcards.filter((card) => {
-      if (!activeId && isUncategorizedCard(card)) {
-        return true;
-      }
+  const hasMoreCards = visibleFlashcards.length < totalEntries;
 
-      const cardCategoryId = getCardCategoryId(card);
-      if (cardCategoryId !== null) {
-        if (activeId) return cardCategoryId === activeId;
-        return selectedSpecialtyIdSet.has(cardCategoryId);
-      }
-      const matchingSpecialty = selectedSpecialties.find(
-        (spec) => String(spec.name) === getCategoryLabel(card)
-      );
-      if (!matchingSpecialty) return false;
-      return activeId ? String(matchingSpecialty.id) === activeId : true;
-    });
-  }, [
-    flashcards,
-    getCategoryLabel,
-    isUncategorizedCard,
-    selectedCategoryId,
-    selectedSpecialties,
-    selectedSpecialtyIdSet,
-    selectedSpecialtyIds,
-  ]);
+  const handleLoadMore = () => {
+    if (!activeFilter || loadingMore || !hasMoreCards) return;
+    fetchFlashcardsSlice(activeFilter, { page: currentPage + 1, append: true });
+  };
 
   const searchResults = useMemo(() => {
     const term = specialtySearch.trim().toLowerCase();
@@ -364,16 +424,12 @@ const V2FlashcardsHub = () => {
     ? (categoryNameById.get(String(effectiveCategoryId)) || '')
     : '';
 
-  useEffect(() => {
-    if (!isFilteredToSingleSpecialty || !effectiveCategoryId) {
-      scopedDueRequestIdRef.current += 1;
-      setScopedDueLoaded(false);
-      return;
-    }
-    fetchScopedDueCount(effectiveCategoryId);
-  }, [effectiveCategoryId, fetchScopedDueCount, isFilteredToSingleSpecialty]);
-
-  const activeDueLoaded = isFilteredToSingleSpecialty ? scopedDueLoaded : totalDueLoaded;
+  const totalDueLoaded = dueSummaryLoaded;
+  const totalDueCount = dueSummary.total_due;
+  const scopedDueCount = isFilteredToSingleSpecialty
+    ? Number(dueSummary.by_category?.[String(effectiveCategoryId)] || 0)
+    : totalDueCount;
+  const activeDueLoaded = dueSummaryLoaded;
   const activeDueCount = isFilteredToSingleSpecialty ? scopedDueCount : totalDueCount;
   const reviewHref = isFilteredToSingleSpecialty
     ? `/flashcards/repaso?especialidad=${encodeURIComponent(effectiveCategoryId)}`
@@ -578,7 +634,7 @@ const V2FlashcardsHub = () => {
             <button
               type='button'
               className='v2-btn-filled'
-              onClick={() => fetchFlashcards(effectiveCategoryId)}
+              onClick={() => fetchFlashcardsSlice(activeFilter, { page: 1, append: false, force: true })}
             >
               <i className='material-icons' aria-hidden='true'>refresh</i>
               Reintentar
@@ -620,50 +676,76 @@ const V2FlashcardsHub = () => {
             </div>
           </div>
         ) : (
-          <div className='v2-flashcards-hub-grid'>
-            {visibleFlashcards.map((card, index) => {
-              const cardKey = card.id ?? `card-${index}`;
-              const isExpanded = Boolean(expandedCards[cardKey]);
-              return (
-                <article key={cardKey} className='v2-card v2-flashcards-hub-card'>
-                  <div className='v2-flashcards-hub-badges v2-mb-12'>
-                    <span className='v2-badge v2-badge-primary'>
-                      {getCategoryLabel(card)}
-                    </span>
-                    {card.status === 'waiting_approval' && (
-                      <span className='v2-badge v2-badge-tertiary'>En revisión</span>
-                    )}
-                  </div>
-                  <h3 className='v2-title-medium v2-flashcards-hub-question'>
-                    {card.front}
-                  </h3>
-                  {isExpanded && (
-                    <div className='v2-flashcard-answer-panel v2-mt-12'>
-                      <span className='v2-label-small v2-text-primary v2-text-uppercase'>
-                        Respuesta clínica
+          <>
+            <div className='v2-flashcards-hub-grid'>
+              {visibleFlashcards.map((card, index) => {
+                const cardKey = card.id ?? `card-${index}`;
+                const isExpanded = Boolean(expandedCards[cardKey]);
+                return (
+                  <article key={cardKey} className='v2-card v2-flashcards-hub-card'>
+                    <div className='v2-flashcards-hub-badges v2-mb-12'>
+                      <span className='v2-badge v2-badge-primary'>
+                        {getCategoryLabel(card)}
                       </span>
-                      <p className='v2-body-medium v2-whitespace-preline v2-line-height-relaxed v2-mt-8 v2-mb-0'>
-                        {card.back}
-                      </p>
+                      {card.status === 'waiting_approval' && (
+                        <span className='v2-badge v2-badge-tertiary'>En revisión</span>
+                      )}
                     </div>
-                  )}
-                  <div className='v2-flashcards-hub-card-footer'>
+                    <h3 className='v2-title-medium v2-flashcards-hub-question'>
+                      {card.front}
+                    </h3>
+                    {isExpanded && (
+                      <div className='v2-flashcard-answer-panel v2-mt-12'>
+                        <span className='v2-label-small v2-text-primary v2-text-uppercase'>
+                          Respuesta clínica
+                        </span>
+                        <p className='v2-body-medium v2-whitespace-preline v2-line-height-relaxed v2-mt-8 v2-mb-0'>
+                          {card.back}
+                        </p>
+                      </div>
+                    )}
+                    <div className='v2-flashcards-hub-card-footer'>
+                      <button
+                        type='button'
+                        className='v2-btn-tonal v2-flashcards-hub-toggle-btn'
+                        onClick={() => toggleCardAnswer(cardKey)}
+                        aria-expanded={isExpanded}
+                      >
+                        <i className='material-icons' aria-hidden='true'>
+                          {isExpanded ? 'visibility_off' : 'visibility'}
+                        </i>
+                        {isExpanded ? 'Ocultar respuesta' : 'Ver respuesta'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            {(hasMoreCards || loadMoreError) && (
+              <div className='v2-flex v2-flex-col v2-flex-align-center v2-gap-8 v2-mt-24'>
+                {loadMoreError && (
+                  <p className='v2-label-medium v2-text-error v2-m-0' role='alert'>
+                    {loadMoreError}
+                  </p>
+                )}
+                {hasMoreCards && (
+                  <>
+                    <p className='v2-label-medium v2-opacity-70 v2-m-0'>
+                      Mostrando {visibleFlashcards.length} de {totalEntries} flashcards
+                    </p>
                     <button
                       type='button'
-                      className='v2-btn-tonal v2-flashcards-hub-toggle-btn'
-                      onClick={() => toggleCardAnswer(cardKey)}
-                      aria-expanded={isExpanded}
+                      className='v2-btn-tonal'
+                      onClick={handleLoadMore}
+                      disabled={loadingMore}
                     >
-                      <i className='material-icons' aria-hidden='true'>
-                        {isExpanded ? 'visibility_off' : 'visibility'}
-                      </i>
-                      {isExpanded ? 'Ocultar respuesta' : 'Ver respuesta'}
+                      {loadingMore ? 'Cargando más...' : 'Cargar más flashcards'}
                     </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </>
+                )}
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>
