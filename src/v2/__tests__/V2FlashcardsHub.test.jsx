@@ -356,7 +356,7 @@ describe('V2FlashcardsHub', () => {
 
     expect(await screen.findByText('4 flashcards pendientes para hoy')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cardiología' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cardiología' }));
 
     expect(await screen.findByText('2 flashcards pendientes en Cardiología')).toBeInTheDocument();
     expect(FlashcardService.getDueFlashcards).toHaveBeenCalledWith('1');
