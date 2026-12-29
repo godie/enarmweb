@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route } from 'react-router-dom';
 import V2FlashcardsHub from '../pages/V2FlashcardsHub';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
@@ -366,5 +366,83 @@ describe('V2FlashcardsHub', () => {
 
     const secondaryLink = screen.getByRole('link', { name: /Repasar todas \(4\)/i });
     expect(secondaryLink).toHaveAttribute('href', '/flashcards/repaso');
+  });
+
+  it('clears matching ?especialidad= query param when removing a deep-linked specialty so reload keeps it removed', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      id: 7,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    });
+    FlashcardService.getFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '3') return Promise.resolve({ data: [mockAllFlashcards[2]] });
+      return Promise.resolve({ data: mockAllFlashcards });
+    });
+
+    let currentLocation;
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/flashcards?especialidad=3']}>
+        <Route
+          render={({ location }) => {
+            currentLocation = location;
+            return <V2FlashcardsHub />;
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('button', { name: 'Neurología' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar Neurología' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Neurología' })).not.toBeInTheDocument();
+      expect(currentLocation.search).toBe('');
+    });
+    expect(JSON.parse(window.localStorage.getItem(`${STORAGE_PREFIX}:7`))).toEqual(['1']);
+
+    // Simulate reload at the updated URL
+    unmount();
+    renderPage(`${currentLocation.pathname}${currentLocation.search}`);
+
+    expect(await screen.findByRole('button', { name: 'Cardiología' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Neurología' })).not.toBeInTheDocument();
+  });
+
+  it('clears ?especialidad= query param when Restablecer desde perfil drops the deep-linked specialty while preserving other params', async () => {
+    Auth.getUserInfo.mockReturnValue({
+      id: 7,
+      preferences: { specialties: [1], priority_category_id: 1 },
+    });
+    FlashcardService.getFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '3') return Promise.resolve({ data: [mockAllFlashcards[2]] });
+      return Promise.resolve({ data: mockAllFlashcards });
+    });
+
+    let currentLocation;
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/flashcards?especialidad=3&vista=compacta']}>
+        <Route
+          render={({ location }) => {
+            currentLocation = location;
+            return <V2FlashcardsHub />;
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('button', { name: 'Neurología' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /Restablecer desde perfil/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Neurología' })).not.toBeInTheDocument();
+      expect(currentLocation.search).toBe('?vista=compacta');
+    });
+    expect(JSON.parse(window.localStorage.getItem(`${STORAGE_PREFIX}:7`))).toEqual(['1']);
+
+    // Simulate reload at the updated URL
+    unmount();
+    renderPage(`${currentLocation.pathname}${currentLocation.search}`);
+
+    expect(await screen.findByRole('button', { name: 'Cardiología' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Neurología' })).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useHistory, useLocation } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import Auth from '../../modules/Auth';
 import useMySpecialties from '../hooks/useMySpecialties';
@@ -31,6 +31,7 @@ const HubLoadingSkeleton = () => (
 );
 
 const V2FlashcardsHub = () => {
+  const history = useHistory();
   const location = useLocation();
   const {
     allSpecialties,
@@ -48,9 +49,21 @@ const V2FlashcardsHub = () => {
   const currentUserId = currentUser?.id;
 
   const querySpecialtyId = useMemo(
-    () => new URLSearchParams(location.search).get('especialidad') || '',
+    () => (new URLSearchParams(location.search).get('especialidad') || '').trim(),
     [location.search]
   );
+
+  const clearQuerySpecialtyParam = useCallback(() => {
+    const params = new URLSearchParams(location.search);
+    if (!params.has('especialidad')) return;
+    params.delete('especialidad');
+    const nextSearch = params.toString();
+    history.replace({
+      pathname: location.pathname,
+      search: nextSearch ? `?${nextSearch}` : '',
+      hash: location.hash,
+    });
+  }, [history, location.hash, location.pathname, location.search]);
 
   const [flashcards, setFlashcards] = useState([]);
   const [uncategorizedCount, setUncategorizedCount] = useState(0);
@@ -215,7 +228,11 @@ const V2FlashcardsHub = () => {
   }, [selectedSpecialtyIds, currentUserId]);
 
   useEffect(() => {
-    if (!querySpecialtyId || specialtiesLoading || selectedSpecialtyIds === null) return;
+    if (!querySpecialtyId) {
+      appliedQuerySpecialtyRef.current = '';
+      return;
+    }
+    if (specialtiesLoading || selectedSpecialtyIds === null) return;
     if (appliedQuerySpecialtyRef.current === querySpecialtyId) return;
     if (!allSpecialties.some((spec) => String(spec.id) === querySpecialtyId)) return;
 
@@ -310,6 +327,9 @@ const V2FlashcardsHub = () => {
       setSelectedCategoryId('');
       setExpandedCards({});
     }
+    if (querySpecialtyId && querySpecialtyId === idToRemove) {
+      clearQuerySpecialtyParam();
+    }
   };
 
   const handleResetSpecialtiesFromProfile = () => {
@@ -321,6 +341,9 @@ const V2FlashcardsHub = () => {
     ) {
       setSelectedCategoryId('');
       setExpandedCards({});
+    }
+    if (querySpecialtyId && !profilePreferredIds.includes(querySpecialtyId)) {
+      clearQuerySpecialtyParam();
     }
   };
 

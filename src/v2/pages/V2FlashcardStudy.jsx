@@ -355,11 +355,13 @@ const V2FlashcardStudy = () => {
 
   const isFlushingRef = useRef(false);
   const isMountedRef = useRef(true);
+  const fetchRequestIdRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      fetchRequestIdRef.current += 1;
     };
   }, []);
 
@@ -456,11 +458,13 @@ const V2FlashcardStudy = () => {
 
   // Fetch due flashcards
   const fetchDueFlashcards = useCallback(async () => {
+    const requestId = ++fetchRequestIdRef.current;
     setLoading(true);
     setError(null);
 
     try {
       const res = await FlashcardService.getDueFlashcards(specialtyId || undefined);
+      if (!isMountedRef.current || requestId !== fetchRequestIdRef.current) return;
       const data = Array.isArray(res.data) ? res.data : [];
       // GET /flashcards/due devuelve user_flashcards con la flashcard anidada.
       const cards = data.map((item) => {
@@ -471,15 +475,16 @@ const V2FlashcardStudy = () => {
           category: card?.category || 'General',
         };
       });
-      if (!isMountedRef.current) return;
       setFlashcards(cards);
     } catch (err) {
+      if (!isMountedRef.current || requestId !== fetchRequestIdRef.current) return;
       console.error('Error fetching flashcards:', { status: getErrorStatus(err) });
-      if (!isMountedRef.current) return;
       setFlashcards([]);
       setError('No se pudieron cargar las flashcards. Inténtalo de nuevo.');
     } finally {
-      if (isMountedRef.current) setLoading(false);
+      if (isMountedRef.current && requestId === fetchRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [specialtyId]);
 
