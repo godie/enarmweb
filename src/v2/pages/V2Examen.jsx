@@ -3,6 +3,7 @@ import { useParams, useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
 import { showSnackbar } from '../../services/feedbackBus';
+import { useFeedback } from '../components/V2FeedbackProvider';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
@@ -66,6 +67,7 @@ const V2Examen = () => {
   const studyMode = parseStudyMode(location.search);
   const isSimulacroMode = studyMode === 'simulacro';
   const history = useHistory();
+  const { confirm } = useFeedback();
   
   // Core state
   const [caso, setCaso] = useState(null);
@@ -91,6 +93,7 @@ const V2Examen = () => {
   const submittingRef = useRef(false);
   const loadRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
+  const exitDialogOpenRef = useRef(false);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -202,7 +205,7 @@ const V2Examen = () => {
   // Handle answer submission: grade and show feedback from the server response.
   const handleSubmitAnswer = useCallback(async () => {
     const selectedAnswer = selectedAnswers[currentQuestionIndex];
-    if (selectedAnswer === undefined || !caso || submittingRef.current) return;
+    if (selectedAnswer === undefined || !caso || submittingRef.current || exitDialogOpenRef.current) return;
 
     const currentQuestion = caso.questions[currentQuestionIndex];
     const selected = currentQuestion?.answers?.[selectedAnswer];
@@ -284,18 +287,69 @@ const V2Examen = () => {
   }, [currentQuestionIndex, caso, gradedAnswers, totalXp, timeElapsed, user, history]);
 
   // Skip / Exit session
-  const handleExit = useCallback(() => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
+  const handleExit = useCallback(async () => {
+    if (exitDialogOpenRef.current || submittingRef.current) return;
+
+    const hasActiveProgress =
+      isSimulacroMode ||
+      currentQuestionIndex > 0 ||
+      Object.keys(selectedAnswers).length > 0 ||
+      Object.keys(gradedAnswers).length > 0;
+
+    if (!hasActiveProgress) {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      history.push('/dashboard');
+      return;
     }
-    history.push('/dashboard');
-  }, [history]);
+
+    const wasTimerRunning = isTimerRunning;
+    exitDialogOpenRef.current = true;
+    if (wasTimerRunning) {
+      setIsTimerRunning(false);
+    }
+
+    try {
+      const confirmed = await confirm({
+        title: '¿Salir de la sesión?',
+        text: 'Perderás el progreso del caso actual si sales ahora.',
+        confirmText: 'Salir de la sesión',
+        cancelText: 'Seguir practicando',
+        destructive: true,
+      });
+
+      if (!isMountedRef.current) return;
+
+      if (confirmed) {
+        if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
+        history.push('/dashboard');
+      } else if (wasTimerRunning) {
+        setIsTimerRunning(true);
+      }
+    } finally {
+      exitDialogOpenRef.current = false;
+    }
+  }, [
+    confirm,
+    currentQuestionIndex,
+    gradedAnswers,
+    history,
+    isSimulacroMode,
+    isTimerRunning,
+    selectedAnswers,
+  ]);
 
   // Keyboard shortcuts: listener único montado una vez; el layout effect actualiza el handler
   // en cada commit antes de pintar o recibir la siguiente tecla, sin ventana de handler obsoleto.
   const keyHandlerRef = useRef(null);
   useLayoutEffect(() => {
     keyHandlerRef.current = (e) => {
+      if (exitDialogOpenRef.current) return;
       if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
       if (loading || !caso) return;
 
@@ -330,11 +384,6 @@ const V2Examen = () => {
         } else {
           handleNext();
         }
-      }
-
-      // Exit (Escape)
-      if (key === 'escape') {
-        handleExit();
       }
     };
   });
@@ -466,15 +515,16 @@ const V2Examen = () => {
           <h2 className='v2-title-large v2-text-primary'>
             {caso.name || 'Caso Clínico'}
           </h2>
-          <button 
-            className='v2-btn-tonal' 
+          <button
+            type='button'
+            className='v2-btn-tonal'
             style={{ padding: '8px 16px' }}
             onClick={handleExit}
-            aria-label='Salir de la sesión (atajo: Esc)'
-            title='Atajo: Esc'
+            disabled={submittingAnswer}
+            aria-label='Salir de la sesión'
           >
             <i className='material-icons' aria-hidden='true'>close</i>
-            Salir <span className='v2-opacity-50' style={{ fontSize: '0.8em', marginLeft: '4px' }}>[Esc]</span>
+            Salir
           </button>
         </div>
         <p className='v2-body-large' style={{ lineHeight: '1.8' }}>

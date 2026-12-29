@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter, Router, Route } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import V2Examen from '../pages/V2Examen';
+import { V2FeedbackProvider } from '../components/V2FeedbackProvider';
 import ExamService from '../../services/ExamService';
 
 // Mock services
@@ -170,19 +171,25 @@ describe('V2Examen', () => {
     });
   });
 
-  it('exits to dashboard when Escape key is pressed', async () => {
+  it('does not exit to dashboard when Escape key is pressed', async () => {
     const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
     render(
       <Router history={history}>
-        <V2Examen />
+        <V2FeedbackProvider>
+          <V2Examen />
+        </V2FeedbackProvider>
       </Router>
     );
 
     await screen.findByText('ECG');
 
     fireEvent.keyDown(window, { key: 'Escape' });
+    expect(history.location.pathname).toBe('/caso/1');
 
-    expect(history.location.pathname).toBe('/dashboard');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(history.location.pathname).toBe('/caso/1');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('ignores keyboard shortcuts when dispatched from INPUT or TEXTAREA elements', async () => {
@@ -255,15 +262,249 @@ describe('V2Examen', () => {
     expect(timer).toBeDefined();
   });
 
-  it('displays exit button', async () => {
+  it('displays exit button without Escape shortcut hint', async () => {
     render(
       <MemoryRouter initialEntries={['/caso/1']}>
         <V2Examen />
       </MemoryRouter>
     );
     
-    const exitBtn = await screen.findByRole('button', { name: /Salir/ });
+    const exitBtn = await screen.findByRole('button', { name: 'Salir de la sesión' });
     expect(exitBtn).toBeDefined();
+    expect(exitBtn.getAttribute('title')).toBeNull();
+    expect(exitBtn.textContent).not.toContain('[Esc]');
+  });
+
+  it('exits immediately to dashboard when clicking Salir without progress in aprendizaje mode', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Examen />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    await screen.findByText('ECG');
+    fireEvent.click(screen.getByRole('button', { name: 'Salir de la sesión' }));
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/dashboard');
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('confirms before exiting when progress exists, suppresses shortcuts while open, and navigates on confirm', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Examen />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    await screen.findByText('ECG');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+
+    const exitBtn = screen.getByRole('button', { name: 'Salir de la sesión' });
+    fireEvent.click(exitBtn);
+    fireEvent.click(exitBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('¿Salir de la sesión?');
+    expect(dialog).toHaveTextContent('Perderás el progreso del caso actual si sales ahora.');
+
+    // Shortcuts should be suppressed while the confirmation dialog is open
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(ExamService.sendAnswers).not.toHaveBeenCalled();
+
+    // Canceling keeps the student in the case
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir practicando' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(history.location.pathname).toBe('/caso/1');
+
+    // Confirming navigates to /dashboard
+    fireEvent.click(screen.getByRole('button', { name: 'Salir de la sesión' }));
+    await screen.findByRole('dialog');
+    const confirmExitButtons = screen.getAllByRole('button', { name: 'Salir de la sesión' });
+    fireEvent.click(confirmExitButtons[confirmExitButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/dashboard');
+    });
+  });
+
+  it('confirms before exiting in simulacro mode even without selecting an answer', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/caso/1?modo=simulacro'] });
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Examen />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    await screen.findByText('ECG');
+    fireEvent.click(screen.getByRole('button', { name: 'Salir de la sesión' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('¿Salir de la sesión?');
+    const confirmExitButtons = screen.getAllByRole('button', { name: 'Salir de la sesión' });
+    fireEvent.click(confirmExitButtons[confirmExitButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/dashboard');
+    });
+  });
+
+  it('pauses the timer while exit confirmation dialog is open and resumes on cancel', async () => {
+    vi.useFakeTimers();
+    try {
+      const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+      render(
+        <Router history={history}>
+          <V2FeedbackProvider>
+            <V2Examen />
+          </V2FeedbackProvider>
+        </Router>
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByText('ECG')).toBeDefined();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByText('00:02')).toBeDefined();
+
+      fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Salir de la sesión' }));
+
+      expect(screen.getByRole('dialog')).toBeDefined();
+
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByText('00:02')).toBeDefined();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Seguir practicando' }));
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByText('00:04')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('disables Salir and blocks exit confirmation while an answer submission is in flight in aprendizaje mode', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveSubmit;
+      ExamService.sendAnswers.mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveSubmit = resolve;
+        })
+      );
+
+      const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+      render(
+        <Router history={history}>
+          <V2FeedbackProvider>
+            <V2Examen />
+          </V2FeedbackProvider>
+        </Router>
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByText('ECG')).toBeDefined();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByText('00:02')).toBeDefined();
+
+      fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+      const exitBtn = screen.getByRole('button', { name: 'Salir de la sesión' });
+      expect(exitBtn).toBeDisabled();
+      fireEvent.click(exitBtn);
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      await act(async () => {
+        resolveSubmit({ data: { success: true } });
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('Perla Médica')).toBeDefined();
+      expect(exitBtn).not.toBeDisabled();
+
+      // Timer should remain stopped while viewing feedback, even if exit dialog is opened and canceled
+      fireEvent.click(exitBtn);
+      expect(screen.getByRole('dialog')).toBeDefined();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Seguir practicando' }));
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.getByText('00:02')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('disables Salir while final simulacro submission is in flight so no stale exit dialog remains after navigating to summary', async () => {
+    let resolveSubmit;
+    ExamService.sendAnswers.mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveSubmit = resolve;
+      })
+    );
+
+    const history = createMemoryHistory({ initialEntries: ['/caso/1?modo=simulacro'] });
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Examen />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    await screen.findByText('ECG');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+    const exitBtn = screen.getByRole('button', { name: 'Salir de la sesión' });
+    expect(exitBtn).toBeDisabled();
+    fireEvent.click(exitBtn);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await act(async () => {
+      resolveSubmit({ data: { success: true } });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/simulacro/resumen');
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('shows error state on API failure without demo case fallback', async () => {
