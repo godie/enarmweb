@@ -479,7 +479,7 @@ describe('V2SubscriptionManagement', () => {
         expect(screen.queryByRole('button', { name: /Renovar suscripción/i })).toBeNull();
         expect(screen.queryByRole('button', { name: /Cancelar Suscripción/i })).toBeNull();
 
-        const portalButton = screen.getByRole('button', { name: /Actualizar método de pago/i });
+        const portalButton = screen.getByRole('button', { name: /Abrir portal de facturación/i });
         fireEvent.click(portalButton);
 
         await waitFor(() => {
@@ -497,24 +497,59 @@ describe('V2SubscriptionManagement', () => {
     }
   );
 
-  it('shows an inline error when opening the billing portal fails', async () => {
+  it('shows an inline error and checkout fallback when opening the billing portal returns 404 (no billing account)', async () => {
     mockEndedSubscription('past_due');
     PaymentService.createBillingPortalSession.mockRejectedValue({
       response: { status: 404, data: { error: 'No encontramos una cuenta de facturación asociada a tu suscripción.' } },
     });
 
+    const history = createMemoryHistory({ initialEntries: ['/suscripcion'] });
     render(
-      <MemoryRouter>
+      <Router history={history}>
         <V2SubscriptionManagement />
-      </MemoryRouter>
+      </Router>
     );
 
-    const portalButton = await screen.findByRole('button', { name: /Actualizar método de pago/i });
+    const portalButton = await screen.findByRole('button', { name: /Abrir portal de facturación/i });
     fireEvent.click(portalButton);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      /No encontramos una cuenta de facturación asociada a tu suscripción/i
+      /No encontramos una cuenta de facturación asociada a esta suscripción/i
     );
+    expect(screen.queryByRole('button', { name: /Abrir portal de facturación/i })).toBeNull();
+    const checkoutFallback = screen.getByRole('button', { name: /Ir al checkout/i });
+    fireEvent.click(checkoutFallback);
+    expect(history.location.pathname).toBe('/checkout');
+  });
+
+  it('hides the billing portal button and shows checkout fallback when subscription has no billing account', async () => {
+    PaymentService.getSubscription.mockResolvedValue({
+      data: {
+        has_subscription: false,
+        subscription: {
+          id: 12,
+          plan: 'premium_monthly',
+          plan_name: 'ENARM Premium Mensual',
+          status: 'incomplete',
+          cancel_at_period_end: false,
+          current_period_end: '2026-11-15T12:00:00Z',
+          has_billing_account: false,
+        },
+      },
+    });
+
+    const history = createMemoryHistory({ initialEntries: ['/suscripcion'] });
+    render(
+      <Router history={history}>
+        <V2SubscriptionManagement />
+      </Router>
+    );
+
+    expect(await screen.findByText('ENARM Premium Mensual')).toBeTruthy();
+    expect(screen.getByText(/no tiene una cuenta de facturación asociada en Stripe/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Abrir portal de facturación/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Ir al checkout/i }));
+    expect(history.location.pathname).toBe('/checkout');
   });
 
   it('renders real Stripe invoices in Historial with status badges and receipt links', async () => {
@@ -588,7 +623,7 @@ describe('V2SubscriptionManagement', () => {
     );
 
     expect(await screen.findByText('ENARM Premium Mensual')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Actualizar método de pago/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Abrir portal de facturación/i })).toBeTruthy();
     expect(await screen.findByText(/No se pudo cargar el historial de facturas/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));

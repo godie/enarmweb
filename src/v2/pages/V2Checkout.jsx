@@ -393,7 +393,7 @@ const V2Checkout = () => {
                                                 <span className='v2-flex-align-center v2-gap-8'>
                                                     <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>check_circle</i>
                                                     <span className='v2-body-small v2-text-bold'>
-                                                        Cupón {appliedCoupon.code} aplicado: {formatCouponDiscountSummary(appliedCoupon, couponPreview)}
+                                                        Cupón {appliedCoupon.code} aplicado: {formatCouponDiscountSummary(appliedCoupon, couponPreview, { fallback: 'descuento aplicado' })}
                                                     </span>
                                                 </span>
                                                 <button

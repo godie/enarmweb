@@ -11,7 +11,11 @@ export const formatCurrencyCents = (amountCents, currencyCode = 'mxn') => {
     }
 };
 
-export const formatCouponDiscountSummary = (coupon, preview) => {
+export const formatCouponDiscountSummary = (
+    coupon,
+    preview,
+    { fallback = 'Cupón de descuento' } = {}
+) => {
     if (coupon?.percent_off != null && Number(coupon.percent_off) > 0) {
         const pct = Number(coupon.percent_off);
         const formattedPct = Number.isInteger(pct) ? pct : pct.toFixed(2);
@@ -25,7 +29,8 @@ export const formatCouponDiscountSummary = (coupon, preview) => {
         const formatted = formatCurrencyCents(coupon.amount_off_cents, 'mxn');
         return `${formatted} de descuento`;
     }
-    return coupon?.description || 'descuento aplicado';
+    const description = typeof coupon?.description === 'string' ? coupon.description.trim() : '';
+    return description || fallback;
 };
 
 export const formatCouponChipSuffix = (coupon) => {

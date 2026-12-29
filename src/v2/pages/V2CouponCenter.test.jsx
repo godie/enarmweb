@@ -329,4 +329,34 @@ describe('V2CouponCenter', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Error al copiar al portapapeles');
     expect(screen.queryByText('Código copiado al portapapeles')).toBeNull();
   });
+
+  it('shows a neutral label instead of descuento aplicado when a coupon has no amount, percentage, or description', async () => {
+    CouponService.getCoupons.mockResolvedValue({
+      data: {
+        active: [
+          {
+            id: 20,
+            code: 'NEUTRAL1',
+            description: '',
+            expiration_date: '2027-01-15T12:00:00.000Z',
+            coupon_type: 'fixed',
+            redeemable: true,
+            used: false,
+            expired: false,
+          },
+        ],
+        used: [],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2CouponCenter />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('NEUTRAL1')).toBeTruthy();
+    expect(screen.getByText('Cupón de descuento')).toBeTruthy();
+    expect(screen.queryByText(/descuento aplicado/i)).toBeNull();
+  });
 });

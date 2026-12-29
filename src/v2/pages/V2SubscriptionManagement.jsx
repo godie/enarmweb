@@ -48,8 +48,8 @@ const STATUS_META = {
         badgeClass: 'v2-badge v2-badge-error',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
         recoveryTitle: 'Pago pendiente de regularizar',
-        recoveryDescription: 'Tu suscripción tiene un cobro pendiente. Actualiza tu método de pago en el portal seguro de Stripe para reactivar tu acceso Premium.',
-        portalCtaLabel: 'Actualizar método de pago',
+        recoveryDescription: 'Tu suscripción tiene un cobro pendiente. Puedes abrir el portal de facturación de Stripe para revisar tus métodos de pago y facturas asociadas a tu cuenta.',
+        portalCtaLabel: 'Abrir portal de facturación',
     },
     unpaid: {
         label: 'Impaga',
@@ -58,8 +58,8 @@ const STATUS_META = {
         badgeClass: 'v2-badge v2-badge-error',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
         recoveryTitle: 'Pago pendiente de regularizar',
-        recoveryDescription: 'Tu suscripción fue suspendida por un pago pendiente. Actualiza tu método de pago en el portal seguro de Stripe para reactivar tu acceso Premium.',
-        portalCtaLabel: 'Actualizar método de pago',
+        recoveryDescription: 'Tu suscripción fue suspendida por un pago pendiente. Puedes abrir el portal de facturación de Stripe para revisar tus métodos de pago y facturas asociadas a tu cuenta.',
+        portalCtaLabel: 'Abrir portal de facturación',
     },
     incomplete: {
         label: 'Pago pendiente',
@@ -68,8 +68,8 @@ const STATUS_META = {
         badgeClass: 'v2-badge v2-badge-tertiary',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
         recoveryTitle: 'Pago pendiente de finalizar',
-        recoveryDescription: 'Tu intento de suscripción no se completó. Actualiza tu método de pago en el portal seguro de Stripe para completar tu suscripción.',
-        portalCtaLabel: 'Actualizar método de pago',
+        recoveryDescription: 'Tu intento de suscripción no se completó. Puedes abrir el portal de facturación de Stripe para revisar tus métodos de pago y facturas asociadas a tu cuenta.',
+        portalCtaLabel: 'Abrir portal de facturación',
     },
     incomplete_expired: {
         label: 'Expirada',
@@ -161,6 +161,7 @@ const V2SubscriptionManagement = () => {
     const [invoicesError, setInvoicesError] = useState(null);
     const [portalLoading, setPortalLoading] = useState(false);
     const [portalError, setPortalError] = useState(null);
+    const [portalUnavailable, setPortalUnavailable] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [cancelError, setCancelError] = useState(null);
     const cancelTriggerRef = useRef(null);
@@ -172,6 +173,8 @@ const V2SubscriptionManagement = () => {
         try {
             setLoading(true);
             setError(null);
+            setPortalError(null);
+            setPortalUnavailable(false);
             const response = await PaymentService.getSubscription();
             setSubscription(response.data?.subscription || null);
         } catch (err) {
@@ -207,6 +210,8 @@ const V2SubscriptionManagement = () => {
             setInvoices([]);
             setInvoicesLoading(false);
             setInvoicesError(null);
+            setPortalError(null);
+            setPortalUnavailable(false);
             return;
         }
         fetchSubscription();
@@ -221,7 +226,7 @@ const V2SubscriptionManagement = () => {
             setPortalError(null);
             const response = await PaymentService.createBillingPortalSession();
             const url = response?.data?.url;
-            if (url) {
+            if (typeof url === 'string' && url.startsWith('https://')) {
                 window.location.href = url;
             } else {
                 throw new Error('URL de portal inválida');
@@ -229,7 +234,8 @@ const V2SubscriptionManagement = () => {
         } catch (err) {
             console.error('Error opening billing portal:', { status: err?.response?.status ?? 'network_error' });
             if (err?.response?.status === 404) {
-                setPortalError('No encontramos una cuenta de facturación asociada a tu suscripción.');
+                setPortalUnavailable(true);
+                setPortalError('No encontramos una cuenta de facturación asociada a esta suscripción.');
             } else if (err?.response?.status === 503) {
                 setPortalError('El portal de facturación no está disponible temporalmente. Intenta de nuevo más tarde.');
             } else {
@@ -286,6 +292,10 @@ const V2SubscriptionManagement = () => {
         (subscription.status === 'active' || subscription.status === 'trialing')
     );
     const isCancellationScheduled = Boolean(isCancellable && subscription?.cancel_at_period_end);
+    const hasBillingAccount =
+        subscription?.has_billing_account !== false &&
+        subscription?.billing_portal_available !== false &&
+        !portalUnavailable;
     const formattedEndDate = formatDate(subscription?.current_period_end);
     const statusMeta = STATUS_META[subscription?.status] || DEFAULT_STATUS_META;
     const planDisplayName =
@@ -528,27 +538,40 @@ const V2SubscriptionManagement = () => {
                         <section className='v2-card-tonal v2-p-24'>
                             <h2 className='v2-headline-small v2-m-0 v2-mb-8'>{statusMeta.recoveryTitle}</h2>
                             <p className='v2-body-medium v2-opacity-80 v2-mb-20' style={{ maxWidth: '580px' }}>
-                                {statusMeta.recoveryDescription}
+                                {statusMeta.portalCtaLabel && !hasBillingAccount
+                                    ? 'Esta suscripción no tiene una cuenta de facturación asociada en Stripe, por lo que no es posible abrir el portal de facturación desde aquí.'
+                                    : statusMeta.recoveryDescription}
                             </p>
                             {portalError && (
                                 <V2AlertBanner
                                     variant='error'
                                     message={portalError}
-                                    onDismiss={() => setPortalError(null)}
+                                    onDismiss={hasBillingAccount ? () => setPortalError(null) : undefined}
                                     className='v2-mb-16'
                                 />
                             )}
                             {statusMeta.portalCtaLabel ? (
-                                <button
-                                    type='button'
-                                    className='v2-btn-filled'
-                                    onClick={handleOpenBillingPortal}
-                                    disabled={portalLoading}
-                                >
-                                    <i className='material-icons' aria-hidden='true'>credit_card</i>
-                                    <span>{portalLoading ? 'Abriendo portal...' : statusMeta.portalCtaLabel}</span>
-                                    <i className='material-icons' aria-hidden='true'>open_in_new</i>
-                                </button>
+                                hasBillingAccount ? (
+                                    <button
+                                        type='button'
+                                        className='v2-btn-filled'
+                                        onClick={handleOpenBillingPortal}
+                                        disabled={portalLoading}
+                                    >
+                                        <i className='material-icons' aria-hidden='true'>credit_card</i>
+                                        <span>{portalLoading ? 'Abriendo portal...' : statusMeta.portalCtaLabel}</span>
+                                        <i className='material-icons' aria-hidden='true'>open_in_new</i>
+                                    </button>
+                                ) : (
+                                    <button
+                                        type='button'
+                                        className='v2-btn-filled'
+                                        onClick={() => history.push('/checkout')}
+                                    >
+                                        Ir al checkout
+                                        <i className='material-icons' aria-hidden='true'>arrow_forward</i>
+                                    </button>
+                                )
                             ) : statusMeta.ctaLabel && (
                                 <button
                                     type='button'

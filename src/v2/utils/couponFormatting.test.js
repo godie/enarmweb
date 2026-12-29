@@ -22,9 +22,13 @@ describe('couponFormatting', () => {
     expect(formatCouponDiscountSummary({}, { discount_cents: 3500, currency: 'mxn' })).toBe('$35.00 MXN de descuento');
   });
 
-  it('falls back to description when no numeric discount is present', () => {
+  it('falls back to description or a neutral label when no numeric discount is present', () => {
     expect(formatCouponDiscountSummary({ description: 'Envío gratis' })).toBe('Envío gratis');
-    expect(formatCouponDiscountSummary({})).toBe('descuento aplicado');
+    expect(formatCouponDiscountSummary({})).toBe('Cupón de descuento');
+    expect(formatCouponDiscountSummary({ description: '   ' })).toBe('Cupón de descuento');
+    expect(
+      formatCouponDiscountSummary({}, null, { fallback: 'descuento aplicado' })
+    ).toBe('descuento aplicado');
   });
 
   it('formats coupon chip suffix', () => {
