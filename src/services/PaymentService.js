@@ -16,6 +16,14 @@ class PaymentService extends BaseService {
   static cancelSubscription() {
     return this.post("v2/payments/subscription/cancel", {});
   }
+
+  static createBillingPortalSession() {
+    return this.post("v2/payments/billing-portal-session", {});
+  }
+
+  static getInvoices() {
+    return this.get("v2/payments/invoices");
+  }
 }
 
 export default PaymentService;

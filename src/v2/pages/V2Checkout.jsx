@@ -6,6 +6,11 @@ import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
+import {
+    formatCurrencyCents,
+    formatCouponDiscountSummary,
+    formatCouponChipSuffix,
+} from '../utils/couponFormatting';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
@@ -16,47 +21,6 @@ const DEFAULT_PLAN_ID = 'premium_monthly';
 const INTERVAL_LABELS = {
     month: 'mes',
     year: 'año',
-};
-
-const formatCurrencyCents = (amountCents, currencyCode = 'mxn') => {
-    if (amountCents == null) return null;
-    const amount = Number(amountCents);
-    if (!Number.isFinite(amount)) return null;
-    const currency = String(currencyCode || 'mxn').toUpperCase();
-    try {
-        const formatted = new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(amount / 100);
-        return `${formatted} ${currency}`;
-    } catch {
-        return `$${(amount / 100).toFixed(2)} ${currency}`;
-    }
-};
-
-const formatCouponDiscountSummary = (coupon, preview) => {
-    if (coupon?.percent_off != null && Number(coupon.percent_off) > 0) {
-        const pct = Number(coupon.percent_off);
-        const formattedPct = Number.isInteger(pct) ? pct : pct.toFixed(2);
-        return `${formattedPct}% de descuento`;
-    }
-    if (preview?.discount_cents > 0) {
-        const formatted = formatCurrencyCents(preview.discount_cents, preview.currency);
-        return `${formatted} de descuento`;
-    }
-    if (coupon?.amount_off_cents > 0) {
-        const formatted = formatCurrencyCents(coupon.amount_off_cents, 'mxn');
-        return `${formatted} de descuento`;
-    }
-    return coupon?.description || 'descuento aplicado';
-};
-
-const formatCouponChipSuffix = (coupon) => {
-    if (coupon?.percent_off != null && Number(coupon.percent_off) > 0) {
-        const pct = Number(coupon.percent_off);
-        return ` (${Number.isInteger(pct) ? pct : pct.toFixed(2)}%)`;
-    }
-    if (coupon?.amount_off_cents > 0) {
-        return ` (${formatCurrencyCents(coupon.amount_off_cents, 'mxn')})`;
-    }
-    return '';
 };
 
 const V2Checkout = () => {
@@ -429,7 +393,7 @@ const V2Checkout = () => {
                                                 <span className='v2-flex-align-center v2-gap-8'>
                                                     <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>check_circle</i>
                                                     <span className='v2-body-small v2-text-bold'>
-                                                        Cupón {appliedCoupon.code} aplicado: {formatCouponDiscountSummary(appliedCoupon, couponPreview)}
+                                                        Cupón {appliedCoupon.code} aplicado: {formatCouponDiscountSummary(appliedCoupon, couponPreview, { fallback: 'descuento aplicado' })}
                                                     </span>
                                                 </span>
                                                 <button

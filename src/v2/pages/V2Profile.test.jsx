@@ -124,6 +124,18 @@ describe('V2Profile', () => {
     await waitFor(() => {});
   });
 
+  it('shows error snackbar and never success when copying email fails', async () => {
+    navigator.clipboard.writeText.mockRejectedValueOnce(new Error('Permission denied'));
+    renderPage();
+    await waitFor(() => expect(screen.getByText('Urgencias')).toBeDefined());
+
+    const copyButtons = screen.getAllByLabelText('Copiar correo');
+    fireEvent.click(copyButtons[0]);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error al copiar al portapapeles');
+    expect(screen.queryByText('Correo copiado al portapapeles')).toBeNull();
+  });
+
   it('does not show copy buttons if email is missing', async () => {
     Auth.getUserInfo.mockReturnValue({ name: 'No Email Doctor', email: '' });
 

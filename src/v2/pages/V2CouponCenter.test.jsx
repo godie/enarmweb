@@ -227,7 +227,7 @@ describe('V2CouponCenter', () => {
     expect(CouponService.getCoupons).not.toHaveBeenCalled();
   });
 
-  it('still renders coupons when couponsEnabled is true even if Stripe is disabled', async () => {
+  it('still renders coupons when couponsEnabled is true even if Stripe is disabled, hides Usar en el pago, and shows inline notice', async () => {
     featureState.stripeEnabled = false;
     featureState.couponsEnabled = true;
     CouponService.getCoupons.mockResolvedValue({ data: { active: [activeCoupon], used: [] } });
@@ -240,5 +240,123 @@ describe('V2CouponCenter', () => {
 
     expect(await screen.findByText('DESC10')).toBeTruthy();
     expect(CouponService.getCoupons).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Usar en el pago/i })).toBeNull();
+    expect(screen.getByText(/El pago en línea todavía no está activo/i)).toBeTruthy();
+  });
+
+  it('displays formatted percentage and fixed MXN discounts on active and used coupons and styles disabled copy buttons as tonal', async () => {
+    CouponService.getCoupons.mockResolvedValue({
+      data: {
+        active: [
+          {
+            id: 11,
+            code: 'SAVE20',
+            description: 'Descuento especial de bienvenida',
+            expiration_date: '2027-01-15T12:00:00.000Z',
+            coupon_type: 'percentage',
+            percent_off: 20,
+            redeemable: true,
+            used: false,
+            expired: false,
+          },
+          {
+            id: 12,
+            code: 'MXN20',
+            description: 'Bono de aniversario',
+            expiration_date: '2027-01-15T12:00:00.000Z',
+            coupon_type: 'fixed',
+            amount_off_cents: 2000,
+            redeemable: true,
+            used: false,
+            expired: false,
+          },
+        ],
+        used: [
+          {
+            id: 13,
+            code: 'USED50',
+            description: 'Promo aplicada',
+            expiration_date: '2026-01-15T12:00:00.000Z',
+            coupon_type: 'fixed',
+            amount_off_cents: 5000,
+            used: true,
+            expired: false,
+          },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2CouponCenter />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('20% de descuento')).toBeTruthy();
+    expect(screen.getByText('Descuento especial de bienvenida')).toBeTruthy();
+    expect(screen.getByText('$20.00 MXN de descuento')).toBeTruthy();
+    expect(screen.getByText('Bono de aniversario')).toBeTruthy();
+    expect(screen.getByText('$50.00 MXN de descuento')).toBeTruthy();
+
+    const copyButtons = screen.getAllByRole('button', { name: /Copiar Código/i });
+    const disabledCopyBtn = copyButtons[2];
+    expect(disabledCopyBtn).toBeDisabled();
+    expect(disabledCopyBtn.className).toContain('v2-btn-tonal');
+    expect(disabledCopyBtn.className).not.toContain('v2-btn-filled');
+  });
+
+  it('shows error snackbar and never success when clipboard write fails', async () => {
+    const mockClipboard = {
+      writeText: vi.fn().mockRejectedValue(new Error('Clipboard blocked')),
+    };
+    Object.assign(navigator, { clipboard: mockClipboard });
+
+    CouponService.getCoupons.mockResolvedValue({
+      data: { active: [activeCoupon], used: [] }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2FeedbackProvider>
+          <V2CouponCenter />
+        </V2FeedbackProvider>
+      </MemoryRouter>
+    );
+
+    await screen.findByText('DESC10');
+    fireEvent.click(screen.getByRole('button', { name: /Copiar Código/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error al copiar al portapapeles');
+    expect(screen.queryByText('Código copiado al portapapeles')).toBeNull();
+  });
+
+  it('shows a neutral label instead of descuento aplicado when a coupon has no amount, percentage, or description', async () => {
+    CouponService.getCoupons.mockResolvedValue({
+      data: {
+        active: [
+          {
+            id: 20,
+            code: 'NEUTRAL1',
+            description: '',
+            expiration_date: '2027-01-15T12:00:00.000Z',
+            coupon_type: 'fixed',
+            redeemable: true,
+            used: false,
+            expired: false,
+          },
+        ],
+        used: [],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2CouponCenter />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('NEUTRAL1')).toBeTruthy();
+    expect(screen.getByText('Cupón de descuento')).toBeTruthy();
+    expect(screen.queryByText(/descuento aplicado/i)).toBeNull();
   });
 });

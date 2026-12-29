@@ -3,6 +3,7 @@ import { useHistory } from 'react-router-dom';
 import PaymentService from '../../services/PaymentService';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
+import { formatCurrencyCents } from '../utils/couponFormatting';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
 import V2AlertBanner from '../components/V2AlertBanner';
@@ -47,7 +48,8 @@ const STATUS_META = {
         badgeClass: 'v2-badge v2-badge-error',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
         recoveryTitle: 'Pago pendiente de regularizar',
-        recoveryDescription: 'Tu suscripción tiene un cobro pendiente. Por ahora no es posible regularizarlo desde esta pantalla; no se iniciará una nueva suscripción.',
+        recoveryDescription: 'Tu suscripción tiene un cobro pendiente. Puedes abrir el portal de facturación de Stripe para revisar tus métodos de pago y facturas asociadas a tu cuenta.',
+        portalCtaLabel: 'Abrir portal de facturación',
     },
     unpaid: {
         label: 'Impaga',
@@ -56,7 +58,8 @@ const STATUS_META = {
         badgeClass: 'v2-badge v2-badge-error',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
         recoveryTitle: 'Pago pendiente de regularizar',
-        recoveryDescription: 'Tu suscripción fue suspendida por un pago pendiente. Por ahora no es posible regularizarlo desde esta pantalla; no se iniciará una nueva suscripción.',
+        recoveryDescription: 'Tu suscripción fue suspendida por un pago pendiente. Puedes abrir el portal de facturación de Stripe para revisar tus métodos de pago y facturas asociadas a tu cuenta.',
+        portalCtaLabel: 'Abrir portal de facturación',
     },
     incomplete: {
         label: 'Pago pendiente',
@@ -65,7 +68,8 @@ const STATUS_META = {
         badgeClass: 'v2-badge v2-badge-tertiary',
         cardClass: 'v2-card v2-bg-surface-variant v2-mb-24',
         recoveryTitle: 'Pago pendiente de finalizar',
-        recoveryDescription: 'Tu intento de suscripción no se completó. Por ahora no es posible finalizar ese pago desde esta pantalla; no se iniciará una nueva suscripción.',
+        recoveryDescription: 'Tu intento de suscripción no se completó. Puedes abrir el portal de facturación de Stripe para revisar tus métodos de pago y facturas asociadas a tu cuenta.',
+        portalCtaLabel: 'Abrir portal de facturación',
     },
     incomplete_expired: {
         label: 'Expirada',
@@ -100,6 +104,14 @@ const DEFAULT_STATUS_META = {
     ctaLabel: 'Renovar suscripción',
 };
 
+const INVOICE_STATUS_META = {
+    paid: { label: 'Pagada', badgeClass: 'v2-badge v2-badge-primary' },
+    open: { label: 'Pendiente', badgeClass: 'v2-badge v2-badge-error' },
+    draft: { label: 'Borrador', badgeClass: 'v2-badge v2-badge-secondary' },
+    void: { label: 'Anulada', badgeClass: 'v2-badge v2-badge-secondary' },
+    uncollectible: { label: 'Incobrable', badgeClass: 'v2-badge v2-badge-error' },
+};
+
 const formatDate = (dateValue) => {
     if (!dateValue) return null;
     const parsed = new Date(dateValue);
@@ -111,6 +123,31 @@ const formatDate = (dateValue) => {
     });
 };
 
+const formatShortDate = (dateValue) => {
+    if (!dateValue) return '—';
+    const parsed = new Date(dateValue);
+    if (Number.isNaN(parsed.getTime())) return '—';
+    return parsed.toLocaleDateString('es-MX', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+};
+
+const getSafeReceiptUrl = (invoice) => {
+    const candidate = invoice?.hosted_invoice_url || invoice?.invoice_pdf;
+    if (typeof candidate !== 'string') return null;
+    return candidate.startsWith('https://') ? candidate : null;
+};
+
+const formatInvoiceAmount = (invoice) => {
+    const amountCents =
+        invoice?.status === 'paid' || (invoice?.amount_paid_cents ?? 0) > 0
+            ? invoice?.amount_paid_cents
+            : (invoice?.amount_due_cents ?? invoice?.amount_paid_cents);
+    return formatCurrencyCents(amountCents, invoice?.currency || 'mxn') || '—';
+};
+
 const V2SubscriptionManagement = () => {
     const history = useHistory();
     const { features, loading: flagsLoading } = useFeatureFlags();
@@ -119,23 +156,48 @@ const V2SubscriptionManagement = () => {
     const [subscription, setSubscription] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [invoices, setInvoices] = useState([]);
+    const [invoicesLoading, setInvoicesLoading] = useState(false);
+    const [invoicesError, setInvoicesError] = useState(null);
+    const [portalLoading, setPortalLoading] = useState(false);
+    const [portalError, setPortalError] = useState(null);
+    const [portalUnavailable, setPortalUnavailable] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [cancelError, setCancelError] = useState(null);
     const cancelTriggerRef = useRef(null);
     const maintainBtnRef = useRef(null);
     const cancellingRef = useRef(false);
+    const portalLoadingRef = useRef(false);
 
     const fetchSubscription = useCallback(async () => {
         try {
             setLoading(true);
             setError(null);
+            setPortalError(null);
+            setPortalUnavailable(false);
             const response = await PaymentService.getSubscription();
             setSubscription(response.data?.subscription || null);
         } catch (err) {
-            console.error('Error loading subscription:', err);
+            console.error('Error loading subscription:', { status: err?.response?.status ?? 'network_error' });
             setError('No se pudo cargar tu suscripción.');
         } finally {
             setLoading(false);
+        }
+    }, []);
+
+    const fetchInvoices = useCallback(async () => {
+        try {
+            setInvoicesLoading(true);
+            setInvoicesError(null);
+            const response = await PaymentService.getInvoices();
+            const list = Array.isArray(response?.data?.invoices) ? response.data.invoices : [];
+            setInvoices(list);
+        } catch (err) {
+            console.error('Error loading invoices:', { status: err?.response?.status ?? 'network_error' });
+            setInvoices([]);
+            setInvoicesError('No se pudo cargar el historial de facturas.');
+        } finally {
+            setInvoicesLoading(false);
         }
     }, []);
 
@@ -145,10 +207,47 @@ const V2SubscriptionManagement = () => {
             setLoading(false);
             setError(null);
             setSubscription(null);
+            setInvoices([]);
+            setInvoicesLoading(false);
+            setInvoicesError(null);
+            setPortalError(null);
+            setPortalUnavailable(false);
             return;
         }
         fetchSubscription();
-    }, [flagsLoading, stripeEnabled, fetchSubscription]);
+        fetchInvoices();
+    }, [flagsLoading, stripeEnabled, fetchSubscription, fetchInvoices]);
+
+    const handleOpenBillingPortal = async () => {
+        if (portalLoadingRef.current) return;
+        try {
+            portalLoadingRef.current = true;
+            setPortalLoading(true);
+            setPortalError(null);
+            const response = await PaymentService.createBillingPortalSession();
+            const url = response?.data?.url;
+            if (typeof url === 'string' && url.startsWith('https://')) {
+                window.location.href = url;
+            } else {
+                throw new Error('URL de portal inválida');
+            }
+        } catch (err) {
+            console.error('Error opening billing portal:', { status: err?.response?.status ?? 'network_error' });
+            if (err?.response?.status === 404) {
+                setPortalUnavailable(true);
+                setPortalError('No encontramos una cuenta de facturación asociada a esta suscripción.');
+            } else if (err?.response?.status === 503) {
+                setPortalError('El portal de facturación no está disponible temporalmente. Intenta de nuevo más tarde.');
+            } else {
+                setPortalError(
+                    getErrorMessage(err, 'No se pudo abrir el portal de facturación. Intenta de nuevo.')
+                );
+            }
+        } finally {
+            portalLoadingRef.current = false;
+            setPortalLoading(false);
+        }
+    };
 
     const openCancelDialog = () => {
         setCancelError(null);
@@ -193,6 +292,10 @@ const V2SubscriptionManagement = () => {
         (subscription.status === 'active' || subscription.status === 'trialing')
     );
     const isCancellationScheduled = Boolean(isCancellable && subscription?.cancel_at_period_end);
+    const hasBillingAccount =
+        subscription?.has_billing_account !== false &&
+        subscription?.billing_portal_available !== false &&
+        !portalUnavailable;
     const formattedEndDate = formatDate(subscription?.current_period_end);
     const statusMeta = STATUS_META[subscription?.status] || DEFAULT_STATUS_META;
     const planDisplayName =
@@ -331,9 +434,74 @@ const V2SubscriptionManagement = () => {
 
                         <section className="v2-card">
                             <h2 className='v2-title-large v2-mb-16'>Historial</h2>
-                            <p className='v2-body-medium v2-opacity-70 v2-m-0' style={{ paddingTop: '12px', borderTop: '1px solid var(--md-sys-color-outline-variant)' }}>
-                                El historial de facturas aún no está disponible.
-                            </p>
+                            {invoicesLoading ? (
+                                <p
+                                    className='v2-body-medium v2-opacity-70 v2-m-0'
+                                    role='status'
+                                    style={{ paddingTop: '12px', borderTop: '1px solid var(--md-sys-color-outline-variant)' }}
+                                >
+                                    Cargando historial de facturas...
+                                </p>
+                            ) : invoicesError ? (
+                                <V2AlertBanner
+                                    variant="error"
+                                    message={invoicesError}
+                                    onRetry={fetchInvoices}
+                                />
+                            ) : invoices.length === 0 ? (
+                                <p
+                                    className='v2-body-medium v2-opacity-70 v2-m-0'
+                                    style={{ paddingTop: '12px', borderTop: '1px solid var(--md-sys-color-outline-variant)' }}
+                                >
+                                    Aún no tienes facturas registradas.
+                                </p>
+                            ) : (
+                                <div className='v2-flex-col'>
+                                    {invoices.map((invoice) => {
+                                        const invStatus = INVOICE_STATUS_META[invoice.status] || {
+                                            label: invoice.status || 'Procesando',
+                                            badgeClass: 'v2-badge v2-badge-secondary',
+                                        };
+                                        const receiptUrl = getSafeReceiptUrl(invoice);
+                                        return (
+                                            <div
+                                                key={invoice.id}
+                                                style={{
+                                                    display: 'flex',
+                                                    justifyContent: 'space-between',
+                                                    alignItems: 'center',
+                                                    gap: '12px',
+                                                    padding: '12px 0',
+                                                    borderTop: '1px solid var(--md-sys-color-outline-variant)',
+                                                }}
+                                            >
+                                                <span className='v2-body-medium' style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                                    {formatShortDate(invoice.created_at)} · {formatInvoiceAmount(invoice)}
+                                                </span>
+                                                <div className='v2-flex-align-center v2-gap-12' style={{ flexShrink: 0 }}>
+                                                    <span
+                                                        className={`${invStatus.badgeClass} v2-label-small`}
+                                                        style={{ borderRadius: 'var(--md-sys-shape-corner-full)' }}
+                                                    >
+                                                        {invStatus.label}
+                                                    </span>
+                                                    {receiptUrl && (
+                                                        <a
+                                                            href={receiptUrl}
+                                                            target='_blank'
+                                                            rel='noopener noreferrer'
+                                                            className='v2-label-medium v2-text-primary'
+                                                            style={{ textDecoration: 'none' }}
+                                                        >
+                                                            Ver recibo
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </section>
                     </div>
 
@@ -369,10 +537,40 @@ const V2SubscriptionManagement = () => {
                     ) : (
                         <section className='v2-card-tonal v2-p-24'>
                             <h2 className='v2-headline-small v2-m-0 v2-mb-8'>{statusMeta.recoveryTitle}</h2>
-                            <p className='v2-body-medium v2-opacity-80 v2-mb-20' style={{ maxWidth: '580px' }}>
-                                {statusMeta.recoveryDescription}
+                            <p
+                                className={`v2-body-medium v2-opacity-80 ${
+                                    (statusMeta.portalCtaLabel ? hasBillingAccount : Boolean(statusMeta.ctaLabel)) || portalError
+                                        ? 'v2-mb-20'
+                                        : 'v2-m-0'
+                                }`}
+                                style={{ maxWidth: '580px' }}
+                            >
+                                {statusMeta.portalCtaLabel && !hasBillingAccount
+                                    ? 'Esta suscripción no tiene una cuenta de facturación asociada en Stripe, por lo que no es posible abrir el portal de facturación desde aquí.'
+                                    : statusMeta.recoveryDescription}
                             </p>
-                            {statusMeta.ctaLabel && (
+                            {portalError && (
+                                <V2AlertBanner
+                                    variant='error'
+                                    message={portalError}
+                                    onDismiss={hasBillingAccount ? () => setPortalError(null) : undefined}
+                                    className={hasBillingAccount ? 'v2-mb-16' : undefined}
+                                />
+                            )}
+                            {statusMeta.portalCtaLabel ? (
+                                hasBillingAccount && (
+                                    <button
+                                        type='button'
+                                        className='v2-btn-filled'
+                                        onClick={handleOpenBillingPortal}
+                                        disabled={portalLoading}
+                                    >
+                                        <i className='material-icons' aria-hidden='true'>credit_card</i>
+                                        <span>{portalLoading ? 'Abriendo portal...' : statusMeta.portalCtaLabel}</span>
+                                        <i className='material-icons' aria-hidden='true'>open_in_new</i>
+                                    </button>
+                                )
+                            ) : statusMeta.ctaLabel && (
                                 <button
                                     type='button'
                                     className='v2-btn-filled'
