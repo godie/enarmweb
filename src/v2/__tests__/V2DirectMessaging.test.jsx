@@ -938,6 +938,185 @@ describe('V2DirectMessaging', () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Nuevos mensajes/i })).toBeNull();
 
+    // Scrolling upward again before the next poll must not trigger a forced scroll
+    Object.defineProperty(area, 'scrollTop', { value: 100, writable: true, configurable: true });
+    fireEvent.scroll(area);
+    Element.prototype.scrollIntoView.mockClear();
+
+    MessageService.getConversation.mockResolvedValueOnce({
+      data: [
+        ...mockMessages,
+        { id: 104, content: 'Mensaje mientras lees historial', sender_id: 10, created_at: '2025-01-15T10:15:00Z' },
+        { id: 105, content: 'Segundo mensaje mientras lees arriba', sender_id: 10, created_at: '2025-01-15T10:20:00Z' },
+      ],
+    });
+
+    await act(async () => {
+      await intervals[0]();
+    });
+
+    expect(screen.getByText('Segundo mensaje mientras lees arriba')).toBeDefined();
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Nuevos mensajes/i })).toBeDefined();
+
+    intervalSpy.mockRestore();
+  });
+
+  it('discards out-of-order poll responses after loading older history so newer messages stay at the bottom', async () => {
+    const intervals = [];
+    const originalSetInterval = globalThis.setInterval;
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 5000) {
+        intervals.push(handler);
+        return 7777;
+      }
+      return originalSetInterval.call(globalThis, handler, delay);
+    });
+
+    const page1 = Array.from({ length: 50 }, (_, index) => ({
+      id: 100 + index,
+      content: `Reciente ${index + 1}`,
+      sender_id: index % 2 === 0 ? 1 : 10,
+      created_at: '2025-01-15T10:00:00Z',
+    }));
+    const page2 = [
+      { id: 98, content: 'Antiguo 1', sender_id: 10, created_at: '2025-01-14T09:00:00Z' },
+      { id: 99, content: 'Antiguo 2', sender_id: 1, created_at: '2025-01-14T09:05:00Z' },
+    ];
+    const newerPage1 = [
+      ...page1.slice(1),
+      { id: 150, content: 'Mensaje más reciente', sender_id: 10, created_at: '2025-01-15T10:30:00Z' },
+    ];
+
+    let resolveFirstPoll;
+    let resolveSecondPoll;
+    const firstPollPromise = new Promise((resolve) => { resolveFirstPoll = resolve; });
+    const secondPollPromise = new Promise((resolve) => { resolveSecondPoll = resolve; });
+
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: page1 })
+      .mockResolvedValueOnce({ data: page2 })
+      .mockReturnValueOnce(firstPollPromise)
+      .mockReturnValueOnce(secondPollPromise);
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Dra. García');
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await screen.findByText('Reciente 50');
+
+    // Load older history page first
+    fireEvent.click(screen.getByRole('button', { name: /Cargar mensajes anteriores/i }));
+    await screen.findByText('Antiguo 1');
+
+    // Fire two overlapping polls
+    const firstPollExecution = intervals[0]();
+    const secondPollExecution = intervals[0]();
+
+    // Resolve the newer second poll first
+    await act(async () => {
+      resolveSecondPoll({ data: newerPage1 });
+      await secondPollExecution;
+    });
+
+    const bubblesAfterSecond = Array.from(document.querySelectorAll('.v2-messaging-bubble')).map((el) => el.textContent);
+    expect(bubblesAfterSecond[0]).toBe('Antiguo 1');
+    expect(bubblesAfterSecond[bubblesAfterSecond.length - 1]).toBe('Mensaje más reciente');
+
+    // Resolve the stale first poll afterward — it must be ignored rather than reordering Mensaje más reciente
+    await act(async () => {
+      resolveFirstPoll({ data: page1 });
+      await firstPollExecution;
+    });
+
+    const bubblesAfterStaleFirst = Array.from(document.querySelectorAll('.v2-messaging-bubble')).map((el) => el.textContent);
+    expect(bubblesAfterStaleFirst).toEqual(bubblesAfterSecond);
+    expect(bubblesAfterStaleFirst[bubblesAfterStaleFirst.length - 1]).toBe('Mensaje más reciente');
+
+    intervalSpy.mockRestore();
+  });
+
+  it('enables Cargar mensajes anteriores when a 49-message thread grows to 51 via polling and keeps it hidden after history is exhausted', async () => {
+    const intervals = [];
+    const originalSetInterval = globalThis.setInterval;
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 5000) {
+        intervals.push(handler);
+        return 8888;
+      }
+      return originalSetInterval.call(globalThis, handler, delay);
+    });
+
+    const initial49 = Array.from({ length: 49 }, (_, index) => ({
+      id: index + 1,
+      content: `Mensaje ${index + 1}`,
+      sender_id: index % 2 === 0 ? 1 : 10,
+      created_at: '2025-01-15T10:00:00Z',
+    }));
+    const poll50 = [
+      ...initial49,
+      { id: 50, content: 'Mensaje 50', sender_id: 10, created_at: '2025-01-15T10:05:00Z' },
+    ];
+    const poll51Window = [
+      ...poll50.slice(1),
+      { id: 51, content: 'Mensaje 51', sender_id: 10, created_at: '2025-01-15T10:10:00Z' },
+    ];
+    const olderPage2 = [
+      { id: 1, content: 'Mensaje 1', sender_id: 1, created_at: '2025-01-15T10:00:00Z' },
+    ];
+
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: initial49 })
+      .mockResolvedValueOnce({ data: poll50 })
+      .mockResolvedValueOnce({ data: poll51Window })
+      .mockResolvedValueOnce({ data: olderPage2 })
+      .mockResolvedValueOnce({ data: poll51Window });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Dra. García');
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await screen.findByText('Mensaje 49');
+    expect(screen.queryByRole('button', { name: /Cargar mensajes anteriores/i })).toBeNull();
+
+    // Poll fills page 1 to 50 messages -> button becomes available
+    await act(async () => {
+      await intervals[0]();
+    });
+    expect(screen.getByText('Mensaje 50')).toBeDefined();
+    expect(screen.getByRole('button', { name: /Cargar mensajes anteriores/i })).toBeDefined();
+
+    // Next poll shifts window to messages 2..51 (51 total) -> button remains available
+    await act(async () => {
+      await intervals[0]();
+    });
+    expect(screen.getByText('Mensaje 51')).toBeDefined();
+    expect(screen.queryByText('Mensaje 1')).toBeNull();
+    const loadOlderBtn = screen.getByRole('button', { name: /Cargar mensajes anteriores/i });
+    expect(loadOlderBtn).toBeDefined();
+
+    // Loading page 2 restores Mensaje 1 and exhausts history (< 50 items)
+    fireEvent.click(loadOlderBtn);
+    expect(await screen.findByText('Mensaje 1')).toBeDefined();
+    expect(MessageService.getConversation).toHaveBeenNthCalledWith(4, 10, { page: 2, per_page: 50 });
+    expect(screen.queryByRole('button', { name: /Cargar mensajes anteriores/i })).toBeNull();
+
+    // Subsequent poll must keep exhausted history hidden and retain Mensaje 1
+    await act(async () => {
+      await intervals[0]();
+    });
+    expect(screen.queryByRole('button', { name: /Cargar mensajes anteriores/i })).toBeNull();
+    expect(screen.getByText('Mensaje 1')).toBeDefined();
+    expect(document.querySelectorAll('.v2-messaging-bubble')).toHaveLength(51);
+
     intervalSpy.mockRestore();
   });
 

@@ -715,7 +715,7 @@ const V2DirectMessaging = () => {
   }, [selectedConversation, loadingOlderMessages, hasOlderMessages, currentPage]);
 
   const handleJumpToLatest = useCallback(() => {
-    shouldForceScrollRef.current = true;
+    shouldForceScrollRef.current = false;
     isNearBottomRef.current = true;
     setHasNewMessages(false);
     scrollToBottom();
@@ -725,26 +725,37 @@ const V2DirectMessaging = () => {
   useEffect(() => {
     if (!selectedConversation) return undefined;
     let cancelled = false;
+    let latestPollSeq = 0;
     consecutivePollFailuresRef.current = 0;
     setSyncWarning(false);
 
     const participantId = selectedConversation.participant.id;
 
     const poll = async () => {
+      const pollSeq = ++latestPollSeq;
+      const requestId = messagesRequestIdRef.current;
       try {
         const res = await MessageService.getConversation(participantId, NEWEST_PAGE_PARAMS);
         const data = normalizeMessages(res.data);
-        if (cancelled) return;
+        if (cancelled || pollSeq !== latestPollSeq || requestId !== messagesRequestIdRef.current) {
+          return;
+        }
         consecutivePollFailuresRef.current = 0;
         setSyncWarning(false);
         const knownIds = new Set(messagesRef.current.map((msg) => String(msg.id)));
         const hasIncomingNew = data.some((msg) => !knownIds.has(String(msg.id)));
-        setMessages((prev) => mergePolledMessages(prev, data, currentPageRef.current > 1));
+        const hasLoadedOlderPages = currentPageRef.current > 1;
+        setMessages((prev) => mergePolledMessages(prev, data, hasLoadedOlderPages));
+        if (!hasLoadedOlderPages) {
+          setHasOlderMessages(data.length >= MESSAGE_PAGE_SIZE);
+        }
         if (hasIncomingNew && !isNearBottomRef.current) {
           setHasNewMessages(true);
         }
       } catch (err) {
-        if (cancelled) return;
+        if (cancelled || pollSeq !== latestPollSeq || requestId !== messagesRequestIdRef.current) {
+          return;
+        }
         console.error('Error polling messages:', { status: err?.response?.status ?? 'network_error' });
         consecutivePollFailuresRef.current += 1;
         if (consecutivePollFailuresRef.current >= SYNC_WARNING_THRESHOLD) {
