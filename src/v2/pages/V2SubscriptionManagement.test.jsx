@@ -497,7 +497,7 @@ describe('V2SubscriptionManagement', () => {
     }
   );
 
-  it('shows an inline error and checkout fallback when opening the billing portal returns 404 (no billing account)', async () => {
+  it('shows an inline error without a checkout CTA when opening the billing portal returns 404 (no billing account)', async () => {
     mockEndedSubscription('past_due');
     PaymentService.createBillingPortalSession.mockRejectedValue({
       response: { status: 404, data: { error: 'No encontramos una cuenta de facturación asociada a tu suscripción.' } },
@@ -516,13 +516,14 @@ describe('V2SubscriptionManagement', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /No encontramos una cuenta de facturación asociada a esta suscripción/i
     );
+    expect(screen.getByText(/no tiene una cuenta de facturación asociada en Stripe/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Abrir portal de facturación/i })).toBeNull();
-    const checkoutFallback = screen.getByRole('button', { name: /Ir al checkout/i });
-    fireEvent.click(checkoutFallback);
-    expect(history.location.pathname).toBe('/checkout');
+    expect(screen.queryByRole('button', { name: /Ir al checkout/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Renovar suscripción/i })).toBeNull();
+    expect(history.location.pathname).toBe('/suscripcion');
   });
 
-  it('hides the billing portal button and shows checkout fallback when subscription has no billing account', async () => {
+  it('hides the billing portal button and shows a notice without a checkout CTA when subscription has no billing account', async () => {
     PaymentService.getSubscription.mockResolvedValue({
       data: {
         has_subscription: false,
@@ -548,8 +549,9 @@ describe('V2SubscriptionManagement', () => {
     expect(await screen.findByText('ENARM Premium Mensual')).toBeTruthy();
     expect(screen.getByText(/no tiene una cuenta de facturación asociada en Stripe/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Abrir portal de facturación/i })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Ir al checkout/i }));
-    expect(history.location.pathname).toBe('/checkout');
+    expect(screen.queryByRole('button', { name: /Ir al checkout/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Renovar suscripción/i })).toBeNull();
+    expect(history.location.pathname).toBe('/suscripcion');
   });
 
   it('renders real Stripe invoices in Historial with status badges and receipt links', async () => {

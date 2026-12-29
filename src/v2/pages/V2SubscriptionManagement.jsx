@@ -537,7 +537,14 @@ const V2SubscriptionManagement = () => {
                     ) : (
                         <section className='v2-card-tonal v2-p-24'>
                             <h2 className='v2-headline-small v2-m-0 v2-mb-8'>{statusMeta.recoveryTitle}</h2>
-                            <p className='v2-body-medium v2-opacity-80 v2-mb-20' style={{ maxWidth: '580px' }}>
+                            <p
+                                className={`v2-body-medium v2-opacity-80 ${
+                                    (statusMeta.portalCtaLabel ? hasBillingAccount : Boolean(statusMeta.ctaLabel)) || portalError
+                                        ? 'v2-mb-20'
+                                        : 'v2-m-0'
+                                }`}
+                                style={{ maxWidth: '580px' }}
+                            >
                                 {statusMeta.portalCtaLabel && !hasBillingAccount
                                     ? 'Esta suscripción no tiene una cuenta de facturación asociada en Stripe, por lo que no es posible abrir el portal de facturación desde aquí.'
                                     : statusMeta.recoveryDescription}
@@ -547,11 +554,11 @@ const V2SubscriptionManagement = () => {
                                     variant='error'
                                     message={portalError}
                                     onDismiss={hasBillingAccount ? () => setPortalError(null) : undefined}
-                                    className='v2-mb-16'
+                                    className={hasBillingAccount ? 'v2-mb-16' : undefined}
                                 />
                             )}
                             {statusMeta.portalCtaLabel ? (
-                                hasBillingAccount ? (
+                                hasBillingAccount && (
                                     <button
                                         type='button'
                                         className='v2-btn-filled'
@@ -561,15 +568,6 @@ const V2SubscriptionManagement = () => {
                                         <i className='material-icons' aria-hidden='true'>credit_card</i>
                                         <span>{portalLoading ? 'Abriendo portal...' : statusMeta.portalCtaLabel}</span>
                                         <i className='material-icons' aria-hidden='true'>open_in_new</i>
-                                    </button>
-                                ) : (
-                                    <button
-                                        type='button'
-                                        className='v2-btn-filled'
-                                        onClick={() => history.push('/checkout')}
-                                    >
-                                        Ir al checkout
-                                        <i className='material-icons' aria-hidden='true'>arrow_forward</i>
                                     </button>
                                 )
                             ) : statusMeta.ctaLabel && (
