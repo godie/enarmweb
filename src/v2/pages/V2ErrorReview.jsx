@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
@@ -298,6 +298,7 @@ const V2ErrorReview = () => {
   const [totalSpecialtiesCount, setTotalSpecialtiesCount] = useState(0);
   const [hasMoreQuestions, setHasMoreQuestions] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
+  const requestGenRef = useRef(0);
   const preferredIds = useMemo(() => {
     try {
       return getOrderedPreferredIds(Auth.getUserInfo()?.preferences).ids;
@@ -334,12 +335,15 @@ const V2ErrorReview = () => {
   }, [failedAnswers, weaknesses, displayedWeaknesses, totalFailedCount]);
 
   const fetchFailedAnswers = useCallback(async () => {
+    const generation = ++requestGenRef.current;
     setLoading(true);
+    setLoadingMore(false);
     setError(null);
     setLoadMoreError(null);
 
     try {
       const res = await ExamService.getErrorSummary();
+      if (generation !== requestGenRef.current) return;
       const summary = res.data || {};
       const recentFailed = Array.isArray(summary.recentFailedQuestions) ? summary.recentFailedQuestions : [];
       const specialties = Array.isArray(summary.mostFailedSpecialties)
@@ -353,6 +357,7 @@ const V2ErrorReview = () => {
       );
       setHasMoreQuestions(Boolean(summary.hasMoreQuestions));
     } catch (err) {
+      if (generation !== requestGenRef.current) return;
       console.error('Error fetching error summary:', { status: err?.response?.status ?? 'network_error' });
       setFailedAnswers([]);
       setWeaknesses([]);
@@ -361,7 +366,9 @@ const V2ErrorReview = () => {
       setHasMoreQuestions(false);
       setError('No se pudieron cargar los errores. Intenta de nuevo.');
     } finally {
-      setLoading(false);
+      if (generation === requestGenRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -371,11 +378,13 @@ const V2ErrorReview = () => {
 
   const handleLoadMore = useCallback(async () => {
     if (loadingMore || !hasMoreQuestions) return;
+    const generation = requestGenRef.current;
     setLoadingMore(true);
     setLoadMoreError(null);
 
     try {
       const res = await ExamService.getErrorSummary({ offset: failedAnswers.length, limit: PAGE_SIZE });
+      if (generation !== requestGenRef.current) return;
       const summary = res.data || {};
       const nextItems = Array.isArray(summary.recentFailedQuestions) ? summary.recentFailedQuestions : [];
       setFailedAnswers((prev) => {
@@ -391,10 +400,13 @@ const V2ErrorReview = () => {
       }
       setHasMoreQuestions(Boolean(summary.hasMoreQuestions));
     } catch (err) {
+      if (generation !== requestGenRef.current) return;
       console.error('Error loading more failed questions:', { status: err?.response?.status ?? 'network_error' });
       setLoadMoreError('No se pudieron cargar más preguntas. Intenta de nuevo.');
     } finally {
-      setLoadingMore(false);
+      if (generation === requestGenRef.current) {
+        setLoadingMore(false);
+      }
     }
   }, [loadingMore, hasMoreQuestions, failedAnswers.length]);
 

@@ -337,4 +337,126 @@ describe('V2ErrorReview', () => {
     expect(document.querySelectorAll('article.v2-card-elevated').length).toBe(3);
     expect(screen.queryByRole('button', { name: /Cargar más/i })).toBeNull();
   });
+
+  it('ignores a stale pending pagination response if Actualizar refreshes the list first', async () => {
+    let resolvePendingPage;
+    const pendingPagePromise = new Promise((resolve) => {
+      resolvePendingPage = resolve;
+    });
+
+    const refreshedQuestion = {
+      id: 'q201',
+      question: 'Paciente con crisis hipertensiva recién agregada',
+      correctAnswer: 'Labetalol IV',
+      userAnswer: 'Captopril sublingual',
+      explanation: 'El labetalol IV permite titulación controlada.',
+      specialty: 'Cardiología',
+      category_id: 1,
+      clinical_case_id: 77,
+    };
+
+    ExamService.getErrorSummary
+      .mockResolvedValueOnce({
+        data: {
+          ...mockSummary,
+          totalFailedCount: 4,
+          totalSpecialtiesCount: 2,
+          hasMoreQuestions: true,
+        },
+      })
+      .mockReturnValueOnce(pendingPagePromise)
+      .mockResolvedValueOnce({
+        data: {
+          mostFailedSpecialties: mockSummary.mostFailedSpecialties,
+          recentFailedQuestions: [refreshedQuestion, mockSummary.recentFailedQuestions[0]],
+          totalFailedCount: 4,
+          totalSpecialtiesCount: 2,
+          hasMoreQuestions: true,
+        },
+      });
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 2 de 4')).toBeDefined();
+
+    // Start loading next page, then immediately trigger Actualizar before it resolves
+    fireEvent.click(screen.getByRole('button', { name: /Cargar más/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Actualizar/i }));
+
+    // Wait for refreshed list to render
+    expect(await screen.findByText('Labetalol IV')).toBeDefined();
+    expect(screen.getByText('Mostrando 2 de 4')).toBeDefined();
+
+    // Now resolve the stale pagination response with hasMoreQuestions: false
+    resolvePendingPage({
+      data: {
+        mostFailedSpecialties: mockSummary.mostFailedSpecialties,
+        recentFailedQuestions: [
+          {
+            id: 'q103',
+            question: 'Pregunta de página anterior que ya no corresponde',
+            correctAnswer: 'Respuesta Obsoleta',
+            userAnswer: 'Error Obsoleto',
+            explanation: '',
+            specialty: 'Pediatría',
+            category_id: 3,
+            clinical_case_id: 99,
+          },
+        ],
+        totalFailedCount: 4,
+        totalSpecialtiesCount: 2,
+        hasMoreQuestions: false,
+      },
+    });
+
+    await Promise.resolve();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Cargar más/i }).disabled).toBe(false);
+    });
+
+    expect(screen.queryByText('Respuesta Obsoleta')).toBeNull();
+    expect(document.querySelectorAll('article.v2-card-elevated').length).toBe(2);
+    expect(screen.getByText('Mostrando 2 de 4')).toBeDefined();
+  });
+
+  it('ignores a stale pending pagination error after Actualizar refreshes the list', async () => {
+    let rejectPendingPage;
+    const pendingPagePromise = new Promise((_, reject) => {
+      rejectPendingPage = reject;
+    });
+
+    ExamService.getErrorSummary
+      .mockResolvedValueOnce({
+        data: {
+          ...mockSummary,
+          totalFailedCount: 4,
+          totalSpecialtiesCount: 2,
+          hasMoreQuestions: true,
+        },
+      })
+      .mockReturnValueOnce(pendingPagePromise)
+      .mockResolvedValueOnce({
+        data: {
+          ...mockSummary,
+          totalFailedCount: 4,
+          totalSpecialtiesCount: 2,
+          hasMoreQuestions: true,
+        },
+      });
+
+    renderPage();
+    expect(await screen.findByText('Mostrando 2 de 4')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Cargar más/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Actualizar/i }));
+
+    expect(await screen.findByText('Mostrando 2 de 4')).toBeDefined();
+
+    rejectPendingPage(new Error('Stale network failure'));
+    await Promise.resolve();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Cargar más/i }).disabled).toBe(false);
+    });
+    expect(screen.queryByText('No se pudieron cargar más preguntas. Intenta de nuevo.')).toBeNull();
+  });
 });
