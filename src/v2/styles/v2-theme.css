@@ -2905,11 +2905,39 @@ button:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 10px;
+  user-select: text;
 }
 
 .v2-error-explanation-body p {
   margin: 0;
   white-space: pre-line;
+}
+
+.v2-error-specialty-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--md-sys-shape-corner-full);
+  font-weight: 600;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  background-color: color-mix(in srgb, currentColor 12%, var(--md-sys-color-surface));
+}
+
+.v2-error-card-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.v2-error-load-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
 }
 
 /* ═══════════════════════════════════════════

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import Auth from '../../modules/Auth';
@@ -108,25 +108,55 @@ const EmptyState = () => (
 );
 
 const EMPTY_EXPLANATION_COPY = 'Esta pregunta aún no cuenta con explicación clínica.';
+const PAGE_SIZE = 10;
 
-const QuestionCard = ({ error, isExpanded, onToggle }) => {
+const QuestionCard = ({ error, isExpanded, onToggle, onPracticeCase }) => {
   const isCorrect = error.userAnswer === error.correctAnswer;
   const trimmedExplanation = typeof error.explanation === 'string' ? error.explanation.trim() : '';
   const explanationParagraphs = trimmedExplanation
     ? trimmedExplanation.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean)
     : [];
+  const explanationId = `error-explanation-${error.id}`;
+  const hasCaseId = error.clinical_case_id != null && error.clinical_case_id !== '';
+  const hasCategoryId = error.category_id != null && error.category_id !== '';
+  const specialtyColor = error.specialty ? getSpecialtyColor(error.specialty) : null;
 
   return (
-    <article
-      className='v2-card v2-card-elevated v2-mb-16 v2-cursor-pointer'
-      onClick={onToggle}
-      role='button'
-      tabIndex={0}
-      aria-expanded={isExpanded}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}
-    >
-      <div className='v2-flex-justify-between v2-flex-align-center v2-mb-16'>
-        <span className='v2-label-large v2-badge-primary'>Pregunta fallada</span>
+    <article className='v2-card v2-card-elevated v2-mb-16'>
+      <div className='v2-flex-justify-between v2-flex-align-center v2-flex-wrap v2-gap-12 v2-mb-16'>
+        {error.specialty ? (
+          <span
+            className='v2-label-large v2-error-specialty-badge'
+            style={{ color: specialtyColor }}
+          >
+            {error.specialty}
+          </span>
+        ) : (
+          <span className='v2-label-large v2-badge v2-badge-primary'>Pregunta fallada</span>
+        )}
+
+        {hasCaseId ? (
+          <button
+            type='button'
+            className='v2-btn-outlined v2-btn-sm'
+            onClick={() => onPracticeCase(error.clinical_case_id)}
+          >
+            <i className='material-icons' aria-hidden='true' style={{ fontSize: '18px' }}>
+              school
+            </i>
+            Practicar caso
+          </button>
+        ) : hasCategoryId ? (
+          <Link
+            to={`/practica?especialidad=${encodeURIComponent(error.category_id)}`}
+            className='v2-btn-outlined v2-btn-sm v2-text-decoration-none'
+          >
+            <i className='material-icons' aria-hidden='true' style={{ fontSize: '18px' }}>
+              school
+            </i>
+            Practicar especialidad
+          </Link>
+        ) : null}
       </div>
 
       <p className='v2-body-large v2-text-semibold v2-mb-20'>
@@ -157,6 +187,7 @@ const QuestionCard = ({ error, isExpanded, onToggle }) => {
       </div>
 
       <div
+        id={explanationId}
         className={`v2-error-explanation-collapse ${isExpanded ? 'is-expanded' : ''}`}
         aria-hidden={!isExpanded}
       >
@@ -185,13 +216,22 @@ const QuestionCard = ({ error, isExpanded, onToggle }) => {
         </div>
       </div>
 
-      <div className='v2-flex-justify-center v2-mt-12 v2-text-outline'>
-        <i className='material-icons' aria-hidden='true' style={{
-          transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-          transition: 'transform 0.2s',
-        }}>
-          expand_more
-        </i>
+      <div className='v2-error-card-footer'>
+        <button
+          type='button'
+          className='v2-btn-ghost v2-text-primary'
+          aria-expanded={isExpanded}
+          aria-controls={explanationId}
+          onClick={onToggle}
+        >
+          <span>{isExpanded ? 'Ocultar explicación' : 'Ver explicación'}</span>
+          <i className='material-icons' aria-hidden='true' style={{
+            transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+            transition: 'transform 0.2s',
+          }}>
+            expand_more
+          </i>
+        </button>
       </div>
     </article>
   );
@@ -249,10 +289,16 @@ const SpecialtyProgress = ({ specialty, maxCount, isMine, onSelect }) => {
 const V2ErrorReview = () => {
   const history = useHistory();
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
+  const [loadMoreError, setLoadMoreError] = useState(null);
   const [failedAnswers, setFailedAnswers] = useState([]);
   const [weaknesses, setWeaknesses] = useState([]);
+  const [totalFailedCount, setTotalFailedCount] = useState(null);
+  const [totalSpecialtiesCount, setTotalSpecialtiesCount] = useState(0);
+  const [hasMoreQuestions, setHasMoreQuestions] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
+  const requestGenRef = useRef(0);
   const preferredIds = useMemo(() => {
     try {
       return getOrderedPreferredIds(Auth.getUserInfo()?.preferences).ids;
@@ -280,19 +326,24 @@ const V2ErrorReview = () => {
   const chartMax = Math.max(1, ...displayedWeaknesses.map((item) => Number(item.count) || 0));
 
   const stats = useMemo(() => {
-    const totalErrors = weaknesses.reduce((sum, item) => sum + (item.count || 0), 0) || failedAnswers.length;
+    const computedErrors = weaknesses.reduce((sum, item) => sum + (item.count || 0), 0) || failedAnswers.length;
+    const totalErrors = typeof totalFailedCount === 'number' ? totalFailedCount : computedErrors;
     const mostFailedSpecialty = displayedWeaknesses.reduce((weakest, item) => (
       !weakest || (Number(item.count) || 0) > (Number(weakest.count) || 0) ? item : weakest
     ), null);
     return { totalErrors, mostFailedSpecialty };
-  }, [failedAnswers, weaknesses, displayedWeaknesses]);
+  }, [failedAnswers, weaknesses, displayedWeaknesses, totalFailedCount]);
 
   const fetchFailedAnswers = useCallback(async () => {
+    const generation = ++requestGenRef.current;
     setLoading(true);
+    setLoadingMore(false);
     setError(null);
+    setLoadMoreError(null);
 
     try {
       const res = await ExamService.getErrorSummary();
+      if (generation !== requestGenRef.current) return;
       const summary = res.data || {};
       const recentFailed = Array.isArray(summary.recentFailedQuestions) ? summary.recentFailedQuestions : [];
       const specialties = Array.isArray(summary.mostFailedSpecialties)
@@ -300,19 +351,64 @@ const V2ErrorReview = () => {
         : [];
       setFailedAnswers(recentFailed);
       setWeaknesses(specialties);
+      setTotalFailedCount(typeof summary.totalFailedCount === 'number' ? summary.totalFailedCount : null);
+      setTotalSpecialtiesCount(
+        typeof summary.totalSpecialtiesCount === 'number' ? summary.totalSpecialtiesCount : specialties.length
+      );
+      setHasMoreQuestions(Boolean(summary.hasMoreQuestions));
     } catch (err) {
-      console.error('Error fetching error summary:', err);
+      if (generation !== requestGenRef.current) return;
+      console.error('Error fetching error summary:', { status: err?.response?.status ?? 'network_error' });
       setFailedAnswers([]);
       setWeaknesses([]);
+      setTotalFailedCount(null);
+      setTotalSpecialtiesCount(0);
+      setHasMoreQuestions(false);
       setError('No se pudieron cargar los errores. Intenta de nuevo.');
     } finally {
-      setLoading(false);
+      if (generation === requestGenRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     fetchFailedAnswers();
   }, [fetchFailedAnswers]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore || !hasMoreQuestions) return;
+    const generation = requestGenRef.current;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+
+    try {
+      const res = await ExamService.getErrorSummary({ offset: failedAnswers.length, limit: PAGE_SIZE });
+      if (generation !== requestGenRef.current) return;
+      const summary = res.data || {};
+      const nextItems = Array.isArray(summary.recentFailedQuestions) ? summary.recentFailedQuestions : [];
+      setFailedAnswers((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const uniqueNext = nextItems.filter((item) => !seen.has(item.id));
+        return [...prev, ...uniqueNext];
+      });
+      if (typeof summary.totalFailedCount === 'number') {
+        setTotalFailedCount(summary.totalFailedCount);
+      }
+      if (typeof summary.totalSpecialtiesCount === 'number') {
+        setTotalSpecialtiesCount(summary.totalSpecialtiesCount);
+      }
+      setHasMoreQuestions(Boolean(summary.hasMoreQuestions));
+    } catch (err) {
+      if (generation !== requestGenRef.current) return;
+      console.error('Error loading more failed questions:', { status: err?.response?.status ?? 'network_error' });
+      setLoadMoreError('No se pudieron cargar más preguntas. Intenta de nuevo.');
+    } finally {
+      if (generation === requestGenRef.current) {
+        setLoadingMore(false);
+      }
+    }
+  }, [loadingMore, hasMoreQuestions, failedAnswers.length]);
 
   const toggleExpanded = useCallback((id) => {
     setExpandedId((prev) => (prev === id ? null : id));
@@ -321,6 +417,11 @@ const V2ErrorReview = () => {
   const handleRetry = () => {
     fetchFailedAnswers();
   };
+
+  const handlePracticeCase = useCallback((caseId) => {
+    if (caseId == null || caseId === '') return;
+    history.push(`/caso/${encodeURIComponent(caseId)}`);
+  }, [history]);
 
   const navigateToSpecialtyPractice = useCallback((specialty) => {
     const rawId = rawSpecialtyId(specialty).trim();
@@ -365,16 +466,23 @@ const V2ErrorReview = () => {
     );
   }
 
+  const remainingQuestions = Math.max(0, stats.totalErrors - failedAnswers.length);
+
   return (
     <div className='v2-error-review-container'>
       <PageHeader />
 
       <div className='v2-grid-auto-fit v2-gap-24 v2-mb-40'>
         <section className='v2-card v2-grid-span-2'>
-          <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-mb-16'>
+          <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-mb-8'>
             <i className='material-icons' aria-hidden='true'>analytics</i>
             Debilidades por Especialidad
           </h3>
+          {totalSpecialtiesCount > 5 && (
+            <p className='v2-body-medium v2-opacity-70 v2-mb-12'>
+              Mostrando top {Math.min(5, displayedWeaknesses.length)} de {totalSpecialtiesCount} especialidades
+            </p>
+          )}
           <div className='v2-flex v2-flex-wrap v2-flex-align-center v2-gap-12 v2-mb-24'>
             {!hasPreferences && (
               <p className='v2-body-medium v2-opacity-70 v2-m-0'>{SPECIALTIES_FALLBACK_HINT}</p>
@@ -443,10 +551,17 @@ const V2ErrorReview = () => {
         </Link>
       </div>
 
-      <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-mb-24'>
-        <i className='material-icons' aria-hidden='true'>quiz</i>
-        Preguntas Falladas ({failedAnswers.length})
-      </h3>
+      <div className='v2-flex-justify-between v2-flex-align-center v2-flex-wrap v2-gap-12 v2-mb-24'>
+        <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-m-0'>
+          <i className='material-icons' aria-hidden='true'>quiz</i>
+          Preguntas Falladas ({failedAnswers.length})
+        </h3>
+        {hasMoreQuestions && (
+          <span className='v2-label-large v2-badge v2-badge-secondary'>
+            Mostrando {failedAnswers.length} de {stats.totalErrors}
+          </span>
+        )}
+      </div>
 
       <div className='v2-flex-col v2-gap-16'>
         {failedAnswers.map((item) => (
@@ -455,9 +570,30 @@ const V2ErrorReview = () => {
             error={item}
             isExpanded={expandedId === item.id}
             onToggle={() => toggleExpanded(item.id)}
+            onPracticeCase={handlePracticeCase}
           />
         ))}
       </div>
+
+      {hasMoreQuestions && (
+        <div className='v2-error-load-more'>
+          {loadMoreError && (
+            <p className='v2-body-medium v2-text-error v2-m-0'>{loadMoreError}</p>
+          )}
+          <button
+            type='button'
+            className='v2-btn-tonal'
+            onClick={handleLoadMore}
+            disabled={loadingMore}
+          >
+            {loadingMore
+              ? 'Cargando...'
+              : remainingQuestions > 0
+                ? `Cargar más preguntas (${remainingQuestions} restantes)`
+                : 'Cargar más'}
+          </button>
+        </div>
+      )}
 
       <section className='v2-card v2-tips-section v2-mt-40 v2-bg-primary-container'>
         <h3 className='v2-title-large v2-flex-align-center v2-gap-8 v2-mb-16'>
