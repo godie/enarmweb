@@ -1040,6 +1040,94 @@ describe('V2DirectMessaging', () => {
     intervalSpy.mockRestore();
   });
 
+  it('applies valid polling responses that take longer than a polling interval while still discarding responses after switching threads', async () => {
+    const intervals = [];
+    const originalSetInterval = globalThis.setInterval;
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 5000) {
+        intervals.push(handler);
+        return 7778;
+      }
+      return originalSetInterval.call(globalThis, handler, delay);
+    });
+
+    const initialMessages = [
+      { id: 101, content: 'Mensaje inicial', sender_id: 10, created_at: '2025-01-15T10:00:00Z' },
+    ];
+    const slowPoll1Data = [
+      ...initialMessages,
+      { id: 102, content: 'Respuesta lenta 1', sender_id: 10, created_at: '2025-01-15T10:05:00Z' },
+    ];
+    const slowPoll2Data = [
+      ...slowPoll1Data,
+      { id: 103, content: 'Respuesta lenta 2', sender_id: 10, created_at: '2025-01-15T10:10:00Z' },
+    ];
+    const staleThreadData = [
+      ...slowPoll2Data,
+      { id: 104, content: 'Mensaje de hilo anterior', sender_id: 10, created_at: '2025-01-15T10:15:00Z' },
+    ];
+    const otherThreadMessages = [
+      { id: 201, content: 'Hola desde Dr. López', sender_id: 11, created_at: '2025-01-15T10:20:00Z' },
+    ];
+
+    let resolvePoll1;
+    let resolvePoll2;
+    let resolvePoll3;
+    const poll1Promise = new Promise((resolve) => { resolvePoll1 = resolve; });
+    const poll2Promise = new Promise((resolve) => { resolvePoll2 = resolve; });
+    const poll3Promise = new Promise((resolve) => { resolvePoll3 = resolve; });
+
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: initialMessages })
+      .mockReturnValueOnce(poll1Promise)
+      .mockReturnValueOnce(poll2Promise)
+      .mockReturnValueOnce(poll3Promise)
+      .mockResolvedValueOnce({ data: otherThreadMessages });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Dra. García');
+    const conversationItems = document.querySelectorAll('.v2-messaging-conversation-item');
+    fireEvent.click(conversationItems[0]);
+    await screen.findByText('Mensaje inicial');
+
+    // Sustained latency > 5s: Poll 2 starts before Poll 1 resolves
+    const poll1Execution = intervals[0]();
+    const poll2Execution = intervals[0]();
+
+    await act(async () => {
+      resolvePoll1({ data: slowPoll1Data });
+      await poll1Execution;
+    });
+    expect(screen.getByText('Respuesta lenta 1')).toBeDefined();
+
+    // Poll 3 starts before Poll 2 resolves
+    const poll3Execution = intervals[0]();
+
+    await act(async () => {
+      resolvePoll2({ data: slowPoll2Data });
+      await poll2Execution;
+    });
+    expect(screen.getByText('Respuesta lenta 2')).toBeDefined();
+
+    // Switch to Dr. López while Poll 3 from Dra. García is still in flight
+    fireEvent.click(conversationItems[1]);
+    await screen.findByText('Hola desde Dr. López');
+
+    await act(async () => {
+      resolvePoll3({ data: staleThreadData });
+      await poll3Execution;
+    });
+    expect(screen.queryByText('Mensaje de hilo anterior')).toBeNull();
+    expect(screen.getByText('Hola desde Dr. López')).toBeDefined();
+
+    intervalSpy.mockRestore();
+  });
+
   it('enables Cargar mensajes anteriores when a 49-message thread grows to 51 via polling and keeps it hidden after history is exhausted', async () => {
     const intervals = [];
     const originalSetInterval = globalThis.setInterval;

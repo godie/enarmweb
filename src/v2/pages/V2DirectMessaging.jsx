@@ -726,6 +726,7 @@ const V2DirectMessaging = () => {
     if (!selectedConversation) return undefined;
     let cancelled = false;
     let latestPollSeq = 0;
+    let lastAppliedPollSeq = 0;
     consecutivePollFailuresRef.current = 0;
     setSyncWarning(false);
 
@@ -737,9 +738,10 @@ const V2DirectMessaging = () => {
       try {
         const res = await MessageService.getConversation(participantId, NEWEST_PAGE_PARAMS);
         const data = normalizeMessages(res.data);
-        if (cancelled || pollSeq !== latestPollSeq || requestId !== messagesRequestIdRef.current) {
+        if (cancelled || pollSeq <= lastAppliedPollSeq || requestId !== messagesRequestIdRef.current) {
           return;
         }
+        lastAppliedPollSeq = pollSeq;
         consecutivePollFailuresRef.current = 0;
         setSyncWarning(false);
         const knownIds = new Set(messagesRef.current.map((msg) => String(msg.id)));
@@ -753,7 +755,7 @@ const V2DirectMessaging = () => {
           setHasNewMessages(true);
         }
       } catch (err) {
-        if (cancelled || pollSeq !== latestPollSeq || requestId !== messagesRequestIdRef.current) {
+        if (cancelled || pollSeq <= lastAppliedPollSeq || requestId !== messagesRequestIdRef.current) {
           return;
         }
         console.error('Error polling messages:', { status: err?.response?.status ?? 'network_error' });
