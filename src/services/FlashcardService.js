@@ -26,8 +26,10 @@ export default class FlashcardService extends BaseService {
     return this.post(`v2/admin/flashcards/${id}/approve`, {});
   }
 
-  static rejectFlashcard(id) {
-    return this.post(`v2/admin/flashcards/${id}/reject`, {});
+  static rejectFlashcard(id, rejectionReason) {
+    return this.post(`v2/admin/flashcards/${id}/reject`, {
+      rejection_reason: String(rejectionReason || "").trim(),
+    });
   }
 
   static createFlashcard(payload) {

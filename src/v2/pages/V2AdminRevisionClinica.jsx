@@ -68,7 +68,7 @@ const normalizeCounts = (value) => ({
     rejected: Number(value?.rejected) || 0,
 });
 
-const V2AdminRevisionClinica = () => {
+const V2AdminRevisionClinica = ({ embedded = false, onPendingCountChange, onModerationSuccess } = {}) => {
     const [statusFilter, setStatusFilter] = useState('pending');
     const [search, setSearch] = useState('');
     const [queueCases, setQueueCases] = useState([]);
@@ -114,18 +114,22 @@ const V2AdminRevisionClinica = () => {
     const refreshCounts = useCallback(async () => {
         try {
             const response = await ClinicalReviewService.getReviewSummary();
-            setCounts(normalizeCounts(response?.data));
+            const next = normalizeCounts(response?.data);
+            setCounts(next);
+            onPendingCountChange?.(next.pending);
         } catch {
             try {
                 const fallback = await ClinicalReviewService.getReviewCounts();
-                setCounts(normalizeCounts(fallback));
+                const next = normalizeCounts(fallback);
+                setCounts(next);
+                onPendingCountChange?.(next.pending);
             } catch {
                 // Sin resumen ni fallback se conservan los contadores conocidos.
             }
         } finally {
             setCountsLoaded(true);
         }
-    }, []);
+    }, [onPendingCountChange]);
 
     useEffect(() => {
         refreshCounts();
@@ -307,11 +311,18 @@ const V2AdminRevisionClinica = () => {
 
     const finishModeration = (caseItem, nextStatus) => {
         clearDraft(caseItem.id);
+        const nextPending = Math.max(0, counts.pending - 1);
         setCounts((previous) => ({
             ...previous,
             pending: Math.max(0, previous.pending - 1),
             [nextStatus]: previous[nextStatus] + 1,
         }));
+        onPendingCountChange?.(nextPending);
+        onModerationSuccess?.(
+            nextStatus === 'published'
+                ? 'Contribución aprobada y publicada correctamente.'
+                : 'Contribución rechazada correctamente.'
+        );
         setQueueCases((previous) => previous.filter((item) => item.id !== caseItem.id));
         setSelectedCase(null);
         setOpenQuestionId(null);
@@ -434,11 +445,13 @@ const V2AdminRevisionClinica = () => {
         setFeedback(null);
         try {
             await ClinicalReviewService.reopenCase(selectedCase.id);
+            const nextPending = counts.pending + 1;
             setCounts((previous) => ({
                 ...previous,
                 rejected: Math.max(0, previous.rejected - 1),
                 pending: previous.pending + 1,
             }));
+            onPendingCountChange?.(nextPending);
             setQueueCases((previous) => previous.filter((item) => item.id !== selectedCase.id));
             setSelectedCase(null);
             setOpenQuestionId(null);
@@ -970,20 +983,22 @@ const V2AdminRevisionClinica = () => {
     };
 
     return (
-        <div className="v2-page-full v2-rc-page">
-            <header className="v2-rc-page-header">
-                <div>
-                    <p className="v2-label-medium v2-opacity-70 v2-m-0">Contenido / Revisión clínica</p>
-                    <h1 className="v2-headline-small v2-m-0">Revisión clínica</h1>
-                    <p className="v2-body-medium v2-opacity-70 v2-m-0">
-                        Valida la respuesta correcta de cada caso antes de publicarlo.
-                    </p>
-                </div>
-                <span className="v2-badge v2-badge-primary v2-rc-pending-pill">
-                    <i className="material-icons" aria-hidden="true">fact_check</i>
-                    {counts.pending} pendientes
-                </span>
-            </header>
+        <div className={embedded ? 'v2-rc-embedded' : 'v2-page-full v2-rc-page'}>
+            {!embedded && (
+                <header className="v2-rc-page-header">
+                    <div>
+                        <p className="v2-label-medium v2-opacity-70 v2-m-0">Contenido / Revisión clínica</p>
+                        <h1 className="v2-headline-small v2-m-0">Revisión clínica</h1>
+                        <p className="v2-body-medium v2-opacity-70 v2-m-0">
+                            Valida la respuesta correcta de cada caso antes de publicarlo.
+                        </p>
+                    </div>
+                    <span className="v2-badge v2-badge-primary v2-rc-pending-pill">
+                        <i className="material-icons" aria-hidden="true">fact_check</i>
+                        {counts.pending} pendientes
+                    </span>
+                </header>
+            )}
 
             <div className="v2-rc-layout">
                 <aside className="v2-card v2-rc-queue" aria-label="Cola de revisión clínica">

@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2AdminFlashcardModeration from './V2AdminFlashcardModeration';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
-import { confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -17,11 +16,6 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../services/FlashcardService');
 vi.mock('../../services/ExamService');
-vi.mock('../../services/AlertService', () => ({
-  confirmDialog: vi.fn(),
-  alertSuccess: vi.fn(),
-  alertError: vi.fn(),
-}));
 
 const renderPage = () => render(
   <MemoryRouter><V2AdminFlashcardModeration /></MemoryRouter>
@@ -30,7 +24,6 @@ const renderPage = () => render(
 describe('V2AdminFlashcardModeration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    confirmDialog.mockResolvedValue(true);
     ExamService.loadCategories.mockResolvedValue({
       data: [
         { id: 1, name: 'Cardiología' },
@@ -39,7 +32,7 @@ describe('V2AdminFlashcardModeration', () => {
     });
   });
 
-  it('lists pending cards with specialty, author, tags, date, edit link, and approving removes the row', async () => {
+  it('lists pending cards with specialty, author, tags, date, edit link, and approving removes the row with a dismissible banner', async () => {
     FlashcardService.getPendingFlashcards.mockResolvedValue({
       data: [{
         id: 1,
@@ -72,10 +65,12 @@ describe('V2AdminFlashcardModeration', () => {
       expect(FlashcardService.approveFlashcard).toHaveBeenCalledWith(1);
       expect(screen.queryByText('¿Q1?')).toBeNull();
     });
+    expect(screen.getByText('Flashcard aprobada y publicada correctamente.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje' }));
+    expect(screen.queryByText('Flashcard aprobada y publicada correctamente.')).toBeNull();
   });
 
-  it('opens confirmDialog before rejecting and does not call rejectFlashcard when cancelled', async () => {
-    confirmDialog.mockResolvedValueOnce(false);
+  it('opens V2AdminDialog on reject, validates non-empty reason, and does not reject when cancelled', async () => {
     FlashcardService.getPendingFlashcards.mockResolvedValue({
       data: [{
         id: 2,
@@ -91,13 +86,20 @@ describe('V2AdminFlashcardModeration', () => {
     await waitFor(() => expect(screen.getByText('¿Q2?')).toBeTruthy());
 
     fireEvent.click(screen.getByLabelText('Rechazar flashcard ¿Q2?'));
-    await waitFor(() => expect(confirmDialog).toHaveBeenCalled());
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Rechazar flashcard' })).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+    expect(await within(dialog).findByText('El motivo de rechazo es obligatorio.')).toBeTruthy();
+    expect(FlashcardService.rejectFlashcard).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(FlashcardService.rejectFlashcard).not.toHaveBeenCalled();
     expect(screen.getByText('¿Q2?')).toBeTruthy();
   });
 
-  it('rejects a pending card and removes the row when confirmDialog is accepted', async () => {
-    confirmDialog.mockResolvedValueOnce(true);
+  it('rejects a pending card with reason, removes the row, and displays a success banner', async () => {
     FlashcardService.getPendingFlashcards.mockResolvedValue({
       data: [{ id: 2, front: '¿Q2?', back: 'A2', status: 'waiting_approval' }],
     });
@@ -107,11 +109,18 @@ describe('V2AdminFlashcardModeration', () => {
     await waitFor(() => expect(screen.getByText('¿Q2?')).toBeTruthy());
 
     fireEvent.click(screen.getByLabelText('Rechazar flashcard ¿Q2?'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo de rechazo *'), {
+      target: { value: 'Contenido desactualizado' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+
     await waitFor(() => {
-      expect(confirmDialog).toHaveBeenCalled();
-      expect(FlashcardService.rejectFlashcard).toHaveBeenCalledWith(2);
+      expect(FlashcardService.rejectFlashcard).toHaveBeenCalledWith(2, 'Contenido desactualizado');
       expect(screen.queryByText('¿Q2?')).toBeNull();
     });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Flashcard rechazada correctamente.')).toBeTruthy();
   });
 
   it('filters pending flashcards by specialty and text search', async () => {

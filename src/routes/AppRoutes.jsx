@@ -46,7 +46,6 @@ import V2FlashcardCreator from "../v2/pages/V2FlashcardCreator";
 // V2 Admin Pages
 import V2AdminDashboard from "../v2/pages/V2AdminDashboard";
 import V2AdminUsers from "../v2/pages/V2AdminUsers";
-import V2AdminFlashcardModeration from "../v2/pages/V2AdminFlashcardModeration";
 import V2AdminFlashcards from "../v2/pages/V2AdminFlashcards";
 import V2AdminFlashcardForm from "../v2/pages/V2AdminFlashcardForm";
 import V2AdminEspecialidades from "../v2/pages/V2AdminEspecialidades";
@@ -58,7 +57,6 @@ import V2AdminPreguntas from "../v2/pages/V2AdminPreguntas";
 import V2AdminExamenes from "../v2/pages/V2AdminExamenes";
 import V2AdminExamenForm from "../v2/pages/V2AdminExamenForm";
 import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
-import V2AdminRevisionClinica from "../v2/pages/V2AdminRevisionClinica";
 import V2AdminCasoForm from "../v2/pages/V2AdminCasoForm";
 import V2AdminQuestionForm from "../v2/pages/V2AdminQuestionForm";
 import V2AdminAISettings from "../v2/pages/V2AdminAISettings";
@@ -154,7 +152,7 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/usuarios" exact render={() => (<V2AdminApp><V2AdminUsers /></V2AdminApp>)} />
       <PrivateRoute path="/admin/players" exact render={() => <Redirect to="/admin/usuarios" />} />
       <PrivateRoute path="/admin/players/new" exact render={() => <Redirect to="/admin/usuarios" />} />
-      <PrivateRoute path="/admin/flashcards/moderacion" exact render={() => (<V2AdminApp><V2AdminFlashcardModeration /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/flashcards/moderacion" exact render={() => <Redirect to="/admin/contribuciones?tab=flashcards" />} />
       <PrivateRoute path="/admin/flashcards" exact render={() => (<V2AdminApp><V2AdminFlashcards /></V2AdminApp>)} />
       <PrivateRoute path="/admin/flashcards/new" exact render={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/flashcards/:id/edit" exact render={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
@@ -165,7 +163,7 @@ export default function AppRoutes() {
       <PrivateRoute path="/admin/logros/edit/:id" render={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/logros" exact render={() => (<V2AdminApp><V2AdminLogros /></V2AdminApp>)} />
       <PrivateRoute path="/admin/contribuciones" render={() => (<V2AdminApp><V2AdminContribuciones /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/revision-clinica" exact render={() => (<V2AdminApp><V2AdminRevisionClinica /></V2AdminApp>)} />
+      <PrivateRoute path="/admin/revision-clinica" exact render={() => <Redirect to="/admin/contribuciones?tab=casos" />} />
       <PrivateRoute path="/admin/ia" exact render={() => (<V2AdminApp><V2AdminAISettings /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions" exact render={() => (<V2AdminApp><V2AdminPreguntas /></V2AdminApp>)} />
       <PrivateRoute path="/admin/questions/new" exact render={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />

@@ -74,4 +74,20 @@ describe("FlashcardService", () => {
     expect(BaseService.getURL).toHaveBeenCalledWith("flashcards/3/review");
     expect(axios.post).toHaveBeenCalledWith("http://api.example.com/flashcards/3/review", { quality: 5 }, headers);
   });
+
+  it("sends trimmed rejection_reason when rejecting a flashcard", async () => {
+    const headers = { headers: { Authorization: "bearer token" }, params: {} };
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/v2/admin/flashcards/14/reject");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
+    vi.mocked(axios.post).mockResolvedValue({ data: { id: 14, status: "not_approved" } });
+
+    await FlashcardService.rejectFlashcard(14, "  Información desactualizada  ");
+
+    expect(BaseService.getURL).toHaveBeenCalledWith("v2/admin/flashcards/14/reject");
+    expect(axios.post).toHaveBeenCalledWith(
+      "http://api.example.com/v2/admin/flashcards/14/reject",
+      { rejection_reason: "Información desactualizada" },
+      headers
+    );
+  });
 });

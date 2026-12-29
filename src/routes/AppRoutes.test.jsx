@@ -356,10 +356,17 @@ describe('AppRoutes', () => {
       expect(screen.getByTestId('v2-admin-contribuciones-mock')).toBeInTheDocument();
     });
 
-    it('renders V2AdminRevisionClinica inside V2AdminApp for /admin/revision-clinica', async () => {
-      renderWithRouter(['/admin/revision-clinica']);
+    it('redirects /admin/revision-clinica to /admin/contribuciones?tab=casos', async () => {
+      let currentLocation = '';
+      render(
+        <MemoryRouter initialEntries={['/admin/revision-clinica']}>
+          <AppRoutes />
+          <Route path="*" render={({ location }) => { currentLocation = `${location.pathname}${location.search}`; return null; }} />
+        </MemoryRouter>
+      );
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByTestId('v2-admin-revision-clinica-mock')).toBeInTheDocument();
+      expect(screen.getByTestId('v2-admin-contribuciones-mock')).toBeInTheDocument();
+      expect(currentLocation).toBe('/admin/contribuciones?tab=casos');
     });
 
     it('renders V2AdminAISettings inside V2AdminApp for /admin/ia', async () => {
@@ -410,10 +417,17 @@ describe('AppRoutes', () => {
       expect(screen.getByTestId('v2-admin-examen-form-mock')).toBeInTheDocument();
     });
 
-    it('keeps V2AdminFlashcardModeration inside V2AdminApp for /admin/flashcards/moderacion', async () => {
-      renderWithRouter(['/admin/flashcards/moderacion']);
+    it('redirects /admin/flashcards/moderacion to /admin/contribuciones?tab=flashcards', async () => {
+      let currentLocation = '';
+      render(
+        <MemoryRouter initialEntries={['/admin/flashcards/moderacion']}>
+          <AppRoutes />
+          <Route path="*" render={({ location }) => { currentLocation = `${location.pathname}${location.search}`; return null; }} />
+        </MemoryRouter>
+      );
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
-      expect(screen.getByTestId('v2-admin-moderation-mock')).toBeInTheDocument();
+      expect(screen.getByTestId('v2-admin-contribuciones-mock')).toBeInTheDocument();
+      expect(currentLocation).toBe('/admin/contribuciones?tab=flashcards');
     });
 
     it('renders V2AdminFlashcards inside V2AdminApp for /admin/flashcards', async () => {
