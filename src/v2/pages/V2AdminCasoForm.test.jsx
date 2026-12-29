@@ -257,9 +257,10 @@ describe('V2AdminCasoForm', () => {
     ExamService.saveCaso.mockRejectedValueOnce(new Error('save failed'));
     fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Caso Clínico', 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'));
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/No se pudo conectar con el servidor/i)).toBeTruthy();
+    expect(alertError).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -284,11 +285,23 @@ describe('V2AdminCasoForm', () => {
     ExamService.saveCaso.mockRejectedValueOnce({ response: { status: 422, data: responseData } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar caso clínico/i }));
 
-    await waitFor(() => expect(alertError).toHaveBeenCalledWith('Caso Clínico', expectedMessage));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expectedMessage);
     expect(alert).not.toHaveTextContent('Raw ');
+    expect(alertError).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('caps answer text at 255 characters and shows live character counters', async () => {
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nuevo caso clínico' });
+    const answerInputs = screen.getAllByLabelText(/^Respuesta \d+ \*$/);
+    expect(answerInputs[0]).toHaveAttribute('maxlength', '255');
+    expect(screen.getAllByText('0/255')).toHaveLength(4);
+
+    fireEvent.change(answerInputs[0], { target: { value: 'Respuesta corta' } });
+    expect(screen.getByText('15/255')).toBeTruthy();
+    expect(screen.getByText('Cambios sin guardar')).toBeTruthy();
   });
 
   it('guards unsaved changes with beforeunload and confirms before leaving from Volver or Cancelar', async () => {

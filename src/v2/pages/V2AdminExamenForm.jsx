@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
-import { alertError } from '../../services/AlertService';
+import { alertSuccess } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import { canNavigateToPage, paginateLocalList, parsePaginationEnvelope } from '../utils/pagination';
-import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
+import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
 import { V2PaginationControls } from '../components/V2AdminToolbar';
 import V2Spinner from '../components/V2Spinner';
 import V2AdminDialog from '../components/V2AdminDialog';
+import V2AdminFormShell from '../components/V2AdminFormShell';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
@@ -41,10 +42,21 @@ const V2AdminExamenForm = () => {
   const { identificador } = useParams();
   const isEdit = Boolean(identificador);
 
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState(null);
+  const {
+    loading,
+    setLoading,
+    saving,
+    setSaving,
+    loadError,
+    setLoadError,
+    saveError: formError,
+    setSaveError: setFormError,
+    dismissSaveError,
+    isDirty,
+    markDirty,
+    clearDirty,
+    confirmLeave,
+  } = useAdminFormLifecycle(history, { initialLoading: true });
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState(null);
@@ -97,7 +109,6 @@ const V2AdminExamenForm = () => {
   const [keyReviewNotice, setKeyReviewNotice] = useState(null);
   const keyReviewRequestRef = useRef(0);
 
-  const { markDirty, clearDirty, confirmLeave } = useUnsavedChangesGuard(history);
   const isMountedRef = useRef(true);
   const updateSelected = useCallback((updater) => {
     const next = updater(selectedRef.current);
@@ -169,7 +180,7 @@ const V2AdminExamenForm = () => {
       console.error('Error loading exam form:', err?.response?.status ?? err?.message ?? 'sin estado');
       setLoadError('No se pudo cargar el examen.');
     }
-  }, [clearDirty, identificador, isEdit]);
+  }, [clearDirty, identificador, isEdit, setFormError, setLoadError]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -194,7 +205,7 @@ const V2AdminExamenForm = () => {
     return () => {
       cancelled = true;
     };
-  }, [isEdit, loadCategoriesData, loadExamData]);
+  }, [isEdit, loadCategoriesData, loadExamData, setLoading]);
 
   const loadAllCategoryQuestions = useCallback(async (categoryId) => {
     const key = categoryId || 'all';
@@ -449,11 +460,14 @@ const V2AdminExamenForm = () => {
     try {
       await ExamService.saveExam(buildPayload());
       clearDirty();
+      await alertSuccess(
+        'Exámenes',
+        isEdit ? 'Examen actualizado correctamente.' : 'Examen creado correctamente.'
+      );
       history.push('/admin/examenes');
     } catch (err) {
       console.error('Error saving exam:', err?.response?.status ?? err?.message ?? 'sin estado');
       const apiError = getErrorMessage(err, ERROR_SAVE);
-      alertError('Exámenes', apiError);
       setFormError(apiError);
     } finally {
       setSaving(false);
@@ -567,35 +581,6 @@ const V2AdminExamenForm = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <div className='v2-page-container v2-page-wide'>
-        <div className='v2-center-state v2-p-40' role='status' aria-label='Cargando examen'>
-          <V2Spinner label='Cargando examen' />
-          <p className='v2-body-medium v2-opacity-70 v2-m-0'>Cargando examen…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className='v2-page-container v2-page-wide'>
-        <section className='v2-card v2-text-center' role='alert'>
-          <div className='v2-icon-box-xl v2-icon-box-error v2-mx-auto v2-mb-16'>
-            <i className='material-icons' style={{ fontSize: '32px' }} aria-hidden='true'>error_outline</i>
-          </div>
-          <h1 className='v2-title-large v2-mb-8'>{loadError}</h1>
-          <p className='v2-body-medium v2-opacity-70'>Revisa tu conexión e intenta de nuevo.</p>
-          <div className='v2-flex v2-flex-wrap v2-gap-12 v2-flex-justify-center v2-mt-24'>
-            <button type='button' className='v2-btn-tonal' onClick={goBackToExams}>Volver a exámenes</button>
-            <button type='button' className='v2-btn-filled' onClick={handleRetryLoad}>Reintentar</button>
-          </div>
-        </section>
-      </div>
-    );
-  }
-
   const title = isEdit ? 'Editar examen' : 'Nuevo examen';
   const pendingKeyCount = selected.filter((item) => item.needsReview).length;
   let activeWarning = null;
@@ -606,15 +591,22 @@ const V2AdminExamenForm = () => {
   }
 
   return (
-    <div className='v2-page-container v2-page-wide v2-case-editor v2-exam-editor'>
-      <header className='v2-case-editor-header'>
-        <button type='button' className='v2-btn-tonal v2-case-editor-back' onClick={goBackToExams} disabled={saving}>
-          <i className='material-icons' aria-hidden='true'>arrow_back</i>
-          Volver
-        </button>
-        <h1 className='v2-headline-large v2-m-0'>{title}</h1>
-      </header>
-
+    <V2AdminFormShell
+      variant='wide'
+      className='v2-exam-editor'
+      title={title}
+      onBack={goBackToExams}
+      backDisabled={saving}
+      isDirty={isDirty}
+      loading={loading}
+      loadingLabel='Cargando examen…'
+      loadError={loadError}
+      loadErrorDetail='Revisa tu conexión e intenta de nuevo.'
+      onRetryLoad={handleRetryLoad}
+      loadErrorBackLabel='Volver a exámenes'
+      saveError={formError}
+      onDismissSaveError={dismissSaveError}
+    >
       <form className='v2-case-editor-form' onSubmit={handleSubmit} noValidate>
         <section className='v2-card v2-mb-24'>
           <div className='v2-case-editor-section-header'>
@@ -1092,13 +1084,6 @@ const V2AdminExamenForm = () => {
           />
         </section>
 
-        {formError && (
-          <div className='v2-case-editor-error v2-mt-24' role='alert'>
-            <i className='material-icons' aria-hidden='true'>error_outline</i>
-            <span>{formError}</span>
-          </div>
-        )}
-
         <div className='v2-case-editor-actions'>
           <button type='button' className='v2-btn-tonal' onClick={goBackToExams} disabled={saving}>
             Cancelar
@@ -1236,7 +1221,7 @@ const V2AdminExamenForm = () => {
           )}
         </V2AdminDialog>
       )}
-    </div>
+    </V2AdminFormShell>
   );
 };
 

@@ -3,8 +3,8 @@ import { useHistory } from 'react-router-dom';
 import AIService from '../../services/AIService';
 import { confirmDialog } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
-import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
-import V2Spinner from '../components/V2Spinner';
+import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
+import V2AdminFormShell from '../components/V2AdminFormShell';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
@@ -85,18 +85,29 @@ const getAISettingsError = (err, fallback) => {
 
 const V2AdminAISettings = () => {
   const history = useHistory();
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
   const [settings, setSettings] = useState(null);
   const [form, setForm] = useState({ provider: 'google', base_url: '', model: '' });
   const [apiKey, setApiKey] = useState('');
-  const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [clearingKey, setClearingKey] = useState(false);
-  const [formError, setFormError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [testResult, setTestResult] = useState(null);
-  const { isDirtyRef, markDirty, clearDirty, confirmLeave } = useUnsavedChangesGuard(history);
+  const {
+    loading,
+    setLoading,
+    saving,
+    setSaving,
+    loadError,
+    setLoadError,
+    saveError: formError,
+    setSaveError: setFormError,
+    dismissSaveError,
+    isDirty,
+    isDirtyRef,
+    markDirty,
+    clearDirty,
+    confirmLeave,
+  } = useAdminFormLifecycle(history, { initialLoading: true });
   const isMountedRef = useRef(true);
   const loadSeqRef = useRef(0);
 
@@ -137,7 +148,7 @@ const V2AdminAISettings = () => {
     } finally {
       if (isMountedRef.current && loadSeqRef.current === requestId) setLoading(false);
     }
-  }, [clearDirty]);
+  }, [clearDirty, setFormError, setLoadError, setLoading]);
 
   useEffect(() => {
     loadSettings();
@@ -264,60 +275,23 @@ const V2AdminAISettings = () => {
   const updatedText = [updatedAt, updatedByUsername ? `por ${updatedByUsername}` : ''].filter(Boolean).join(' · ');
   const busy = saving || testing || clearingKey;
 
-  const header = (
-    <header className='v2-case-editor-header'>
-      <button
-        type='button'
-        className='v2-btn-tonal v2-case-editor-back'
-        onClick={goBack}
-        disabled={busy}
-      >
-        <i className='material-icons' aria-hidden='true'>arrow_back</i>
-        Volver
-      </button>
-      <div>
-        <h1 className='v2-headline-large v2-m-0'>Inteligencia artificial</h1>
-        <p className='v2-body-medium v2-opacity-70 v2-m-0'>
-          Configura el proveedor y modelo de IA que usa la plataforma.
-        </p>
-      </div>
-    </header>
-  );
-
-  if (loading) {
-    return (
-      <div className='v2-page-container v2-page-wide v2-case-editor' aria-busy='true'>
-        {header}
-        <div className='v2-center-state v2-p-40' role='status' aria-label='Cargando configuración de IA'>
-          <V2Spinner label='Cargando configuración de IA' />
-          <p className='v2-body-medium v2-opacity-70 v2-m-0'>Cargando configuración…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className='v2-page-container v2-page-wide v2-case-editor'>
-        {header}
-        <section className='v2-card v2-text-center' role='alert'>
-          <div className='v2-icon-box-xl v2-icon-box-error v2-mx-auto v2-mb-16'>
-            <i className='material-icons' style={{ fontSize: '32px' }} aria-hidden='true'>error_outline</i>
-          </div>
-          <p className='v2-title-large v2-mb-8'>{loadError}</p>
-          <div className='v2-flex v2-flex-wrap v2-gap-12 v2-flex-justify-center v2-mt-24'>
-            <button type='button' className='v2-btn-tonal' onClick={goBack}>Volver al panel</button>
-            <button type='button' className='v2-btn-filled' onClick={loadSettings}>Reintentar</button>
-          </div>
-        </section>
-      </div>
-    );
-  }
-
   return (
-    <div className='v2-page-container v2-page-wide v2-case-editor'>
-      {header}
-
+    <V2AdminFormShell
+      variant='wide'
+      title='Inteligencia artificial'
+      subtitle='Configura el proveedor y modelo de IA que usa la plataforma.'
+      onBack={goBack}
+      backDisabled={busy}
+      isDirty={isDirty}
+      loading={loading}
+      loadingLabel='Cargando configuración…'
+      showHeaderWhileLoading
+      loadError={loadError}
+      onRetryLoad={loadSettings}
+      loadErrorBackLabel='Volver al panel'
+      saveError={formError}
+      onDismissSaveError={dismissSaveError}
+    >
       <form className='v2-case-editor-form' onSubmit={handleSave} noValidate autoComplete='off'>
         <section className='v2-card v2-mb-24' aria-label='Estado actual de la configuración de IA'>
           <h2 className='v2-title-large v2-m-0 v2-mb-16'>Estado actual</h2>
@@ -467,14 +441,6 @@ const V2AdminAISettings = () => {
             )}
           </div>
 
-          {formError && (
-            <V2AlertBanner
-              variant='error'
-              message={formError}
-              onDismiss={() => setFormError(null)}
-              className='v2-mt-16'
-            />
-          )}
           {notice && (
             <p className='v2-body-medium v2-text-primary v2-mt-16 v2-mb-0' role='status'>{notice}</p>
           )}
@@ -490,7 +456,7 @@ const V2AdminAISettings = () => {
           </button>
         </div>
       </form>
-    </div>
+    </V2AdminFormShell>
   );
 };
 
