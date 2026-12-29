@@ -407,6 +407,106 @@ describe('V2Examen', () => {
     }
   });
 
+  it('disables Salir and blocks exit confirmation while an answer submission is in flight in aprendizaje mode', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveSubmit;
+      ExamService.sendAnswers.mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveSubmit = resolve;
+        })
+      );
+
+      const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+      render(
+        <Router history={history}>
+          <V2FeedbackProvider>
+            <V2Examen />
+          </V2FeedbackProvider>
+        </Router>
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByText('ECG')).toBeDefined();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByText('00:02')).toBeDefined();
+
+      fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+      const exitBtn = screen.getByRole('button', { name: 'Salir de la sesión' });
+      expect(exitBtn).toBeDisabled();
+      fireEvent.click(exitBtn);
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      await act(async () => {
+        resolveSubmit({ data: { success: true } });
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('Perla Médica')).toBeDefined();
+      expect(exitBtn).not.toBeDisabled();
+
+      // Timer should remain stopped while viewing feedback, even if exit dialog is opened and canceled
+      fireEvent.click(exitBtn);
+      expect(screen.getByRole('dialog')).toBeDefined();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Seguir practicando' }));
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.getByText('00:02')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('disables Salir while final simulacro submission is in flight so no stale exit dialog remains after navigating to summary', async () => {
+    let resolveSubmit;
+    ExamService.sendAnswers.mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveSubmit = resolve;
+      })
+    );
+
+    const history = createMemoryHistory({ initialEntries: ['/caso/1?modo=simulacro'] });
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Examen />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    await screen.findByText('ECG');
+    fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+
+    const exitBtn = screen.getByRole('button', { name: 'Salir de la sesión' });
+    expect(exitBtn).toBeDisabled();
+    fireEvent.click(exitBtn);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await act(async () => {
+      resolveSubmit({ data: { success: true } });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/simulacro/resumen');
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('shows error state on API failure without demo case fallback', async () => {
     ExamService.getCaso.mockRejectedValueOnce(new Error('API Error'));
 

@@ -205,7 +205,7 @@ const V2Examen = () => {
   // Handle answer submission: grade and show feedback from the server response.
   const handleSubmitAnswer = useCallback(async () => {
     const selectedAnswer = selectedAnswers[currentQuestionIndex];
-    if (selectedAnswer === undefined || !caso || submittingRef.current) return;
+    if (selectedAnswer === undefined || !caso || submittingRef.current || exitDialogOpenRef.current) return;
 
     const currentQuestion = caso.questions[currentQuestionIndex];
     const selected = currentQuestion?.answers?.[selectedAnswer];
@@ -288,7 +288,7 @@ const V2Examen = () => {
 
   // Skip / Exit session
   const handleExit = useCallback(async () => {
-    if (exitDialogOpenRef.current) return;
+    if (exitDialogOpenRef.current || submittingRef.current) return;
 
     const hasActiveProgress =
       isSimulacroMode ||
@@ -520,6 +520,7 @@ const V2Examen = () => {
             className='v2-btn-tonal'
             style={{ padding: '8px 16px' }}
             onClick={handleExit}
+            disabled={submittingAnswer}
             aria-label='Salir de la sesión'
           >
             <i className='material-icons' aria-hidden='true'>close</i>
