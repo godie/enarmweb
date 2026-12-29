@@ -255,4 +255,21 @@ describe('V2AdminExamenes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar mensaje' }));
     expect(screen.queryByText('Examen eliminado correctamente.')).toBeNull();
   });
+
+  it('renders questions_count when exam_questions is absent', async () => {
+    ExamService.getExams.mockResolvedValue({
+      data: [
+        { id: 10, name: 'Examen con conteo', description: 'Desc', category_id: 1, active: true, questions_count: 15 },
+        { id: 11, name: 'Examen vacío', description: 'Desc vacía', category_id: 2, active: false, questions_count: 0 },
+      ],
+    });
+
+    const { container } = renderPage();
+    expect(await screen.findByText('Examen con conteo')).toBeTruthy();
+
+    const rows = container.querySelectorAll('table tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].children[2].textContent).toBe('15');
+    expect(rows[1].children[2].textContent).toBe('0');
+  });
 });

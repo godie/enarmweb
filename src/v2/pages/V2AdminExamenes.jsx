@@ -7,6 +7,13 @@ import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
+const getExamQuestionCount = (exam) => {
+    const count = exam?.questions_count;
+    if (typeof count === 'number' && Number.isInteger(count) && count >= 0) return count;
+    if (Array.isArray(exam?.exam_questions)) return exam.exam_questions.length;
+    return 0;
+};
+
 const V2AdminExamenes = () => {
     const history = useHistory();
     const [exams, setExams] = useState([]);
@@ -282,7 +289,7 @@ const V2AdminExamenes = () => {
                                             <td className="v2-body-medium v2-px-16 v2-py-16">{exam.name}</td>
                                             <td className="v2-body-medium v2-px-16 v2-py-16">{exam.description || 'Sin descripción'}</td>
                                             <td className="v2-body-medium v2-px-16 v2-py-16 v2-text-nowrap">
-                                                {Array.isArray(exam.exam_questions) ? exam.exam_questions.length : 0}
+                                                {getExamQuestionCount(exam)}
                                             </td>
                                             <td className="v2-body-medium v2-px-16 v2-py-16 v2-text-nowrap">
                                                 {categoryMap.get(String(exam.category_id)) || 'Sin especialidad'}
