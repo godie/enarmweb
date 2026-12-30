@@ -23,7 +23,7 @@ vi.mock('../../services/UserExamService', () => ({ default: { startExam: vi.fn()
 vi.mock('../../services/UserService', () => ({ default: { updateUser: vi.fn(), login: vi.fn(), googleLogin: vi.fn(), createUser: vi.fn() } }));
 vi.mock('../../services/FlashcardService', () => ({ default: { createFlashcard: vi.fn() } }));
 vi.mock('../../services/AIService', () => ({ default: { generateFlashcards: vi.fn() } }));
-vi.mock('../../services/AlertService', () => ({ alertError: vi.fn(), alertSuccess: vi.fn() }));
+vi.mock('../../services/AlertService', () => ({ alertSuccess: vi.fn() }));
 
 const categories = [
   { id: 1, name: 'Urgencias' },

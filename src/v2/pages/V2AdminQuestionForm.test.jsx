@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import V2AdminQuestionForm from './V2AdminQuestionForm';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
+import { alertSuccess, confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
 const mockHistory = {
@@ -24,7 +24,6 @@ vi.mock('react-router-dom', async () => {
 vi.mock('../../services/ExamService');
 vi.mock('../../services/AlertService', () => ({
   alertSuccess: vi.fn(),
-  alertError: vi.fn(),
   confirmDialog: vi.fn(),
 }));
 
@@ -81,7 +80,6 @@ describe('V2AdminQuestionForm', () => {
     });
     ExamService.saveQuestion.mockResolvedValue({ data: { id: 9 } });
     alertSuccess.mockResolvedValue({ isConfirmed: true });
-    alertError.mockResolvedValue({ isConfirmed: true });
     confirmDialog.mockResolvedValue(true);
     mockHistory.block.mockReset();
     mockHistory.block.mockReturnValue(vi.fn());
@@ -289,7 +287,6 @@ describe('V2AdminQuestionForm', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expected);
     expect(alert).not.toHaveTextContent('Raw backend error');
-    expect(alertError).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
   });
 
