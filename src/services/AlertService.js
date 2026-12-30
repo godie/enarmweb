@@ -11,11 +11,6 @@ export function alertSuccess(title, text) {
   return Promise.resolve({ isConfirmed: true });
 }
 
-export function alertError(title, text) {
-  showSnackbar(formatFeedbackMessage(title, text), { variant: 'error' });
-  return Promise.resolve({ isConfirmed: true });
-}
-
 export async function confirmDialog(title, text) {
   return confirmAction({
     title,
