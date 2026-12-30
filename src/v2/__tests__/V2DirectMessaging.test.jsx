@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import V2DirectMessaging from '../pages/V2DirectMessaging';
 import MessageService from '../../services/MessageService';
 import UserService from '../../services/UserService';
+import UnreadMessagesContext from '../contexts/UnreadMessagesContext';
 
 // Mock services
 vi.mock('../../services/MessageService', () => ({
@@ -1335,5 +1336,213 @@ describe('V2DirectMessaging', () => {
     expect(emptyThread).toHaveTextContent('Dra. García');
     expect(emptyThread).toHaveTextContent('Medicina Interna');
     expect(emptyThread.querySelector('.v2-messaging-avatar')).not.toBeNull();
+  });
+
+  it('refreshes the conversation sidebar every 15 seconds, reorders peers, updates unread badges, and preserves active thread and unsent drafts', async () => {
+    const sidebarIntervals = [];
+    const originalSetInterval = globalThis.setInterval;
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 15000) {
+        sidebarIntervals.push(handler);
+        return 5678;
+      }
+      return originalSetInterval.call(globalThis, handler, delay);
+    });
+
+    const syncUnreadCounts = vi.fn();
+    MessageService.getConversations.mockResolvedValueOnce({
+      data: [
+        {
+          id: 10,
+          name: 'Dra. García',
+          username: 'dra_garcia',
+          specialty: 'Medicina Interna',
+          last_message: 'Hola',
+          last_message_time: '2026-12-30T10:00:00Z',
+          unread_count: 1,
+        },
+        {
+          id: 11,
+          name: 'Dr. López',
+          username: 'dr_lopez',
+          specialty: 'Pediatría',
+          last_message: 'Nos vemos',
+          last_message_time: '2026-12-30T09:00:00Z',
+          unread_count: 0,
+        },
+      ],
+    });
+    UserService.searchUsers.mockResolvedValueOnce({
+      data: [{ id: 99, name: 'Dra. Nueva', username: 'dra_nueva', specialty: 'Neurología' }],
+    });
+
+    render(
+      <UnreadMessagesContext.Provider
+        value={{
+          totalUnread: 1,
+          unreadConversationsCount: 1,
+          latestMessageAt: null,
+          refreshUnreadSummary: vi.fn(),
+          syncUnreadCounts,
+        }}
+      >
+        <MemoryRouter>
+          <V2DirectMessaging />
+        </MemoryRouter>
+      </UnreadMessagesContext.Provider>
+    );
+
+    await screen.findByText('Dra. García');
+    // Select Dra. García -> clears her unread count and syncs shared unread context immediately
+    fireEvent.click(screen.getByRole('button', { name: 'Conversación con Dra. García' }));
+    await screen.findByText('¡Hola! Bienvenido a la comunidad ENARM V2.');
+    expect(syncUnreadCounts).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 10, unread_count: 0 }),
+        expect.objectContaining({ id: 11, unread_count: 0 }),
+      ])
+    );
+
+    // Type a draft message in the active chat input to ensure sidebar poll does not disrupt it
+    const chatInput = screen.getByPlaceholderText('Escribe un mensaje...');
+    fireEvent.change(chatInput, { target: { value: 'Borrador en curso' } });
+
+    // Trigger 15-second sidebar poll where Dr. López sent a new message
+    MessageService.getConversations.mockResolvedValueOnce({
+      data: [
+        {
+          id: 11,
+          name: 'Dr. López',
+          username: 'dr_lopez',
+          specialty: 'Pediatría',
+          last_message: '¿Revisamos el caso de pediatría hoy?',
+          last_message_time: '2026-12-30T10:40:00Z',
+          unread_count: 2,
+        },
+        {
+          id: 10,
+          name: 'Dra. García',
+          username: 'dra_garcia',
+          specialty: 'Medicina Interna',
+          last_message: 'Hola',
+          last_message_time: '2026-12-30T10:00:00Z',
+          unread_count: 1, // Active thread must stay 0 locally
+        },
+      ],
+    });
+
+    expect(sidebarIntervals.length).toBeGreaterThanOrEqual(1);
+    await act(async () => {
+      await sidebarIntervals[sidebarIntervals.length - 1]();
+    });
+
+    await screen.findByText('¿Revisamos el caso de pediatría hoy?');
+    const items = [...document.querySelectorAll('.v2-messaging-conversation-item')];
+    expect(items[0]).toHaveTextContent('Dr. López');
+    expect(items[0].querySelector('.v2-messaging-unread-badge')?.textContent).toBe('2');
+    expect(items[1]).toHaveTextContent('Dra. García');
+    expect(items[1]).toHaveClass('selected');
+    expect(items[1].querySelector('.v2-messaging-unread-badge')).toBeNull();
+    expect(chatInput.value).toBe('Borrador en curso');
+    expect(syncUnreadCounts).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 11, unread_count: 2 }),
+        expect.objectContaining({ id: 10, unread_count: 0 }),
+      ])
+    );
+
+    intervalSpy.mockRestore();
+  });
+
+  it('preserves unsent draft conversation and existing messages on window focus refresh and refresh errors', async () => {
+    UserService.getPublicProfile.mockResolvedValueOnce({
+      data: {
+        id: 77,
+        name: 'Dr. Borrador',
+        nickname: 'borrador',
+        specialty: 'Cardiología',
+        avatar: null,
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mensajes?userId=77']}>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByRole('heading', { name: 'Dr. Borrador' });
+    expect(screen.getByRole('button', { name: 'Conversación con Dr. Borrador' })).toBeInTheDocument();
+
+    // Window focus triggers sidebar refresh; server does not have the unsent draft yet
+    MessageService.getConversations.mockResolvedValueOnce({
+      data: mockConversations,
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(MessageService.getConversations).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByRole('button', { name: 'Conversación con Dr. Borrador' })).toBeInTheDocument();
+
+    // Sidebar refresh failure must not clear existing sidebar items
+    MessageService.getConversations.mockRejectedValueOnce(new Error('Offline'));
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('button', { name: 'Conversación con Dr. Borrador' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conversación con Dra. García' })).toBeInTheDocument();
+  });
+
+  it('renders an inline error alert with Reintentar when loading older messages fails and loads page 2 on retry', async () => {
+    const firstPage = Array.from({ length: 50 }, (_, index) => ({
+      id: 200 + index,
+      content: `Reciente ${index + 1}`,
+      sender_id: index % 2 === 0 ? 1 : 10,
+      created_at: '2026-12-30T10:00:00Z',
+    }));
+    const secondPage = [
+      { id: 100, content: 'Mensaje antiguo 1', sender_id: 10, created_at: '2026-12-29T09:00:00Z' },
+      { id: 101, content: 'Mensaje antiguo 2', sender_id: 1, created_at: '2026-12-29T09:05:00Z' },
+    ];
+
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: firstPage })
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ data: secondPage });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Dra. García');
+    fireEvent.click(screen.getByRole('button', { name: 'Conversación con Dra. García' }));
+    await screen.findByText('Reciente 50');
+
+    const loadOlderBtn = screen.getByRole('button', { name: /Cargar mensajes anteriores/i });
+    fireEvent.click(loadOlderBtn);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No se pudieron cargar los mensajes anteriores');
+    // Existing loaded messages remain intact
+    expect(screen.getByText('Reciente 1')).toBeInTheDocument();
+    expect(screen.getByText('Reciente 50')).toBeInTheDocument();
+    expect(MessageService.getConversation).toHaveBeenNthCalledWith(2, 10, { page: 2, per_page: 50 });
+
+    // Click Reintentar -> fetches page 2 and prepends older messages
+    const retryBtn = screen.getByRole('button', { name: /Reintentar/i });
+    fireEvent.click(retryBtn);
+
+    expect(await screen.findByText('Mensaje antiguo 1')).toBeInTheDocument();
+    expect(screen.getByText('Mensaje antiguo 2')).toBeInTheDocument();
+    expect(screen.queryByText('No se pudieron cargar los mensajes anteriores')).toBeNull();
+    expect(MessageService.getConversation).toHaveBeenNthCalledWith(3, 10, { page: 2, per_page: 50 });
   });
 });

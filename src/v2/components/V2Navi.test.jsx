@@ -4,6 +4,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import V2Navi from './V2Navi';
 import Auth from '../../modules/Auth';
+import UnreadMessagesContext from '../contexts/UnreadMessagesContext';
 
 const featureState = vi.hoisted(() => ({ stripeEnabled: true, couponsEnabled: true, loading: false }));
 vi.mock('../hooks/useFeatureFlags', () => ({
@@ -441,5 +442,45 @@ describe('V2Navi', () => {
     expect(document.body.style.overflow).toBe('');
     expect(Boolean(container.inert)).toBe(false);
     expect(container.getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('displays unread badge on Más button and Mensajes drawer item without changing the five primary tabs', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+
+    const { container } = render(
+      <UnreadMessagesContext.Provider
+        value={{
+          totalUnread: 3,
+          unreadConversationsCount: 2,
+          latestMessageAt: null,
+          refreshUnreadSummary: vi.fn(),
+          syncUnreadCounts: vi.fn(),
+        }}
+      >
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <V2Navi />
+        </MemoryRouter>
+      </UnreadMessagesContext.Provider>
+    );
+
+    const railLabels = [...container.querySelectorAll('.v2-nav-items-container .v2-nav-label')]
+      .map((el) => el.textContent);
+    expect(railLabels).toEqual([
+      'Inicio', 'Práctica', 'Simulacro', 'Repaso', 'Errores', 'Más',
+    ]);
+
+    const moreButton = screen.getByRole('button', { name: 'Más opciones (3 mensajes sin leer)' });
+    const moreBadge = moreButton.querySelector('.v2-nav-unread-badge');
+    expect(moreBadge).not.toBeNull();
+    expect(moreBadge.textContent).toBe('3');
+
+    fireEvent.click(moreButton);
+    const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    const comunidad = within(dialog).getByRole('region', { name: 'Comunidad' });
+    const mensajesLink = within(comunidad).getByRole('link', { name: /Mensajes/i });
+    expect(mensajesLink).toHaveAttribute('href', '/mensajes');
+    const drawerBadge = mensajesLink.querySelector('.v2-nav-drawer-badge-unread');
+    expect(drawerBadge).not.toBeNull();
+    expect(drawerBadge.textContent).toBe('3');
   });
 });

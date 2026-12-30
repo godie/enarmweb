@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import V2Navi from "../components/V2Navi";
 import V2PixcompBadge from "../components/V2PixcompBadge";
 import V2ErrorBoundary from "../components/V2ErrorBoundary";
+import { UnreadMessagesProvider } from "../contexts/UnreadMessagesContext";
 import "../styles/v2-theme.css";
 
 const V2App = ({ children }) => {
@@ -11,19 +12,21 @@ const V2App = ({ children }) => {
   }, []);
 
   return (
-    <div className="v2-app-container">
-      <V2Navi />
-      <div className="v2-content-wrapper v2-app-content">
-        <main className="v2-app-main">
-          <V2ErrorBoundary homePath="/dashboard">
-            {children}
-          </V2ErrorBoundary>
-        </main>
-        <footer className="v2-app-footer">
-          <V2PixcompBadge />
-        </footer>
+    <UnreadMessagesProvider>
+      <div className="v2-app-container">
+        <V2Navi />
+        <div className="v2-content-wrapper v2-app-content">
+          <main className="v2-app-main">
+            <V2ErrorBoundary homePath="/dashboard">
+              {children}
+            </V2ErrorBoundary>
+          </main>
+          <footer className="v2-app-footer">
+            <V2PixcompBadge />
+          </footer>
+        </div>
       </div>
-    </div>
+    </UnreadMessagesProvider>
   );
 };
 

@@ -2003,6 +2003,60 @@ button:focus-visible,
 .v2-messaging-load-older-btn i {
   font-size: 16px;
 }
+.v2-messaging-older-error-banner {
+  width: 100%;
+  max-width: 672px;
+  margin: 0 auto 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-error-container);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 22%, transparent);
+  color: var(--md-sys-color-on-error-container);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+}
+.v2-messaging-older-error-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  min-width: 0;
+}
+.v2-messaging-older-error-copy i {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.v2-messaging-older-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--md-sys-shape-corner-full);
+  border: none;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-error-container);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+.v2-messaging-older-retry-btn:hover:not(:disabled) {
+  background-color: var(--md-sys-color-surface-variant);
+}
+.v2-messaging-older-retry-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.v2-messaging-older-retry-btn i {
+  font-size: 16px;
+}
 .v2-messaging-new-messages-pill {
   position: absolute;
   right: 24px;
@@ -3345,6 +3399,42 @@ button:focus-visible,
   background-color: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
 }
+.v2-nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.v2-nav-unread-badge {
+  position: absolute;
+  top: -4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  .v2-nav-unread-badge {
+    top: -6px;
+    right: -10px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 16px;
+  }
+}
 
 /* Nav drawer backdrop */
 .v2-nav-drawer-backdrop {
@@ -3508,6 +3598,54 @@ button:focus-visible,
   font-weight: 600;
   padding: 3px 10px;
   border-radius: var(--md-sys-shape-corner-full);
+  flex-shrink: 0;
+}
+.v2-nav-drawer-badge-unread {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  min-width: 22px;
+  padding: 3px 7px;
+  text-align: center;
+  font-weight: 700;
+}
+
+/* Dashboard compact unread messages cue */
+.v2-dashboard-unread-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-radius: 16px;
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent);
+}
+.v2-dashboard-unread-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.v2-dashboard-unread-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.v2-dashboard-unread-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.v2-dashboard-unread-link {
   flex-shrink: 0;
 }
 

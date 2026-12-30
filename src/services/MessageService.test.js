@@ -35,4 +35,12 @@ describe('MessageService', () => {
       params: {},
     });
   });
+
+  it('requests GET /messages/unread_summary for the unread summary endpoint', async () => {
+    await MessageService.getUnreadSummary();
+    expect(axios.get).toHaveBeenCalledWith('http://api.example.com/messages/unread_summary', {
+      headers: { Authorization: 'bearer test-token' },
+      params: {},
+    });
+  });
 });

@@ -3,6 +3,7 @@ import { NavLink, Link, useLocation } from 'react-router-dom';
 import V2NavDrawer from './V2NavDrawer';
 import Auth from '../../modules/Auth';
 import useFeatureFlags from '../hooks/useFeatureFlags';
+import { useUnreadMessages, formatUnreadBadgeCount } from '../contexts/UnreadMessagesContext';
 import { matchesPrefix } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
@@ -67,6 +68,8 @@ const getInitialIsMobile = () => (
 const V2Navi = () => {
   const location = useLocation();
   const { features } = useFeatureFlags();
+  const { totalUnread } = useUnreadMessages();
+  const unreadBadgeLabel = formatUnreadBadgeCount(totalUnread);
   const stripeEnabled = features.stripeEnabled === true;
   const couponsEnabled = features.couponsEnabled === true;
   const [theme, setTheme] = useState(document.documentElement.getAttribute('theme') || 'light');
@@ -113,9 +116,16 @@ const V2Navi = () => {
           badge: couponsEnabled ? item.badge : 'Próximamente',
         };
       }
+      if (item.path === '/mensajes' && unreadBadgeLabel) {
+        return {
+          ...item,
+          badge: unreadBadgeLabel,
+          badgeVariant: 'unread',
+        };
+      }
       return item;
     }),
-  })), [baseSecondaryGroups, stripeEnabled, couponsEnabled]);
+  })), [baseSecondaryGroups, stripeEnabled, couponsEnabled, unreadBadgeLabel]);
   const visibleSecondaryGroups = useMemo(() => {
     if (isMobile) {
       return secondaryGroups;
@@ -200,12 +210,23 @@ const V2Navi = () => {
             type="button"
             className={`v2-nav-more-btn ${isDrawerOpen || isSecondaryRouteActive ? 'active' : ''}`}
             onClick={() => setIsDrawerOpen((prev) => !prev)}
-            aria-label="Más opciones"
+            aria-label={
+              totalUnread > 0
+                ? `Más opciones (${totalUnread} ${totalUnread === 1 ? 'mensaje sin leer' : 'mensajes sin leer'})`
+                : 'Más opciones'
+            }
             aria-expanded={isDrawerOpen}
             aria-controls="v2-nav-drawer"
             title="Más opciones"
           >
-            <i className="material-icons" aria-hidden="true">more_horiz</i>
+            <span className="v2-nav-icon-wrap">
+              <i className="material-icons" aria-hidden="true">more_horiz</i>
+              {unreadBadgeLabel && (
+                <span className="v2-nav-unread-badge" aria-hidden="true">
+                  {unreadBadgeLabel}
+                </span>
+              )}
+            </span>
             <span className="v2-label-large v2-nav-label">Más</span>
           </button>
         </div>

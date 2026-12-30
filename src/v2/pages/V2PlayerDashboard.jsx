@@ -3,11 +3,13 @@ import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { useUnreadMessages } from '../contexts/UnreadMessagesContext';
 import '../styles/v2-theme.css';
 
 const V2PlayerDashboard = () => {
   const history = useHistory();
   const location = useLocation();
+  const { totalUnread, unreadConversationsCount } = useUnreadMessages();
   const [loading, setLoading] = useState(true);
   const [paymentReturnPending, setPaymentReturnPending] = useState(false);
   const [stats, setStats] = useState({
@@ -136,6 +138,37 @@ const V2PlayerDashboard = () => {
             Ver mi suscripción
           </Link>
         </V2AlertBanner>
+      )}
+
+      {totalUnread > 0 && (
+        <div className='v2-dashboard-unread-banner v2-mb-24' role='status'>
+          <div className='v2-dashboard-unread-banner-main'>
+            <span className='v2-dashboard-unread-icon' aria-hidden='true'>
+              <i className='material-icons'>forum</i>
+            </span>
+            <div className='v2-dashboard-unread-copy'>
+              <span className='v2-title-medium'>
+                {totalUnread === 1
+                  ? 'Tienes 1 mensaje sin leer'
+                  : `Tienes ${totalUnread} mensajes sin leer`}
+              </span>
+              {unreadConversationsCount > 0 && (
+                <span className='v2-body-medium v2-opacity-70'>
+                  {unreadConversationsCount === 1
+                    ? 'En 1 conversación de estudio'
+                    : `En ${unreadConversationsCount} conversaciones de estudio`}
+                </span>
+              )}
+            </div>
+          </div>
+          <Link
+            to='/mensajes'
+            className='v2-btn-filled v2-text-decoration-none v2-dashboard-unread-link'
+          >
+            Ver mensajes
+            <i className='material-icons' aria-hidden='true'>arrow_forward</i>
+          </Link>
+        </div>
       )}
 
       {error && (
