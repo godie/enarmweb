@@ -168,6 +168,24 @@ const V2CaseStudy = () => {
                         <div className="v2-headline-medium">{questions.length}</div>
                     </section>
 
+                    {caseData.status !== 'pending' && caseData.status !== 'rejected' && (
+                        <button
+                            type='button'
+                            className='v2-btn-tonal v2-btn-h-56 v2-btn-justify-center'
+                            onClick={() => history.push(`/contribuir?mode=question&caseId=${caseData.id}`, {
+                                prefill: {
+                                    mode: 'question',
+                                    clinicalCaseId: caseData.id,
+                                    clinicalCaseName: caseData.name || '',
+                                    clinicalCaseDescription: caseData.description || '',
+                                },
+                            })}
+                        >
+                            <i className='material-icons' aria-hidden='true'>add_circle_outline</i>
+                            Aportar pregunta
+                        </button>
+                    )}
+
                     <button className='v2-btn-filled v2-btn-h-56' onClick={() => history.push('/practica')}>
                         Volver a práctica
                     </button>
