@@ -4,8 +4,6 @@ import { Router, Route } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import Logout, { AdminLogout } from './Logout';
 import Auth from '../modules/Auth';
-import { clearFeaturesCache } from '../services/FeatureService';
-import { clearCategoriesCache } from '../services/ExamService';
 
 vi.mock('../modules/Auth', () => ({
   default: {
@@ -13,20 +11,12 @@ vi.mock('../modules/Auth', () => ({
   },
 }));
 
-vi.mock('../services/FeatureService', () => ({
-  clearFeaturesCache: vi.fn(),
-}));
-
-vi.mock('../services/ExamService', () => ({
-  clearCategoriesCache: vi.fn(),
-}));
-
 describe('Logout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('calls Auth.deauthenticateUser once on mount, clears caches, and redirects to /', async () => {
+  it('calls Auth.deauthenticateUser once on mount and redirects to /', async () => {
     const history = createMemoryHistory({ initialEntries: ['/logout'] });
 
     render(
@@ -40,11 +30,9 @@ describe('Logout', () => {
       expect(history.location.pathname).toBe('/');
     });
     expect(Auth.deauthenticateUser).toHaveBeenCalledTimes(1);
-    expect(clearFeaturesCache).toHaveBeenCalledTimes(1);
-    expect(clearCategoriesCache).toHaveBeenCalledTimes(1);
   });
 
-  it('AdminLogout calls Auth.deauthenticateUser once on mount, clears caches, and redirects to /', async () => {
+  it('AdminLogout calls Auth.deauthenticateUser once on mount and redirects to /', async () => {
     const history = createMemoryHistory({ initialEntries: ['/admin/logout'] });
 
     render(
@@ -58,7 +46,5 @@ describe('Logout', () => {
       expect(history.location.pathname).toBe('/');
     });
     expect(Auth.deauthenticateUser).toHaveBeenCalledTimes(1);
-    expect(clearFeaturesCache).toHaveBeenCalledTimes(1);
-    expect(clearCategoriesCache).toHaveBeenCalledTimes(1);
   });
 });

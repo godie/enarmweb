@@ -61,7 +61,7 @@ export default function useMySpecialties(options = {}) {
     const [error, setError] = useState(null);
     const [showAll, setShowAll] = useState(false);
 
-    const fetchCategories = useCallback(async (forceRefresh = false) => {
+    const retry = useCallback(async () => {
         if (!loadCategories) return;
         setLoading(true);
         setError(null);
@@ -70,9 +70,7 @@ export default function useMySpecialties(options = {}) {
                 setCategories([]);
                 return;
             }
-            const res = forceRefresh
-                ? await ExamService.loadCategories({ forceRefresh: true })
-                : await ExamService.loadCategories();
+            const res = await ExamService.loadCategories();
             setCategories(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
             console.error('Error loading categories:', err?.response?.status ?? err?.message ?? 'sin estado');
@@ -83,11 +81,9 @@ export default function useMySpecialties(options = {}) {
         }
     }, [loadCategories]);
 
-    const retry = useCallback(() => fetchCategories(true), [fetchCategories]);
-
     useEffect(() => {
-        if (loadCategories) fetchCategories(false);
-    }, [loadCategories, fetchCategories]);
+        if (loadCategories) retry();
+    }, [loadCategories, retry]);
 
     const preferences = useMemo(() => {
         try {

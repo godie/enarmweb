@@ -2,25 +2,17 @@
 import { useEffect } from "react";
 import { Redirect } from "react-router-dom";
 import Auth from "../modules/Auth";
-import { clearFeaturesCache } from "../services/FeatureService";
-import { clearCategoriesCache } from "../services/ExamService";
-
-const clearSessionState = () => {
-  Auth.deauthenticateUser();
-  clearFeaturesCache();
-  clearCategoriesCache();
-};
 
 export default function Logout() {
   useEffect(() => {
-    clearSessionState();
+    Auth.deauthenticateUser();
   }, []);
   return <Redirect to="/" />;
 }
 
 export function AdminLogout() {
   useEffect(() => {
-    clearSessionState();
+    Auth.deauthenticateUser();
   }, []);
   return <Redirect to="/" />;
 }

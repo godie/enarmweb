@@ -1,5 +1,4 @@
 import BaseService from "./BaseService";
-import { clearCategoriesCache } from "./ExamService";
 
 // Admin mutations for categories require current_password (enarmapi#191).
 export default class CategoryAdminService extends BaseService {
@@ -7,9 +6,6 @@ export default class CategoryAdminService extends BaseService {
     return this.post("categories", {
       category,
       current_password: currentPassword,
-    }).then((response) => {
-      clearCategoriesCache();
-      return response;
     });
   }
 
@@ -17,18 +13,12 @@ export default class CategoryAdminService extends BaseService {
     return this.put(`categories/${id}`, {
       category,
       current_password: currentPassword,
-    }).then((response) => {
-      clearCategoriesCache();
-      return response;
     });
   }
 
   static deleteCategory(id, currentPassword) {
     return this.delete(`categories/${id}`, {
       data: { current_password: currentPassword },
-    }).then((response) => {
-      clearCategoriesCache();
-      return response;
     });
   }
 }

@@ -108,15 +108,4 @@ describe('useMySpecialties helper', () => {
     expect(result.current.visibleSpecialties).toEqual(categories);
     expect(result.current.showAllToggleVisible).toBe(false);
   });
-
-  it('uses cached load on mount and passes forceRefresh: true on explicit retry', async () => {
-    const { result } = renderHook(() => useMySpecialties());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(ExamService.loadCategories).toHaveBeenNthCalledWith(1);
-
-    await act(async () => {
-      await result.current.retry();
-    });
-    expect(ExamService.loadCategories).toHaveBeenNthCalledWith(2, { forceRefresh: true });
-  });
 });
