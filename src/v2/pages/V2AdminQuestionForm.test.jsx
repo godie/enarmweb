@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import V2AdminQuestionForm from './V2AdminQuestionForm';
 import ExamService from '../../services/ExamService';
 import AIService from '../../services/AIService';
@@ -406,6 +406,7 @@ describe('V2AdminQuestionForm', () => {
     ]);
     expect(screen.getAllByLabelText('¿Es la respuesta correcta?').every((radio) => !radio.checked)).toBe(true);
     expect(screen.getByText(/Pregunta generada con IA/)).toBeTruthy();
+    expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveFocus();
     expect(ExamService.saveQuestion).not.toHaveBeenCalled();
     expect(screen.getByText('Cambios sin guardar')).toBeTruthy();
 
@@ -485,7 +486,7 @@ describe('V2AdminQuestionForm', () => {
     expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue('');
   });
 
-  it('replaces answers on an existing question and marks persisted answers for removal on save', async () => {
+  it('replaces answers on an existing question after confirmation and marks persisted answers for removal on save', async () => {
     mockParams = { id: '10' };
     ExamService.getQuestion.mockResolvedValueOnce({ data: loadedDirectQuestion });
     AIService.generateQuestion.mockResolvedValueOnce({
@@ -505,6 +506,10 @@ describe('V2AdminQuestionForm', () => {
     fireEvent.change(screen.getByLabelText('Tema o concepto clínico'), { target: { value: 'Neumonía' } });
     fireEvent.click(screen.getByRole('button', { name: /Generar pregunta/i }));
 
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledWith(
+      'Reemplazar contenido de la pregunta',
+      expect.stringContaining('¿Deseas reemplazar el contenido actual?')
+    ));
     expect(await screen.findByDisplayValue('Pregunta generada para edición')).toBeTruthy();
     const radios = screen.getAllByLabelText('¿Es la respuesta correcta?');
     expect(radios).toHaveLength(2);
@@ -522,5 +527,87 @@ describe('V2AdminQuestionForm', () => {
       { id: 201, _destroy: true },
       { id: 202, _destroy: true },
     ]);
+  });
+
+  it.each([
+    ['existing question', true],
+    ['new question', false],
+  ])('keeps existing content and does not queue _destroy when the admin cancels replacement on %s', async (_label, editing) => {
+    if (editing) {
+      mockParams = { id: '10' };
+      ExamService.getQuestion.mockResolvedValueOnce({ data: loadedDirectQuestion });
+    }
+    confirmDialog.mockResolvedValueOnce(false);
+    AIService.generateQuestion.mockResolvedValueOnce({
+      data: {
+        question: 'Pregunta IA que no debe aplicarse',
+        answers: [
+          { text: 'IA 1', is_correct: false },
+          { text: 'IA 2', is_correct: false },
+        ],
+      },
+    });
+    renderPage();
+    expect(await screen.findByRole('heading', { name: editing ? 'Editar pregunta' : 'Nueva pregunta' })).toBeTruthy();
+    if (!editing) {
+      await waitFor(() => expect(screen.getByLabelText(/Especialidad/i)).toHaveValue(''));
+      fireEvent.change(screen.getByLabelText(/Texto de la pregunta/i), { target: { value: 'Borrador manual existente' } });
+      fireEvent.change(screen.getAllByLabelText(/^Respuesta \d+ \*$/)[0], { target: { value: 'Opción manual' } });
+    } else {
+      await waitFor(() => expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue('¿Pregunta suelta?'));
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /Generar pregunta con IA/i }));
+    fireEvent.change(screen.getByLabelText('Tema o concepto clínico'), { target: { value: 'Neumonía' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar pregunta/i }));
+
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText(/Texto de la pregunta/i)).toHaveValue(editing ? '¿Pregunta suelta?' : 'Borrador manual existente');
+    expect(screen.getByLabelText(/^Respuesta 1 \*$/)).toHaveValue(editing ? 'Opción A' : 'Opción manual');
+    expect(screen.getByLabelText(/^Respuesta 2 \*$/)).toHaveValue(editing ? 'Opción B' : '');
+    expect(screen.queryByDisplayValue('Pregunta IA que no debe aplicarse')).toBeNull();
+    expect(ExamService.saveQuestion).not.toHaveBeenCalled();
+    if (editing) {
+      fireEvent.click(screen.getByRole('button', { name: /Guardar pregunta/i }));
+      await waitFor(() => expect(ExamService.saveQuestion).toHaveBeenCalledTimes(1));
+      expect(ExamService.saveQuestion.mock.calls[0][0].answers_attributes).toEqual([
+        { id: 201, text: 'Opción A', description: '', is_correct: false },
+        { id: 202, text: 'Opción B', description: 'Justificación B', is_correct: true },
+      ]);
+    }
+  });
+
+  it('confirms before overwriting manual edits typed while the AI job is in flight', async () => {
+    let resolveAi;
+    AIService.generateQuestion.mockReturnValueOnce(new Promise((resolve) => {
+      resolveAi = resolve;
+    }));
+    confirmDialog.mockResolvedValueOnce(false);
+    renderPage();
+    await screen.findByRole('heading', { name: 'Nueva pregunta' });
+    fireEvent.click(screen.getByRole('button', { name: /Generar pregunta con IA/i }));
+    fireEvent.change(screen.getByLabelText('Tema o concepto clínico'), { target: { value: 'EPOC' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar pregunta/i }));
+
+    const textarea = screen.getByLabelText(/Texto de la pregunta/i);
+    fireEvent.change(textarea, { target: { value: 'Edición manual durante la generación' } });
+    fireEvent.change(screen.getAllByLabelText(/^Respuesta \d+ \*$/)[1], { target: { value: 'Opción escrita mientras tanto' } });
+    await act(async () => {
+      resolveAi({
+        data: {
+          question: 'Pregunta IA tardía',
+          answers: [
+            { text: 'IA A', is_correct: false },
+            { text: 'IA B', is_correct: false },
+          ],
+        },
+      });
+    });
+
+    await waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+    expect(textarea).toHaveValue('Edición manual durante la generación');
+    expect(screen.getAllByLabelText(/^Respuesta \d+ \*$/)[1]).toHaveValue('Opción escrita mientras tanto');
+    expect(screen.queryByDisplayValue('Pregunta IA tardía')).toBeNull();
+    expect(ExamService.saveQuestion).not.toHaveBeenCalled();
   });
 });

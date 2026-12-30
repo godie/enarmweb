@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import AIService from '../../services/AIService';
-import { alertSuccess } from '../../services/AlertService';
+import { alertSuccess, confirmDialog } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
 import V2AdminFormShell from '../components/V2AdminFormShell';
@@ -55,6 +55,18 @@ const ERROR_AI_GENERATION = 'No se pudo generar la pregunta con IA. Intenta de n
 const ERROR_AI_UNAVAILABLE = 'El servicio de IA no está disponible o no está configurado. Revisa la configuración en Inteligencia artificial o escribe la pregunta manualmente.';
 const NOTICE_AI_GENERATED = 'Pregunta generada con IA. Revisa el texto y elige una respuesta correcta antes de guardar.';
 const NOTICE_AI_CANCELLED = 'Generación cancelada. Puedes intentarlo de nuevo.';
+const CONFIRM_AI_REPLACE_TITLE = 'Reemplazar contenido de la pregunta';
+const CONFIRM_AI_REPLACE_TEXT = 'La IA generó una nueva propuesta. ¿Deseas reemplazar el contenido actual? Se perderán los cambios de esta pregunta.';
+
+const hasQuestionContent = (currentForm) => Boolean(
+  currentForm?.text?.trim()
+  || (currentForm?.answers || []).some((answer) => (
+    answer?.id > 0
+    || answer?.is_correct
+    || (answer?.text || '').trim()
+    || (answer?.description || '').trim()
+  ))
+);
 
 const normalizeGeneratedQuestion = (data) => {
   const question = typeof data?.question === 'string' ? data.question.trim() : '';
@@ -105,6 +117,9 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
   const [aiNotice, setAiNotice] = useState(null);
   const aiAbortRef = useRef(null);
   const isMountedRef = useRef(true);
+  const formRef = useRef(form);
+  const questionTextRef = useRef(null);
+  const shouldFocusQuestionRef = useRef(false);
   const {
     loading,
     setLoading,
@@ -128,6 +143,16 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       aiAbortRef.current?.abort();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    formRef.current = form;
+  }, [form]);
+
+  useEffect(() => {
+    if (aiPanelOpen || !aiNotice || !shouldFocusQuestionRef.current) return;
+    shouldFocusQuestionRef.current = false;
+    questionTextRef.current?.focus();
+  }, [aiPanelOpen, aiNotice]);
 
   const loadCategoriesData = useCallback(async () => {
     setCategoriesLoading(true);
@@ -346,6 +371,12 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
         return;
       }
 
+      const currentForm = formRef.current;
+      if (hasQuestionContent(currentForm)) {
+        const confirmed = await confirmDialog(CONFIRM_AI_REPLACE_TITLE, CONFIRM_AI_REPLACE_TEXT);
+        if (!isMountedRef.current || controller.signal.aborted || !confirmed) return;
+      }
+
       markDirty();
       setForm((prev) => ({
         ...prev,
@@ -358,6 +389,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
         })),
         removedAnswerIds: mergeRemovedAnswerIds(prev),
       }));
+      shouldFocusQuestionRef.current = true;
       setFormError(null);
       setAiPanelOpen(false);
       setAiNotice(NOTICE_AI_GENERATED);
@@ -581,6 +613,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
               <span className='v2-label-medium v2-opacity-70'>{form.text.length} / {QUESTION_MAX_LENGTH} caracteres</span>
             </div>
             <textarea
+              ref={questionTextRef}
               id='question-text'
               name='text'
               className='v2-input v2-textarea v2-case-editor-question-text'
