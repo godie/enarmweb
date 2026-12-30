@@ -5361,18 +5361,31 @@ button:focus-visible,
 }
 
 /* Input error state */
-.v2-input-outlined.v2-input-error label {
+.v2-input-outlined.v2-input-error label,
+.v2-input-outlined.v2-input-error .v2-input-prefix-icon,
+.v2-form-group.v2-input-error label {
   color: var(--md-sys-color-error);
 }
 
 .v2-input-outlined.v2-input-error input,
-.v2-input-outlined.v2-input-error textarea {
+.v2-input-outlined.v2-input-error textarea,
+.v2-form-group.v2-input-error .v2-input,
+.v2-input.v2-input-error {
   border-color: var(--md-sys-color-error);
 }
 
 .v2-input-outlined.v2-input-error input:focus,
-.v2-input-outlined.v2-input-error textarea:focus {
+.v2-input-outlined.v2-input-error textarea:focus,
+.v2-form-group.v2-input-error .v2-input:focus,
+.v2-input.v2-input-error:focus {
   border-color: var(--md-sys-color-error);
+}
+
+.v2-input-helper {
+  margin: 6px 0 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .v2-input-helper-error {
