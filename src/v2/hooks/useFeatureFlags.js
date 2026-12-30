@@ -1,49 +1,187 @@
-import { useEffect, useState } from 'react';
-import FeatureService from '../../services/FeatureService';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { __RouterContext as RouterContext } from 'react-router';
+import Auth from '../../modules/Auth';
+import FeatureService, {
+  DEFAULT_FEATURE_FLAGS,
+  normalizeFeatureFlags,
+} from '../../services/FeatureService';
 
-export const DEFAULT_FEATURE_FLAGS = {
-  stripeEnabled: false,
-  specialistsEnabled: false,
-  couponsEnabled: false,
+export { DEFAULT_FEATURE_FLAGS, normalizeFeatureFlags };
+
+const areFlagsEqual = (a, b) => (
+  a.stripeEnabled === b.stripeEnabled &&
+  a.specialistsEnabled === b.specialistsEnabled &&
+  a.couponsEnabled === b.couponsEnabled
+);
+
+const getInitialState = () => {
+  const cached = FeatureService.getCachedFeatures?.();
+  if (cached) {
+    return {
+      features: normalizeFeatureFlags(cached),
+      loading: false,
+    };
+  }
+  return { features: DEFAULT_FEATURE_FLAGS, loading: true };
 };
 
-export const normalizeFeatureFlags = (data) => ({
-  stripeEnabled: data?.stripeEnabled === true,
-  specialistsEnabled: data?.specialistsEnabled === true,
-  couponsEnabled: data?.couponsEnabled === true,
-});
-
 const useFeatureFlags = () => {
-  const [state, setState] = useState(() => {
-    const cachedResponse = FeatureService.getCachedFeatures?.();
-    if (cachedResponse) {
-      return {
-        features: normalizeFeatureFlags(cachedResponse.data),
-        loading: false,
-      };
+  const routerContext = useContext(RouterContext);
+  const location = routerContext?.location;
+  const navigationKey = location
+    ? `${location.pathname || ''}${location.search || ''}${location.hash || ''}:${location.key || ''}`
+    : null;
+
+  const [state, setState] = useState(getInitialState);
+  const activeRef = useRef(true);
+  const requestIdRef = useRef(0);
+  const expiryTimerRef = useRef(null);
+  const fetchFeaturesRef = useRef(null);
+  const lastNavigationKeyRef = useRef(navigationKey);
+
+  const clearExpiryTimer = useCallback(() => {
+    if (expiryTimerRef.current !== null) {
+      clearTimeout(expiryTimerRef.current);
+      expiryTimerRef.current = null;
     }
-    return { features: DEFAULT_FEATURE_FLAGS, loading: true };
-  });
+  }, []);
 
-  useEffect(() => {
-    if (!state.loading) return undefined;
+  const scheduleExpiryRevalidation = useCallback(() => {
+    const schedule = () => {
+      clearExpiryTimer();
+      const expiresAt = FeatureService.getCachedFeaturesExpiresAt?.() ?? 0;
+      if (!expiresAt) return;
+      const delay = Math.max(0, expiresAt - Date.now());
+      expiryTimerRef.current = setTimeout(() => {
+        expiryTimerRef.current = null;
+        if (!activeRef.current) return;
+        if (!FeatureService.getCachedFeatures?.()) {
+          fetchFeaturesRef.current?.();
+        } else {
+          schedule();
+        }
+      }, delay);
+    };
+    schedule();
+  }, [clearExpiryTimer]);
 
-    let active = true;
+  const fetchFeatures = useCallback(() => {
+    const requestId = ++requestIdRef.current;
+    const requestToken = Auth.getToken?.() ?? null;
+    const requestVersion = FeatureService.getFeaturesCacheVersion?.() ?? 0;
 
     FeatureService.getFeatures()
       .then((response) => {
-        if (!active) return;
-        setState({ features: normalizeFeatureFlags(response?.data), loading: false });
+        if (!activeRef.current || requestId !== requestIdRef.current) return;
+        if (response?.stale) return;
+        if ((Auth.getToken?.() ?? null) !== requestToken) return;
+        if ((FeatureService.getFeaturesCacheVersion?.() ?? 0) !== requestVersion) return;
+
+        const normalized = normalizeFeatureFlags(response?.data);
+        setState((prev) => (
+          !prev.loading && areFlagsEqual(prev.features, normalized)
+            ? prev
+            : { features: normalized, loading: false }
+        ));
+        scheduleExpiryRevalidation();
       })
       .catch((err) => {
+        if (!activeRef.current || requestId !== requestIdRef.current) return;
+        if ((Auth.getToken?.() ?? null) !== requestToken) return;
         console.error('Error loading feature flags:', { status: err?.response?.status ?? 'network_error' });
-        if (active) setState({ features: DEFAULT_FEATURE_FLAGS, loading: false });
+        setState((prev) => (
+          !prev.loading && areFlagsEqual(prev.features, DEFAULT_FEATURE_FLAGS)
+            ? prev
+            : { features: DEFAULT_FEATURE_FLAGS, loading: false }
+        ));
       });
+  }, [scheduleExpiryRevalidation]);
+
+  useEffect(() => {
+    fetchFeaturesRef.current = fetchFeatures;
+  }, [fetchFeatures]);
+
+  useEffect(() => {
+    activeRef.current = true;
+
+    if (FeatureService.getCachedFeatures?.()) {
+      scheduleExpiryRevalidation();
+    } else {
+      fetchFeatures();
+    }
+
+    const handleRevalidateIfStale = () => {
+      if (!activeRef.current) return;
+      const cached = FeatureService.getCachedFeatures?.();
+      if (cached) {
+        const normalized = normalizeFeatureFlags(cached);
+        setState((prev) => (
+          !prev.loading && areFlagsEqual(prev.features, normalized)
+            ? prev
+            : { features: normalized, loading: false }
+        ));
+        scheduleExpiryRevalidation();
+        return;
+      }
+      fetchFeatures();
+    };
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        handleRevalidateIfStale();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleRevalidateIfStale);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    const unsubscribeSession = Auth.onSessionChange?.((detail) => {
+      if (!activeRef.current) return;
+      requestIdRef.current += 1;
+      clearExpiryTimer();
+
+      const hasToken = Boolean(Auth.getToken?.());
+      if (detail?.type === 'deauthenticate' || !hasToken) {
+        setState((prev) => (
+          !prev.loading && areFlagsEqual(prev.features, DEFAULT_FEATURE_FLAGS)
+            ? prev
+            : { features: DEFAULT_FEATURE_FLAGS, loading: false }
+        ));
+        return;
+      }
+
+      setState((prev) => (
+        prev.loading && areFlagsEqual(prev.features, DEFAULT_FEATURE_FLAGS)
+          ? prev
+          : { features: DEFAULT_FEATURE_FLAGS, loading: true }
+      ));
+      fetchFeatures();
+    });
 
     return () => {
-      active = false;
+      activeRef.current = false;
+      clearExpiryTimer();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleRevalidateIfStale);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+      unsubscribeSession?.();
     };
-  }, [state.loading]);
+  }, [clearExpiryTimer, fetchFeatures, scheduleExpiryRevalidation]);
+
+  useEffect(() => {
+    if (lastNavigationKeyRef.current === navigationKey) return;
+    lastNavigationKeyRef.current = navigationKey;
+    if (!FeatureService.getCachedFeatures?.()) {
+      fetchFeatures();
+    }
+  }, [navigationKey, fetchFeatures]);
 
   return state;
 };

@@ -1,4 +1,5 @@
 import BaseService from "./BaseService";
+import Auth from "../modules/Auth";
 
 export const CATEGORIES_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -13,6 +14,10 @@ export function clearCategoriesCache() {
   cachedCategoriesExpiresAt = 0;
   inFlightCategoriesPromise = null;
 }
+
+Auth.onSessionChange?.(() => {
+  clearCategoriesCache();
+});
 
 export default class ExamService extends BaseService {
   static NO_CLINICAL_CASES_MESSAGE = 'No clinical cases available';

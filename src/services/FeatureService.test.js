@@ -32,10 +32,57 @@ describe('FeatureService', () => {
         headers: { Authorization: 'bearer test-token' },
       })
     );
-    expect(response.data.stripeEnabled).toBe(true);
+    expect(response.data).toEqual({
+      stripeEnabled: true,
+      specialistsEnabled: false,
+      couponsEnabled: false,
+    });
   });
 
-  it('deduplicates concurrent getFeatures calls into a single GET /v2/features request', async () => {
+  it('stores only normalized feature flags in cache and not the full Axios response', async () => {
+    axios.get.mockResolvedValueOnce({
+      status: 200,
+      headers: { 'x-request-id': 'req-123' },
+      config: { headers: { Authorization: 'bearer test-token' } },
+      data: {
+        stripeEnabled: true,
+        specialistsEnabled: 'true',
+        couponsEnabled: 1,
+        unexpectedField: 'secret',
+      },
+    });
+
+    const response = await FeatureService.getFeatures();
+    const cached = FeatureService.getCachedFeatures();
+
+    expect(cached).toEqual({
+      stripeEnabled: true,
+      specialistsEnabled: false,
+      couponsEnabled: false,
+    });
+    expect(Object.keys(cached).sort()).toEqual([
+      'couponsEnabled',
+      'specialistsEnabled',
+      'stripeEnabled',
+    ]);
+    expect(response).toEqual({
+      data: {
+        stripeEnabled: true,
+        specialistsEnabled: false,
+        couponsEnabled: false,
+      },
+    });
+
+    // Mutating the returned copy does not mutate the internal cache.
+    cached.stripeEnabled = false;
+    expect(FeatureService.getCachedFeatures()).toEqual({
+      stripeEnabled: true,
+      specialistsEnabled: false,
+      couponsEnabled: false,
+    });
+  });
+
+  it('deduplicates concurrent getFeatures calls for the same session into a single GET /v2/features request', async () => {
     let resolveRequest;
     axios.get.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -48,43 +95,133 @@ describe('FeatureService', () => {
 
     expect(axios.get).toHaveBeenCalledTimes(1);
 
-    const payload = { data: { stripeEnabled: true, specialistsEnabled: true, couponsEnabled: false } };
-    resolveRequest(payload);
+    resolveRequest({
+      data: { stripeEnabled: true, specialistsEnabled: true, couponsEnabled: false },
+    });
 
     const [res1, res2] = await Promise.all([p1, p2]);
-    expect(res1).toBe(payload);
-    expect(res2).toBe(payload);
+    const expected = {
+      data: { stripeEnabled: true, specialistsEnabled: true, couponsEnabled: false },
+    };
+    expect(res1).toEqual(expected);
+    expect(res2).toEqual(expected);
   });
 
-  it('reuses cached response within TTL and exposes it via getCachedFeatures', async () => {
+  it('reuses cached flags within TTL and expires them after TTL', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
 
-    const payload = { data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: true } };
-    axios.get.mockResolvedValueOnce(payload);
+    axios.get.mockResolvedValueOnce({
+      data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: true },
+    });
 
     expect(FeatureService.getCachedFeatures()).toBeNull();
 
     const first = await FeatureService.getFeatures();
-    expect(first).toBe(payload);
-    expect(FeatureService.getCachedFeatures()).toBe(payload);
+    expect(first).toEqual({
+      data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: true },
+    });
+    expect(FeatureService.getCachedFeatures()).toEqual({
+      stripeEnabled: true,
+      specialistsEnabled: false,
+      couponsEnabled: true,
+    });
 
     vi.advanceTimersByTime(FEATURES_CACHE_TTL_MS - 1000);
     const second = await FeatureService.getFeatures();
-    expect(second).toBe(payload);
+    expect(second).toEqual({
+      data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: true },
+    });
     expect(axios.get).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(1000);
     expect(FeatureService.getCachedFeatures()).toBeNull();
 
-    const refreshed = { data: { stripeEnabled: false, specialistsEnabled: false, couponsEnabled: false } };
-    axios.get.mockResolvedValueOnce(refreshed);
+    axios.get.mockResolvedValueOnce({
+      data: { stripeEnabled: false, specialistsEnabled: false, couponsEnabled: false },
+    });
     const third = await FeatureService.getFeatures();
-    expect(third).toBe(refreshed);
+    expect(third).toEqual({
+      data: { stripeEnabled: false, specialistsEnabled: false, couponsEnabled: false },
+    });
     expect(axios.get).toHaveBeenCalledTimes(2);
   });
 
-  it('clears cache and ignores stale in-flight resolution when clearFeaturesCache is called', async () => {
+  it('binds cached flags to the active session token and misses when the session changes', async () => {
+    Auth.getToken.mockReturnValue('token-user-a');
+    axios.get.mockResolvedValueOnce({
+      data: { stripeEnabled: true, specialistsEnabled: true, couponsEnabled: true },
+    });
+
+    await FeatureService.getFeatures();
+    expect(FeatureService.getCachedFeatures()).toEqual({
+      stripeEnabled: true,
+      specialistsEnabled: true,
+      couponsEnabled: true,
+    });
+
+    // Session switches to user B without an explicit clear call.
+    Auth.getToken.mockReturnValue('token-user-b');
+    expect(FeatureService.getCachedFeatures()).toBeNull();
+
+    axios.get.mockResolvedValueOnce({
+      data: { stripeEnabled: false, specialistsEnabled: false, couponsEnabled: true },
+    });
+    const userBResponse = await FeatureService.getFeatures();
+    expect(axios.get).toHaveBeenCalledTimes(2);
+    expect(axios.get).toHaveBeenLastCalledWith(
+      expect.stringContaining('v2/features'),
+      expect.objectContaining({ headers: { Authorization: 'bearer token-user-b' } })
+    );
+    expect(userBResponse).toEqual({
+      data: { stripeEnabled: false, specialistsEnabled: false, couponsEnabled: true },
+    });
+  });
+
+  it('does not share an in-flight request across different sessions and discards late responses from the previous session', async () => {
+    let resolveSessionA;
+    let resolveSessionB;
+
+    Auth.getToken.mockReturnValue('token-session-a');
+    axios.get.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSessionA = resolve;
+      })
+    );
+    const pendingA = FeatureService.getFeatures();
+
+    Auth.getToken.mockReturnValue('token-session-b');
+    axios.get.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSessionB = resolve;
+      })
+    );
+    const pendingB = FeatureService.getFeatures();
+
+    expect(axios.get).toHaveBeenCalledTimes(2);
+
+    resolveSessionB({
+      data: { stripeEnabled: false, specialistsEnabled: true, couponsEnabled: false },
+    });
+    const resB = await pendingB;
+    expect(resB).toEqual({
+      data: { stripeEnabled: false, specialistsEnabled: true, couponsEnabled: false },
+    });
+
+    // Late resolution from session A must be marked stale and must NOT overwrite session B's cache.
+    resolveSessionA({
+      data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: true },
+    });
+    const resA = await pendingA;
+    expect(resA.stale).toBe(true);
+    expect(FeatureService.getCachedFeatures()).toEqual({
+      stripeEnabled: false,
+      specialistsEnabled: true,
+      couponsEnabled: false,
+    });
+  });
+
+  it('clears cache and marks late in-flight resolution as stale when clearFeaturesCache is called', async () => {
     let resolveRequest;
     axios.get.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -95,8 +232,9 @@ describe('FeatureService', () => {
     const pending = FeatureService.getFeatures();
     FeatureService.clearFeaturesCache();
     resolveRequest({ data: { stripeEnabled: true } });
-    await pending;
+    const res = await pending;
 
+    expect(res.stale).toBe(true);
     expect(FeatureService.getCachedFeatures()).toBeNull();
   });
 
@@ -106,11 +244,14 @@ describe('FeatureService', () => {
     await expect(FeatureService.getFeatures()).rejects.toThrow('network error');
     expect(FeatureService.getCachedFeatures()).toBeNull();
 
-    const recovered = { data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: false } };
-    axios.get.mockResolvedValueOnce(recovered);
+    axios.get.mockResolvedValueOnce({
+      data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: false },
+    });
 
     const response = await FeatureService.getFeatures();
-    expect(response).toBe(recovered);
+    expect(response).toEqual({
+      data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: false },
+    });
     expect(axios.get).toHaveBeenCalledTimes(2);
   });
 });

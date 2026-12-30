@@ -1,6 +1,8 @@
 import { PENDING_REVIEWS_STORAGE_KEY_PREFIX } from '../utils/flashcardReviewQueue';
 import Auth from './Auth';
-import { describe, beforeEach, it, expect, vi } from 'vitest';
+import FeatureService from '../services/FeatureService';
+import axios from 'axios';
+import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest';
 
 const { resetAnalyticsMock } = vi.hoisted(() => ({
   resetAnalyticsMock: vi.fn(),
@@ -14,6 +16,12 @@ describe('Auth', () => {
   beforeEach(() => {
     localStorage.clear();
     resetAnalyticsMock.mockClear();
+    FeatureService.clearFeaturesCache();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    FeatureService.clearFeaturesCache();
   });
 
   describe('authenticateUser', () => {
@@ -109,6 +117,77 @@ describe('Auth', () => {
 
     it('should return null if no user data exists in localStorage', () => {
       expect(Auth.getUserInfo()).toBeNull();
+    });
+  });
+
+  describe('session change cache invalidation', () => {
+    it('invalidates cached feature flags on authenticateUser and deauthenticateUser', async () => {
+      Auth.authenticateUser('token-a');
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({
+        data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: true },
+      });
+
+      await FeatureService.getFeatures();
+      expect(FeatureService.getCachedFeatures()).toEqual({
+        stripeEnabled: true,
+        specialistsEnabled: false,
+        couponsEnabled: true,
+      });
+
+      // Token rotation (e.g. password change in Profile or re-login) clears cache.
+      Auth.authenticateUser('token-b');
+      expect(FeatureService.getCachedFeatures()).toBeNull();
+
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({
+        data: { stripeEnabled: false, specialistsEnabled: true, couponsEnabled: false },
+      });
+      await FeatureService.getFeatures();
+      expect(FeatureService.getCachedFeatures()).toEqual({
+        stripeEnabled: false,
+        specialistsEnabled: true,
+        couponsEnabled: false,
+      });
+
+      // Logout / account deletion / 401 clears cache.
+      Auth.deauthenticateUser();
+      expect(FeatureService.getCachedFeatures()).toBeNull();
+    });
+
+    it('invalidates cached feature flags on cross-tab storage events for auth keys and ignores unrelated keys', async () => {
+      Auth.authenticateUser('token-a');
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({
+        data: { stripeEnabled: true, specialistsEnabled: false, couponsEnabled: false },
+      });
+
+      await FeatureService.getFeatures();
+      expect(FeatureService.getCachedFeatures()).not.toBeNull();
+
+      // Unrelated storage key must not invalidate the cache.
+      window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: 'dark' }));
+      expect(FeatureService.getCachedFeatures()).not.toBeNull();
+
+      // Cross-tab token change invalidates the cache.
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'token', oldValue: 'token-a', newValue: null })
+      );
+      expect(FeatureService.getCachedFeatures()).toBeNull();
+    });
+
+    it('notifies and unsubscribes onSessionChange listeners', () => {
+      const listener = vi.fn();
+      const unsubscribe = Auth.onSessionChange(listener);
+
+      Auth.authenticateUser('token-1');
+      expect(listener).toHaveBeenCalledWith({ type: 'authenticate', token: 'token-1' });
+
+      Auth.deauthenticateUser();
+      expect(listener).toHaveBeenCalledWith({ type: 'deauthenticate' });
+
+      listener.mockClear();
+      unsubscribe();
+
+      Auth.authenticateUser('token-2');
+      expect(listener).not.toHaveBeenCalled();
     });
   });
 });
