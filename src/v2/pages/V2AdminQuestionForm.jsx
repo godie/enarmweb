@@ -1,16 +1,19 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import AIService from '../../services/AIService';
 import { alertSuccess } from '../../services/AlertService';
 import { getErrorMessage } from '../utils/errorMessages';
 import useAdminFormLifecycle from '../hooks/useAdminFormLifecycle';
 import V2AdminFormShell from '../components/V2AdminFormShell';
 import V2AdminAnswerListEditor from '../components/V2AdminAnswerListEditor';
+import V2AlertBanner from '../components/V2AlertBanner';
 import {
   QUESTION_MAX_LENGTH,
   ANSWER_MAX_LENGTH,
   ERROR_VALIDATION,
   createInitialAnswers,
+  createEmptyAnswer,
   mapLoadedAnswers,
   getCorrectAnswerCount,
   addAnswerItem,
@@ -48,6 +51,38 @@ const mapLoadedQuestion = (data) => {
 
 const ERROR_INVALID_KEY = 'Elige una sola respuesta correcta antes de guardar.';
 const ERROR_SAVE = 'No se pudo guardar la pregunta. Intenta de nuevo.';
+const ERROR_AI_GENERATION = 'No se pudo generar la pregunta con IA. Intenta de nuevo.';
+const ERROR_AI_UNAVAILABLE = 'El servicio de IA no está disponible o no está configurado. Revisa la configuración en Inteligencia artificial o escribe la pregunta manualmente.';
+const NOTICE_AI_GENERATED = 'Pregunta generada con IA. Revisa el texto y elige una respuesta correcta antes de guardar.';
+const NOTICE_AI_CANCELLED = 'Generación cancelada. Puedes intentarlo de nuevo.';
+
+const normalizeGeneratedQuestion = (data) => {
+  const question = typeof data?.question === 'string' ? data.question.trim() : '';
+  if (!question) return null;
+  const answers = (Array.isArray(data?.answers) ? data.answers : [])
+    .map((answer) => ({
+      text: typeof answer?.text === 'string' ? answer.text.trim() : '',
+      description: typeof answer?.description === 'string' ? answer.description.trim() : '',
+    }))
+    .filter((answer) => answer.text.length > 0)
+    .slice(0, 8)
+    .map((answer) => ({
+      text: answer.text.slice(0, ANSWER_MAX_LENGTH),
+      description: answer.description.slice(0, ANSWER_DESCRIPTION_MAX_LENGTH),
+    }));
+  if (answers.length < 2) return null;
+  return {
+    question: question.slice(0, QUESTION_MAX_LENGTH),
+    answers,
+  };
+};
+
+const mergeRemovedAnswerIds = (currentForm) => {
+  const persistedIds = (currentForm.answers || [])
+    .filter((answer) => answer.id > 0)
+    .map((answer) => answer.id);
+  return Array.from(new Set([...(currentForm.removedAnswerIds || []), ...persistedIds]));
+};
 
 const V2AdminQuestionForm = ({ readOnly = false }) => {
   const history = useHistory();
@@ -63,6 +98,13 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState(null);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [aiNotice, setAiNotice] = useState(null);
+  const aiAbortRef = useRef(null);
+  const isMountedRef = useRef(true);
   const {
     loading,
     setLoading,
@@ -78,6 +120,14 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     clearDirty,
     confirmLeave,
   } = useAdminFormLifecycle(history, { initialLoading: true, readOnly });
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      aiAbortRef.current?.abort();
+    };
+  }, []);
 
   const loadCategoriesData = useCallback(async () => {
     setCategoriesLoading(true);
@@ -256,6 +306,77 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
     setFormError(null);
   };
 
+  const toggleAiPanel = () => {
+    if (readOnly || aiLoading) return;
+    setAiPanelOpen((prev) => !prev);
+    setAiError(null);
+    setAiNotice(null);
+  };
+
+  const handleCancelAi = () => {
+    if (!aiLoading) return;
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setAiLoading(false);
+    setAiError(null);
+    setAiNotice(NOTICE_AI_CANCELLED);
+  };
+
+  const handleGenerateQuestion = async () => {
+    if (readOnly || aiLoading) return;
+    const prompt = aiPrompt.trim();
+    if (!prompt) {
+      setAiError('Describe un tema o concepto clínico para generar la pregunta.');
+      return;
+    }
+
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    setAiLoading(true);
+    setAiError(null);
+    setAiNotice(null);
+
+    try {
+      const response = await AIService.generateQuestion(prompt, { signal: controller.signal });
+      if (!isMountedRef.current || controller.signal.aborted) return;
+      const generated = normalizeGeneratedQuestion(response?.data);
+      if (!generated) {
+        setAiError('La IA no devolvió una pregunta válida. Intenta de nuevo.');
+        return;
+      }
+
+      markDirty();
+      setForm((prev) => ({
+        ...prev,
+        text: generated.question,
+        answers: generated.answers.map((answer) => ({
+          ...createEmptyAnswer(),
+          text: answer.text,
+          description: answer.description,
+          is_correct: false,
+        })),
+        removedAnswerIds: mergeRemovedAnswerIds(prev),
+      }));
+      setFormError(null);
+      setAiPanelOpen(false);
+      setAiNotice(NOTICE_AI_GENERATED);
+    } catch (err) {
+      if (err?.name === 'AbortError' || controller.signal.aborted || !isMountedRef.current) return;
+      console.error('Error generating question with AI:', err?.response?.status ?? err?.message ?? 'sin estado');
+      if (err?.response?.status === 503) {
+        setAiError(ERROR_AI_UNAVAILABLE);
+      } else {
+        setAiError(getErrorMessage(err, ERROR_AI_GENERATION));
+      }
+    } finally {
+      if (isMountedRef.current && aiAbortRef.current === controller) {
+        aiAbortRef.current = null;
+        setAiLoading(false);
+      }
+    }
+  };
+
   const getValidationError = () => {
     const missingRequired = !form.text.trim()
       || form.answers.length === 0
@@ -343,6 +464,101 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
       onDismissSaveError={dismissSaveError}
     >
       <form className='v2-case-editor-form' onSubmit={handleSubmit} noValidate>
+        {!readOnly && (
+          <>
+            {!aiPanelOpen && aiNotice && (
+              <V2AlertBanner
+                variant='info'
+                message={aiNotice}
+                onDismiss={() => setAiNotice(null)}
+                className='v2-mb-16'
+              />
+            )}
+            {!aiPanelOpen ? (
+              <button
+                type='button'
+                className='v2-btn-tonal v2-ai-toggle'
+                onClick={toggleAiPanel}
+              >
+                <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+                Generar pregunta con IA
+              </button>
+            ) : (
+              <section className='v2-card v2-bg-primary-container v2-ai-panel' aria-labelledby='question-ai-panel-title'>
+                <div className='v2-ai-panel-header'>
+                  <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+                  <h3 id='question-ai-panel-title' className='v2-title-medium'>Generar pregunta con IA</h3>
+                  <button
+                    type='button'
+                    className='v2-btn-icon'
+                    onClick={toggleAiPanel}
+                    disabled={aiLoading}
+                    aria-label='Cerrar generador de IA'
+                  >
+                    <i className='material-icons' aria-hidden='true'>close</i>
+                  </button>
+                </div>
+                <p className='v2-body-medium v2-mb-12'>
+                  Describe un tema o concepto clínico y la IA propondrá una pregunta con opciones. Ninguna opción se marcará como correcta.
+                </p>
+                <label htmlFor='question-ai-prompt' className='v2-label-medium'>Tema o concepto clínico</label>
+                <div className='v2-ai-input-group'>
+                  <input
+                    id='question-ai-prompt'
+                    type='text'
+                    className='v2-input'
+                    placeholder='Ej. manejo inicial de IAMCEST, criterios de sepsis...'
+                    value={aiPrompt}
+                    onChange={(event) => setAiPrompt(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        handleGenerateQuestion();
+                      }
+                    }}
+                    disabled={aiLoading}
+                    autoComplete='off'
+                  />
+                  {aiLoading ? (
+                    <>
+                      <button type='button' className='v2-btn-filled' disabled>
+                        <span className='v2-spinner v2-spinner-sm' aria-hidden='true'></span>
+                        Generando…
+                      </button>
+                      <button type='button' className='v2-btn-tonal' onClick={handleCancelAi}>
+                        Cancelar
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type='button'
+                      className='v2-btn-filled'
+                      onClick={handleGenerateQuestion}
+                      disabled={!aiPrompt.trim()}
+                    >
+                      <i className='material-icons' aria-hidden='true'>auto_awesome</i>
+                      Generar pregunta
+                    </button>
+                  )}
+                </div>
+                {aiError && (
+                  <V2AlertBanner
+                    variant='error'
+                    message={aiError}
+                    onDismiss={() => setAiError(null)}
+                    className='v2-mt-12'
+                  />
+                )}
+                {aiNotice && (
+                  <p className='v2-body-small v2-mt-12 v2-mb-0' role='status' aria-live='polite'>
+                    {aiNotice}
+                  </p>
+                )}
+              </section>
+            )}
+          </>
+        )}
+
         <section className='v2-card v2-mb-24'>
           <div className='v2-case-editor-section-header'>
             <span className='v2-icon-box-md v2-icon-box-primary'>
@@ -548,7 +764,7 @@ const V2AdminQuestionForm = ({ readOnly = false }) => {
               <button type='button' className='v2-btn-tonal' onClick={goToList} disabled={saving}>
                 Cancelar
               </button>
-              <button type='submit' className='v2-btn-filled' disabled={saving}>
+              <button type='submit' className='v2-btn-filled' disabled={saving || aiLoading}>
                 <i className='material-icons' aria-hidden='true'>save</i>
                 {saving ? 'Guardando…' : 'Guardar pregunta'}
               </button>
