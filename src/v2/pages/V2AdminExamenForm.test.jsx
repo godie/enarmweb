@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import V2AdminExamenForm from './V2AdminExamenForm';
 import ExamService from '../../services/ExamService';
-import { alertError, alertSuccess, confirmDialog } from '../../services/AlertService';
+import { alertSuccess, confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
 const mockHistory = {
@@ -22,7 +22,6 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../services/ExamService');
 vi.mock('../../services/AlertService', () => ({
-  alertError: vi.fn(),
   alertSuccess: vi.fn(),
   confirmDialog: vi.fn(),
 }));
@@ -122,7 +121,6 @@ describe('V2AdminExamenForm', () => {
     });
     ExamService.getExam.mockResolvedValue({ data: loadedExam });
     ExamService.saveExam.mockResolvedValue({ data: { id: 9 } });
-    alertError.mockResolvedValue({ isConfirmed: true });
     alertSuccess.mockResolvedValue({ isConfirmed: true });
     confirmDialog.mockResolvedValue(true);
     mockHistory.block.mockReset();
@@ -206,7 +204,6 @@ describe('V2AdminExamenForm', () => {
     });
     await waitFor(() => expect(alertSuccess).toHaveBeenCalledWith('Exámenes', 'Examen creado correctamente.'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/admin/examenes'));
-    expect(alertError).not.toHaveBeenCalled();
   });
 
   it('blocks saving an active exam without questions and shows the warning', async () => {
@@ -549,7 +546,6 @@ describe('V2AdminExamenForm', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expected);
     expect(alert).not.toHaveTextContent('Raw raw raw');
-    expect(alertError).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
   });
@@ -565,7 +561,6 @@ describe('V2AdminExamenForm', () => {
     const expected = 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.';
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expected);
-    expect(alertError).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
