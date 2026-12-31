@@ -8,6 +8,7 @@ import {
   readStoredHubSpecialtyIds,
   saveStoredHubSpecialtyIds,
 } from '../utils/flashcardHubSpecialties';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const GENERAL_CATEGORY_ID = '__general__';
@@ -77,14 +78,24 @@ const V2FlashcardsHub = () => {
   );
   const [specialtySearch, setSpecialtySearch] = useState('');
   const [expandedCards, setExpandedCards] = useState({});
+  const [enrollingCardIds, setEnrollingCardIds] = useState({});
+  const [enrollingDeckCategoryIds, setEnrollingDeckCategoryIds] = useState({});
+  const [enrollError, setEnrollError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [pendingSyncCount] = useState(() => loadPendingReviews().length);
 
   const requestIdRef = useRef(0);
+  const totalDueRequestIdRef = useRef(0);
   const scopedDueRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
   const appliedQuerySpecialtyRef = useRef('');
+  const activeScopeRef = useRef({
+    selectedCategoryId: '',
+    effectiveCategoryId: '',
+    isFilteredToSingleSpecialty: false,
+    selectedSpecialtyIdSet: new Set(),
+  });
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -181,14 +192,15 @@ const V2FlashcardsHub = () => {
   }, [isUncategorizedCard]);
 
   const fetchTotalDueCount = useCallback(async () => {
+    const currentRequestId = ++totalDueRequestIdRef.current;
     try {
       const res = await FlashcardService.getDueFlashcards();
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || currentRequestId !== totalDueRequestIdRef.current) return;
       const list = Array.isArray(res?.data) ? res.data : [];
       setTotalDueCount(list.length);
       setTotalDueLoaded(true);
     } catch (err) {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || currentRequestId !== totalDueRequestIdRef.current) return;
       console.error('Error loading due flashcards summary:', { status: getErrorStatus(err) });
       setTotalDueCount(0);
       setTotalDueLoaded(true);
@@ -304,6 +316,7 @@ const V2FlashcardsHub = () => {
   const handleSelectCategory = (categoryId) => {
     setSelectedCategoryId(categoryId);
     setExpandedCards({});
+    setEnrollError(null);
   };
 
   const handleAddSpecialty = (specialty) => {
@@ -315,6 +328,7 @@ const V2FlashcardsHub = () => {
     });
     setSelectedCategoryId('');
     setExpandedCards({});
+    setEnrollError(null);
     setSpecialtySearch('');
   };
 
@@ -326,6 +340,7 @@ const V2FlashcardsHub = () => {
     if (selectedCategoryId === idToRemove) {
       setSelectedCategoryId('');
       setExpandedCards({});
+      setEnrollError(null);
     }
     if (querySpecialtyId && querySpecialtyId === idToRemove) {
       clearQuerySpecialtyParam();
@@ -341,6 +356,7 @@ const V2FlashcardsHub = () => {
     ) {
       setSelectedCategoryId('');
       setExpandedCards({});
+      setEnrollError(null);
     }
     if (querySpecialtyId && !profilePreferredIds.includes(querySpecialtyId)) {
       clearQuerySpecialtyParam();
@@ -363,6 +379,131 @@ const V2FlashcardsHub = () => {
   const activeSpecialtyName = isFilteredToSingleSpecialty
     ? (categoryNameById.get(String(effectiveCategoryId)) || '')
     : '';
+  const activeDeckCategoryId = isFilteredToSingleSpecialty
+    ? effectiveCategoryId
+    : (selectedSpecialties.length === 1 && selectedCategoryId === '' && uncategorizedCount === 0
+      ? String(selectedSpecialties[0].id)
+      : '');
+  const activeDeckSpecialtyName = isFilteredToSingleSpecialty
+    ? activeSpecialtyName
+    : (activeDeckCategoryId ? (selectedSpecialties[0]?.name || '') : '');
+
+  const unenrolledVisibleCards = useMemo(
+    () => visibleFlashcards.filter((card) => card?.enrolled === false),
+    [visibleFlashcards]
+  );
+
+  const isEnrollingActiveDeck = Boolean(
+    activeDeckCategoryId && enrollingDeckCategoryIds[String(activeDeckCategoryId)]
+  );
+
+  activeScopeRef.current = {
+    selectedCategoryId,
+    effectiveCategoryId,
+    isFilteredToSingleSpecialty,
+    selectedSpecialtyIdSet,
+  };
+
+  const handleEnrollCard = useCallback(async (cardId, cardCategoryId = null) => {
+    if (!cardId) return;
+    const key = String(cardId);
+    const targetCategoryId = cardCategoryId !== null && cardCategoryId !== undefined
+      ? String(cardCategoryId)
+      : null;
+    const initialSelectedCategoryId = activeScopeRef.current.selectedCategoryId;
+    setEnrollError(null);
+    setEnrollingCardIds((prev) => ({ ...prev, [key]: true }));
+
+    try {
+      const res = await FlashcardService.enrollFlashcard(cardId);
+      if (!isMountedRef.current) return;
+      const nextReviewStatus = res?.data?.review_status || 'new';
+      setFlashcards((prev) => {
+        if (!prev.some((card) => String(card.id) === key)) return prev;
+        return prev.map((card) => (
+          String(card.id) === key
+            ? { ...card, enrolled: true, review_status: card.review_status || nextReviewStatus }
+            : card
+        ));
+      });
+
+      fetchTotalDueCount();
+      const currentScope = activeScopeRef.current;
+      if (
+        currentScope.isFilteredToSingleSpecialty
+        && currentScope.effectiveCategoryId
+        && (targetCategoryId
+          ? currentScope.effectiveCategoryId === targetCategoryId
+          : currentScope.selectedCategoryId === initialSelectedCategoryId)
+      ) {
+        fetchScopedDueCount(currentScope.effectiveCategoryId);
+      }
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      console.error('Error enrolling flashcard:', { status: getErrorStatus(err) });
+      if (activeScopeRef.current.selectedCategoryId === initialSelectedCategoryId) {
+        setEnrollError('No se pudo agregar la flashcard a tu repaso. Inténtalo de nuevo.');
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setEnrollingCardIds((prev) => {
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      }
+    }
+  }, [fetchScopedDueCount, fetchTotalDueCount]);
+
+  const handleEnrollDeck = useCallback(async () => {
+    if (!activeDeckCategoryId) return;
+    const targetCategoryId = String(activeDeckCategoryId);
+    if (enrollingDeckCategoryIds[targetCategoryId]) return;
+    const initialSelectedCategoryId = activeScopeRef.current.selectedCategoryId;
+    setEnrollError(null);
+    setEnrollingDeckCategoryIds((prev) => ({ ...prev, [targetCategoryId]: true }));
+
+    try {
+      const res = await FlashcardService.enrollDeck(targetCategoryId);
+      if (!isMountedRef.current) return;
+      const currentScope = activeScopeRef.current;
+      const isViewingTargetSpecialty = currentScope.effectiveCategoryId === targetCategoryId;
+      const isViewingAllIncludingTarget = currentScope.selectedCategoryId === ''
+        && currentScope.selectedSpecialtyIdSet.has(targetCategoryId);
+      const remaining = Number(res?.data?.remaining_unenrolled_count || 0);
+
+      if (isViewingTargetSpecialty || isViewingAllIncludingTarget) {
+        if (remaining > 0) {
+          fetchFlashcards(currentScope.effectiveCategoryId);
+        } else {
+          setFlashcards((prev) => prev.map((card) => (
+            getCardCategoryId(card) === targetCategoryId
+              ? { ...card, enrolled: true, review_status: card.review_status || 'new' }
+              : card
+          )));
+        }
+      }
+
+      fetchTotalDueCount();
+      if (currentScope.isFilteredToSingleSpecialty && currentScope.effectiveCategoryId === targetCategoryId) {
+        fetchScopedDueCount(targetCategoryId);
+      }
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      console.error('Error enrolling flashcard deck:', { status: getErrorStatus(err) });
+      if (activeScopeRef.current.selectedCategoryId === initialSelectedCategoryId) {
+        setEnrollError('No se pudo agregar el mazo a tu repaso. Inténtalo de nuevo.');
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setEnrollingDeckCategoryIds((prev) => {
+          const next = { ...prev };
+          delete next[targetCategoryId];
+          return next;
+        });
+      }
+    }
+  }, [activeDeckCategoryId, enrollingDeckCategoryIds, fetchFlashcards, fetchScopedDueCount, fetchTotalDueCount]);
 
   useEffect(() => {
     if (!isFilteredToSingleSpecialty || !effectiveCategoryId) {
@@ -620,50 +761,102 @@ const V2FlashcardsHub = () => {
             </div>
           </div>
         ) : (
-          <div className='v2-flashcards-hub-grid'>
-            {visibleFlashcards.map((card, index) => {
-              const cardKey = card.id ?? `card-${index}`;
-              const isExpanded = Boolean(expandedCards[cardKey]);
-              return (
-                <article key={cardKey} className='v2-card v2-flashcards-hub-card'>
-                  <div className='v2-flashcards-hub-badges v2-mb-12'>
-                    <span className='v2-badge v2-badge-primary'>
-                      {getCategoryLabel(card)}
-                    </span>
-                    {card.status === 'waiting_approval' && (
-                      <span className='v2-badge v2-badge-tertiary'>En revisión</span>
-                    )}
-                  </div>
-                  <h3 className='v2-title-medium v2-flashcards-hub-question'>
-                    {card.front}
-                  </h3>
-                  {isExpanded && (
-                    <div className='v2-flashcard-answer-panel v2-mt-12'>
-                      <span className='v2-label-small v2-text-primary v2-text-uppercase'>
-                        Respuesta clínica
+          <>
+            {enrollError && (
+              <V2AlertBanner
+                variant='error'
+                message={enrollError}
+                onDismiss={() => setEnrollError(null)}
+                className='v2-mb-16'
+              />
+            )}
+            {activeDeckCategoryId && unenrolledVisibleCards.length > 0 && (
+              <div
+                className='v2-flashcards-hub-enroll-strip'
+                role='region'
+                aria-label='Agregar mazo al repaso'
+              >
+                <p className='v2-flashcards-hub-enroll-strip-text'>
+                  {unenrolledVisibleCards.length === 1
+                    ? `1 tarjeta publicada${activeDeckSpecialtyName ? ` de ${activeDeckSpecialtyName}` : ''} aún no está en tu repaso`
+                    : `${unenrolledVisibleCards.length} tarjetas publicadas${activeDeckSpecialtyName ? ` de ${activeDeckSpecialtyName}` : ''} aún no están en tu repaso`}
+                </p>
+                <button
+                  type='button'
+                  className='v2-btn-tonal v2-flashcards-hub-enroll-strip-btn'
+                  onClick={handleEnrollDeck}
+                  disabled={isEnrollingActiveDeck}
+                >
+                  {isEnrollingActiveDeck
+                    ? 'Agregando...'
+                    : `+ Agregar ${unenrolledVisibleCards.length} al repaso`}
+                </button>
+              </div>
+            )}
+            <div className='v2-flashcards-hub-grid'>
+              {visibleFlashcards.map((card, index) => {
+                const cardKey = card.id ?? `card-${index}`;
+                const isExpanded = Boolean(expandedCards[cardKey]);
+                const isEnrolled = card.enrolled === true;
+                const canEnroll = card.enrolled === false && card.id != null;
+                const isEnrollingCard = Boolean(enrollingCardIds[String(card.id)]);
+                return (
+                  <article key={cardKey} className='v2-card v2-flashcards-hub-card'>
+                    <div className='v2-flashcards-hub-badges v2-mb-12'>
+                      <span className='v2-badge v2-badge-primary'>
+                        {getCategoryLabel(card)}
                       </span>
-                      <p className='v2-body-medium v2-whitespace-preline v2-line-height-relaxed v2-mt-8 v2-mb-0'>
-                        {card.back}
-                      </p>
+                      {card.status === 'waiting_approval' && (
+                        <span className='v2-badge v2-badge-tertiary'>En revisión</span>
+                      )}
                     </div>
-                  )}
-                  <div className='v2-flashcards-hub-card-footer'>
-                    <button
-                      type='button'
-                      className='v2-btn-tonal v2-flashcards-hub-toggle-btn'
-                      onClick={() => toggleCardAnswer(cardKey)}
-                      aria-expanded={isExpanded}
-                    >
-                      <i className='material-icons' aria-hidden='true'>
-                        {isExpanded ? 'visibility_off' : 'visibility'}
-                      </i>
-                      {isExpanded ? 'Ocultar respuesta' : 'Ver respuesta'}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                    <h3 className='v2-title-medium v2-flashcards-hub-question v2-mb-12'>
+                      {card.front}
+                    </h3>
+                    {isExpanded && (
+                      <div className='v2-flashcard-answer-panel v2-mb-12'>
+                        <span className='v2-label-small v2-text-primary v2-text-uppercase'>
+                          Respuesta clínica
+                        </span>
+                        <p className='v2-body-medium v2-whitespace-preline v2-line-height-relaxed v2-mt-8 v2-mb-0'>
+                          {card.back}
+                        </p>
+                      </div>
+                    )}
+                    <div className='v2-flashcards-hub-card-footer'>
+                      <button
+                        type='button'
+                        className='v2-btn-tonal v2-flashcards-hub-toggle-btn'
+                        onClick={() => toggleCardAnswer(cardKey)}
+                        aria-expanded={isExpanded}
+                      >
+                        <i className='material-icons' aria-hidden='true'>
+                          {isExpanded ? 'visibility_off' : 'visibility'}
+                        </i>
+                        {isExpanded ? 'Ocultar respuesta' : 'Ver respuesta'}
+                      </button>
+                      {isEnrolled && (
+                        <span className='v2-flashcards-hub-enrolled-pill'>
+                          <i className='material-icons' aria-hidden='true'>check</i>
+                          En tu repaso
+                        </span>
+                      )}
+                      {canEnroll && (
+                        <button
+                          type='button'
+                          className='v2-flashcards-hub-enroll-btn'
+                          onClick={() => handleEnrollCard(card.id, getCardCategoryId(card))}
+                          disabled={isEnrollingCard || Boolean(enrollingDeckCategoryIds[getCardCategoryId(card)])}
+                        >
+                          {isEnrollingCard ? 'Agregando...' : '+ Agregar al repaso'}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
         )}
       </section>
     </div>

@@ -9,7 +9,9 @@ import {
 } from '../../services/analyticsEvents';
 import { useFeedback } from '../components/V2FeedbackProvider';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2ClinicalVignette from '../components/V2ClinicalVignette';
 import V2ExamTimer from '../components/V2ExamTimer';
+import { getOverlayManagerState } from '../utils/overlayManager';
 import '../styles/v2-theme.css';
 
 const EMPTY_EXPLANATION_COPY = 'Esta pregunta aún no cuenta con explicación clínica.';
@@ -337,7 +339,7 @@ const V2Examen = () => {
   const keyHandlerRef = useRef(null);
   useLayoutEffect(() => {
     keyHandlerRef.current = (e) => {
-      if (exitDialogOpenRef.current) return;
+      if (exitDialogOpenRef.current || getOverlayManagerState().activeOverlayCount > 0) return;
       if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
       if (loading || !caso) return;
 
@@ -496,11 +498,12 @@ const V2Examen = () => {
       </div>
 
       {/* Case Text */}
-      <section className='v2-card v2-card-elevated v2-mb-32'>
-        <div className='v2-flex-justify-between' style={{ alignItems: 'flex-start', marginBottom: '16px' }}>
-          <h2 className='v2-title-large v2-text-primary'>
-            {caso.name || 'Caso Clínico'}
-          </h2>
+      <V2ClinicalVignette
+        title={caso.name || 'Caso Clínico'}
+        description={caso.description}
+        imageUrl={caso.image_url}
+        className='v2-card-elevated v2-mb-32'
+        headerAction={(
           <button
             type='button'
             className='v2-btn-tonal'
@@ -512,11 +515,8 @@ const V2Examen = () => {
             <i className='material-icons' aria-hidden='true'>close</i>
             Salir
           </button>
-        </div>
-        <p className='v2-body-large' style={{ lineHeight: '1.8' }}>
-          {caso.description}
-        </p>
-      </section>
+        )}
+      />
 
       {/* Question */}
       <section className='v2-card v2-p-32'>

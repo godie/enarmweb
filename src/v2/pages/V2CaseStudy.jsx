@@ -2,6 +2,7 @@ import { useReducer, useEffect, useCallback } from 'react';
 import { Link, useParams, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import V2Spinner from '../components/V2Spinner';
+import V2ClinicalVignette from '../components/V2ClinicalVignette';
 import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
@@ -101,12 +102,13 @@ const V2CaseStudy = ({ adminMode = false }) => {
             <div className='v2-grid v2-case-study-grid'>
                 {/* Main Content */}
                 <div className='v2-flex-col v2-gap-24'>
-                    <section className='v2-card'>
-                        <h2 className='v2-title-large v2-mb-16'>Presentación del Caso</h2>
-                        <p className='v2-body-large v2-line-height-relaxed'>
-                            {caseData.description || 'Sin descripción disponible.'}
-                        </p>
-                    </section>
+                    <V2ClinicalVignette
+                        title='Presentación del Caso'
+                        description={caseData.description || 'Sin descripción disponible.'}
+                        imageUrl={caseData.image_url}
+                        imageAlt={caseData.name ? `Imagen clínica: ${caseData.name}` : undefined}
+                        titleClassName='v2-title-large v2-m-0'
+                    />
 
                     <section>
                         <h2 className='v2-title-large v2-mb-16'>Revisión de Preguntas</h2>
@@ -180,13 +182,44 @@ const V2CaseStudy = ({ adminMode = false }) => {
                         <div className="v2-headline-medium">{questions.length}</div>
                     </section>
 
-                    <button
-                        type='button'
-                        className='v2-btn-filled v2-btn-h-56'
-                        onClick={() => history.push(adminMode ? '/admin/casos/1' : '/practica')}
-                    >
-                        {adminMode ? 'Volver a casos' : 'Volver a práctica'}
-                    </button>
+                    <div className='v2-flex-col v2-gap-12'>
+                        {!adminMode && (
+                            <>
+                                <button
+                                    type='button'
+                                    className='v2-btn-filled v2-btn-h-56'
+                                    onClick={() => history.push(`/caso/${caseData.id ?? id}`)}
+                                >
+                                    <i className='material-icons' aria-hidden='true'>play_arrow</i>
+                                    Practicar este caso
+                                </button>
+                                {caseData.status !== 'pending' && caseData.status !== 'rejected' && (
+                                    <button
+                                        type='button'
+                                        className='v2-btn-tonal v2-btn-h-56 v2-btn-justify-center'
+                                        onClick={() => history.push(`/contribuir?mode=question&caseId=${caseData.id}`, {
+                                            prefill: {
+                                                mode: 'question',
+                                                clinicalCaseId: caseData.id,
+                                                clinicalCaseName: caseData.name || '',
+                                                clinicalCaseDescription: caseData.description || '',
+                                            },
+                                        })}
+                                    >
+                                        <i className='material-icons' aria-hidden='true'>add_circle_outline</i>
+                                        Aportar pregunta
+                                    </button>
+                                )}
+                            </>
+                        )}
+                        <button
+                            type='button'
+                            className={`${adminMode ? 'v2-btn-filled' : 'v2-btn-tonal'} v2-btn-h-56`}
+                            onClick={() => history.push(adminMode ? '/admin/casos/1' : '/practica')}
+                        >
+                            {adminMode ? 'Volver a casos' : 'Volver a práctica'}
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

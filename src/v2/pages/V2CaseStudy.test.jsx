@@ -202,6 +202,8 @@ describe('V2CaseStudy', () => {
     const editLink = await screen.findByRole('link', { name: /Editar caso/i });
     expect(editLink.getAttribute('href')).toBe('/admin/edit/caso/1');
     expect(screen.queryByRole('button', { name: 'Volver a práctica' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Practicar este caso/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Aportar pregunta/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
     expect(mockGoBack).toHaveBeenCalledTimes(1);
@@ -212,5 +214,58 @@ describe('V2CaseStudy', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Volver a casos' }));
     expect(mockPush).toHaveBeenLastCalledWith('/admin/casos/1');
+  });
+
+  it('renders Aportar pregunta shortcut button linking to /contribuir in question mode', async () => {
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+
+    const contributeBtn = await screen.findByRole('button', { name: /Aportar pregunta/i });
+    fireEvent.click(contributeBtn);
+
+    expect(mockPush).toHaveBeenCalledWith(
+      '/contribuir?mode=question&caseId=1',
+      {
+        prefill: {
+          mode: 'question',
+          clinicalCaseId: 1,
+          clinicalCaseName: 'Caso de Trauma Básico',
+          clinicalCaseDescription: 'Paciente llega a urgencias después de un accidente de tráfico.',
+        },
+      }
+    );
+  });
+
+  it('displays clinical image with zoom lightbox and routes to /caso/:id from Practicar este caso', async () => {
+    ExamService.getCaso.mockResolvedValue({
+      data: {
+        ...mockCase,
+        image_url: 'https://api.example.com/rails/active_storage/blobs/trauma-rx.png',
+      },
+    });
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+
+    const img = await screen.findByRole('img', { name: 'Imagen clínica: Caso de Trauma Básico' });
+    expect(img).toHaveAttribute('src', 'https://api.example.com/rails/active_storage/blobs/trauma-rx.png');
+
+    fireEvent.click(screen.getByRole('button', { name: /Ampliar imagen/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const practiceBtn = screen.getByRole('button', { name: /Practicar este caso/i });
+    expect(practiceBtn.className).toContain('v2-btn-filled');
+    fireEvent.click(practiceBtn);
+    expect(mockPush).toHaveBeenCalledWith('/caso/1');
+
+    const backToPracticeBtn = screen.getByRole('button', { name: 'Volver a práctica' });
+    expect(backToPracticeBtn.className).toContain('v2-btn-tonal');
   });
 });
