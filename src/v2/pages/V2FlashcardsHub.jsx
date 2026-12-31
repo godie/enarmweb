@@ -8,6 +8,7 @@ import {
   readStoredHubSpecialtyIds,
   saveStoredHubSpecialtyIds,
 } from '../utils/flashcardHubSpecialties';
+import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
 
 const GENERAL_CATEGORY_ID = '__general__';
@@ -77,6 +78,9 @@ const V2FlashcardsHub = () => {
   );
   const [specialtySearch, setSpecialtySearch] = useState('');
   const [expandedCards, setExpandedCards] = useState({});
+  const [enrollingCardIds, setEnrollingCardIds] = useState({});
+  const [enrollingDeck, setEnrollingDeck] = useState(false);
+  const [enrollError, setEnrollError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [pendingSyncCount] = useState(() => loadPendingReviews().length);
@@ -363,6 +367,88 @@ const V2FlashcardsHub = () => {
   const activeSpecialtyName = isFilteredToSingleSpecialty
     ? (categoryNameById.get(String(effectiveCategoryId)) || '')
     : '';
+  const activeDeckCategoryId = isFilteredToSingleSpecialty
+    ? effectiveCategoryId
+    : (selectedSpecialties.length === 1 && selectedCategoryId === '' && uncategorizedCount === 0
+      ? String(selectedSpecialties[0].id)
+      : '');
+  const activeDeckSpecialtyName = isFilteredToSingleSpecialty
+    ? activeSpecialtyName
+    : (activeDeckCategoryId ? (selectedSpecialties[0]?.name || '') : '');
+
+  const unenrolledVisibleCards = useMemo(
+    () => visibleFlashcards.filter((card) => card?.enrolled === false),
+    [visibleFlashcards]
+  );
+
+  const refreshDueCounts = useCallback(() => {
+    fetchTotalDueCount();
+    if (isFilteredToSingleSpecialty && effectiveCategoryId) {
+      fetchScopedDueCount(effectiveCategoryId);
+    }
+  }, [effectiveCategoryId, fetchScopedDueCount, fetchTotalDueCount, isFilteredToSingleSpecialty]);
+
+  const handleEnrollCard = useCallback(async (cardId) => {
+    if (!cardId) return;
+    const key = String(cardId);
+    setEnrollError(null);
+    setEnrollingCardIds((prev) => ({ ...prev, [key]: true }));
+
+    try {
+      const res = await FlashcardService.enrollFlashcard(cardId);
+      if (!isMountedRef.current) return;
+      const nextReviewStatus = res?.data?.review_status || 'new';
+      setFlashcards((prev) => prev.map((card) => (
+        String(card.id) === key
+          ? { ...card, enrolled: true, review_status: card.review_status || nextReviewStatus }
+          : card
+      )));
+      refreshDueCounts();
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      console.error('Error enrolling flashcard:', { status: getErrorStatus(err) });
+      setEnrollError('No se pudo agregar la flashcard a tu repaso. Inténtalo de nuevo.');
+    } finally {
+      if (isMountedRef.current) {
+        setEnrollingCardIds((prev) => {
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+      }
+    }
+  }, [refreshDueCounts]);
+
+  const handleEnrollDeck = useCallback(async () => {
+    if (!activeDeckCategoryId || enrollingDeck) return;
+    const targetCategoryId = String(activeDeckCategoryId);
+    setEnrollError(null);
+    setEnrollingDeck(true);
+
+    try {
+      const res = await FlashcardService.enrollDeck(targetCategoryId);
+      if (!isMountedRef.current) return;
+      const remaining = Number(res?.data?.remaining_unenrolled_count || 0);
+      if (remaining > 0) {
+        fetchFlashcards(effectiveCategoryId);
+      } else {
+        setFlashcards((prev) => prev.map((card) => (
+          getCardCategoryId(card) === targetCategoryId
+            ? { ...card, enrolled: true, review_status: card.review_status || 'new' }
+            : card
+        )));
+      }
+      refreshDueCounts();
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      console.error('Error enrolling flashcard deck:', { status: getErrorStatus(err) });
+      setEnrollError('No se pudo agregar el mazo a tu repaso. Inténtalo de nuevo.');
+    } finally {
+      if (isMountedRef.current) {
+        setEnrollingDeck(false);
+      }
+    }
+  }, [activeDeckCategoryId, effectiveCategoryId, enrollingDeck, fetchFlashcards, refreshDueCounts]);
 
   useEffect(() => {
     if (!isFilteredToSingleSpecialty || !effectiveCategoryId) {
@@ -620,50 +706,102 @@ const V2FlashcardsHub = () => {
             </div>
           </div>
         ) : (
-          <div className='v2-flashcards-hub-grid'>
-            {visibleFlashcards.map((card, index) => {
-              const cardKey = card.id ?? `card-${index}`;
-              const isExpanded = Boolean(expandedCards[cardKey]);
-              return (
-                <article key={cardKey} className='v2-card v2-flashcards-hub-card'>
-                  <div className='v2-flashcards-hub-badges v2-mb-12'>
-                    <span className='v2-badge v2-badge-primary'>
-                      {getCategoryLabel(card)}
-                    </span>
-                    {card.status === 'waiting_approval' && (
-                      <span className='v2-badge v2-badge-tertiary'>En revisión</span>
-                    )}
-                  </div>
-                  <h3 className='v2-title-medium v2-flashcards-hub-question'>
-                    {card.front}
-                  </h3>
-                  {isExpanded && (
-                    <div className='v2-flashcard-answer-panel v2-mt-12'>
-                      <span className='v2-label-small v2-text-primary v2-text-uppercase'>
-                        Respuesta clínica
+          <>
+            {enrollError && (
+              <V2AlertBanner
+                variant='error'
+                message={enrollError}
+                onDismiss={() => setEnrollError(null)}
+                className='v2-mb-16'
+              />
+            )}
+            {activeDeckCategoryId && unenrolledVisibleCards.length > 0 && (
+              <div
+                className='v2-flashcards-hub-enroll-strip'
+                role='region'
+                aria-label='Agregar mazo al repaso'
+              >
+                <p className='v2-flashcards-hub-enroll-strip-text'>
+                  {unenrolledVisibleCards.length === 1
+                    ? `1 tarjeta publicada${activeDeckSpecialtyName ? ` de ${activeDeckSpecialtyName}` : ''} aún no está en tu repaso`
+                    : `${unenrolledVisibleCards.length} tarjetas publicadas${activeDeckSpecialtyName ? ` de ${activeDeckSpecialtyName}` : ''} aún no están en tu repaso`}
+                </p>
+                <button
+                  type='button'
+                  className='v2-btn-tonal v2-flashcards-hub-enroll-strip-btn'
+                  onClick={handleEnrollDeck}
+                  disabled={enrollingDeck}
+                >
+                  {enrollingDeck
+                    ? 'Agregando...'
+                    : `+ Agregar ${unenrolledVisibleCards.length} al repaso`}
+                </button>
+              </div>
+            )}
+            <div className='v2-flashcards-hub-grid'>
+              {visibleFlashcards.map((card, index) => {
+                const cardKey = card.id ?? `card-${index}`;
+                const isExpanded = Boolean(expandedCards[cardKey]);
+                const isEnrolled = card.enrolled === true;
+                const canEnroll = card.enrolled === false && card.id != null;
+                const isEnrollingCard = Boolean(enrollingCardIds[String(card.id)]);
+                return (
+                  <article key={cardKey} className='v2-card v2-flashcards-hub-card'>
+                    <div className='v2-flashcards-hub-badges v2-mb-12'>
+                      <span className='v2-badge v2-badge-primary'>
+                        {getCategoryLabel(card)}
                       </span>
-                      <p className='v2-body-medium v2-whitespace-preline v2-line-height-relaxed v2-mt-8 v2-mb-0'>
-                        {card.back}
-                      </p>
+                      {card.status === 'waiting_approval' && (
+                        <span className='v2-badge v2-badge-tertiary'>En revisión</span>
+                      )}
                     </div>
-                  )}
-                  <div className='v2-flashcards-hub-card-footer'>
-                    <button
-                      type='button'
-                      className='v2-btn-tonal v2-flashcards-hub-toggle-btn'
-                      onClick={() => toggleCardAnswer(cardKey)}
-                      aria-expanded={isExpanded}
-                    >
-                      <i className='material-icons' aria-hidden='true'>
-                        {isExpanded ? 'visibility_off' : 'visibility'}
-                      </i>
-                      {isExpanded ? 'Ocultar respuesta' : 'Ver respuesta'}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                    <h3 className='v2-title-medium v2-flashcards-hub-question v2-mb-12'>
+                      {card.front}
+                    </h3>
+                    {isExpanded && (
+                      <div className='v2-flashcard-answer-panel v2-mb-12'>
+                        <span className='v2-label-small v2-text-primary v2-text-uppercase'>
+                          Respuesta clínica
+                        </span>
+                        <p className='v2-body-medium v2-whitespace-preline v2-line-height-relaxed v2-mt-8 v2-mb-0'>
+                          {card.back}
+                        </p>
+                      </div>
+                    )}
+                    <div className='v2-flashcards-hub-card-footer'>
+                      <button
+                        type='button'
+                        className='v2-btn-tonal v2-flashcards-hub-toggle-btn'
+                        onClick={() => toggleCardAnswer(cardKey)}
+                        aria-expanded={isExpanded}
+                      >
+                        <i className='material-icons' aria-hidden='true'>
+                          {isExpanded ? 'visibility_off' : 'visibility'}
+                        </i>
+                        {isExpanded ? 'Ocultar respuesta' : 'Ver respuesta'}
+                      </button>
+                      {isEnrolled && (
+                        <span className='v2-flashcards-hub-enrolled-pill'>
+                          <i className='material-icons' aria-hidden='true'>check</i>
+                          En tu repaso
+                        </span>
+                      )}
+                      {canEnroll && (
+                        <button
+                          type='button'
+                          className='v2-flashcards-hub-enroll-btn'
+                          onClick={() => handleEnrollCard(card.id)}
+                          disabled={isEnrollingCard || enrollingDeck}
+                        >
+                          {isEnrollingCard ? 'Agregando...' : '+ Agregar al repaso'}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
         )}
       </section>
     </div>

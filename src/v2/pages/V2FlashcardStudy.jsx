@@ -273,13 +273,31 @@ const Flashcard = ({ card, isFlipped, onFlip }) => (
   </div>
 );
 
+const DEFAULT_INTERVAL_PREVIEWS = {
+  1: { days: 0, label: 'En esta sesión' },
+  3: { days: 1, label: '1 día' },
+  4: { days: 3, label: '3 días' },
+  5: { days: 6, label: '6 días' },
+};
+
+const getIntervalSublabel = (intervalPreviews, quality) => {
+  const preview = intervalPreviews?.[quality] ?? intervalPreviews?.[String(quality)];
+  if (typeof preview === 'string' && preview.trim()) return preview;
+  if (preview && typeof preview.label === 'string' && preview.label.trim()) return preview.label;
+  if (preview && typeof preview.days === 'number') {
+    if (preview.days <= 0) return 'En esta sesión';
+    return preview.days === 1 ? '1 día' : `${preview.days} días`;
+  }
+  return DEFAULT_INTERVAL_PREVIEWS[quality]?.label || '';
+};
+
 // Quality rating buttons (SM-2 mapped to UI)
-const QualityButtons = ({ onRate, disabled }) => {
+const QualityButtons = ({ onRate, disabled, intervalPreviews }) => {
   const buttons = [
-    { quality: 1, label: 'Otra vez', shortcut: '1', sublabel: '< 1 día', variant: 'again', color: 'var(--v2-rating-again)', icon: 'replay' },
-    { quality: 3, label: 'Difícil', shortcut: '2', sublabel: '2-3 días', variant: 'hard', color: 'var(--v2-rating-hard)', icon: 'schedule' },
-    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', sublabel: '4-6 días', variant: 'good', color: 'var(--v2-rating-good)', icon: 'check_circle' },
-    { quality: 5, label: 'Fácil', shortcut: '4', sublabel: '7+ días', variant: 'easy', color: 'var(--v2-rating-easy)', icon: 'bolt' },
+    { quality: 1, label: 'Otra vez', shortcut: '1', variant: 'again', color: 'var(--v2-rating-again)', icon: 'replay' },
+    { quality: 3, label: 'Difícil', shortcut: '2', variant: 'hard', color: 'var(--v2-rating-hard)', icon: 'schedule' },
+    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', variant: 'good', color: 'var(--v2-rating-good)', icon: 'check_circle' },
+    { quality: 5, label: 'Fácil', shortcut: '4', variant: 'easy', color: 'var(--v2-rating-easy)', icon: 'bolt' },
   ];
 
   return (
@@ -305,7 +323,7 @@ const QualityButtons = ({ onRate, disabled }) => {
               <span className='v2-flashcard-quality-shortcut'> [{btn.shortcut}]</span>
             </span>
             <span className='v2-label-small v2-opacity-70'>
-              {btn.sublabel}
+              {getIntervalSublabel(intervalPreviews, btn.quality)}
             </span>
           </span>
         </button>
@@ -474,6 +492,8 @@ const V2FlashcardStudy = () => {
           ...card,
           id: item?.flashcard ? item.flashcard.id : (item?.flashcard_id ?? item?.id),
           category: card?.category || 'General',
+          interval_previews: item?.interval_previews || card?.interval_previews || null,
+          isRepeat: false,
         };
       });
       setFlashcards(cards);
@@ -511,12 +531,18 @@ const V2FlashcardStudy = () => {
     setIsSubmitting(true);
 
     try {
+      const shouldRequeue = quality < 3;
+
       // Send review request; on failure, persist in local queue for retry
       FlashcardService.reviewFlashcard(ratedCardId, quality)
         .then(() => {
           if (!isMountedRef.current) return;
           if (loadPendingReviews().length > 0) {
-            syncPendingReviews({ excludeFlashcardId: ratedCardId });
+            const updatedQueue = removePendingReview(ratedCardId);
+            setPendingReviews(updatedQueue);
+            if (updatedQueue.length > 0) {
+              syncPendingReviews({ excludeFlashcardId: ratedCardId });
+            }
           }
         })
         .catch((err) => {
@@ -534,18 +560,28 @@ const V2FlashcardStudy = () => {
 
       trackFlashcardReviewed({
         quality,
-        isLastCard: currentIndex >= flashcards.length - 1,
+        isLastCard: !shouldRequeue && currentIndex >= flashcards.length - 1,
       });
 
       // Update session stats
       setSessionStats((prev) => ({
         total: prev.total + 1,
         good: quality >= 4 ? prev.good + 1 : prev.good,
-        again: quality < 3 ? prev.again + 1 : prev.again,
+        again: shouldRequeue ? prev.again + 1 : prev.again,
       }));
 
-      // Move to next card cleanly (Flashcard is keyed by card id/index so it remounts unflipped)
-      if (currentIndex < flashcards.length - 1) {
+      // Re-queue cards rated "Otra vez" (quality < 3) at the end of the current session
+      if (shouldRequeue) {
+        const requeuedCard = {
+          ...currentCard,
+          isRepeat: true,
+          repeatCount: (currentCard.repeatCount || 0) + 1,
+          interval_previews: DEFAULT_INTERVAL_PREVIEWS,
+        };
+        setFlashcards((prev) => [...prev, requeuedCard]);
+        setIsFlipped(false);
+        setCurrentIndex((prev) => prev + 1);
+      } else if (currentIndex < flashcards.length - 1) {
         setIsFlipped(false);
         setCurrentIndex((prev) => prev + 1);
       } else {
@@ -678,6 +714,12 @@ const V2FlashcardStudy = () => {
               <span className='v2-badge v2-badge-primary'>
                 {currentCardCategoryLabel}
               </span>
+              {currentCard?.isRepeat && (
+                <span className='v2-badge v2-badge-tertiary v2-flashcard-repeat-badge'>
+                  <i className='material-icons' aria-hidden='true'>replay</i>
+                  Repaso en esta sesión
+                </span>
+              )}
               {specialtyId && (
                 <>
                   <span className='v2-badge v2-badge-tertiary'>
@@ -750,7 +792,7 @@ const V2FlashcardStudy = () => {
       {currentCard && (
         <>
           <Flashcard
-            key={currentCard.id ?? currentIndex}
+            key={`${currentCard.id ?? 'card'}-${currentIndex}`}
             card={currentCard}
             isFlipped={isFlipped}
             onFlip={handleFlip}
@@ -761,6 +803,7 @@ const V2FlashcardStudy = () => {
             <QualityButtons
               onRate={handleRate}
               disabled={isSubmitting}
+              intervalPreviews={currentCard.interval_previews}
             />
           )}
 

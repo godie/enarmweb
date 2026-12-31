@@ -24,6 +24,12 @@ const mockDueFlashcards = [
   {
     id: 10,
     flashcard_id: 1,
+    interval_previews: {
+      1: { days: 0, label: 'En esta sesión' },
+      3: { days: 1, label: '1 día' },
+      4: { days: 3, label: '3 días' },
+      5: { days: 6, label: '6 días' },
+    },
     flashcard: {
       id: 1,
       front: '¿Cuál es la tríada de Virchow?',
@@ -35,6 +41,12 @@ const mockDueFlashcards = [
   {
     id: 20,
     flashcard_id: 2,
+    interval_previews: {
+      1: { days: 0, label: 'En esta sesión' },
+      3: { days: 4, label: '4 días' },
+      4: { days: 6, label: '6 días' },
+      5: { days: 8, label: '8 días' },
+    },
     flashcard: {
       id: 2,
       front: 'Agente causal de epiglotitis',
@@ -229,7 +241,7 @@ describe('V2FlashcardStudy', () => {
     });
   });
 
-  it('displays quality rating buttons with intervals', async () => {
+  it('displays quality rating buttons with server-computed interval_previews', async () => {
     render(
       <MemoryRouter>
         <V2FlashcardStudy />
@@ -239,11 +251,11 @@ describe('V2FlashcardStudy', () => {
     const flipButton = await screen.findByText('Mostrar Respuesta');
     fireEvent.click(flipButton);
     
-    // Check for interval labels
-    await screen.findByText('< 1 día');
-    await screen.findByText('2-3 días');
-    await screen.findByText('4-6 días');
-    await screen.findByText('7+ días');
+    // Check for server-computed interval labels on card 1 (new card)
+    await screen.findByText('En esta sesión');
+    await screen.findByText('1 día');
+    await screen.findByText('3 días');
+    await screen.findByText('6 días');
 
     const grid = document.querySelector('.v2-rating-grid');
     expect(grid).not.toBeNull();
@@ -251,7 +263,15 @@ describe('V2FlashcardStudy', () => {
     expect(icons.length).toBe(4);
     expect(icons[0].style.color).toBe('var(--v2-rating-again)');
     expect(icons[2].style.color).toBe('var(--v2-rating-good)');
-  });  // Empty state behavior tested in "shows empty state when API returns empty array (no due cards)"
+
+    // Move to card 2 and verify its distinct server-computed interval labels
+    fireEvent.click(screen.getByText('Bien'));
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    await screen.findByText('En esta sesión');
+    await screen.findByText('4 días');
+    await screen.findByText('6 días');
+    await screen.findByText('8 días');
+  });
 
   it('calls reviewFlashcard API when rating a card', async () => {
     render(
@@ -664,5 +684,78 @@ describe('V2FlashcardStudy', () => {
     expect(screen.getByText('Tratamiento de primera línea en IC-FEr')).toBeInTheDocument();
     expect(screen.queryByText('Agente causal de epiglotitis aguda')).not.toBeInTheDocument();
     expect(screen.getByText('Filtro: Cardiología')).toBeInTheDocument();
+  });
+
+  it('re-queues a card rated Otra vez at the end of the session with a repeat badge until passed', async () => {
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Card 1: flip and rate Otra vez (quality 1)
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    // Queue grows from 2 to 3; now on card 2
+    expect(await screen.findByText(/Agente causal de epiglotitis/)).toBeInTheDocument();
+    expect(screen.getByText(/2 \/ 3/)).toBeInTheDocument();
+    expect(screen.queryByText('Repaso en esta sesión')).not.toBeInTheDocument();
+
+    // Card 2: flip and rate Bien (quality 4)
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+
+    // Card 1 reappears as 3 / 3 with repeat badge, unflipped
+    expect(await screen.findByText(/tríada de Virchow/)).toBeInTheDocument();
+    expect(screen.getByText(/3 \/ 3/)).toBeInTheDocument();
+    expect(screen.getByText('Repaso en esta sesión')).toBeInTheDocument();
+    expect(screen.getByText('Mostrar Respuesta')).toBeInTheDocument();
+
+    // Rate card 1 as Bien -> session completes
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+  });
+
+  it('re-queues the last card when rated Otra vez and deduplicates offline retries without looping', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[0]],
+    });
+    FlashcardService.reviewFlashcard.mockRejectedValue(new Error('Offline'));
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Rate only card as Otra vez while offline
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    // Does NOT complete session; reappears unflipped with repeat indicator
+    expect(screen.queryByText('¡Sesión Completada!')).not.toBeInTheDocument();
+    expect(await screen.findByText('Repaso en esta sesión')).toBeInTheDocument();
+    expect(screen.getByText(/2 \/ 2/)).toBeInTheDocument();
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+
+    // Rate it as Bien while still offline -> completes session and keeps deduplicated single pending entry
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+    const stored = JSON.parse(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous'));
+    expect(stored).toHaveLength(1);
+    expect(stored[0].flashcardId).toBe(1);
+    expect(stored[0].quality).toBe(4);
+    errorSpy.mockRestore();
   });
 });
