@@ -3,8 +3,12 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import V2AdminRevisionClinica from './V2AdminRevisionClinica';
 import ClinicalReviewService from '../../services/ClinicalReviewService';
+import { showSnackbar } from '../../services/feedbackBus';
 
 vi.mock('../../services/ClinicalReviewService');
+vi.mock('../../services/feedbackBus', () => ({
+  showSnackbar: vi.fn(),
+}));
 
 const DRAFT_KEY = 'enarm_revision_clinica_draft_v1:7';
 
@@ -609,5 +613,17 @@ describe('V2AdminRevisionClinica', () => {
       11,
       'Pregunta 1: Nota inicial de revisión.\nPregunta 2: Agregar control de troponina.'
     );
+  });
+
+  it('muestra un snackbar de error cuando falla la carga de especialidades', async () => {
+    ClinicalReviewService.getCategories.mockRejectedValue(new Error('network down'));
+    renderPage();
+
+    await waitFor(() => {
+      expect(showSnackbar).toHaveBeenCalledWith(
+        'No se pudieron cargar las especialidades. Inténtalo de nuevo.',
+        { variant: 'error' }
+      );
+    });
   });
 });
