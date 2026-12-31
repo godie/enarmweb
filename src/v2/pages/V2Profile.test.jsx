@@ -433,12 +433,19 @@ describe('V2Profile', () => {
     expect(Auth.authenticateUser).not.toHaveBeenCalled();
     expect(Auth.deauthenticateUser).not.toHaveBeenCalled();
     expect(Auth.saveUserInfo).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Contraseña actual').value).toBe('');
+    expect(screen.getByLabelText('Contraseña actual').value).toBe('Actual1!');
   });
 
-  it('shows mapped Spanish error for wrong current password', async () => {
+  it('shows mapped Spanish inline error for wrong current password and preserves inputs', async () => {
     UserService.changePassword.mockRejectedValueOnce({
-      response: { status: 403, data: { error_code: 'current_password_incorrect', error: 'Raw backend password error' } },
+      response: {
+        status: 403,
+        data: {
+          error_code: 'current_password_incorrect',
+          field_errors: { current_password: 'current_password_incorrect' },
+          error: 'Raw backend password error',
+        },
+      },
     });
     renderPage();
     await screen.findByText('Urgencias');
@@ -448,10 +455,94 @@ describe('V2Profile', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
     expect(await screen.findByText('La contraseña actual es incorrecta.')).toBeTruthy();
     expect(screen.queryByText('Raw backend password error')).toBeNull();
-    expect(screen.getByLabelText('Contraseña actual').value).toBe('');
-    expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
-    expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+    expect(screen.queryByText(/No tienes permisos/i)).toBeNull();
+    const currentInput = screen.getByLabelText('Contraseña actual');
+    expect(currentInput).toHaveAttribute('aria-invalid', 'true');
+    expect(currentInput).toHaveAttribute('aria-describedby', 'profile-current-password-error');
+    expect(currentInput.value).toBe('Mala1!');
+    expect(screen.getByLabelText('Nueva contraseña').value).toBe('Nueva123!');
+    expect(screen.getByLabelText('Confirmar contraseña').value).toBe('Nueva123!');
     expect(Auth.saveUserInfo).not.toHaveBeenCalled();
+
+    fireEvent.change(currentInput, { target: { value: 'Actual1!' } });
+    expect(screen.queryByText('La contraseña actual es incorrecta.')).toBeNull();
+    expect(currentInput).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('supports toggling password visibility and minLength={6} on all three password fields', async () => {
+    renderPage();
+    await screen.findByText('Urgencias');
+
+    const fields = [
+      {
+        input: screen.getByLabelText('Contraseña actual'),
+        showLabel: 'Mostrar contraseña actual',
+        hideLabel: 'Ocultar contraseña actual',
+      },
+      {
+        input: screen.getByLabelText('Nueva contraseña'),
+        showLabel: 'Mostrar nueva contraseña',
+        hideLabel: 'Ocultar nueva contraseña',
+      },
+      {
+        input: screen.getByLabelText('Confirmar contraseña'),
+        showLabel: 'Mostrar confirmación de contraseña',
+        hideLabel: 'Ocultar confirmación de contraseña',
+      },
+    ];
+
+    fields.forEach(({ input, showLabel, hideLabel }) => {
+      expect(input).toHaveAttribute('type', 'password');
+      expect(input).toHaveAttribute('minLength', '6');
+      fireEvent.click(screen.getByRole('button', { name: showLabel }));
+      expect(input).toHaveAttribute('type', 'text');
+      fireEvent.click(screen.getByRole('button', { name: hideLabel }));
+      expect(input).toHaveAttribute('type', 'password');
+    });
+  });
+
+  it('shows specific inline errors for taken username and username cooldown with next date', async () => {
+    UserService.getUser.mockResolvedValue({
+      data: { ...mockUser, username: 'doctor_viejo', username_changeable_at: null },
+    });
+    UserService.changeUsername.mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: {
+          error_code: 'username_taken',
+          field_errors: { username: 'username_taken' },
+          errors: ['Username has already been taken'],
+        },
+      },
+    });
+    renderPage();
+    expect(await screen.findByText('doctor_viejo')).toBeTruthy();
+
+    const usernameInput = screen.getByLabelText('Nuevo nombre de usuario');
+    fireEvent.change(usernameInput, { target: { value: 'doctor_ocupado' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+
+    expect(await screen.findByText('Este nombre de usuario ya está en uso.')).toBeTruthy();
+    expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(usernameInput).toHaveAttribute('aria-describedby', 'profile-username-error');
+
+    UserService.changeUsername.mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: {
+          error: 'Raw cooldown message',
+          error_code: 'username_cooldown',
+          next_change_at: '2099-02-20T12:00:00Z',
+          field_errors: { username: 'username_cooldown' },
+        },
+      },
+    });
+    fireEvent.change(usernameInput, { target: { value: 'doctor_nuevo2' } });
+    expect(screen.queryByText('Este nombre de usuario ya está en uso.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar usuario' }));
+
+    expect(await screen.findByText(/Solo puedes cambiar tu nombre de usuario una vez cada 30 días.*2099/i)).toBeTruthy();
+    expect(screen.queryByText('Raw cooldown message')).toBeNull();
   });
 
   it('degrades gracefully with 404 on password and username endpoints', async () => {
@@ -487,7 +578,7 @@ describe('V2Profile', () => {
     expect(screen.getByRole('button', { name: 'Cambiar usuario' }).disabled).toBe(true);
   });
 
-  it('validates password before POST and clears fields on validation failure', async () => {
+  it('validates password before POST and preserves fields on validation failure', async () => {
     renderPage();
     await screen.findByText('Urgencias');
     const cases = [
@@ -500,9 +591,9 @@ describe('V2Profile', () => {
       fillPassword(currentPwd, newPwd, confirmationPwd);
       fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
       expect(await screen.findByText(expected)).toBeTruthy();
-      expect(screen.getByLabelText('Contraseña actual').value).toBe('');
-      expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
-      expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+      expect(screen.getByLabelText('Contraseña actual').value).toBe(currentPwd);
+      expect(screen.getByLabelText('Nueva contraseña').value).toBe(newPwd);
+      expect(screen.getByLabelText('Confirmar contraseña').value).toBe(confirmationPwd);
     }
     expect(UserService.changePassword).not.toHaveBeenCalled();
   });
@@ -530,12 +621,21 @@ describe('V2Profile', () => {
     expect(UserService.changePassword).toHaveBeenCalledTimes(1);
   });
 
-  it('clears password fields on 422/404/network errors and never saves session', async () => {
+  it('preserves password fields on 422/404/network errors and never saves session', async () => {
     renderPage();
     await screen.findByText('Urgencias');
     const failures = [
       { error: { response: { status: 401, data: {} } }, text: /Tu sesión expiró/ },
       { error: { response: { status: 422, data: { errors: { password: 'demasiado corta' } } } }, text: /No se pudo cambiar la contraseña/ },
+      {
+        error: {
+          response: {
+            status: 422,
+            data: { error_code: 'password_same_as_current', field_errors: { password: 'password_same_as_current' } },
+          },
+        },
+        text: /distinta a la actual/i,
+      },
       { error: { response: { status: 404, data: {} } }, text: /todavía no está disponible/ },
       { error: new Error('Network Error'), text: /No se pudo conectar con el servidor/ },
     ];
@@ -544,9 +644,9 @@ describe('V2Profile', () => {
       fillPassword('Actual1!', 'Nueva123!', 'Nueva123!');
       fireEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }));
       expect(await screen.findByText(failure.text)).toBeTruthy();
-      expect(screen.getByLabelText('Contraseña actual').value).toBe('');
-      expect(screen.getByLabelText('Nueva contraseña').value).toBe('');
-      expect(screen.getByLabelText('Confirmar contraseña').value).toBe('');
+      expect(screen.getByLabelText('Contraseña actual').value).toBe('Actual1!');
+      expect(screen.getByLabelText('Nueva contraseña').value).toBe('Nueva123!');
+      expect(screen.getByLabelText('Confirmar contraseña').value).toBe('Nueva123!');
     }
     expect(Auth.saveUserInfo).not.toHaveBeenCalled();
   });
@@ -776,6 +876,22 @@ describe('V2Profile', () => {
     expect(logged).not.toContain('FAKE_HEADER');
     expect(logged).not.toContain('FAKE_BODY');
     expect(console.error).toHaveBeenCalledWith('Error loading categories:', 500);
+  });
+
+  it('uses default loadCategories on mount and passes forceRefresh on category retry', async () => {
+    ExamService.loadCategories
+      .mockRejectedValueOnce({ response: { status: 500 } })
+      .mockResolvedValueOnce({ data: mockCategories });
+
+    renderPage();
+    expect(await screen.findByText(/El servidor tuvo un problema al procesar la solicitud/i)).toBeTruthy();
+    expect(ExamService.loadCategories).toHaveBeenCalledTimes(1);
+    expect(ExamService.loadCategories).toHaveBeenNthCalledWith(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    expect(ExamService.loadCategories).toHaveBeenCalledTimes(2);
+    expect(ExamService.loadCategories).toHaveBeenNthCalledWith(2, { forceRefresh: true });
   });
 
   it('aborts every mutation before service call when the session changed or token is empty', async () => {

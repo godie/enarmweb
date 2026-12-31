@@ -1665,6 +1665,47 @@ button:focus-visible,
   overflow-y: auto;
   padding-right: 4px;
 }
+.v2-batch-preview-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+.v2-batch-preview-item.is-unselected {
+  opacity: 0.65;
+}
+.v2-batch-preview-checkbox-wrap {
+  padding-top: 2px;
+  flex-shrink: 0;
+}
+.v2-batch-preview-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--md-sys-color-primary);
+  cursor: pointer;
+}
+.v2-batch-preview-content {
+  flex: 1;
+  min-width: 0;
+}
+.v2-batch-remove-btn {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.v2-batch-remove-btn:hover {
+  color: var(--md-sys-color-error);
+  background-color: var(--md-sys-color-error-container);
+}
+.v2-batch-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
 .v2-btn-back {
   width: 48px;
   height: 48px;
@@ -3186,6 +3227,27 @@ button:focus-visible,
 }
 .v2-landing-footer-content {
   /* Uses default flex-direction: row */
+}
+.v2-landing-footer-link {
+  color: color-mix(in srgb, var(--md-sys-color-background) 85%, transparent);
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 20px;
+  width: fit-content;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+}
+.v2-landing-footer-link:hover {
+  color: var(--md-sys-color-background);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.v2-landing-footer-link:focus-visible {
+  color: var(--md-sys-color-background);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  outline: 3px solid var(--md-sys-color-background);
+  outline-offset: 3px;
 }
 
 /* Desktop large (1200px-1399px): 3 columns */
@@ -5361,18 +5423,31 @@ button:focus-visible,
 }
 
 /* Input error state */
-.v2-input-outlined.v2-input-error label {
+.v2-input-outlined.v2-input-error label,
+.v2-input-outlined.v2-input-error .v2-input-prefix-icon,
+.v2-form-group.v2-input-error label {
   color: var(--md-sys-color-error);
 }
 
 .v2-input-outlined.v2-input-error input,
-.v2-input-outlined.v2-input-error textarea {
+.v2-input-outlined.v2-input-error textarea,
+.v2-form-group.v2-input-error .v2-input,
+.v2-input.v2-input-error {
   border-color: var(--md-sys-color-error);
 }
 
 .v2-input-outlined.v2-input-error input:focus,
-.v2-input-outlined.v2-input-error textarea:focus {
+.v2-input-outlined.v2-input-error textarea:focus,
+.v2-form-group.v2-input-error .v2-input:focus,
+.v2-input.v2-input-error:focus {
   border-color: var(--md-sys-color-error);
+}
+
+.v2-input-helper {
+  margin: 6px 0 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .v2-input-helper-error {

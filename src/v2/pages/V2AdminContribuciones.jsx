@@ -6,6 +6,7 @@ import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminDialog from '../components/V2AdminDialog';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const OPTION_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -68,9 +69,11 @@ const V2AdminContribuciones = () => {
         const first = await ExamService.getClinicalCases(1, params);
         const firstData = first.data || {};
         const firstList = Array.isArray(firstData.clinical_cases) ? firstData.clinical_cases : [];
-        const perPage = Number(firstData.per_page) > 0 ? Number(firstData.per_page) : (firstList.length || 10);
-        const total = Number(firstData.total_entries) || firstList.length;
-        const totalPages = Math.max(1, Math.ceil(total / perPage));
+        const { totalPages } = parsePaginationEnvelope(firstData, {
+            fallbackPage: 1,
+            fallbackPerPage: firstList.length || 10,
+            fallbackTotal: firstList.length,
+        });
 
         let allCases = [...firstList];
         if (totalPages > 1) {
