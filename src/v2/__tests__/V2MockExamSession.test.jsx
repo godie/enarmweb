@@ -115,6 +115,72 @@ describe('V2MockExamSession', () => {
     expect(screen.queryByText(/Próximamente/i)).toBeNull();
   });
 
+  it('renders clinical vignette and zoomable image when clinical_case is present and omits it for standalone questions', async () => {
+    const examWithCases = {
+      ...mockUserExam,
+      exam: {
+        ...mockUserExam.exam,
+        exam_questions: [
+          {
+            id: 201,
+            position: 1,
+            points: 1,
+            question: {
+              id: 11,
+              text: '¿Cuál es el diagnóstico más probable?',
+              clinical_case: {
+                id: 99,
+                name: 'Neumonía adquirida en la comunidad',
+                description: 'Paciente masculino de 64 años con fiebre y tos productiva.',
+                image_url: 'https://api.example.com/rails/active_storage/blobs/rx-torax.png',
+              },
+              answers: [
+                { id: 111, text: 'Bronquitis aguda viral' },
+                { id: 112, text: 'Neumonía por S. pneumoniae' },
+              ],
+            },
+          },
+          {
+            id: 202,
+            position: 2,
+            points: 1,
+            question: {
+              id: 12,
+              text: '¿Pregunta independiente sin caso?',
+              clinical_case: null,
+              answers: [
+                { id: 211, text: 'Opción 1' },
+                { id: 212, text: 'Opción 2' },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    UserExamService.getUserExam.mockResolvedValueOnce({ data: examWithCases });
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'Neumonía adquirida en la comunidad' })).toBeTruthy();
+    expect(screen.getByText('Paciente masculino de 64 años con fiebre y tos productiva.')).toBeTruthy();
+    const img = screen.getByRole('img', { name: 'Imagen clínica: Neumonía adquirida en la comunidad' });
+    expect(img).toHaveAttribute('src', 'https://api.example.com/rails/active_storage/blobs/rx-torax.png');
+
+    // Open and close zoom lightbox
+    fireEvent.click(screen.getByRole('button', { name: /Ampliar imagen/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // Advance to standalone question without clinical_case
+    fireEvent.click(screen.getByRole('button', { name: /Opción B: Neumonía por S\. pneumoniae/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }));
+
+    expect(await screen.findByText('¿Pregunta independiente sin caso?')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Neumonía adquirida en la comunidad' })).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByRole('button', { name: /Salir/i })).toBeTruthy();
+  });
+
   it('keeps timer stopped during loading and completed states, ticks without root re-renders when active, and sends elapsed seconds to summary', async () => {
     vi.useFakeTimers();
     try {

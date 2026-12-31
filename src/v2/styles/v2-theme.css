@@ -6642,4 +6642,181 @@ button:focus-visible,
   white-space: nowrap;
 }
 
+/* ═══════════════════════════════════════════
+   CLINICAL VIGNETTE & ZOOM LIGHTBOX
+   ═══════════════════════════════════════════ */
+.v2-vignette-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.v2-vignette-description {
+  margin: 0;
+  line-height: 1.75;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-vignette-media-frame {
+  margin-top: 20px;
+  min-height: 220px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background-color: color-mix(in srgb, var(--md-sys-color-secondary-container) 40%, var(--md-sys-color-surface));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.v2-vignette-image-trigger {
+  width: 100%;
+  min-height: 220px;
+  padding: 16px;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-radius: inherit;
+  font-family: inherit;
+}
+
+.v2-vignette-image {
+  max-height: 300px;
+  max-width: 100%;
+  width: auto;
+  object-fit: contain;
+  border-radius: var(--md-sys-shape-corner-medium);
+  display: block;
+}
+
+.v2-vignette-zoom-pill {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface) 95%, transparent);
+  color: var(--md-sys-color-primary);
+  box-shadow: var(--v2-shadow-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  transition: box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.v2-vignette-zoom-pill .material-icons {
+  font-size: 18px;
+}
+
+.v2-vignette-image-trigger:hover .v2-vignette-zoom-pill {
+  box-shadow: var(--v2-shadow-2);
+  transform: translateY(-1px);
+}
+
+.v2-vignette-image-fallback {
+  min-height: 220px;
+  width: 100%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-vignette-image-fallback .material-icons {
+  font-size: 36px;
+}
+
+.v2-vignette-retry-btn {
+  min-height: 36px;
+  padding: 6px 16px;
+}
+
+.v2-vignette-lightbox-backdrop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 1200;
+}
+
+.v2-vignette-lightbox-dialog {
+  max-width: 860px;
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  overflow: hidden;
+  position: relative;
+}
+
+.v2-vignette-lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v2-vignette-lightbox-body {
+  background-color: color-mix(in srgb, var(--md-sys-color-secondary-container) 40%, var(--md-sys-color-surface));
+  border-radius: var(--md-sys-shape-corner-medium);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  min-height: 240px;
+}
+
+.v2-vignette-lightbox-image {
+  max-height: 72vh;
+  max-width: 100%;
+  width: auto;
+  object-fit: contain;
+  border-radius: var(--md-sys-shape-corner-small);
+  display: block;
+}
+
+@media (max-width: 600px) {
+  .v2-vignette-media-frame,
+  .v2-vignette-image-trigger,
+  .v2-vignette-image-fallback {
+    min-height: 180px;
+  }
+
+  .v2-vignette-image {
+    max-height: 240px;
+  }
+
+  .v2-vignette-zoom-pill {
+    bottom: 10px;
+    right: 10px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  .v2-vignette-lightbox-backdrop {
+    padding: 12px;
+  }
+
+  .v2-vignette-lightbox-dialog {
+    padding: 16px;
+  }
+}
+
+
 
