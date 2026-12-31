@@ -757,6 +757,22 @@ describe('V2Profile', () => {
     expect(console.error).toHaveBeenCalledWith('Error loading categories:', 500);
   });
 
+  it('uses default loadCategories on mount and passes forceRefresh on category retry', async () => {
+    ExamService.loadCategories
+      .mockRejectedValueOnce({ response: { status: 500 } })
+      .mockResolvedValueOnce({ data: mockCategories });
+
+    renderPage();
+    expect(await screen.findByText(/El servidor tuvo un problema al procesar la solicitud/i)).toBeTruthy();
+    expect(ExamService.loadCategories).toHaveBeenCalledTimes(1);
+    expect(ExamService.loadCategories).toHaveBeenNthCalledWith(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    expect(ExamService.loadCategories).toHaveBeenCalledTimes(2);
+    expect(ExamService.loadCategories).toHaveBeenNthCalledWith(2, { forceRefresh: true });
+  });
+
   it('aborts every mutation before service call when the session changed or token is empty', async () => {
     const sessionA = {
       ...mockUser,

@@ -3,10 +3,11 @@ import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
-import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
+import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
 import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import { formatAuthorLabel } from '../utils/moderationFormatting';
+import { canNavigateToPage, getPageRange, paginateLocalList } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const parseTags = (tags) => {
@@ -90,15 +91,12 @@ const V2AdminFlashcardModeration = () => {
         });
     }, [cards, filters, categoryMap]);
 
-    const totalPages = Math.max(1, Math.ceil(filteredCards.length / pageSize));
-    const currentPage = Math.min(page, totalPages);
-    const startIndex = (currentPage - 1) * pageSize;
-    const visibleCards = filteredCards.slice(startIndex, startIndex + pageSize);
-    const footerStart = filteredCards.length === 0 ? 0 : startIndex + 1;
-    const footerEnd = Math.min(startIndex + visibleCards.length, filteredCards.length);
+    const { items: visibleCards, pagination } = paginateLocalList(filteredCards, page, pageSize);
+    const { start: footerStart, end: footerEnd } = getPageRange(pagination);
 
     const goToPage = (nextPage) => {
-        setPage(Math.max(1, Math.min(nextPage, totalPages)));
+        if (!canNavigateToPage(nextPage, pagination.totalPages, pagination.current)) return;
+        setPage(nextPage);
     };
 
     const moderate = async (card, action) => {
@@ -258,35 +256,17 @@ const V2AdminFlashcardModeration = () => {
             <V2TableFooter
                 start={footerStart}
                 end={footerEnd}
-                total={filteredCards.length}
+                total={pagination.total}
                 itemLabel="flashcards"
             />
-            {totalPages > 1 && (
-                <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-justify-between v2-gap-8 v2-mt-16">
-                    <span className="v2-label-medium v2-opacity-70">
-                        Página {currentPage} de {totalPages} · {filteredCards.length} flashcards
-                    </span>
-                    <div className="v2-flex v2-flex-align-center v2-gap-8">
-                        <button
-                            type="button"
-                            className="v2-btn-tonal"
-                            onClick={() => goToPage(currentPage - 1)}
-                            disabled={currentPage <= 1}
-                            aria-label="Página anterior"
-                        >
-                            Anterior
-                        </button>
-                        <button
-                            type="button"
-                            className="v2-btn-tonal"
-                            onClick={() => goToPage(currentPage + 1)}
-                            disabled={currentPage >= totalPages}
-                            aria-label="Página siguiente"
-                        >
-                            Siguiente
-                        </button>
-                    </div>
-                </div>
+            {pagination.totalPages > 1 && (
+                <V2PaginationControls
+                    currentPage={pagination.current}
+                    totalPages={pagination.totalPages}
+                    totalItems={pagination.total}
+                    itemLabel="flashcards"
+                    onPageChange={goToPage}
+                />
             )}
         </div>
     );

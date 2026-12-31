@@ -74,4 +74,20 @@ describe("FlashcardService", () => {
     expect(BaseService.getURL).toHaveBeenCalledWith("flashcards/3/review");
     expect(axios.post).toHaveBeenCalledWith("http://api.example.com/flashcards/3/review", { quality: 5 }, headers);
   });
+
+  it("posts batch flashcards to v2/flashcards/batch", async () => {
+    const headers = { headers: { Authorization: "bearer token" }, params: {} };
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/v2/flashcards/batch");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
+    vi.mocked(axios.post).mockResolvedValue({ data: [{ id: 1 }] });
+    const payload = {
+      specialty_id: 1,
+      flashcards: [{ front: "Q1", back: "A1" }],
+    };
+
+    await FlashcardService.createFlashcardsBatch(payload);
+
+    expect(BaseService.getURL).toHaveBeenCalledWith("v2/flashcards/batch");
+    expect(axios.post).toHaveBeenCalledWith("http://api.example.com/v2/flashcards/batch", payload, headers);
+  });
 });
