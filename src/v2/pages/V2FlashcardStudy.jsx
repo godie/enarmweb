@@ -273,22 +273,57 @@ const Flashcard = ({ card, isFlipped, onFlip }) => (
   </div>
 );
 
-const DEFAULT_INTERVAL_PREVIEWS = {
-  1: { days: 0, label: 'En esta sesión' },
-  3: { days: 1, label: '1 día' },
-  4: { days: 3, label: '3 días' },
-  5: { days: 6, label: '6 días' },
+const LEGACY_INTERVAL_SUBLABELS = {
+  1: '< 1 día',
+  3: '2-3 días',
+  4: '4-6 días',
+  5: '7+ días',
+};
+
+const hasServerIntervalPreviews = (intervalPreviews) => {
+  if (!intervalPreviews || typeof intervalPreviews !== 'object' || Array.isArray(intervalPreviews)) {
+    return false;
+  }
+  return [1, 3, 4, 5].some((quality) => {
+    const preview = intervalPreviews[quality] ?? intervalPreviews[String(quality)];
+    return (
+      (typeof preview === 'string' && preview.trim().length > 0)
+      || (preview && typeof preview === 'object' && (
+        (typeof preview.label === 'string' && preview.label.trim().length > 0)
+        || typeof preview.days === 'number'
+      ))
+    );
+  });
+};
+
+const supportsSameSessionRepeat = (intervalPreviews) => {
+  if (!hasServerIntervalPreviews(intervalPreviews)) return false;
+  const againPreview = intervalPreviews[1] ?? intervalPreviews['1'];
+  if (!againPreview) return false;
+  if (typeof againPreview === 'string') {
+    return againPreview.trim().toLowerCase() === 'en esta sesión';
+  }
+  if (typeof againPreview === 'object') {
+    if (typeof againPreview.days === 'number') return againPreview.days <= 0;
+    if (typeof againPreview.label === 'string') {
+      return againPreview.label.trim().toLowerCase() === 'en esta sesión';
+    }
+  }
+  return false;
 };
 
 const getIntervalSublabel = (intervalPreviews, quality) => {
-  const preview = intervalPreviews?.[quality] ?? intervalPreviews?.[String(quality)];
+  if (!hasServerIntervalPreviews(intervalPreviews)) {
+    return LEGACY_INTERVAL_SUBLABELS[quality] || '';
+  }
+  const preview = intervalPreviews[quality] ?? intervalPreviews[String(quality)];
   if (typeof preview === 'string' && preview.trim()) return preview;
   if (preview && typeof preview.label === 'string' && preview.label.trim()) return preview.label;
   if (preview && typeof preview.days === 'number') {
     if (preview.days <= 0) return 'En esta sesión';
     return preview.days === 1 ? '1 día' : `${preview.days} días`;
   }
-  return DEFAULT_INTERVAL_PREVIEWS[quality]?.label || '';
+  return LEGACY_INTERVAL_SUBLABELS[quality] || '';
 };
 
 // Quality rating buttons (SM-2 mapped to UI)
@@ -375,6 +410,9 @@ const V2FlashcardStudy = () => {
   const isFlushingRef = useRef(false);
   const isMountedRef = useRef(true);
   const fetchRequestIdRef = useRef(0);
+  const reviewChainsRef = useRef(new Map());
+  const latestReviewSeqRef = useRef(new Map());
+  const cardInstanceIdRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -488,12 +526,14 @@ const V2FlashcardStudy = () => {
       // GET /flashcards/due devuelve user_flashcards con la flashcard anidada.
       const cards = data.map((item) => {
         const card = item?.flashcard || item;
+        const serverPreviews = item?.interval_previews || card?.interval_previews || null;
         return {
           ...card,
           id: item?.flashcard ? item.flashcard.id : (item?.flashcard_id ?? item?.id),
           category: card?.category || 'General',
-          interval_previews: item?.interval_previews || card?.interval_previews || null,
+          interval_previews: hasServerIntervalPreviews(serverPreviews) ? serverPreviews : null,
           isRepeat: false,
+          _instanceId: ++cardInstanceIdRef.current,
         };
       });
       setFlashcards(cards);
@@ -528,17 +568,40 @@ const V2FlashcardStudy = () => {
     if (isSubmitting || !currentCard) return;
 
     const ratedCardId = currentCard.id;
+    const cardKey = String(ratedCardId);
+    const reviewSeq = (latestReviewSeqRef.current.get(cardKey) || 0) + 1;
+    latestReviewSeqRef.current.set(cardKey, reviewSeq);
     setIsSubmitting(true);
 
     try {
-      const shouldRequeue = quality < 3;
+      const shouldRequeue = quality < 3 && supportsSameSessionRepeat(currentCard.interval_previews);
+      const requeuedInstanceId = shouldRequeue ? ++cardInstanceIdRef.current : null;
 
-      // Send review request; on failure, persist in local queue for retry
-      FlashcardService.reviewFlashcard(ratedCardId, quality)
-        .then(() => {
-          if (!isMountedRef.current) return;
+      // Serialize review submissions per card so repeated ratings preserve the latest quality
+      const previousChain = reviewChainsRef.current.get(cardKey);
+      const submitReview = () => FlashcardService.reviewFlashcard(ratedCardId, quality);
+      const requestPromise = previousChain
+        ? previousChain.catch(() => {}).then(submitReview)
+        : submitReview();
+
+      const currentChain = requestPromise
+        .then((res) => {
+          const isLatestForCard = latestReviewSeqRef.current.get(cardKey) === reviewSeq;
+          if (requeuedInstanceId !== null && isMountedRef.current) {
+            const serverPreviews = res?.data?.interval_previews;
+            if (hasServerIntervalPreviews(serverPreviews)) {
+              setFlashcards((prev) => prev.map((card) => (
+                card._instanceId === requeuedInstanceId
+                  ? { ...card, interval_previews: serverPreviews }
+                  : card
+              )));
+            }
+          }
+          if (!isLatestForCard) return;
+
           if (loadPendingReviews().length > 0) {
             const updatedQueue = removePendingReview(ratedCardId);
+            if (!isMountedRef.current) return;
             setPendingReviews(updatedQueue);
             if (updatedQueue.length > 0) {
               syncPendingReviews({ excludeFlashcardId: ratedCardId });
@@ -547,6 +610,9 @@ const V2FlashcardStudy = () => {
         })
         .catch((err) => {
           console.error('Error submitting flashcard review:', { status: getErrorStatus(err) });
+          const isLatestForCard = latestReviewSeqRef.current.get(cardKey) === reviewSeq;
+          if (!isLatestForCard) return;
+
           if (isDiscardableReviewError(err)) {
             const updatedQueue = removePendingReview(ratedCardId);
             if (!isMountedRef.current) return;
@@ -556,7 +622,14 @@ const V2FlashcardStudy = () => {
           const updatedQueue = enqueuePendingReview(ratedCardId, quality);
           if (!isMountedRef.current) return;
           setPendingReviews(updatedQueue);
+        })
+        .finally(() => {
+          if (reviewChainsRef.current.get(cardKey) === currentChain) {
+            reviewChainsRef.current.delete(cardKey);
+          }
         });
+
+      reviewChainsRef.current.set(cardKey, currentChain);
 
       trackFlashcardReviewed({
         quality,
@@ -567,16 +640,17 @@ const V2FlashcardStudy = () => {
       setSessionStats((prev) => ({
         total: prev.total + 1,
         good: quality >= 4 ? prev.good + 1 : prev.good,
-        again: shouldRequeue ? prev.again + 1 : prev.again,
+        again: quality < 3 ? prev.again + 1 : prev.again,
       }));
 
       // Re-queue cards rated "Otra vez" (quality < 3) at the end of the current session
+      // only when the API explicitly supports same-session repetition.
       if (shouldRequeue) {
         const requeuedCard = {
           ...currentCard,
+          _instanceId: requeuedInstanceId,
           isRepeat: true,
           repeatCount: (currentCard.repeatCount || 0) + 1,
-          interval_previews: DEFAULT_INTERVAL_PREVIEWS,
         };
         setFlashcards((prev) => [...prev, requeuedCard]);
         setIsFlipped(false);

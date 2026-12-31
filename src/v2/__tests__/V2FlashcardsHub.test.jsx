@@ -559,4 +559,133 @@ describe('V2FlashcardsHub', () => {
     expect(screen.getByRole('button', { name: '+ Agregar al repaso' })).toBeInTheDocument();
     errorSpy.mockRestore();
   });
+
+  it('does not overwrite the new specialty catalog or scoped due count when switching specialties during deck enrollment', async () => {
+    const cardioCards = [
+      { ...mockAllFlashcards[0], enrolled: false, review_status: null },
+    ];
+    const pediaCards = [
+      { ...mockAllFlashcards[1], enrolled: true, review_status: 'reviewing' },
+    ];
+
+    FlashcardService.getFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '1') return Promise.resolve({ data: cardioCards });
+      if (categoryId === '2') return Promise.resolve({ data: pediaCards });
+      return Promise.resolve({ data: [...cardioCards, ...pediaCards] });
+    });
+
+    FlashcardService.getDueFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '1') return Promise.resolve({ data: [{ id: 1, flashcard_id: 101 }] });
+      if (categoryId === '2') {
+        return Promise.resolve({ data: [{ id: 2, flashcard_id: 102 }, { id: 3, flashcard_id: 109 }] });
+      }
+      return Promise.resolve({
+        data: [{ id: 1, flashcard_id: 101 }, { id: 2, flashcard_id: 102 }, { id: 3, flashcard_id: 109 }],
+      });
+    });
+
+    let resolveEnrollDeck;
+    FlashcardService.enrollDeck.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveEnrollDeck = resolve;
+    }));
+
+    renderPage();
+
+    await screen.findByText('¿Cuáles son los criterios mayores de Framingham?');
+    fireEvent.click(screen.getByRole('button', { name: 'Cardiología' }));
+    expect(await screen.findByText('1 flashcard pendiente en Cardiología')).toBeInTheDocument();
+
+    // Start deck enrollment in Cardiología
+    fireEvent.click(screen.getByRole('button', { name: '+ Agregar 1 al repaso' }));
+    expect(FlashcardService.enrollDeck).toHaveBeenCalledWith('1');
+
+    // Switch to Pediatría while Cardiología enrollment is still in flight
+    fireEvent.click(screen.getByRole('button', { name: 'Pediatría' }));
+    expect(await screen.findByText('Agente causal de epiglotitis aguda')).toBeInTheDocument();
+    expect(await screen.findByText('2 flashcards pendientes en Pediatría')).toBeInTheDocument();
+
+    const getFlashcardsCallsBeforeResolve = FlashcardService.getFlashcards.mock.calls.length;
+    const cardioDueCallsBeforeResolve = FlashcardService.getDueFlashcards.mock.calls.filter(
+      ([catId]) => catId === '1'
+    ).length;
+
+    // Resolve Cardiología deck enrollment with remaining_unenrolled_count > 0
+    resolveEnrollDeck({ data: { enrolled_count: 1, remaining_unenrolled_count: 5 } });
+
+    await waitFor(() => {
+      expect(FlashcardService.getDueFlashcards.mock.calls.filter(([catId]) => catId === undefined).length)
+        .toBeGreaterThanOrEqual(2);
+    });
+
+    // Must NOT refetch Cardiología catalog or Cardiología scoped due count into Pediatría view
+    expect(FlashcardService.getFlashcards).toHaveBeenCalledTimes(getFlashcardsCallsBeforeResolve);
+    expect(
+      FlashcardService.getDueFlashcards.mock.calls.filter(([catId]) => catId === '1')
+    ).toHaveLength(cardioDueCallsBeforeResolve);
+    expect(screen.getByText('Agente causal de epiglotitis aguda')).toBeInTheDocument();
+    expect(screen.queryByText('¿Cuáles son los criterios mayores de Framingham?')).not.toBeInTheDocument();
+    expect(screen.getByText('2 flashcards pendientes en Pediatría')).toBeInTheDocument();
+  });
+
+  it('does not overwrite the new specialty scoped due count when switching specialties during single-card enrollment', async () => {
+    const cardioCards = [
+      { ...mockAllFlashcards[0], enrolled: false, review_status: null },
+    ];
+    const pediaCards = [
+      { ...mockAllFlashcards[1], enrolled: true, review_status: 'reviewing' },
+    ];
+
+    FlashcardService.getFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '1') return Promise.resolve({ data: cardioCards });
+      if (categoryId === '2') return Promise.resolve({ data: pediaCards });
+      return Promise.resolve({ data: [...cardioCards, ...pediaCards] });
+    });
+
+    FlashcardService.getDueFlashcards.mockImplementation((categoryId) => {
+      if (categoryId === '1') return Promise.resolve({ data: [{ id: 1, flashcard_id: 101 }] });
+      if (categoryId === '2') {
+        return Promise.resolve({ data: [{ id: 2, flashcard_id: 102 }, { id: 3, flashcard_id: 109 }] });
+      }
+      return Promise.resolve({
+        data: [{ id: 1, flashcard_id: 101 }, { id: 2, flashcard_id: 102 }, { id: 3, flashcard_id: 109 }],
+      });
+    });
+
+    let resolveEnrollCard;
+    FlashcardService.enrollFlashcard.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveEnrollCard = resolve;
+    }));
+
+    renderPage();
+
+    await screen.findByText('¿Cuáles son los criterios mayores de Framingham?');
+    fireEvent.click(screen.getByRole('button', { name: 'Cardiología' }));
+    expect(await screen.findByText('1 flashcard pendiente en Cardiología')).toBeInTheDocument();
+
+    // Start single-card enrollment in Cardiología
+    fireEvent.click(screen.getByRole('button', { name: '+ Agregar al repaso' }));
+    expect(FlashcardService.enrollFlashcard).toHaveBeenCalledWith(101);
+
+    // Switch to Pediatría before enrollment resolves
+    fireEvent.click(screen.getByRole('button', { name: 'Pediatría' }));
+    expect(await screen.findByText('Agente causal de epiglotitis aguda')).toBeInTheDocument();
+    expect(await screen.findByText('2 flashcards pendientes en Pediatría')).toBeInTheDocument();
+
+    const cardioDueCallsBeforeResolve = FlashcardService.getDueFlashcards.mock.calls.filter(
+      ([catId]) => catId === '1'
+    ).length;
+
+    resolveEnrollCard({ data: { enrolled: true, review_status: 'new' } });
+
+    await waitFor(() => {
+      expect(FlashcardService.getDueFlashcards.mock.calls.filter(([catId]) => catId === undefined).length)
+        .toBeGreaterThanOrEqual(2);
+    });
+
+    expect(
+      FlashcardService.getDueFlashcards.mock.calls.filter(([catId]) => catId === '1')
+    ).toHaveLength(cardioDueCallsBeforeResolve);
+    expect(screen.getByText('2 flashcards pendientes en Pediatría')).toBeInTheDocument();
+    expect(screen.getByText('Agente causal de epiglotitis aguda')).toBeInTheDocument();
+  });
 });

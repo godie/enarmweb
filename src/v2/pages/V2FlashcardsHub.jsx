@@ -79,16 +79,23 @@ const V2FlashcardsHub = () => {
   const [specialtySearch, setSpecialtySearch] = useState('');
   const [expandedCards, setExpandedCards] = useState({});
   const [enrollingCardIds, setEnrollingCardIds] = useState({});
-  const [enrollingDeck, setEnrollingDeck] = useState(false);
+  const [enrollingDeckCategoryIds, setEnrollingDeckCategoryIds] = useState({});
   const [enrollError, setEnrollError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [pendingSyncCount] = useState(() => loadPendingReviews().length);
 
   const requestIdRef = useRef(0);
+  const totalDueRequestIdRef = useRef(0);
   const scopedDueRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
   const appliedQuerySpecialtyRef = useRef('');
+  const activeScopeRef = useRef({
+    selectedCategoryId: '',
+    effectiveCategoryId: '',
+    isFilteredToSingleSpecialty: false,
+    selectedSpecialtyIdSet: new Set(),
+  });
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -185,14 +192,15 @@ const V2FlashcardsHub = () => {
   }, [isUncategorizedCard]);
 
   const fetchTotalDueCount = useCallback(async () => {
+    const currentRequestId = ++totalDueRequestIdRef.current;
     try {
       const res = await FlashcardService.getDueFlashcards();
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || currentRequestId !== totalDueRequestIdRef.current) return;
       const list = Array.isArray(res?.data) ? res.data : [];
       setTotalDueCount(list.length);
       setTotalDueLoaded(true);
     } catch (err) {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || currentRequestId !== totalDueRequestIdRef.current) return;
       console.error('Error loading due flashcards summary:', { status: getErrorStatus(err) });
       setTotalDueCount(0);
       setTotalDueLoaded(true);
@@ -308,6 +316,7 @@ const V2FlashcardsHub = () => {
   const handleSelectCategory = (categoryId) => {
     setSelectedCategoryId(categoryId);
     setExpandedCards({});
+    setEnrollError(null);
   };
 
   const handleAddSpecialty = (specialty) => {
@@ -319,6 +328,7 @@ const V2FlashcardsHub = () => {
     });
     setSelectedCategoryId('');
     setExpandedCards({});
+    setEnrollError(null);
     setSpecialtySearch('');
   };
 
@@ -330,6 +340,7 @@ const V2FlashcardsHub = () => {
     if (selectedCategoryId === idToRemove) {
       setSelectedCategoryId('');
       setExpandedCards({});
+      setEnrollError(null);
     }
     if (querySpecialtyId && querySpecialtyId === idToRemove) {
       clearQuerySpecialtyParam();
@@ -345,6 +356,7 @@ const V2FlashcardsHub = () => {
     ) {
       setSelectedCategoryId('');
       setExpandedCards({});
+      setEnrollError(null);
     }
     if (querySpecialtyId && !profilePreferredIds.includes(querySpecialtyId)) {
       clearQuerySpecialtyParam();
@@ -381,16 +393,24 @@ const V2FlashcardsHub = () => {
     [visibleFlashcards]
   );
 
-  const refreshDueCounts = useCallback(() => {
-    fetchTotalDueCount();
-    if (isFilteredToSingleSpecialty && effectiveCategoryId) {
-      fetchScopedDueCount(effectiveCategoryId);
-    }
-  }, [effectiveCategoryId, fetchScopedDueCount, fetchTotalDueCount, isFilteredToSingleSpecialty]);
+  const isEnrollingActiveDeck = Boolean(
+    activeDeckCategoryId && enrollingDeckCategoryIds[String(activeDeckCategoryId)]
+  );
 
-  const handleEnrollCard = useCallback(async (cardId) => {
+  activeScopeRef.current = {
+    selectedCategoryId,
+    effectiveCategoryId,
+    isFilteredToSingleSpecialty,
+    selectedSpecialtyIdSet,
+  };
+
+  const handleEnrollCard = useCallback(async (cardId, cardCategoryId = null) => {
     if (!cardId) return;
     const key = String(cardId);
+    const targetCategoryId = cardCategoryId !== null && cardCategoryId !== undefined
+      ? String(cardCategoryId)
+      : null;
+    const initialSelectedCategoryId = activeScopeRef.current.selectedCategoryId;
     setEnrollError(null);
     setEnrollingCardIds((prev) => ({ ...prev, [key]: true }));
 
@@ -398,16 +418,32 @@ const V2FlashcardsHub = () => {
       const res = await FlashcardService.enrollFlashcard(cardId);
       if (!isMountedRef.current) return;
       const nextReviewStatus = res?.data?.review_status || 'new';
-      setFlashcards((prev) => prev.map((card) => (
-        String(card.id) === key
-          ? { ...card, enrolled: true, review_status: card.review_status || nextReviewStatus }
-          : card
-      )));
-      refreshDueCounts();
+      setFlashcards((prev) => {
+        if (!prev.some((card) => String(card.id) === key)) return prev;
+        return prev.map((card) => (
+          String(card.id) === key
+            ? { ...card, enrolled: true, review_status: card.review_status || nextReviewStatus }
+            : card
+        ));
+      });
+
+      fetchTotalDueCount();
+      const currentScope = activeScopeRef.current;
+      if (
+        currentScope.isFilteredToSingleSpecialty
+        && currentScope.effectiveCategoryId
+        && (targetCategoryId
+          ? currentScope.effectiveCategoryId === targetCategoryId
+          : currentScope.selectedCategoryId === initialSelectedCategoryId)
+      ) {
+        fetchScopedDueCount(currentScope.effectiveCategoryId);
+      }
     } catch (err) {
       if (!isMountedRef.current) return;
       console.error('Error enrolling flashcard:', { status: getErrorStatus(err) });
-      setEnrollError('No se pudo agregar la flashcard a tu repaso. Inténtalo de nuevo.');
+      if (activeScopeRef.current.selectedCategoryId === initialSelectedCategoryId) {
+        setEnrollError('No se pudo agregar la flashcard a tu repaso. Inténtalo de nuevo.');
+      }
     } finally {
       if (isMountedRef.current) {
         setEnrollingCardIds((prev) => {
@@ -417,38 +453,57 @@ const V2FlashcardsHub = () => {
         });
       }
     }
-  }, [refreshDueCounts]);
+  }, [fetchScopedDueCount, fetchTotalDueCount]);
 
   const handleEnrollDeck = useCallback(async () => {
-    if (!activeDeckCategoryId || enrollingDeck) return;
+    if (!activeDeckCategoryId) return;
     const targetCategoryId = String(activeDeckCategoryId);
+    if (enrollingDeckCategoryIds[targetCategoryId]) return;
+    const initialSelectedCategoryId = activeScopeRef.current.selectedCategoryId;
     setEnrollError(null);
-    setEnrollingDeck(true);
+    setEnrollingDeckCategoryIds((prev) => ({ ...prev, [targetCategoryId]: true }));
 
     try {
       const res = await FlashcardService.enrollDeck(targetCategoryId);
       if (!isMountedRef.current) return;
+      const currentScope = activeScopeRef.current;
+      const isViewingTargetSpecialty = currentScope.effectiveCategoryId === targetCategoryId;
+      const isViewingAllIncludingTarget = currentScope.selectedCategoryId === ''
+        && currentScope.selectedSpecialtyIdSet.has(targetCategoryId);
       const remaining = Number(res?.data?.remaining_unenrolled_count || 0);
-      if (remaining > 0) {
-        fetchFlashcards(effectiveCategoryId);
-      } else {
-        setFlashcards((prev) => prev.map((card) => (
-          getCardCategoryId(card) === targetCategoryId
-            ? { ...card, enrolled: true, review_status: card.review_status || 'new' }
-            : card
-        )));
+
+      if (isViewingTargetSpecialty || isViewingAllIncludingTarget) {
+        if (remaining > 0) {
+          fetchFlashcards(currentScope.effectiveCategoryId);
+        } else {
+          setFlashcards((prev) => prev.map((card) => (
+            getCardCategoryId(card) === targetCategoryId
+              ? { ...card, enrolled: true, review_status: card.review_status || 'new' }
+              : card
+          )));
+        }
       }
-      refreshDueCounts();
+
+      fetchTotalDueCount();
+      if (currentScope.isFilteredToSingleSpecialty && currentScope.effectiveCategoryId === targetCategoryId) {
+        fetchScopedDueCount(targetCategoryId);
+      }
     } catch (err) {
       if (!isMountedRef.current) return;
       console.error('Error enrolling flashcard deck:', { status: getErrorStatus(err) });
-      setEnrollError('No se pudo agregar el mazo a tu repaso. Inténtalo de nuevo.');
+      if (activeScopeRef.current.selectedCategoryId === initialSelectedCategoryId) {
+        setEnrollError('No se pudo agregar el mazo a tu repaso. Inténtalo de nuevo.');
+      }
     } finally {
       if (isMountedRef.current) {
-        setEnrollingDeck(false);
+        setEnrollingDeckCategoryIds((prev) => {
+          const next = { ...prev };
+          delete next[targetCategoryId];
+          return next;
+        });
       }
     }
-  }, [activeDeckCategoryId, effectiveCategoryId, enrollingDeck, fetchFlashcards, refreshDueCounts]);
+  }, [activeDeckCategoryId, enrollingDeckCategoryIds, fetchFlashcards, fetchScopedDueCount, fetchTotalDueCount]);
 
   useEffect(() => {
     if (!isFilteredToSingleSpecialty || !effectiveCategoryId) {
@@ -730,9 +785,9 @@ const V2FlashcardsHub = () => {
                   type='button'
                   className='v2-btn-tonal v2-flashcards-hub-enroll-strip-btn'
                   onClick={handleEnrollDeck}
-                  disabled={enrollingDeck}
+                  disabled={isEnrollingActiveDeck}
                 >
-                  {enrollingDeck
+                  {isEnrollingActiveDeck
                     ? 'Agregando...'
                     : `+ Agregar ${unenrolledVisibleCards.length} al repaso`}
                 </button>
@@ -790,8 +845,8 @@ const V2FlashcardsHub = () => {
                         <button
                           type='button'
                           className='v2-flashcards-hub-enroll-btn'
-                          onClick={() => handleEnrollCard(card.id)}
-                          disabled={isEnrollingCard || enrollingDeck}
+                          onClick={() => handleEnrollCard(card.id, getCardCategoryId(card))}
+                          disabled={isEnrollingCard || Boolean(enrollingDeckCategoryIds[getCardCategoryId(card)])}
                         >
                           {isEnrollingCard ? 'Agregando...' : '+ Agregar al repaso'}
                         </button>
