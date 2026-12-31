@@ -60,7 +60,7 @@ vi.mock('../v2/pages/V2KnowledgeBase', () => ({ default: () => <div data-testid=
 vi.mock('../v2/pages/V2ErrorReview', () => ({ default: () => <div data-testid="v2-errores-mock">V2ErrorReview</div> }));
 vi.mock('../v2/pages/V2PublicProfile', () => ({ default: () => <div data-testid="v2-public-profile-mock">V2PublicProfile</div> }));
 vi.mock('../v2/pages/V2Checkout', () => ({ default: () => <div data-testid="v2-checkout-mock">V2Checkout</div> }));
-vi.mock('../v2/pages/V2CaseStudy', () => ({ default: () => <div data-testid="v2-caso-estudio-mock">V2CaseStudy</div> }));
+vi.mock('../v2/pages/V2CaseStudy', () => ({ default: ({ adminMode }) => <div data-testid="v2-caso-estudio-mock">{adminMode ? 'admin' : 'player'}</div> }));
 vi.mock('../v2/pages/V2DirectMessaging', () => ({ default: () => <div data-testid="v2-mensajes-mock">V2DirectMessaging</div> }));
 vi.mock('../v2/pages/V2SubscriptionManagement', () => ({ default: () => <div data-testid="v2-suscripcion-mock">V2SubscriptionManagement</div> }));
 vi.mock('../v2/pages/V2CouponCenter', () => ({ default: () => <div data-testid="v2-cupones-mock">V2CouponCenter</div> }));
@@ -399,6 +399,20 @@ describe('AppRoutes', () => {
       renderWithRouter(['/admin/casos/1']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
       expect(screen.getByTestId('v2-admin-casos-mock')).toBeInTheDocument();
+    });
+
+    it('renders V2CaseStudy in adminMode inside V2AdminApp for /admin/casos/ver/:id', async () => {
+      renderWithRouter(['/admin/casos/ver/42']);
+      await waitFor(() => expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('v2-caso-estudio-mock')).toHaveTextContent('admin');
+      expect(screen.queryByTestId('v2-app-mock')).not.toBeInTheDocument();
+    });
+
+    it('keeps /caso-estudio/:id in V2App without adminMode', async () => {
+      renderWithRouter(['/caso-estudio/42']);
+      await waitFor(() => expect(screen.getByTestId('v2-app-mock')).toBeInTheDocument());
+      expect(screen.getByTestId('v2-caso-estudio-mock')).toHaveTextContent('player');
+      expect(screen.queryByTestId('v2-admin-app-mock')).not.toBeInTheDocument();
     });
 
     it('renders V2AdminCasoForm inside V2AdminApp for /admin/edit/caso/55', async () => {

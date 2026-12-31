@@ -196,7 +196,7 @@ const V2AdminApp = ({ children }) => {
       </header>
 
       <main className='v2-content-wrapper v2-admin-content'>
-        <V2ErrorBoundary homePath='/dashboard'>
+        <V2ErrorBoundary homePath='/admin'>
           <Suspense fallback={<V2RouteFallback />}>
             {children}
           </Suspense>

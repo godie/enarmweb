@@ -120,6 +120,7 @@ const ADMIN_ROUTE_PATHS = [
   "/admin/questions/:id/edit",
   "/admin/questions/:id",
   "/admin/casos",
+  "/admin/casos/ver/:id",
   "/admin/casos/:page",
   "/admin/edit/caso/:identificador",
   "/admin/new/caso",
@@ -250,6 +251,7 @@ export default function AppRoutes() {
               <Route path="/admin/questions/:id/edit" exact render={() => <V2AdminQuestionForm />} />
               <Route path="/admin/questions/:id" exact render={() => <V2AdminQuestionForm readOnly />} />
               <Route path="/admin/casos" exact render={() => <Redirect to="/admin/casos/1" />} />
+              <Route path="/admin/casos/ver/:id" exact render={() => <V2CaseStudy adminMode />} />
               <Route path="/admin/casos/:page" exact render={() => <V2AdminCasos />} />
               <Route path="/admin/edit/caso/:identificador" exact render={() => <V2AdminCasoForm />} />
               <Route path="/admin/new/caso" exact render={() => <V2AdminCasoForm />} />

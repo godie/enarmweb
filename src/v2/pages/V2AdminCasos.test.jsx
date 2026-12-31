@@ -75,8 +75,9 @@ describe('V2AdminCasos', () => {
     expect(screen.getByText('Mostrando 1–2 de 5 casos')).toBeTruthy();
     expect(screen.getByText('Página 1 de 3')).toBeTruthy();
     expect(screen.queryByText('Página 1 de 3 · 5 casos')).toBeNull();
-    expect(container.querySelector('a[href="/caso-estudio/10"]')).toBeTruthy();
-    expect(container.querySelector('a[href="/caso-estudio/10"]').className).toContain('v2-btn-flat');
+    expect(container.querySelector('a[href="/admin/casos/ver/10"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/admin/casos/ver/10"]').className).toContain('v2-btn-flat');
+    expect(container.querySelector('a[href="/caso-estudio/10"]')).toBeNull();
     expect(container.querySelector('a[href="/admin/edit/caso/10"]')).toBeTruthy();
     expect(container.querySelector('a[href="/admin/edit/caso/10"]').className).toContain('v2-btn-flat');
     expect(screen.getByLabelText('Eliminar caso Caso A').className).toContain('v2-btn-flat');
