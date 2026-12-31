@@ -5,6 +5,7 @@ import { confirmDialog } from '../../services/AlertService';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { getPageRange, getPageSizeOptions, getTotalPages, paginateLocalList, parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const getExamQuestionCount = (exam) => {
@@ -50,12 +51,13 @@ const V2AdminExamenes = () => {
             if (fetchPage !== null && data && !Array.isArray(data) && Array.isArray(data.exams)) {
                 const list = data.exams;
                 const parsedTotal = Number(data.total_entries);
+                const fallbackTotal = Number.isFinite(parsedTotal) ? parsedTotal : list.length;
                 setExams(list);
-                setPagination({
-                    current: Number(data.current_page) || fetchPage,
-                    perPage: Number(data.per_page) || pageSize,
-                    total: Number.isFinite(parsedTotal) ? parsedTotal : list.length,
-                });
+                setPagination(parsePaginationEnvelope(data, {
+                    fallbackPage: fetchPage,
+                    fallbackPerPage: pageSize,
+                    fallbackTotal,
+                }));
             } else {
                 const list = Array.isArray(data) ? data : (Array.isArray(data?.exams) ? data.exams : []);
                 setExams(list);
@@ -109,7 +111,7 @@ const V2AdminExamenes = () => {
                 }
             } else {
                 setExams((prev) => prev.filter((item) => item.id !== exam.id));
-                const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filteredExams.length - 1) / pageSize));
+                const nextTotalPages = getTotalPages(Math.max(0, filteredExams.length - 1), pageSize);
                 setPage((prev) => Math.min(prev, nextTotalPages));
             }
             setSuccessMessage('Examen eliminado correctamente.');
@@ -148,19 +150,24 @@ const V2AdminExamenes = () => {
         });
     }, [exams, filters, pagination, hasLocalFilter]);
 
+    const localResult = pagination ? null : paginateLocalList(filteredExams, page, pageSize);
     const currentPageSize = pagination?.perPage || pageSize;
-    const currentPageSizeOptions = Array.from(new Set([10, 20, 50, currentPageSize])).sort((a, b) => a - b);
+    const currentPageSizeOptions = getPageSizeOptions(currentPageSize);
     const totalPages = pagination
-        ? Math.max(1, Math.ceil(pagination.total / currentPageSize))
-        : Math.max(1, Math.ceil(filteredExams.length / pageSize));
-    const safePage = pagination ? Math.min(pagination.current, totalPages) : Math.min(page, totalPages);
-    const startIndex = (safePage - 1) * (pagination ? currentPageSize : pageSize);
-    const visibleExams = pagination ? filteredExams : filteredExams.slice(startIndex, startIndex + pageSize);
-    const footerTotal = pagination ? pagination.total : filteredExams.length;
-    const footerStart = footerTotal === 0 || visibleExams.length === 0 ? 0 : startIndex + 1;
-    const footerEnd = footerTotal === 0 || visibleExams.length === 0
-        ? 0
-        : Math.min(startIndex + visibleExams.length, footerTotal);
+        ? getTotalPages(pagination.total, currentPageSize)
+        : localResult.pagination.totalPages;
+    const safePage = pagination
+        ? Math.min(pagination.current, totalPages)
+        : localResult.pagination.current;
+    const visibleExams = pagination ? filteredExams : localResult.items;
+    const footerTotal = pagination ? pagination.total : localResult.pagination.total;
+    const { start: footerStart, end: footerEnd } = visibleExams.length === 0
+        ? { start: 0, end: 0 }
+        : getPageRange({
+            current: safePage,
+            perPage: currentPageSize,
+            total: footerTotal,
+        });
 
     if (loading) {
         return (
