@@ -46,15 +46,47 @@ describe('V2ClinicalVignette', () => {
       'https://api.example.com/rails/active_storage/blobs/rx-torax.png'
     );
 
-    // Close via Esc
+    // Close via Esc and verify focus returns to trigger
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
 
     // Open by clicking the image directly and close via close button
     fireEvent.click(img);
     expect(screen.getByRole('dialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar imagen ampliada' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes lightbox on backdrop click without closing on dialog clicks and restores focus to trigger', () => {
+    render(
+      <V2ClinicalVignette
+        title='Neumonía adquirida en la comunidad'
+        description='Cuadro clínico respiratorio.'
+        imageUrl='https://api.example.com/rails/active_storage/blobs/rx-torax.png'
+      />
+    );
+
+    const trigger = screen.getByRole('button', { name: /Ampliar imagen: Imagen clínica: Neumonía adquirida en la comunidad/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    const closeButton = screen.getByRole('button', { name: 'Cerrar imagen ampliada' });
+    expect(document.activeElement).toBe(closeButton);
+
+    // Clicking inside the dialog does not close it
+    fireEvent.click(dialog);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    // Clicking the backdrop closes the lightbox and restores focus to trigger
+    const backdrop = dialog.parentElement;
+    expect(backdrop).toHaveClass('v2-vignette-lightbox-backdrop');
+    fireEvent.click(backdrop);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('renders a clear fallback with Reintentar when image fails to load and recovers on retry', () => {
