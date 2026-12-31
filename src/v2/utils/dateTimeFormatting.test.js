@@ -67,5 +67,13 @@ describe('dateTimeFormatting', () => {
             expect(formatElapsedTime(3661)).toBe('61:01');
             expect(formatElapsedTime(6000)).toBe('100:00');
         });
+
+        it('clamps negative, fractional, and non-numeric inputs safely', () => {
+            expect(formatElapsedTime(-10)).toBe('00:00');
+            expect(formatElapsedTime(65.9)).toBe('01:05');
+            expect(formatElapsedTime(null)).toBe('00:00');
+            expect(formatElapsedTime(undefined)).toBe('00:00');
+            expect(formatElapsedTime(Number.NaN)).toBe('00:00');
+        });
     });
 });
