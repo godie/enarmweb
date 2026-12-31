@@ -10,7 +10,8 @@ import AIService from '../../services/AIService';
 // Mock services
 vi.mock('../../services/FlashcardService', () => ({
   default: {
-    createFlashcard: vi.fn()
+    createFlashcard: vi.fn(),
+    createFlashcardsBatch: vi.fn()
   }
 }));
 
@@ -38,6 +39,9 @@ describe('V2FlashcardCreator', () => {
       data: mockSpecialties
     });
     FlashcardService.createFlashcard.mockResolvedValue({ data: { id: 1 } });
+    FlashcardService.createFlashcardsBatch.mockResolvedValue({
+      data: [{ id: 10, front: 'Batch Q1', back: 'Batch A1', category_id: 1, status: 'waiting_approval' }]
+    });
     vi.spyOn(AIService, 'generateFlashcards').mockResolvedValue({
       data: { front: 'AI generated question', back: 'AI generated answer' }
     });
@@ -242,11 +246,16 @@ describe('V2FlashcardCreator', () => {
     });
   });
 
-  it('opens in Generar con IA mode via ?mode=ai, shares required specialty, and generates batch cards', async () => {
+  it('opens in Generar con IA mode via ?mode=ai, previews unsaved batch cards, and saves only selected cards', async () => {
     AIService.generateFlashcards.mockResolvedValue({
       data: [
+        { front: 'Batch Q1', back: 'Batch A1' },
+        { front: 'Batch Q2', back: 'Batch A2' },
+      ]
+    });
+    FlashcardService.createFlashcardsBatch.mockResolvedValue({
+      data: [
         { id: 10, front: 'Batch Q1', back: 'Batch A1', category_id: 1, status: 'waiting_approval' },
-        { id: 11, front: 'Batch Q2', back: 'Batch A2', category_id: 1, status: 'waiting_approval' },
       ]
     });
     const history = createMemoryHistory({ initialEntries: ['/flashcards/crear?mode=ai'] });
@@ -275,15 +284,33 @@ describe('V2FlashcardCreator', () => {
           topic: 'IAMCEST',
           count: 2,
           specialty_id: 1,
+          save: false,
         },
         expect.objectContaining({ signal: expect.any(AbortSignal) })
       );
     });
 
-    expect(await screen.findByText('Pregunta: Batch Q1')).toBeInTheDocument();
+    expect(await screen.findByText('Vista previa del lote')).toBeInTheDocument();
+    expect(screen.getByText('2 de 2 seleccionadas · Sin guardar')).toBeInTheDocument();
+    expect(screen.getByText('Pregunta: Batch Q1')).toBeInTheDocument();
     expect(screen.getByText('Respuesta: Batch A2')).toBeInTheDocument();
+    expect(FlashcardService.createFlashcardsBatch).not.toHaveBeenCalled();
+
+    // Unselect second card and save only the first card
+    fireEvent.click(screen.getByLabelText('Seleccionar Flashcard 2'));
+    expect(screen.getByText('1 de 2 seleccionadas · Sin guardar')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar seleccionadas \(1\)/i }));
+
+    await waitFor(() => {
+      expect(FlashcardService.createFlashcardsBatch).toHaveBeenCalledWith({
+        specialty_id: 1,
+        flashcards: [{ front: 'Batch Q1', back: 'Batch A1' }],
+      });
+    });
+
     expect(
-      screen.getByText(/Guardadas y listas para tu repaso personal inmediato/i)
+      await screen.findByText(/Guardadas y listas para tu repaso personal inmediato/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/en espera de aprobación por un administrador para mostrarse a otros estudiantes/i)
@@ -464,7 +491,7 @@ describe('V2FlashcardCreator', () => {
     expect(await screen.findByText('Pregunta: Polled Q1')).toBeInTheDocument();
     expect(screen.getByText('Respuesta: Polled A2')).toBeInTheDocument();
     expect(getSpy).toHaveBeenCalledTimes(2);
-    expect(getSpy).toHaveBeenCalledWith('v2/ai/jobs/55');
+    expect(getSpy).toHaveBeenCalledWith('v2/ai/jobs/55', { signal: expect.any(AbortSignal) });
   });
 
   it('displays error banner when polled AI batch job fails through real AIService path', async () => {
@@ -535,7 +562,7 @@ describe('V2FlashcardCreator', () => {
     });
     expect(screen.getByLabelText(/Reverso.*Respuesta/i)).toHaveValue('Polled Draft Back');
     expect(getSpy).toHaveBeenCalledTimes(2);
-    expect(getSpy).toHaveBeenCalledWith('v2/ai/jobs/57');
+    expect(getSpy).toHaveBeenCalledWith('v2/ai/jobs/57', { signal: expect.any(AbortSignal) });
   });
 
   it('cancels service-owned batch polling when component unmounts', async () => {
@@ -607,20 +634,15 @@ describe('V2FlashcardCreator', () => {
     expect(getSpy).toHaveBeenCalledTimes(callsAtUnmount);
   });
 
-  it('does not wedge batch busy state when starting an inline draft while batch generation is in flight', async () => {
+  it('aborts in-flight batch generation on tab switch and ignores late responses', async () => {
     let resolveBatch;
-    let resolveDraft;
-    AIService.generateFlashcards
-      .mockImplementationOnce(
-        () => new Promise((resolve) => {
-          resolveBatch = resolve;
-        })
-      )
-      .mockImplementationOnce(
-        () => new Promise((resolve) => {
-          resolveDraft = resolve;
-        })
-      );
+    let capturedSignal;
+    AIService.generateFlashcards.mockImplementationOnce(
+      (_payload, options) => new Promise((resolve) => {
+        capturedSignal = options?.signal;
+        resolveBatch = resolve;
+      })
+    );
 
     render(
       <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
@@ -634,45 +656,34 @@ describe('V2FlashcardCreator', () => {
     fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
 
     expect(screen.getByRole('button', { name: /Generando/i })).toBeDisabled();
+    expect(capturedSignal.aborted).toBe(false);
 
-    // Switch to Manual mode and start an inline draft while batch is still in flight
+    // Switch to Manual mode: should abort batch controller immediately
     fireEvent.click(screen.getByRole('tab', { name: /Manual/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
-    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Fibrilación auricular' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+    expect(capturedSignal.aborted).toBe(true);
 
-    // Resolve both in-flight requests
+    // Resolve late batch response after abort
     resolveBatch({
-      data: [{ id: 30, front: 'Batch Q1', back: 'Batch A1', category_id: 1, status: 'waiting_approval' }],
-    });
-    resolveDraft({
-      data: { front: 'Draft Q1', back: 'Draft A1' },
+      data: [{ front: 'Late Batch Q1', back: 'Late Batch A1' }],
     });
 
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Draft Q1');
-    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
-    // Switch back to AI mode and verify batch button re-enabled and results rendered
+    // Switch back to AI mode and verify late results did not populate and button is enabled
     fireEvent.click(screen.getByRole('tab', { name: /Generar con IA/i }));
-    expect(await screen.findByText('Pregunta: Batch Q1')).toBeInTheDocument();
+    expect(screen.queryByText('Pregunta: Late Batch Q1')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Generar flashcards/i })).not.toBeDisabled();
   });
 
-  it('does not wedge draft busy state when starting a batch run while inline draft generation is in flight', async () => {
+  it('aborts in-flight inline draft on tab switch and prevents late responses from overwriting manual edits', async () => {
     let resolveDraft;
-    let resolveBatch;
-    AIService.generateFlashcards
-      .mockImplementationOnce(
-        () => new Promise((resolve) => {
-          resolveDraft = resolve;
-        })
-      )
-      .mockImplementationOnce(
-        () => new Promise((resolve) => {
-          resolveBatch = resolve;
-        })
-      );
+    let capturedSignal;
+    AIService.generateFlashcards.mockImplementationOnce(
+      (_payload, options) => new Promise((resolve) => {
+        capturedSignal = options?.signal;
+        resolveDraft = resolve;
+      })
+    );
 
     render(
       <MemoryRouter initialEntries={['/flashcards/crear']}>
@@ -682,35 +693,188 @@ describe('V2FlashcardCreator', () => {
 
     await screen.findByText('Cardiología');
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Anverso.*Pregunta/i), { target: { value: 'Mi pregunta manual' } });
     fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
     fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Shock séptico' } });
     fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
 
-    expect(screen.getByRole('button', { name: /Generando/i })).toBeDisabled();
+    expect(capturedSignal.aborted).toBe(false);
 
-    // Switch to AI mode and start batch generation while draft is still in flight
+    // Switch to AI mode: should abort draft controller
     fireEvent.click(screen.getByRole('tab', { name: /Generar con IA/i }));
-    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Diabetes' } });
-    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+    expect(capturedSignal.aborted).toBe(true);
 
-    // Resolve both in-flight requests
+    // Resolve late draft response
     resolveDraft({
-      data: { front: 'Draft Q2', back: 'Draft A2' },
-    });
-    resolveBatch({
-      data: [{ id: 31, front: 'Batch Q2', back: 'Batch A2', category_id: 1, status: 'waiting_approval' }],
+      data: { front: 'Late Draft Q', back: 'Late Draft A' },
     });
 
-    expect(await screen.findByText('Pregunta: Batch Q2')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Generar flashcards/i })).not.toBeDisabled();
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
-    // Switch back to Manual mode, reopen draft panel, and verify draft input & button are not stuck disabled
+    // Switch back to Manual mode: manual text is preserved and draft panel is not stuck
     fireEvent.click(screen.getByRole('tab', { name: /Manual/i }));
-    expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Draft Q2');
-    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Mi pregunta manual');
+    expect(screen.getByLabelText(/Reverso.*Respuesta/i)).toHaveValue('');
     const aiInput = screen.getByPlaceholderText(/Tríada de Virchow/i);
     expect(aiInput).not.toBeDisabled();
-    fireEvent.change(aiInput, { target: { value: 'Nuevo tema' } });
-    expect(screen.getByRole('button', { name: /Generar borrador/i })).not.toBeDisabled();
+  });
+
+  it('cancels manual AI draft in place with Detener button while preserving prompt and manual text', async () => {
+    let capturedSignal;
+    let resolveDraft;
+    AIService.generateFlashcards.mockImplementationOnce(
+      (_payload, options) => new Promise((resolve) => {
+        capturedSignal = options?.signal;
+        resolveDraft = resolve;
+      })
+    );
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Anverso.*Pregunta/i), { target: { value: 'Manual front' } });
+    fireEvent.change(screen.getByLabelText(/Reverso.*Respuesta/i), { target: { value: 'Manual back' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Tríada de Virchow' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    const stopBtn = await screen.findByRole('button', { name: /Detener/i });
+    fireEvent.click(stopBtn);
+
+    expect(capturedSignal.aborted).toBe(true);
+    expect(screen.queryByRole('button', { name: /Detener/i })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Tríada de Virchow/i)).toHaveValue('Tríada de Virchow');
+    expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Manual front');
+    expect(screen.getByLabelText(/Reverso.*Respuesta/i)).toHaveValue('Manual back');
+
+    resolveDraft({ data: { front: 'Overwritten', back: 'Overwritten' } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Manual front');
+  });
+
+  it('aborts active draft request when closing the manual AI draft panel', async () => {
+    let capturedSignal;
+    let resolveDraft;
+    AIService.generateFlashcards.mockImplementationOnce(
+      (_payload, options) => new Promise((resolve) => {
+        capturedSignal = options?.signal;
+        resolveDraft = resolve;
+      })
+    );
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sugerir borrador con IA/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Tríada de Virchow/i), { target: { value: 'Sepsis' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar borrador/i }));
+
+    expect(capturedSignal.aborted).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(capturedSignal.aborted).toBe(true);
+
+    fireEvent.change(screen.getByLabelText(/Anverso.*Pregunta/i), { target: { value: 'Texto propio' } });
+    resolveDraft({ data: { front: 'IA tardía', back: 'Respuesta tardía' } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(screen.getByLabelText(/Anverso.*Pregunta/i)).toHaveValue('Texto propio');
+    expect(screen.getByLabelText(/Reverso.*Respuesta/i)).toHaveValue('');
+  });
+
+  it('cancels batch generation in place with Cancelar generación without leaving the page or saving cards', async () => {
+    let capturedSignal;
+    let resolveBatch;
+    AIService.generateFlashcards.mockImplementationOnce(
+      (_payload, options) => new Promise((resolve) => {
+        capturedSignal = options?.signal;
+        resolveBatch = resolve;
+      })
+    );
+
+    const history = createMemoryHistory({ initialEntries: ['/flashcards/crear?mode=ai'] });
+    render(
+      <Router history={history}>
+        <V2FlashcardCreator />
+      </Router>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'Manejo de IAMCEST' } });
+    fireEvent.change(screen.getByLabelText(/Número de flashcards/i), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    const cancelGenBtn = await screen.findByRole('button', { name: /Cancelar generación/i });
+    fireEvent.click(cancelGenBtn);
+
+    expect(capturedSignal.aborted).toBe(true);
+    expect(history.location.pathname).toBe('/flashcards/crear');
+    expect(history.location.search).toBe('?mode=ai');
+    expect(screen.getByRole('combobox').value).toBe('1');
+    expect(screen.getByLabelText(/Tema o Concepto Médico/i)).toHaveValue('Manejo de IAMCEST');
+    expect(screen.getByLabelText(/Número de flashcards/i)).toHaveValue(7);
+    expect(FlashcardService.createFlashcardsBatch).not.toHaveBeenCalled();
+
+    resolveBatch({ data: [{ front: 'Late Q', back: 'Late A' }] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByText('Vista previa del lote')).not.toBeInTheDocument();
+  });
+
+  it('supports removing individual cards, discarding batch, and displaying pending cap error on save', async () => {
+    AIService.generateFlashcards.mockResolvedValue({
+      data: [
+        { front: 'Card 1 Q', back: 'Card 1 A' },
+        { front: 'Card 2 Q', back: 'Card 2 A' },
+      ]
+    });
+    FlashcardService.createFlashcardsBatch.mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: {
+          error: 'Has alcanzado el límite de 50 flashcards pendientes de aprobación',
+          error_code: 'pending_flashcard_cap_exceeded',
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/flashcards/crear?mode=ai']}>
+        <V2FlashcardCreator />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Cardiología');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/Tema o Concepto Médico/i), { target: { value: 'IAMCEST' } });
+    fireEvent.click(screen.getByRole('button', { name: /Generar flashcards/i }));
+
+    expect(await screen.findByText('Vista previa del lote')).toBeInTheDocument();
+
+    // Remove first card
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Flashcard 1' }));
+    expect(screen.queryByText('Pregunta: Card 1 Q')).not.toBeInTheDocument();
+    expect(screen.getByText('1 de 1 seleccionadas · Sin guardar')).toBeInTheDocument();
+
+    // Try saving -> hits 422 pending cap
+    fireEvent.click(screen.getByRole('button', { name: /Guardar seleccionadas \(1\)/i }));
+    expect(
+      await screen.findByText('Has alcanzado el límite de 50 flashcards pendientes de aprobación.')
+    ).toBeInTheDocument();
+    // Staged preview stays intact on error
+    expect(screen.getByText('Pregunta: Card 2 Q')).toBeInTheDocument();
+
+    // Discard batch
+    fireEvent.click(screen.getByRole('button', { name: /Descartar lote/i }));
+    expect(screen.queryByText('Vista previa del lote')).not.toBeInTheDocument();
   });
 });
