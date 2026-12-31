@@ -5,13 +5,8 @@ import Auth from '../../modules/Auth';
 import { trackMockExamCompleted } from '../../services/analyticsEvents';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { formatElapsedTime } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
-
-const formatTime = (seconds) => {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
 
 const V2MockExamSession = () => {
   const { id } = useParams();
@@ -154,7 +149,7 @@ const V2MockExamSession = () => {
         <div className='v2-flex-align-center' style={{ gap: '20px' }}>
           <div className='v2-flex-align-center v2-gap-4'>
             <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>timer</i>
-            <span className='v2-label-large'>{formatTime(timeElapsed)}</span>
+            <span className='v2-label-large'>{formatElapsedTime(timeElapsed)}</span>
           </div>
           {exam?.time_limit ? (
             <span className='v2-label-medium v2-opacity-70'>Límite: {exam.time_limit} min</span>

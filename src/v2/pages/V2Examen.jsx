@@ -9,6 +9,7 @@ import {
 } from '../../services/analyticsEvents';
 import { useFeedback } from '../components/V2FeedbackProvider';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { formatElapsedTime } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
 
 const EMPTY_EXPLANATION_COPY = 'Esta pregunta aún no cuenta con explicación clínica.';
@@ -125,13 +126,6 @@ const V2Examen = () => {
       }
     };
   }, [isTimerRunning]);
-
-  // Format time as MM:SS
-  const formatTime = useCallback((seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  }, []);
 
   // Load case
   const loadCaso = useCallback(async () => {
@@ -514,13 +508,13 @@ const V2Examen = () => {
             </div>
           )}
           
-          <div className='v2-flex-align-center v2-gap-4' aria-label={`Tiempo transcurrido: ${formatTime(timeElapsed)}`}>
+          <div className='v2-flex-align-center v2-gap-4' aria-label={`Tiempo transcurrido: ${formatElapsedTime(timeElapsed)}`}>
             <i className='material-icons' style={{ fontSize: '18px', color: timeElapsed > 300 ? 'var(--md-sys-color-error)' : 'inherit' }} aria-hidden='true'>timer</i>
             <span className='v2-label-large' style={{ 
               color: timeElapsed > 300 ? 'var(--md-sys-color-error)' : 'inherit',
               fontWeight: timeElapsed > 300 ? 'bold' : 'normal'
             }}>
-              {formatTime(timeElapsed)}
+              {formatElapsedTime(timeElapsed)}
             </span>
           </div>
           

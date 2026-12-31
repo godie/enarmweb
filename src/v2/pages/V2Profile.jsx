@@ -11,14 +11,8 @@ import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import { clearStoredHubSpecialtyIds } from '../utils/flashcardHubSpecialties';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
-
-const formatDate = (value) => {
-    if (!value) return null;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return null;
-    return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
-};
 
 const readSession = () => {
     try {
@@ -628,14 +622,14 @@ const V2Profile = () => {
                                     className='v2-mb-16'
                                 />
                             )}
-                            {formatDate(user.username_changed_at) && (
+                            {formatDateEsMx(user.username_changed_at, { preset: 'longNumeric', fallback: null }) && (
                                 <p className='v2-body-medium v2-opacity-70 v2-m-0 v2-mb-8'>
-                                    Último cambio: {formatDate(user.username_changed_at)}
+                                    Último cambio: {formatDateEsMx(user.username_changed_at, { preset: 'longNumeric', fallback: null })}
                                 </p>
                             )}
-                            {usernameOnCooldown && formatDate(user.username_changeable_at) && (
+                            {usernameOnCooldown && formatDateEsMx(user.username_changeable_at, { preset: 'longNumeric', fallback: null }) && (
                                 <p className='v2-body-medium v2-opacity-70 v2-m-0 v2-mb-8'>
-                                    Podrás cambiar tu usuario de nuevo el {formatDate(user.username_changeable_at)}.
+                                    Podrás cambiar tu usuario de nuevo el {formatDateEsMx(user.username_changeable_at, { preset: 'longNumeric', fallback: null })}.
                                 </p>
                             )}
                             <div className='v2-form-group'>

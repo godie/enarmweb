@@ -4,6 +4,7 @@ import PaymentService from '../../services/PaymentService';
 import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
 import { formatCurrencyCents } from '../utils/couponFormatting';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
 import V2AlertBanner from '../components/V2AlertBanner';
@@ -110,28 +111,6 @@ const INVOICE_STATUS_META = {
     draft: { label: 'Borrador', badgeClass: 'v2-badge v2-badge-secondary' },
     void: { label: 'Anulada', badgeClass: 'v2-badge v2-badge-secondary' },
     uncollectible: { label: 'Incobrable', badgeClass: 'v2-badge v2-badge-error' },
-};
-
-const formatDate = (dateValue) => {
-    if (!dateValue) return null;
-    const parsed = new Date(dateValue);
-    if (Number.isNaN(parsed.getTime())) return null;
-    return parsed.toLocaleDateString('es-MX', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-    });
-};
-
-const formatShortDate = (dateValue) => {
-    if (!dateValue) return '—';
-    const parsed = new Date(dateValue);
-    if (Number.isNaN(parsed.getTime())) return '—';
-    return parsed.toLocaleDateString('es-MX', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-    });
 };
 
 const getSafeReceiptUrl = (invoice) => {
@@ -296,7 +275,7 @@ const V2SubscriptionManagement = () => {
         subscription?.has_billing_account !== false &&
         subscription?.billing_portal_available !== false &&
         !portalUnavailable;
-    const formattedEndDate = formatDate(subscription?.current_period_end);
+    const formattedEndDate = formatDateEsMx(subscription?.current_period_end, { preset: 'longNumeric', fallback: null });
     const statusMeta = STATUS_META[subscription?.status] || DEFAULT_STATUS_META;
     const planDisplayName =
         subscription?.plan_name ||
@@ -476,7 +455,7 @@ const V2SubscriptionManagement = () => {
                                                 }}
                                             >
                                                 <span className='v2-body-medium' style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                                    {formatShortDate(invoice.created_at)} · {formatInvoiceAmount(invoice)}
+                                                    {formatDateEsMx(invoice.created_at, { preset: 'shortNumeric' })} · {formatInvoiceAmount(invoice)}
                                                 </span>
                                                 <div className='v2-flex-align-center v2-gap-12' style={{ flexShrink: 0 }}>
                                                     <span
