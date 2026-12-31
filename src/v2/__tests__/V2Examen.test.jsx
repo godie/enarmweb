@@ -1065,4 +1065,35 @@ describe('V2Examen', () => {
     expect(screen.getByText('Caso Actual #2')).toBeDefined();
     expect(screen.queryByText('Caso Clínico #100')).toBeNull();
   });
+
+  it('displays diagnostic image when caso.image_url is present, opens lightbox, and ignores answer shortcuts while open', async () => {
+    ExamService.getCaso.mockResolvedValueOnce({
+      data: {
+        ...mockCaso,
+        image_url: 'https://api.example.com/rails/active_storage/blobs/ecg-torax.png',
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/caso/1']}>
+        <V2Examen />
+      </MemoryRouter>
+    );
+
+    const img = await screen.findByRole('img', { name: 'Imagen clínica: Caso Clínico #100' });
+    expect(img).toHaveAttribute('src', 'https://api.example.com/rails/active_storage/blobs/ecg-torax.png');
+
+    // Open lightbox
+    fireEvent.click(screen.getByRole('button', { name: /Ampliar imagen/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    // Pressing '1' while lightbox is open should NOT select an answer
+    fireEvent.keyDown(window, { key: '1' });
+
+    // Close lightbox via Esc and verify answer was not selected
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const confirmBtn = screen.getByRole('button', { name: /Confirmar respuesta/i });
+    expect(confirmBtn).toBeDisabled();
+  });
 });
