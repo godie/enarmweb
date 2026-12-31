@@ -155,6 +155,38 @@ describe("BaseService", () => {
         signal: controller.signal,
       });
     });
+
+    it("forwards AbortSignal on authenticated requests when provided", async () => {
+      const controller = new AbortController();
+      await BaseService.get("messages/10", {
+        params: { page: 1, per_page: 50 },
+        signal: controller.signal,
+      });
+
+      expect(axios.get).toHaveBeenCalledWith(`${baseApiUrl}/messages/10`, {
+        headers: { Authorization: `bearer ${MOCK_TOKEN}` },
+        params: { page: 1, per_page: 50 },
+        signal: controller.signal,
+      });
+    });
+
+    it("forwards AbortSignal when auth is false without calling getHeaders", async () => {
+      const getHeadersSpy = vi.spyOn(BaseService, "getHeaders");
+      const controller = new AbortController();
+      await BaseService.get("health", { auth: false, signal: controller.signal });
+
+      expect(getHeadersSpy).not.toHaveBeenCalled();
+      expect(axios.get).toHaveBeenCalledWith(`${baseApiUrl}/health`, {
+        signal: controller.signal,
+      });
+    });
+
+    it("omits signal key when signal is undefined", async () => {
+      await BaseService.get("exams", { signal: undefined });
+      const config = axios.get.mock.calls[0][1];
+      expect(config).toEqual(expectedHeaders);
+      expect(Object.prototype.hasOwnProperty.call(config, "signal")).toBe(false);
+    });
   });
 
   describe("upsert", () => {
