@@ -191,6 +191,29 @@ describe('V2CaseStudy', () => {
     expect(screen.getByText(/se revelan después de responder cada pregunta/i)).toBeTruthy();
   });
 
+  it('renders Aportar pregunta shortcut button linking to /contribuir in question mode', async () => {
+    render(
+      <MemoryRouter>
+        <V2CaseStudy />
+      </MemoryRouter>
+    );
+
+    const contributeBtn = await screen.findByRole('button', { name: /Aportar pregunta/i });
+    fireEvent.click(contributeBtn);
+
+    expect(mockPush).toHaveBeenCalledWith(
+      '/contribuir?mode=question&caseId=1',
+      {
+        prefill: {
+          mode: 'question',
+          clinicalCaseId: 1,
+          clinicalCaseName: 'Caso de Trauma Básico',
+          clinicalCaseDescription: 'Paciente llega a urgencias después de un accidente de tráfico.',
+        },
+      }
+    );
+  });
+
   it('displays clinical image with zoom lightbox and routes to /caso/:id from Practicar este caso', async () => {
     ExamService.getCaso.mockResolvedValue({
       data: {
