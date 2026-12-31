@@ -32,7 +32,7 @@ const buildSecondaryGroups = (isAdmin) => [
     title: 'Recursos',
     items: [
       { label: 'Imágenes', icon: 'image', path: '/imagenes' },
-      { label: 'Biblioteca', icon: 'local_library', path: '/biblioteca', badge: 'Pronto' },
+      { label: 'Biblioteca', icon: 'local_library', path: '/biblioteca' },
     ],
   },
   {

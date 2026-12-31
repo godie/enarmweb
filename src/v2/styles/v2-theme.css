@@ -3187,6 +3187,27 @@ button:focus-visible,
 .v2-landing-footer-content {
   /* Uses default flex-direction: row */
 }
+.v2-landing-footer-link {
+  color: color-mix(in srgb, var(--md-sys-color-background) 85%, transparent);
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 20px;
+  width: fit-content;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+}
+.v2-landing-footer-link:hover {
+  color: var(--md-sys-color-background);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.v2-landing-footer-link:focus-visible {
+  color: var(--md-sys-color-background);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  outline: 3px solid var(--md-sys-color-background);
+  outline-offset: 3px;
+}
 
 /* Desktop large (1200px-1399px): 3 columns */
 @media (min-width: 1024px) and (max-width: 1199px) {
