@@ -174,6 +174,7 @@ export default function AppRoutes() {
 
       {/* Casos y exámenes: listas y editores actuales dentro del shell V2 mientras llega su pantalla V2 */}
       <PrivateRoute path="/admin/casos" exact render={() => <Redirect to="/admin/casos/1" />} />
+      <PrivateRoute path="/admin/casos/ver/:id" exact render={() => (<V2AdminApp><V2CaseStudy adminMode /></V2AdminApp>)} />
       <PrivateRoute path="/admin/casos/:page" exact render={() => (<V2AdminApp><V2AdminCasos /></V2AdminApp>)} />
       <PrivateRoute path="/admin/edit/caso/:identificador" render={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
       <PrivateRoute path="/admin/new/caso" render={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2AdminDashboard from './V2AdminDashboard';
-import { ADMIN_SECTIONS } from '../layouts/V2AdminApp';
 import UserService from '../../services/UserService';
 
 vi.mock('../../services/UserService');
@@ -12,14 +12,14 @@ describe('V2AdminDashboard', () => {
     vi.clearAllMocks();
   });
 
-  it('renders admin stats with estimated revenue and service statuses', async () => {
+  it('renders admin stats with estimated revenue and dynamic service statuses', async () => {
     UserService.getAdminStats.mockResolvedValue({
       data: {
         totalUsers: 100,
         activeUsersToday: 10,
         newSubscriptions: 2,
         revenueToday: 198.5,
-        services: { ai: true, stripe: false }
+        services: { server: true, ai: true, stripe: false }
       }
     });
 
@@ -41,7 +41,7 @@ describe('V2AdminDashboard', () => {
     expect(screen.getByText('Sin conexión')).toBeTruthy();
   });
 
-  it('shows Sin dato for both services when services payload is missing', async () => {
+  it('shows Sin dato for all three services when services payload is missing', async () => {
     UserService.getAdminStats.mockResolvedValue({
       data: {
         totalUsers: 5,
@@ -58,11 +58,50 @@ describe('V2AdminDashboard', () => {
     );
 
     expect(await screen.findByText('5')).toBeTruthy();
-    expect((await screen.findAllByText('Sin dato')).length).toBe(2);
+    expect(screen.getAllByText('Sin dato')).toHaveLength(3);
+    expect(screen.queryByText('En línea')).toBeNull();
     expect(screen.getByText(/\$0\.00/)).toBeTruthy();
   });
 
-  it('shows En línea for IA and Stripe when services are true', async () => {
+  it('falls back to services.api for Servidor principal and respects explicit false', async () => {
+    UserService.getAdminStats
+      .mockResolvedValueOnce({
+        data: {
+          totalUsers: 1,
+          activeUsersToday: 1,
+          newSubscriptions: 0,
+          revenueToday: 99,
+          services: { api: true, ai: true, stripe: true }
+        }
+      })
+      .mockResolvedValueOnce({
+        data: {
+          totalUsers: 2,
+          activeUsersToday: 2,
+          newSubscriptions: 1,
+          revenueToday: 150,
+          services: { server: false, api: true, ai: true, stripe: true }
+        }
+      });
+
+    render(
+      <MemoryRouter>
+        <V2AdminDashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/\$99\.00/)).toBeTruthy();
+    expect(screen.getAllByText('En línea')).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole('button', { name: /Actualizar/i }));
+
+    expect(await screen.findByText(/\$150\.00/)).toBeTruthy();
+    expect(screen.getAllByText('En línea')).toHaveLength(2);
+    expect(screen.getByText('Sin conexión')).toBeTruthy();
+    expect(UserService.getAdminStats).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows Sin dato for Servidor principal when server and api fields are omitted', async () => {
     UserService.getAdminStats.mockResolvedValue({
       data: {
         totalUsers: 1,
@@ -80,39 +119,125 @@ describe('V2AdminDashboard', () => {
     );
 
     expect(await screen.findByText(/\$99\.00/)).toBeTruthy();
-    expect(screen.getAllByText('En línea')).toHaveLength(3);
+    expect(screen.getAllByText('En línea')).toHaveLength(2);
+    expect(screen.getAllByText('Sin dato')).toHaveLength(1);
   });
 
-  it('renders quick actions from ADMIN_SECTIONS in sidebar order', async () => {
+  it('renders six operational quick action shortcuts and navigates to their routes', async () => {
     UserService.getAdminStats.mockResolvedValue({
-      data: { totalUsers: 1, activeUsersToday: 1, newSubscriptions: 0, revenueToday: 0, services: { ai: true, stripe: true } }
+      data: {
+        totalUsers: 1,
+        activeUsersToday: 1,
+        newSubscriptions: 0,
+        revenueToday: 0,
+        services: { server: true, ai: true, stripe: true }
+      }
     });
+    const history = createMemoryHistory({ initialEntries: ['/admin'] });
+
     render(
-      <MemoryRouter>
+      <Router history={history}>
         <V2AdminDashboard />
-      </MemoryRouter>
+      </Router>
     );
     await screen.findByText('Panel de Administración');
 
-    const expected = ADMIN_SECTIONS.filter((section) => section.to !== '/admin');
-    const buttons = [...document.querySelectorAll('section')]
-      .find((section) => section.querySelector('h2')?.textContent === 'Acciones Rápidas')
-      .querySelectorAll('button');
-    expect([...buttons].map((button) => button.querySelector('span')?.textContent)).toEqual(expected.map((section) => section.label));
-    expect([...buttons].map((button) => button.querySelector('i')?.textContent)).toEqual(expected.map((section) => section.icon));
-    expect(screen.queryByText('Moderar Flashcards (IA)')).toBeNull();
+    const expectedActions = [
+      { label: 'Nuevo caso clínico', icon: 'add', to: '/admin/new/caso' },
+      { label: 'Nueva pregunta', icon: 'add_circle', to: '/admin/questions/new' },
+      { label: 'Nuevo examen', icon: 'note_add', to: '/admin/new/exam' },
+      { label: 'Moderar flashcards', icon: 'style', to: '/admin/flashcards/moderacion' },
+      { label: 'Revisar contribuciones', icon: 'volunteer_activism', to: '/admin/contribuciones' },
+      { label: 'Revisión clínica', icon: 'fact_check', to: '/admin/revision-clinica' },
+    ];
+
+    const quickActionsSection = [...document.querySelectorAll('section')]
+      .find((section) => section.querySelector('h2')?.textContent === 'Acciones Rápidas');
+    const buttons = [...quickActionsSection.querySelectorAll('button')];
+
+    expect(buttons.map((button) => button.querySelector('span')?.textContent)).toEqual(
+      expectedActions.map((action) => action.label)
+    );
+    expect(buttons.map((button) => button.querySelector('i')?.textContent)).toEqual(
+      expectedActions.map((action) => action.icon)
+    );
+
+    expectedActions.forEach((action, index) => {
+      fireEvent.click(buttons[index]);
+      expect(history.location.pathname).toBe(action.to);
+    });
   });
 
-  it('renders error state when API fails', async () => {
-    UserService.getAdminStats.mockRejectedValue(new Error('API Error'));
+  it('retries failed stats fetch in place without reloading the page', async () => {
+    const reloadSpy = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, reload: reloadSpy },
+    });
 
-    render(
+    UserService.getAdminStats
+      .mockRejectedValueOnce(new Error('API Error'))
+      .mockResolvedValueOnce({
+        data: {
+          totalUsers: 42,
+          activeUsersToday: 7,
+          newSubscriptions: 3,
+          revenueToday: 500,
+          services: { server: true, ai: true, stripe: true }
+        }
+      });
+
+    try {
+      render(
+        <MemoryRouter>
+          <V2AdminDashboard />
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByText(/Error al cargar estadísticas/i)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+      expect(await screen.findByText('42')).toBeTruthy();
+      expect(UserService.getAdminStats).toHaveBeenCalledTimes(2);
+      expect(reloadSpy).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
+  it('ignores stale async responses when unmounted during retry', async () => {
+    let resolveRetry;
+    UserService.getAdminStats
+      .mockRejectedValueOnce(new Error('Initial failure'))
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveRetry = resolve;
+      }));
+
+    const { unmount } = render(
       <MemoryRouter>
         <V2AdminDashboard />
       </MemoryRouter>
     );
 
-    await screen.findByText(/Error al cargar estadísticas/i);
-    expect(true).toBe(true);
+    expect(await screen.findByText(/Error al cargar estadísticas/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(UserService.getAdminStats).toHaveBeenCalledTimes(2);
+
+    unmount();
+    resolveRetry({
+      data: {
+        totalUsers: 999,
+        activeUsersToday: 1,
+        newSubscriptions: 1,
+        revenueToday: 100,
+        services: { server: true, ai: true, stripe: true }
+      }
+    });
+
+    await waitFor(() => {});
   });
 });

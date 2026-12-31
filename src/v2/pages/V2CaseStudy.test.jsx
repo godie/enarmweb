@@ -189,5 +189,28 @@ describe('V2CaseStudy', () => {
     expect(screen.queryByText('Respuesta correcta')).toBeNull();
     expect(screen.queryByText('EXPLICACIÓN')).toBeNull();
     expect(screen.getByText(/se revelan después de responder cada pregunta/i)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Editar caso/i })).toBeNull();
+  });
+
+  it('uses /admin/casos/1 fallback and shows Editar caso link when adminMode is enabled', async () => {
+    render(
+      <MemoryRouter>
+        <V2CaseStudy adminMode />
+      </MemoryRouter>
+    );
+
+    const editLink = await screen.findByRole('link', { name: /Editar caso/i });
+    expect(editLink.getAttribute('href')).toBe('/admin/edit/caso/1');
+    expect(screen.queryByRole('button', { name: 'Volver a práctica' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+
+    mockHistoryIndex = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(mockPush).toHaveBeenCalledWith('/admin/casos/1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a casos' }));
+    expect(mockPush).toHaveBeenLastCalledWith('/admin/casos/1');
   });
 });

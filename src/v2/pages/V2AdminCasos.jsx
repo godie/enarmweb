@@ -285,7 +285,7 @@ const V2AdminCasos = () => {
                                                             key: 'view',
                                                             label: `Ver caso ${caso.name}`,
                                                             icon: 'visibility',
-                                                            to: `/caso-estudio/${caso.id}`,
+                                                            to: `/admin/casos/ver/${caso.id}`,
                                                         },
                                                         {
                                                             key: 'edit',

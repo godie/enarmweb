@@ -1,5 +1,5 @@
 import { useReducer, useEffect, useCallback } from 'react';
-import { useParams, useHistory } from 'react-router-dom';
+import { Link, useParams, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import V2Spinner from '../components/V2Spinner';
 import { goBackOrFallback } from '../utils/navigation';
@@ -24,7 +24,7 @@ function reducer(state, action) {
     }
 }
 
-const V2CaseStudy = () => {
+const V2CaseStudy = ({ adminMode = false }) => {
     const { id } = useParams();
     const history = useHistory();
     const [state, dispatch] = useReducer(reducer, initialState);
@@ -74,8 +74,9 @@ const V2CaseStudy = () => {
             {/* Header */}
             <header className='v2-page-header-back v2-gap-16'>
                 <button
+                    type='button'
                     className='v2-btn-icon'
-                    onClick={() => goBackOrFallback(history, '/practica')}
+                    onClick={() => goBackOrFallback(history, adminMode ? '/admin/casos/1' : '/practica')}
                     aria-label='Volver'
                 >
                     <i className='material-icons' aria-hidden='true'>arrow_back</i>
@@ -84,6 +85,16 @@ const V2CaseStudy = () => {
                     <div className='v2-label-large v2-text-primary'>Caso clínico</div>
                     <h1 className='v2-headline-small v2-m-0'>{caseData.name}</h1>
                 </div>
+                {adminMode && (
+                    <Link
+                        to={`/admin/edit/caso/${id}`}
+                        className='v2-btn-filled'
+                        style={{ marginLeft: 'auto' }}
+                    >
+                        <i className='material-icons' aria-hidden='true'>edit</i>
+                        Editar caso
+                    </Link>
+                )}
             </header>
 
             <div className='v2-grid v2-case-study-grid'>
@@ -168,8 +179,12 @@ const V2CaseStudy = () => {
                         <div className="v2-headline-medium">{questions.length}</div>
                     </section>
 
-                    <button className='v2-btn-filled v2-btn-h-56' onClick={() => history.push('/practica')}>
-                        Volver a práctica
+                    <button
+                        type='button'
+                        className='v2-btn-filled v2-btn-h-56'
+                        onClick={() => history.push(adminMode ? '/admin/casos/1' : '/practica')}
+                    >
+                        {adminMode ? 'Volver a casos' : 'Volver a práctica'}
                     </button>
                 </div>
             </div>

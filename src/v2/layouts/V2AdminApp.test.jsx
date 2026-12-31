@@ -97,6 +97,35 @@ describe('V2AdminApp', () => {
     expect(container.querySelector('.v2-admin-nav-item[href="/admin/ia"]').className).toContain('active');
   });
 
+  it('marks Casos active on /admin/casos/ver/:id', () => {
+    const { container } = renderLayout('/admin/casos/ver/42');
+    expect(container.querySelector('.v2-admin-nav-item[href="/admin/casos/1"]').className).toContain('active');
+  });
+
+  it('recovers from child render errors to /admin instead of /dashboard', () => {
+    const history = createMemoryHistory({ initialEntries: ['/admin/casos/1'] });
+    let shouldThrow = true;
+    const CrashingChild = () => {
+      if (shouldThrow) throw new Error('boom');
+      return <div data-testid="recovered-admin">Admin OK</div>;
+    };
+
+    render(
+      <Router history={history}>
+        <V2AdminApp>
+          <CrashingChild />
+        </V2AdminApp>
+      </Router>
+    );
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    shouldThrow = false;
+    fireEvent.click(screen.getByRole('button', { name: /Volver al inicio/i }));
+
+    expect(history.location.pathname).toBe('/admin');
+    expect(screen.getByTestId('recovered-admin')).toBeInTheDocument();
+  });
+
   it('opens and closes the responsive menu with button, backdrop and Escape while trapping focus and isolating background', () => {
     const { container } = renderLayout('/admin');
     const desktopAside = container.querySelector('aside.v2-admin-sidebar');
