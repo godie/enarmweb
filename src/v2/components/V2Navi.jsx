@@ -33,7 +33,7 @@ const buildSecondaryGroups = (isAdmin) => [
     title: 'Recursos',
     items: [
       { label: 'Imágenes', icon: 'image', path: '/imagenes' },
-      { label: 'Biblioteca', icon: 'local_library', path: '/biblioteca', badge: 'Pronto' },
+      { label: 'Biblioteca', icon: 'local_library', path: '/biblioteca' },
     ],
   },
   {
@@ -73,7 +73,16 @@ const V2Navi = () => {
   const stripeEnabled = features.stripeEnabled === true;
   const couponsEnabled = features.couponsEnabled === true;
   const [theme, setTheme] = useState(document.documentElement.getAttribute('theme') || 'light');
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [drawerState, setDrawerState] = useState({ open: false, pathname: location.pathname });
+  if (drawerState.pathname !== location.pathname) {
+    setDrawerState({ open: false, pathname: location.pathname });
+  }
+  const isDrawerOpen = drawerState.open && drawerState.pathname === location.pathname;
+  const closeDrawer = () => setDrawerState({ open: false, pathname: location.pathname });
+  const toggleDrawer = () => setDrawerState((prev) => ({
+    open: !(prev.open && prev.pathname === location.pathname),
+    pathname: location.pathname,
+  }));
   const [isMobile, setIsMobile] = useState(getInitialIsMobile);
   const moreButtonRef = useRef(null);
 
@@ -158,7 +167,7 @@ const V2Navi = () => {
           className="v2-nav-logo"
           aria-label="Ir al inicio"
           title="ENARM — Ir al inicio"
-          onClick={() => setIsDrawerOpen(false)}
+          onClick={closeDrawer}
         >
           <svg
             className="v2-nav-brand-mark"
@@ -195,7 +204,7 @@ const V2Navi = () => {
                 isActive={(_match, currentLocation) => isNavItemActive(item, currentLocation.pathname)}
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
-                onClick={() => setIsDrawerOpen(false)}
+                onClick={closeDrawer}
               >
                 <div className="v2-nav-item-content">
                   <i className="material-icons" aria-hidden="true">{item.icon}</i>
@@ -209,7 +218,7 @@ const V2Navi = () => {
             ref={moreButtonRef}
             type="button"
             className={`v2-nav-more-btn ${isDrawerOpen || isSecondaryRouteActive ? 'active' : ''}`}
-            onClick={() => setIsDrawerOpen((prev) => !prev)}
+            onClick={toggleDrawer}
             aria-label={
               totalUnread > 0
                 ? `Más opciones (${totalUnread} ${totalUnread === 1 ? 'mensaje sin leer' : 'mensajes sin leer'})`
@@ -278,7 +287,7 @@ const V2Navi = () => {
 
       <V2NavDrawer
         isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
+        onClose={closeDrawer}
         groups={visibleSecondaryGroups}
         variant={isMobile ? 'mobile' : 'desktop'}
         returnFocusRef={moreButtonRef}

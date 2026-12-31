@@ -97,11 +97,14 @@ const V2FlashcardCreator = () => {
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [aiError, setAiError] = useState(null);
 
-  // Batch AI generation mode state (persisted by backend with specialty_id)
+  // Batch AI generation mode state (save: false -> preview -> POST /v2/flashcards/batch)
   const [batchTopic, setBatchTopic] = useState('');
   const [batchCount, setBatchCount] = useState('5');
   const [batchGenerating, setBatchGenerating] = useState(false);
   const [batchResults, setBatchResults] = useState([]);
+  const [batchSaving, setBatchSaving] = useState(false);
+  const [batchSaveError, setBatchSaveError] = useState(null);
+  const [batchSavedCards, setBatchSavedCards] = useState([]);
   const [batchError, setBatchError] = useState(null);
   const [aiNotAvailable, setAiNotAvailable] = useState(false);
 
@@ -154,6 +157,12 @@ const V2FlashcardCreator = () => {
 
   const handleModeChange = (nextMode) => {
     if (nextMode === mode) return;
+    draftAbortRef.current?.abort();
+    draftAbortRef.current = null;
+    setGeneratingDraft(false);
+    batchAbortRef.current?.abort();
+    batchAbortRef.current = null;
+    setBatchGenerating(false);
     setMode(nextMode);
     setAiError(null);
     setBatchError(null);
@@ -242,7 +251,21 @@ const V2FlashcardCreator = () => {
     }
   };
 
-  // Handle batch AI generation in AI mode
+  const handleCancelDraft = () => {
+    draftAbortRef.current?.abort();
+    draftAbortRef.current = null;
+    setGeneratingDraft(false);
+    setAiError(null);
+  };
+
+  const handleCancelBatch = () => {
+    batchAbortRef.current?.abort();
+    batchAbortRef.current = null;
+    setBatchGenerating(false);
+    setBatchError(null);
+  };
+
+  // Handle batch AI generation in AI mode (save: false -> preview before save)
   const runBatchGeneration = async () => {
     if (batchGenerating || !isBatchValid || !catalogReady) return;
 
@@ -256,14 +279,16 @@ const V2FlashcardCreator = () => {
 
     setBatchGenerating(true);
     setBatchError(null);
+    setBatchSaveError(null);
+    setBatchSavedCards([]);
 
     try {
-      // El backend guarda las flashcards con specialty_id y status "waiting_approval".
       const response = await AIService.generateFlashcards(
         {
           topic: batchTopic.trim(),
           count: clampedCount,
           specialty_id: parseInt(specialtyId, 10),
+          save: false,
         },
         { signal: controller.signal }
       );
@@ -276,7 +301,15 @@ const V2FlashcardCreator = () => {
         requestedCount: clampedCount,
         resultCount: results.length,
       });
-      setBatchResults(results);
+      const timestamp = Date.now();
+      setBatchResults(
+        results.map((card, idx) => ({
+          previewId: `preview-${timestamp}-${idx}`,
+          front: card.front,
+          back: card.back,
+          selected: true,
+        }))
+      );
     } catch (err) {
       if (err?.name === 'AbortError' || controller.signal.aborted || !mountedRef.current) return;
       console.error('Error generating flashcards:', err?.response?.status ?? 'sin estado');
@@ -297,6 +330,61 @@ const V2FlashcardCreator = () => {
   const handleBatchGenerate = async (e) => {
     e.preventDefault();
     await runBatchGeneration();
+  };
+
+  const handleToggleBatchCard = (previewId) => {
+    setBatchResults((prev) =>
+      prev.map((card) =>
+        card.previewId === previewId ? { ...card, selected: !card.selected } : card
+      )
+    );
+  };
+
+  const handleRemoveBatchCard = (previewId) => {
+    setBatchResults((prev) => prev.filter((card) => card.previewId !== previewId));
+  };
+
+  const handleDiscardBatch = () => {
+    setBatchResults([]);
+    setBatchSaveError(null);
+  };
+
+  const selectedBatchCards = useMemo(
+    () => batchResults.filter((card) => card.selected),
+    [batchResults]
+  );
+
+  const handleSaveSelectedBatch = async () => {
+    if (batchSaving || selectedBatchCards.length === 0 || !hasVisibleSpecialty || !catalogReady) return;
+
+    setBatchSaving(true);
+    setBatchSaveError(null);
+
+    try {
+      const response = await FlashcardService.createFlashcardsBatch({
+        specialty_id: parseInt(specialtyId, 10),
+        flashcards: selectedBatchCards.map(({ front: cardFront, back: cardBack }) => ({
+          front: cardFront,
+          back: cardBack,
+        })),
+      });
+      if (!mountedRef.current) return;
+
+      const saved = Array.isArray(response?.data) ? response.data : selectedBatchCards;
+      trackFlashcardCreated();
+      setBatchSavedCards(saved);
+      setBatchResults([]);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      console.error('Error saving flashcards batch:', err?.response?.status ?? 'network_error');
+      setBatchSaveError(
+        getErrorMessage(err, 'No se pudieron guardar las flashcards seleccionadas. Intenta de nuevo.')
+      );
+    } finally {
+      if (mountedRef.current) {
+        setBatchSaving(false);
+      }
+    }
   };
 
   // Handle create another
@@ -328,6 +416,11 @@ const V2FlashcardCreator = () => {
   };
 
   const toggleAIGenerator = () => {
+    if (showAIGenerator) {
+      draftAbortRef.current?.abort();
+      draftAbortRef.current = null;
+      setGeneratingDraft(false);
+    }
     setShowAIGenerator((prev) => !prev);
     setAiError(null);
   };
@@ -509,6 +602,16 @@ const V2FlashcardCreator = () => {
                       </>
                     )}
                   </button>
+                  {generatingDraft && (
+                    <button
+                      type='button'
+                      className='v2-btn-tonal'
+                      onClick={handleCancelDraft}
+                    >
+                      <i className='material-icons' aria-hidden='true'>stop_circle</i>
+                      Detener
+                    </button>
+                  )}
                 </div>
                 {!hasVisibleSpecialty && (
                   <p className='v2-ai-hint'>
@@ -645,7 +748,7 @@ const V2FlashcardCreator = () => {
                 <form className='v2-card v2-flashcard-form' onSubmit={handleBatchGenerate}>
                   <h2 className='v2-title-large v2-mb-8'>Generar lote con IA</h2>
                   <p className='v2-body-medium v2-opacity-70 v2-mb-20'>
-                    Las tarjetas generadas se guardan automáticamente en la especialidad seleccionada y quedan listas para tu repaso.
+                    Genera borradores con IA, revísalos y elige cuáles guardar en la especialidad seleccionada.
                   </p>
 
                   {batchError && (
@@ -701,13 +804,24 @@ const V2FlashcardCreator = () => {
                   )}
 
                   <div className='v2-form-actions'>
-                    <button
-                      type='button'
-                      className='v2-btn-tonal'
-                      onClick={handleBack}
-                    >
-                      Cancelar
-                    </button>
+                    {batchGenerating ? (
+                      <button
+                        type='button'
+                        className='v2-btn-tonal'
+                        onClick={handleCancelBatch}
+                      >
+                        <i className='material-icons' aria-hidden='true'>stop_circle</i>
+                        Cancelar generación
+                      </button>
+                    ) : (
+                      <button
+                        type='button'
+                        className='v2-btn-tonal'
+                        onClick={handleBack}
+                      >
+                        Cancelar
+                      </button>
+                    )}
                     <button
                       type='submit'
                       className='v2-btn-filled'
@@ -717,6 +831,11 @@ const V2FlashcardCreator = () => {
                         <>
                           <span className='v2-spinner'></span>
                           Generando...
+                        </>
+                      ) : batchResults.length > 0 ? (
+                        <>
+                          <i className='material-icons' aria-hidden='true'>refresh</i>
+                          Regenerar lote
                         </>
                       ) : (
                         <>
@@ -729,11 +848,101 @@ const V2FlashcardCreator = () => {
                 </form>
 
                 {batchResults.length > 0 && (
-                  <section className='v2-card v2-creator-batch-results' aria-label='Flashcards generadas'>
+                  <section className='v2-card v2-creator-batch-results' aria-label='Vista previa del lote'>
+                    <div className='v2-flex-justify-between v2-flex-align-center v2-flex-wrap v2-gap-8'>
+                      <div>
+                        <h2 className='v2-title-large v2-m-0'>Vista previa del lote</h2>
+                        <p className='v2-label-medium v2-opacity-70 v2-mt-4 v2-mb-0'>
+                          Revisa y elige qué tarjetas guardar antes de usar tu límite de 50 pendientes.
+                        </p>
+                      </div>
+                      <span className='v2-badge v2-badge-primary'>
+                        {selectedBatchCards.length} de {batchResults.length} seleccionadas · Sin guardar
+                      </span>
+                    </div>
+
+                    {batchSaveError && (
+                      <V2AlertBanner
+                        variant='error'
+                        message={batchSaveError}
+                        onDismiss={() => setBatchSaveError(null)}
+                      />
+                    )}
+
+                    <div className='v2-creator-batch-list'>
+                      {batchResults.map((card, idx) => (
+                        <article
+                          key={card.previewId}
+                          className={`v2-card-tonal v2-batch-preview-item ${card.selected ? '' : 'is-unselected'}`}
+                        >
+                          <div className='v2-batch-preview-checkbox-wrap'>
+                            <input
+                              type='checkbox'
+                              className='v2-batch-preview-checkbox'
+                              checked={card.selected}
+                              onChange={() => handleToggleBatchCard(card.previewId)}
+                              aria-label={`Seleccionar Flashcard ${idx + 1}`}
+                              disabled={batchSaving}
+                            />
+                          </div>
+                          <div className='v2-batch-preview-content'>
+                            <div className='v2-label-medium v2-text-primary v2-mb-4'>
+                              Flashcard {idx + 1}
+                            </div>
+                            <div className='v2-body-large v2-text-bold v2-mb-4'>
+                              Pregunta: {card.front}
+                            </div>
+                            <div className='v2-body-medium v2-text-secondary'>
+                              Respuesta: {card.back}
+                            </div>
+                          </div>
+                          <button
+                            type='button'
+                            className='v2-btn-icon v2-batch-remove-btn'
+                            onClick={() => handleRemoveBatchCard(card.previewId)}
+                            aria-label={`Eliminar Flashcard ${idx + 1}`}
+                            disabled={batchSaving}
+                          >
+                            <i className='material-icons' aria-hidden='true'>delete</i>
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+
+                    <div className='v2-batch-preview-actions'>
+                      <button
+                        type='button'
+                        className='v2-btn-ghost'
+                        onClick={handleDiscardBatch}
+                        disabled={batchSaving}
+                      >
+                        Descartar lote
+                      </button>
+                      <button
+                        type='button'
+                        className='v2-btn-filled'
+                        onClick={handleSaveSelectedBatch}
+                        disabled={batchSaving || selectedBatchCards.length === 0 || !hasVisibleSpecialty}
+                      >
+                        {batchSaving ? (
+                          <>
+                            <span className='v2-spinner'></span>
+                            Guardando...
+                          </>
+                        ) : (
+                          `Guardar seleccionadas (${selectedBatchCards.length})`
+                        )}
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {batchResults.length === 0 && batchSavedCards.length > 0 && (
+                  <section className='v2-card v2-creator-batch-results' aria-label='Flashcards guardadas'>
                     <div className='v2-flex-justify-between v2-flex-align-center v2-flex-wrap v2-gap-8'>
                       <div>
                         <h2 className='v2-title-large v2-m-0'>
-                          {batchResults.length} {batchResults.length === 1 ? 'flashcard generada' : 'flashcards generadas'}
+                          {batchSavedCards.length} {batchSavedCards.length === 1 ? 'flashcard guardada' : 'flashcards guardadas'}
                         </h2>
                         <p className='v2-label-medium v2-opacity-70 v2-mt-4 v2-mb-0'>
                           Guardadas y listas para tu repaso personal inmediato. Quedan en espera de aprobación por un administrador para mostrarse a otros estudiantes.
@@ -745,8 +954,8 @@ const V2FlashcardCreator = () => {
                     </div>
 
                     <div className='v2-creator-batch-list'>
-                      {batchResults.map((card, idx) => (
-                        <article key={card.id ?? `generated-${idx}`} className='v2-card-tonal'>
+                      {batchSavedCards.map((card, idx) => (
+                        <article key={card.id ?? `saved-${idx}`} className='v2-card-tonal'>
                           <div className='v2-label-medium v2-opacity-70 v2-mb-8'>
                             Flashcard {idx + 1}
                           </div>
@@ -781,7 +990,7 @@ const V2FlashcardCreator = () => {
                         type='button'
                         className='v2-btn-ghost'
                         onClick={() => {
-                          setBatchResults([]);
+                          setBatchSavedCards([]);
                           setBatchTopic('');
                         }}
                       >

@@ -134,6 +134,28 @@ describe("BaseService", () => {
       );
     });
 
+    it("forwards AbortSignal to axios request config", async () => {
+      const controller = new AbortController();
+      await BaseService.post("v2/ai/generate-flashcards", { topic: "IAMCEST" }, { signal: controller.signal });
+
+      expect(axios.post).toHaveBeenCalledWith(
+        `${baseApiUrl}/v2/ai/generate-flashcards`,
+        { topic: "IAMCEST" },
+        {
+          headers: { Authorization: `bearer ${MOCK_TOKEN}` },
+          params: {},
+          signal: controller.signal,
+        }
+      );
+
+      await BaseService.get("v2/ai/jobs/12", { signal: controller.signal });
+      expect(axios.get).toHaveBeenCalledWith(`${baseApiUrl}/v2/ai/jobs/12`, {
+        headers: { Authorization: `bearer ${MOCK_TOKEN}` },
+        params: {},
+        signal: controller.signal,
+      });
+    });
+
     it("forwards AbortSignal on authenticated requests when provided", async () => {
       const controller = new AbortController();
       await BaseService.get("messages/10", {

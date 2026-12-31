@@ -276,6 +276,66 @@ describe('V2AdminExamenes', () => {
     expect(rows[1].children[2].textContent).toBe('0');
   });
 
+  it('caps footer end to visible rows when server pagination is active with a local filter', async () => {
+    let resolveFilteredFetch;
+    const page1Exams = Array.from({ length: 10 }, (_, idx) => ({
+      id: idx + 1,
+      name: `Examen ${idx + 1}`,
+      description: `Desc ${idx + 1}`,
+      category_id: 1,
+      active: true,
+      exam_questions: [],
+    }));
+    const page2Exams = [
+      { id: 11, name: 'Examen 11', description: 'Desc 11', category_id: 1, active: true, exam_questions: [] },
+      { id: 12, name: 'Examen 12', description: 'Desc 12', category_id: 1, active: true, exam_questions: [] },
+      { id: 13, name: 'Examen 13', description: 'Desc 13', category_id: 1, active: true, exam_questions: [] },
+      { id: 14, name: 'Examen 14', description: 'Desc 14', category_id: 1, active: false, exam_questions: [] },
+      { id: 15, name: 'Examen 15', description: 'Desc 15', category_id: 1, active: false, exam_questions: [] },
+    ];
+
+    ExamService.getExams.mockImplementation((page, _categoryId, perPage) => {
+      if (page === undefined) {
+        return new Promise((resolve) => {
+          resolveFilteredFetch = resolve;
+        });
+      }
+      if (page === 2) {
+        return Promise.resolve({
+          data: {
+            current_page: 2,
+            per_page: perPage || 10,
+            total_entries: 15,
+            exams: page2Exams,
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {
+          current_page: 1,
+          per_page: perPage || 10,
+          total_entries: 15,
+          exams: page1Exams,
+        },
+      });
+    });
+
+    const { container } = renderPage();
+    expect(await screen.findByText('Mostrando 1–10 de 15 exámenes')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Página siguiente'));
+    expect(await screen.findByText('Mostrando 11–15 de 15 exámenes')).toBeTruthy();
+
+    // Apply local status filter while server pagination metadata is still active
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'active' } });
+    expect(container.querySelectorAll('table tbody tr').length).toBe(3);
+    expect(screen.getByText('Mostrando 11–13 de 15 exámenes')).toBeTruthy();
+
+    // Resolve the background unpaginated fetch cleanly
+    resolveFilteredFetch({ data: [...page1Exams, ...page2Exams] });
+    expect(await screen.findByText('Mostrando 1–10 de 13 exámenes')).toBeTruthy();
+  });
+
   it('muestra un snackbar de error cuando falla la carga de especialidades', async () => {
     ExamService.loadCategories.mockRejectedValue(new Error('network down'));
     renderPage();
