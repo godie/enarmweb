@@ -4,12 +4,15 @@ import { MemoryRouter, Route } from 'react-router-dom';
 import V2AdminPreguntas from './V2AdminPreguntas';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
+import { showSnackbar } from '../../services/feedbackBus';
 
 vi.mock('../../services/ExamService');
 vi.mock('../../services/AlertService', () => ({
   confirmDialog: vi.fn(),
   alertSuccess: vi.fn(),
-  alertError: vi.fn(),
+}));
+vi.mock('../../services/feedbackBus', () => ({
+  showSnackbar: vi.fn(),
 }));
 
 const renderPage = (path = '/admin/questions') => render(
@@ -184,5 +187,17 @@ describe('V2AdminPreguntas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     expect(await screen.findByText('¿Pregunta E2E uno?')).toBeTruthy();
     expect(screen.getByLabelText('Buscar pregunta').value).toBe('');
+  });
+
+  it('muestra un snackbar de error cuando falla la carga de especialidades', async () => {
+    ExamService.loadCategories.mockRejectedValue(new Error('network down'));
+    renderPage();
+
+    await waitFor(() => {
+      expect(showSnackbar).toHaveBeenCalledWith(
+        'No se pudieron cargar las especialidades. Inténtalo de nuevo.',
+        { variant: 'error' }
+      );
+    });
   });
 });

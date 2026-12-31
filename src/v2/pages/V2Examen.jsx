@@ -9,6 +9,9 @@ import {
 } from '../../services/analyticsEvents';
 import { useFeedback } from '../components/V2FeedbackProvider';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2ClinicalVignette from '../components/V2ClinicalVignette';
+import V2ExamTimer from '../components/V2ExamTimer';
+import { getOverlayManagerState } from '../utils/overlayManager';
 import '../styles/v2-theme.css';
 
 const EMPTY_EXPLANATION_COPY = 'Esta pregunta aún no cuenta con explicación clínica.';
@@ -93,9 +96,9 @@ const V2Examen = () => {
   const [totalXp, setTotalXp] = useState(0);
   
   // Timer state
-  const [timeElapsed, setTimeElapsed] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
-  const timerRef = useRef(null);
+  const [timerResetKey, setTimerResetKey] = useState(0);
+  const timeElapsedRef = useRef(0);
   const submittingRef = useRef(false);
   const loadRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
@@ -108,41 +111,13 @@ const V2Examen = () => {
       loadRequestIdRef.current += 1;
     };
   }, []);
-  
-  // User info for future features (user id used in session summary navigation)
-  const user = Auth.getUserInfo();
-
-  // Timer effect
-  useEffect(() => {
-    if (isTimerRunning) {
-      timerRef.current = setInterval(() => {
-        setTimeElapsed(prev => prev + 1);
-      }, 1000);
-    }
-    return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-    };
-  }, [isTimerRunning]);
-
-  // Format time as MM:SS
-  const formatTime = useCallback((seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  }, []);
 
   // Load case
   const loadCaso = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
 
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-
     submittingRef.current = false;
+    timeElapsedRef.current = 0;
     setLoading(true);
     setError(null);
     setNoPublishedCases(false);
@@ -156,7 +131,7 @@ const V2Examen = () => {
     setCurrentQuestionIndex(0);
     setXpEarned(0);
     setTotalXp(0);
-    setTimeElapsed(0);
+    setTimerResetKey((prev) => prev + 1);
     setIsTimerRunning(false);
 
     try {
@@ -190,10 +165,6 @@ const V2Examen = () => {
 
     return () => {
       loadRequestIdRef.current += 1;
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
     };
   }, [loadCaso]);
 
@@ -244,12 +215,14 @@ const V2Examen = () => {
           setFeedback(null);
           setShowFeedback(false);
         } else {
+          const elapsedSeconds = timeElapsedRef.current;
+          const user = Auth.getUserInfo();
           setIsTimerRunning(false);
           trackPracticeSessionCompleted({
             mode: 'simulacro',
             totalQuestions: caso.questions.length,
             correctAnswers: Object.values(nextGradedAnswers).filter((item) => item?.isCorrect).length,
-            timeElapsedSeconds: timeElapsed,
+            timeElapsedSeconds: elapsedSeconds,
           });
           history.push({
             pathname: '/simulacro/resumen',
@@ -258,7 +231,7 @@ const V2Examen = () => {
               totalQuestions: caso.questions.length,
               correctAnswers: Object.values(nextGradedAnswers).filter((item) => item?.isCorrect).length,
               xpEarned: nextTotalXp,
-              timeElapsed,
+              timeElapsed: elapsedSeconds,
               userId: user?.id,
               modo: 'simulacro',
             }
@@ -276,7 +249,7 @@ const V2Examen = () => {
       submittingRef.current = false;
       setSubmittingAnswer(false);
     }
-  }, [selectedAnswers, currentQuestionIndex, caso, gradedAnswers, totalXp, isSimulacroMode, studyMode, timeElapsed, user, history]);
+  }, [selectedAnswers, currentQuestionIndex, caso, gradedAnswers, totalXp, isSimulacroMode, studyMode, history]);
 
   // Handle next question / finish
   const handleNext = useCallback(() => {
@@ -287,11 +260,13 @@ const V2Examen = () => {
       setSubmitError(null);
       setIsTimerRunning(true);
     } else {
+      const elapsedSeconds = timeElapsedRef.current;
+      const user = Auth.getUserInfo();
       trackPracticeSessionCompleted({
         mode: studyMode,
         totalQuestions: caso.questions.length,
         correctAnswers: Object.values(gradedAnswers).filter((item) => item?.isCorrect).length,
-        timeElapsedSeconds: timeElapsed,
+        timeElapsedSeconds: elapsedSeconds,
       });
       // Navigate to session summary using server-graded results.
       history.push({
@@ -301,12 +276,12 @@ const V2Examen = () => {
           totalQuestions: caso.questions.length,
           correctAnswers: Object.values(gradedAnswers).filter((item) => item?.isCorrect).length,
           xpEarned: totalXp,
-          timeElapsed,
+          timeElapsed: elapsedSeconds,
           userId: user?.id
         }
       });
     }
-  }, [currentQuestionIndex, caso, gradedAnswers, totalXp, studyMode, timeElapsed, user, history]);
+  }, [currentQuestionIndex, caso, gradedAnswers, totalXp, studyMode, history]);
 
   // Skip / Exit session
   const handleExit = useCallback(async () => {
@@ -319,10 +294,7 @@ const V2Examen = () => {
       Object.keys(gradedAnswers).length > 0;
 
     if (!hasActiveProgress) {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
+      setIsTimerRunning(false);
       history.push('/dashboard');
       return;
     }
@@ -345,10 +317,6 @@ const V2Examen = () => {
       if (!isMountedRef.current) return;
 
       if (confirmed) {
-        if (timerRef.current) {
-          clearInterval(timerRef.current);
-          timerRef.current = null;
-        }
         history.push('/dashboard');
       } else if (wasTimerRunning) {
         setIsTimerRunning(true);
@@ -371,7 +339,7 @@ const V2Examen = () => {
   const keyHandlerRef = useRef(null);
   useLayoutEffect(() => {
     keyHandlerRef.current = (e) => {
-      if (exitDialogOpenRef.current) return;
+      if (exitDialogOpenRef.current || getOverlayManagerState().activeOverlayCount > 0) return;
       if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
       if (loading || !caso) return;
 
@@ -514,15 +482,13 @@ const V2Examen = () => {
             </div>
           )}
           
-          <div className='v2-flex-align-center v2-gap-4' aria-label={`Tiempo transcurrido: ${formatTime(timeElapsed)}`}>
-            <i className='material-icons' style={{ fontSize: '18px', color: timeElapsed > 300 ? 'var(--md-sys-color-error)' : 'inherit' }} aria-hidden='true'>timer</i>
-            <span className='v2-label-large' style={{ 
-              color: timeElapsed > 300 ? 'var(--md-sys-color-error)' : 'inherit',
-              fontWeight: timeElapsed > 300 ? 'bold' : 'normal'
-            }}>
-              {formatTime(timeElapsed)}
-            </span>
-          </div>
+          <V2ExamTimer
+            isRunning={isTimerRunning}
+            resetKey={timerResetKey}
+            elapsedRef={timeElapsedRef}
+            warningThresholdSeconds={300}
+            ariaLabelPrefix='Tiempo transcurrido'
+          />
           
           <div className='v2-flex-align-center v2-gap-4' aria-label={`Pregunta ${currentQuestionIndex + 1} de ${caso.questions.length}`}>
             <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>help_outline</i>
@@ -532,11 +498,12 @@ const V2Examen = () => {
       </div>
 
       {/* Case Text */}
-      <section className='v2-card v2-card-elevated v2-mb-32'>
-        <div className='v2-flex-justify-between' style={{ alignItems: 'flex-start', marginBottom: '16px' }}>
-          <h2 className='v2-title-large v2-text-primary'>
-            {caso.name || 'Caso Clínico'}
-          </h2>
+      <V2ClinicalVignette
+        title={caso.name || 'Caso Clínico'}
+        description={caso.description}
+        imageUrl={caso.image_url}
+        className='v2-card-elevated v2-mb-32'
+        headerAction={(
           <button
             type='button'
             className='v2-btn-tonal'
@@ -548,11 +515,8 @@ const V2Examen = () => {
             <i className='material-icons' aria-hidden='true'>close</i>
             Salir
           </button>
-        </div>
-        <p className='v2-body-large' style={{ lineHeight: '1.8' }}>
-          {caso.description}
-        </p>
-      </section>
+        )}
+      />
 
       {/* Question */}
       <section className='v2-card v2-p-32'>

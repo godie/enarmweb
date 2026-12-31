@@ -1,9 +1,11 @@
+import { lazy, Suspense } from "react";
 import { Route, Redirect, Switch, generatePath } from "react-router-dom";
 import Auth from "../modules/Auth";
 
-// V2 Layouts
+// V2 Layouts & Fallbacks
 import V2App from "../v2/layouts/V2App";
-import V2AdminApp from "../v2/layouts/V2AdminApp";
+import V2RouteFallback from "../v2/components/V2RouteFallback";
+const V2AdminApp = lazy(() => import("../v2/layouts/V2AdminApp"));
 
 // Auth & Route Guards
 import PrivateRoute from "./PrivateRoute";
@@ -12,56 +14,56 @@ import RouteScrollReset from "./RouteScrollReset";
 import Logout, { AdminLogout } from "../components/Logout";
 
 // V2 Public Pages
-import V2Landing from "../v2/pages/V2Landing";
-import V2Login from "../v2/pages/V2Login";
-import V2Signup from "../v2/pages/V2Signup";
-import V2ForgotPassword from "../v2/pages/V2ForgotPassword";
-import V2ResetPassword from "../v2/pages/V2ResetPassword";
+const V2Landing = lazy(() => import("../v2/pages/V2Landing"));
+const V2Login = lazy(() => import("../v2/pages/V2Login"));
+const V2Signup = lazy(() => import("../v2/pages/V2Signup"));
+const V2ForgotPassword = lazy(() => import("../v2/pages/V2ForgotPassword"));
+const V2ResetPassword = lazy(() => import("../v2/pages/V2ResetPassword"));
 
 // V2 Player Pages
-import V2PlayerDashboard from "../v2/pages/V2PlayerDashboard";
-import V2Examen from "../v2/pages/V2Examen";
-import V2Profile from "../v2/pages/V2Profile";
-import V2PracticaLanding from "../v2/pages/V2PracticaLanding";
-import V2Contribuir from "../v2/pages/V2Contribuir";
-import V2MisContribuciones from "../v2/pages/V2MisContribuciones";
-import V2Onboarding from "../v2/pages/V2Onboarding";
-import V2MockExamSetup from "../v2/pages/V2MockExamSetup";
-import V2MockExamSession from "../v2/pages/V2MockExamSession";
-import V2SessionSummary from "../v2/pages/V2SessionSummary";
-import V2NationalLeaderboard from "../v2/pages/V2NationalLeaderboard";
-import V2ImageBank from "../v2/pages/V2ImageBank";
-import V2FlashcardStudy from "../v2/pages/V2FlashcardStudy";
-import V2FlashcardsHub from "../v2/pages/V2FlashcardsHub";
-import V2KnowledgeBase from "../v2/pages/V2KnowledgeBase";
-import V2ErrorReview from "../v2/pages/V2ErrorReview";
-import V2PublicProfile from "../v2/pages/V2PublicProfile";
-import V2Checkout from "../v2/pages/V2Checkout";
-import V2CaseStudy from "../v2/pages/V2CaseStudy";
-import V2DirectMessaging from "../v2/pages/V2DirectMessaging";
-import V2SubscriptionManagement from "../v2/pages/V2SubscriptionManagement";
-import V2CouponCenter from "../v2/pages/V2CouponCenter";
-import V2FlashcardCreator from "../v2/pages/V2FlashcardCreator";
+const V2PlayerDashboard = lazy(() => import("../v2/pages/V2PlayerDashboard"));
+const V2Examen = lazy(() => import("../v2/pages/V2Examen"));
+const V2Profile = lazy(() => import("../v2/pages/V2Profile"));
+const V2PracticaLanding = lazy(() => import("../v2/pages/V2PracticaLanding"));
+const V2Contribuir = lazy(() => import("../v2/pages/V2Contribuir"));
+const V2MisContribuciones = lazy(() => import("../v2/pages/V2MisContribuciones"));
+const V2Onboarding = lazy(() => import("../v2/pages/V2Onboarding"));
+const V2MockExamSetup = lazy(() => import("../v2/pages/V2MockExamSetup"));
+const V2MockExamSession = lazy(() => import("../v2/pages/V2MockExamSession"));
+const V2SessionSummary = lazy(() => import("../v2/pages/V2SessionSummary"));
+const V2NationalLeaderboard = lazy(() => import("../v2/pages/V2NationalLeaderboard"));
+const V2ImageBank = lazy(() => import("../v2/pages/V2ImageBank"));
+const V2FlashcardStudy = lazy(() => import("../v2/pages/V2FlashcardStudy"));
+const V2FlashcardsHub = lazy(() => import("../v2/pages/V2FlashcardsHub"));
+const V2KnowledgeBase = lazy(() => import("../v2/pages/V2KnowledgeBase"));
+const V2ErrorReview = lazy(() => import("../v2/pages/V2ErrorReview"));
+const V2PublicProfile = lazy(() => import("../v2/pages/V2PublicProfile"));
+const V2Checkout = lazy(() => import("../v2/pages/V2Checkout"));
+const V2CaseStudy = lazy(() => import("../v2/pages/V2CaseStudy"));
+const V2DirectMessaging = lazy(() => import("../v2/pages/V2DirectMessaging"));
+const V2SubscriptionManagement = lazy(() => import("../v2/pages/V2SubscriptionManagement"));
+const V2CouponCenter = lazy(() => import("../v2/pages/V2CouponCenter"));
+const V2FlashcardCreator = lazy(() => import("../v2/pages/V2FlashcardCreator"));
 
 // V2 Admin Pages
-import V2AdminDashboard from "../v2/pages/V2AdminDashboard";
-import V2AdminUsers from "../v2/pages/V2AdminUsers";
-import V2AdminFlashcardModeration from "../v2/pages/V2AdminFlashcardModeration";
-import V2AdminFlashcards from "../v2/pages/V2AdminFlashcards";
-import V2AdminFlashcardForm from "../v2/pages/V2AdminFlashcardForm";
-import V2AdminEspecialidades from "../v2/pages/V2AdminEspecialidades";
-import V2AdminEspecialidadForm from "../v2/pages/V2AdminEspecialidadForm";
-import V2AdminLogros from "../v2/pages/V2AdminLogros";
-import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
-import V2AdminCasos from "../v2/pages/V2AdminCasos";
-import V2AdminPreguntas from "../v2/pages/V2AdminPreguntas";
-import V2AdminExamenes from "../v2/pages/V2AdminExamenes";
-import V2AdminExamenForm from "../v2/pages/V2AdminExamenForm";
-import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
-import V2AdminRevisionClinica from "../v2/pages/V2AdminRevisionClinica";
-import V2AdminCasoForm from "../v2/pages/V2AdminCasoForm";
-import V2AdminQuestionForm from "../v2/pages/V2AdminQuestionForm";
-import V2AdminAISettings from "../v2/pages/V2AdminAISettings";
+const V2AdminDashboard = lazy(() => import("../v2/pages/V2AdminDashboard"));
+const V2AdminUsers = lazy(() => import("../v2/pages/V2AdminUsers"));
+const V2AdminFlashcardModeration = lazy(() => import("../v2/pages/V2AdminFlashcardModeration"));
+const V2AdminFlashcards = lazy(() => import("../v2/pages/V2AdminFlashcards"));
+const V2AdminFlashcardForm = lazy(() => import("../v2/pages/V2AdminFlashcardForm"));
+const V2AdminEspecialidades = lazy(() => import("../v2/pages/V2AdminEspecialidades"));
+const V2AdminEspecialidadForm = lazy(() => import("../v2/pages/V2AdminEspecialidadForm"));
+const V2AdminLogros = lazy(() => import("../v2/pages/V2AdminLogros"));
+const V2AdminLogroForm = lazy(() => import("../v2/pages/V2AdminLogroForm"));
+const V2AdminCasos = lazy(() => import("../v2/pages/V2AdminCasos"));
+const V2AdminPreguntas = lazy(() => import("../v2/pages/V2AdminPreguntas"));
+const V2AdminExamenes = lazy(() => import("../v2/pages/V2AdminExamenes"));
+const V2AdminExamenForm = lazy(() => import("../v2/pages/V2AdminExamenForm"));
+const V2AdminContribuciones = lazy(() => import("../v2/pages/V2AdminContribuciones"));
+const V2AdminRevisionClinica = lazy(() => import("../v2/pages/V2AdminRevisionClinica"));
+const V2AdminCasoForm = lazy(() => import("../v2/pages/V2AdminCasoForm"));
+const V2AdminQuestionForm = lazy(() => import("../v2/pages/V2AdminQuestionForm"));
+const V2AdminAISettings = lazy(() => import("../v2/pages/V2AdminAISettings"));
 
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
 function redirectWithParams(to) {
@@ -70,12 +72,72 @@ function redirectWithParams(to) {
   };
 }
 
+const PLAYER_ROUTE_PATHS = [
+  "/dashboard",
+  "/leaderboard",
+  "/imagenes",
+  "/flashcards",
+  "/flashcards/repaso",
+  "/biblioteca",
+  "/errores",
+  "/caso/:identificador",
+  "/perfil",
+  "/practica",
+  "/contribuir",
+  "/mis-contribuciones",
+  "/onboarding",
+  "/simulacro/setup",
+  "/simulacro/sesion/:id",
+  "/simulacro/resumen",
+  "/perfil/publico/:userId",
+  "/checkout",
+  "/caso-estudio/:id",
+  "/mensajes",
+  "/suscripcion",
+  "/cupones",
+  "/flashcards/crear",
+];
+
+const ADMIN_ROUTE_PATHS = [
+  "/admin",
+  "/admin/resumen",
+  "/admin/usuarios",
+  "/admin/players",
+  "/admin/players/new",
+  "/admin/flashcards/moderacion",
+  "/admin/flashcards",
+  "/admin/flashcards/new",
+  "/admin/flashcards/:id/edit",
+  "/admin/especialidades",
+  "/admin/new/especialidad",
+  "/admin/edit/especialidad/:identificador",
+  "/admin/logros/new",
+  "/admin/logros/edit/:id",
+  "/admin/logros",
+  "/admin/contribuciones",
+  "/admin/revision-clinica",
+  "/admin/ia",
+  "/admin/questions",
+  "/admin/questions/new",
+  "/admin/questions/:id/edit",
+  "/admin/questions/:id",
+  "/admin/casos",
+  "/admin/casos/:page",
+  "/admin/edit/caso/:identificador",
+  "/admin/new/caso",
+  "/admin/add/caso",
+  "/admin/examenes",
+  "/admin/new/exam",
+  "/admin/edit/exam/:identificador",
+];
+
 /* ── Main Routes ────────────────────────────────────────────────── */
 
 export default function AppRoutes() {
   return (
     <>
     <RouteScrollReset />
+    <Suspense fallback={<V2RouteFallback />}>
     <Switch>
       {/* ── Redirects from old /v2/ paths ── */}
       <Route path="/v2" exact><Redirect to="/dashboard" /></Route>
@@ -112,6 +174,7 @@ export default function AppRoutes() {
       {/* ── Redirects from old V1 paths ── */}
       <Route path="/loginfb" exact><Redirect to="/login" /></Route>
       <Route path="/flashcards/nueva" exact><Redirect to="/flashcards/crear" /></Route>
+      <Route path="/flashcards/generar" exact><Redirect to="/flashcards/crear?mode=ai" /></Route>
       <Route path="/especialidad/:id" render={({ match }) => <Redirect to={`/practica?especialidad=${match.params.id}`} />} />
 
       {/* ── Public Routes ── */}
@@ -121,68 +184,85 @@ export default function AppRoutes() {
       <Route path="/forgot-password" exact component={V2ForgotPassword} />
       <Route path="/reset-password" exact component={V2ResetPassword} />
       <Route path="/logout" exact component={Logout} />
-
-      {/* ── Player Protected Routes ── */}
-      <PlayerRoute exact path="/dashboard" render={() => (<V2App><V2PlayerDashboard /></V2App>)} />
-      <PlayerRoute path="/leaderboard" render={() => (<V2App><V2NationalLeaderboard /></V2App>)} />
-      <PlayerRoute path="/imagenes" render={() => (<V2App><V2ImageBank /></V2App>)} />
-      <PlayerRoute exact path="/flashcards" render={() => (<V2App><V2FlashcardsHub /></V2App>)} />
-      <PlayerRoute path="/flashcards/repaso" render={() => (<V2App><V2FlashcardStudy /></V2App>)} />
-      <PlayerRoute path="/biblioteca" render={() => (<V2App><V2KnowledgeBase /></V2App>)} />
-      <PlayerRoute path="/errores" render={() => (<V2App><V2ErrorReview /></V2App>)} />
-      <PlayerRoute path="/caso/:identificador" render={() => (<V2App><V2Examen /></V2App>)} />
-      <PlayerRoute exact path="/perfil" render={() => (<V2App><V2Profile /></V2App>)} />
-      <PlayerRoute path="/practica" render={() => (<V2App><V2PracticaLanding /></V2App>)} />
-      <PlayerRoute path="/contribuir" render={() => (<V2App><V2Contribuir /></V2App>)} />
-      <PlayerRoute path="/mis-contribuciones" render={() => (<V2App><V2MisContribuciones /></V2App>)} />
-      <PlayerRoute path="/onboarding" render={() => (<V2App><V2Onboarding /></V2App>)} />
-      <PlayerRoute path="/simulacro/setup" render={() => (<V2App><V2MockExamSetup /></V2App>)} />
-      <PlayerRoute path="/simulacro/sesion/:id" render={() => (<V2App><V2MockExamSession /></V2App>)} />
-      <PlayerRoute path="/simulacro/resumen" render={() => (<V2App><V2SessionSummary /></V2App>)} />
-      <PlayerRoute path="/perfil/publico/:userId" render={() => (<V2App><V2PublicProfile /></V2App>)} />
-      <PlayerRoute path="/checkout" render={() => (<V2App><V2Checkout /></V2App>)} />
-      <PlayerRoute path="/caso-estudio/:id" render={() => (<V2App><V2CaseStudy /></V2App>)} />
-      <PlayerRoute path="/mensajes" render={() => (<V2App><V2DirectMessaging /></V2App>)} />
-      <PlayerRoute path="/suscripcion" render={() => (<V2App><V2SubscriptionManagement /></V2App>)} />
-      <PlayerRoute path="/cupones" render={() => (<V2App><V2CouponCenter /></V2App>)} />
-      <PlayerRoute path="/flashcards/crear" render={() => (<V2App><V2FlashcardCreator /></V2App>)} />
-      <Route path="/flashcards/generar" exact><Redirect to="/flashcards/crear?mode=ai" /></Route>
-
-      {/* ── Admin Protected Routes (shell V2AdminApp) ── */}
-      <PrivateRoute path="/admin" exact render={() => (<V2AdminApp><V2AdminDashboard /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/resumen" exact render={() => <Redirect to="/admin" />} />
-      <PrivateRoute path="/admin/usuarios" exact render={() => (<V2AdminApp><V2AdminUsers /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/players" exact render={() => <Redirect to="/admin/usuarios" />} />
-      <PrivateRoute path="/admin/players/new" exact render={() => <Redirect to="/admin/usuarios" />} />
-      <PrivateRoute path="/admin/flashcards/moderacion" exact render={() => (<V2AdminApp><V2AdminFlashcardModeration /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/flashcards" exact render={() => (<V2AdminApp><V2AdminFlashcards /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/flashcards/new" exact render={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/flashcards/:id/edit" exact render={() => (<V2AdminApp><V2AdminFlashcardForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/especialidades" exact render={() => (<V2AdminApp><V2AdminEspecialidades /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/new/especialidad" render={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/edit/especialidad/:identificador" render={() => (<V2AdminApp><V2AdminEspecialidadForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/logros/new" render={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/logros/edit/:id" render={() => (<V2AdminApp><V2AdminLogroForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/logros" exact render={() => (<V2AdminApp><V2AdminLogros /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/contribuciones" render={() => (<V2AdminApp><V2AdminContribuciones /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/revision-clinica" exact render={() => (<V2AdminApp><V2AdminRevisionClinica /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/ia" exact render={() => (<V2AdminApp><V2AdminAISettings /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions" exact render={() => (<V2AdminApp><V2AdminPreguntas /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions/new" exact render={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions/:id/edit" exact render={() => (<V2AdminApp><V2AdminQuestionForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/questions/:id" exact render={() => (<V2AdminApp><V2AdminQuestionForm readOnly /></V2AdminApp>)} />
-
-      {/* Casos y exámenes: listas y editores actuales dentro del shell V2 mientras llega su pantalla V2 */}
-      <PrivateRoute path="/admin/casos" exact render={() => <Redirect to="/admin/casos/1" />} />
-      <PrivateRoute path="/admin/casos/:page" exact render={() => (<V2AdminApp><V2AdminCasos /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/edit/caso/:identificador" render={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/new/caso" render={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/add/caso" render={() => (<V2AdminApp><V2AdminCasoForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/examenes" exact render={() => (<V2AdminApp><V2AdminExamenes /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/new/exam" exact render={() => (<V2AdminApp><V2AdminExamenForm /></V2AdminApp>)} />
-      <PrivateRoute path="/admin/edit/exam/:identificador" exact render={() => (<V2AdminApp><V2AdminExamenForm /></V2AdminApp>)} />
       <Route path="/admin/logout" exact component={AdminLogout} />
       <Route path="/dashboard/logout" exact component={AdminLogout} />
+
+      {/* ── Player Protected Routes (persistent V2App shell) ── */}
+      <PlayerRoute
+        exact
+        path={PLAYER_ROUTE_PATHS}
+        render={() => (
+          <V2App>
+            <Switch>
+              <Route exact path="/dashboard" render={() => <V2PlayerDashboard />} />
+              <Route exact path="/leaderboard" render={() => <V2NationalLeaderboard />} />
+              <Route exact path="/imagenes" render={() => <V2ImageBank />} />
+              <Route exact path="/flashcards" render={() => <V2FlashcardsHub />} />
+              <Route exact path="/flashcards/repaso" render={() => <V2FlashcardStudy />} />
+              <Route exact path="/biblioteca" render={() => <V2KnowledgeBase />} />
+              <Route exact path="/errores" render={() => <V2ErrorReview />} />
+              <Route exact path="/caso/:identificador" render={() => <V2Examen />} />
+              <Route exact path="/perfil" render={() => <V2Profile />} />
+              <Route exact path="/practica" render={() => <V2PracticaLanding />} />
+              <Route exact path="/contribuir" render={() => <V2Contribuir />} />
+              <Route exact path="/mis-contribuciones" render={() => <V2MisContribuciones />} />
+              <Route exact path="/onboarding" render={() => <V2Onboarding />} />
+              <Route exact path="/simulacro/setup" render={() => <V2MockExamSetup />} />
+              <Route exact path="/simulacro/sesion/:id" render={() => <V2MockExamSession />} />
+              <Route exact path="/simulacro/resumen" render={() => <V2SessionSummary />} />
+              <Route exact path="/perfil/publico/:userId" render={() => <V2PublicProfile />} />
+              <Route exact path="/checkout" render={() => <V2Checkout />} />
+              <Route exact path="/caso-estudio/:id" render={() => <V2CaseStudy />} />
+              <Route exact path="/mensajes" render={() => <V2DirectMessaging />} />
+              <Route exact path="/suscripcion" render={() => <V2SubscriptionManagement />} />
+              <Route exact path="/cupones" render={() => <V2CouponCenter />} />
+              <Route exact path="/flashcards/crear" render={() => <V2FlashcardCreator />} />
+            </Switch>
+          </V2App>
+        )}
+      />
+
+      {/* ── Admin Protected Routes (persistent V2AdminApp shell) ── */}
+      <PrivateRoute
+        exact
+        path={ADMIN_ROUTE_PATHS}
+        render={() => (
+          <V2AdminApp>
+            <Switch>
+              <Route path="/admin" exact render={() => <V2AdminDashboard />} />
+              <Route path="/admin/resumen" exact render={() => <Redirect to="/admin" />} />
+              <Route path="/admin/usuarios" exact render={() => <V2AdminUsers />} />
+              <Route path="/admin/players" exact render={() => <Redirect to="/admin/usuarios" />} />
+              <Route path="/admin/players/new" exact render={() => <Redirect to="/admin/usuarios" />} />
+              <Route path="/admin/flashcards/moderacion" exact render={() => <V2AdminFlashcardModeration />} />
+              <Route path="/admin/flashcards" exact render={() => <V2AdminFlashcards />} />
+              <Route path="/admin/flashcards/new" exact render={() => <V2AdminFlashcardForm />} />
+              <Route path="/admin/flashcards/:id/edit" exact render={() => <V2AdminFlashcardForm />} />
+              <Route path="/admin/especialidades" exact render={() => <V2AdminEspecialidades />} />
+              <Route path="/admin/new/especialidad" exact render={() => <V2AdminEspecialidadForm />} />
+              <Route path="/admin/edit/especialidad/:identificador" exact render={() => <V2AdminEspecialidadForm />} />
+              <Route path="/admin/logros/new" exact render={() => <V2AdminLogroForm />} />
+              <Route path="/admin/logros/edit/:id" exact render={() => <V2AdminLogroForm />} />
+              <Route path="/admin/logros" exact render={() => <V2AdminLogros />} />
+              <Route path="/admin/contribuciones" exact render={() => <V2AdminContribuciones />} />
+              <Route path="/admin/revision-clinica" exact render={() => <V2AdminRevisionClinica />} />
+              <Route path="/admin/ia" exact render={() => <V2AdminAISettings />} />
+              <Route path="/admin/questions" exact render={() => <V2AdminPreguntas />} />
+              <Route path="/admin/questions/new" exact render={() => <V2AdminQuestionForm />} />
+              <Route path="/admin/questions/:id/edit" exact render={() => <V2AdminQuestionForm />} />
+              <Route path="/admin/questions/:id" exact render={() => <V2AdminQuestionForm readOnly />} />
+              <Route path="/admin/casos" exact render={() => <Redirect to="/admin/casos/1" />} />
+              <Route path="/admin/casos/:page" exact render={() => <V2AdminCasos />} />
+              <Route path="/admin/edit/caso/:identificador" exact render={() => <V2AdminCasoForm />} />
+              <Route path="/admin/new/caso" exact render={() => <V2AdminCasoForm />} />
+              <Route path="/admin/add/caso" exact render={() => <V2AdminCasoForm />} />
+              <Route path="/admin/examenes" exact render={() => <V2AdminExamenes />} />
+              <Route path="/admin/new/exam" exact render={() => <V2AdminExamenForm />} />
+              <Route path="/admin/edit/exam/:identificador" exact render={() => <V2AdminExamenForm />} />
+            </Switch>
+          </V2AdminApp>
+        )}
+      />
 
       {/* Rutas V1 viejas de admin: se redirigen al path nuevo */}
       <Route path="/dashboard/casos/:page" exact render={redirectWithParams("/admin/casos/:page")} />
@@ -212,6 +292,7 @@ export default function AppRoutes() {
         <Redirect to="/" />
       </Route>
     </Switch>
+    </Suspense>
     </>
   );
 }

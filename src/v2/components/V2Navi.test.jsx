@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
-import { render, screen, fireEvent, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2Navi from './V2Navi';
 import Auth from '../../modules/Auth';
 
@@ -141,9 +142,10 @@ describe('V2Navi', () => {
 
     const recursos = within(dialog).getByRole('region', { name: 'Recursos' });
     expect(within(recursos).getByRole('link', { name: 'Imágenes' })).toHaveAttribute('href', '/imagenes');
-    const bibliotecaLink = within(recursos).getByRole('link', { name: /Biblioteca/i });
+    const bibliotecaLink = within(recursos).getByRole('link', { name: 'Biblioteca' });
     expect(bibliotecaLink).toHaveAttribute('href', '/biblioteca');
-    expect(within(bibliotecaLink).getByText('Pronto')).toBeInTheDocument();
+    expect(within(bibliotecaLink).queryByText('Pronto')).toBeNull();
+    expect(within(dialog).queryByText('Pronto')).toBeNull();
 
     const comunidad = within(dialog).getByRole('region', { name: 'Comunidad' });
     expect(within(comunidad).getByRole('link', { name: 'Ranking' })).toHaveAttribute('href', '/leaderboard');
@@ -398,6 +400,12 @@ describe('V2Navi', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
     const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    const recursos = within(dialog).getByRole('region', { name: 'Recursos' });
+    const bibliotecaLink = within(recursos).getByRole('link', { name: 'Biblioteca' });
+    expect(bibliotecaLink).toHaveAttribute('href', '/biblioteca');
+    expect(within(bibliotecaLink).queryByText('Pronto')).toBeNull();
+    expect(within(bibliotecaLink).queryByText('Próximamente')).toBeNull();
+
     const cuenta = within(dialog).getByRole('region', { name: 'Cuenta' });
 
     expect(within(cuenta).queryByRole('link', { name: 'Suscripción' })).toBeNull();
@@ -441,5 +449,26 @@ describe('V2Navi', () => {
     expect(document.body.style.overflow).toBe('');
     expect(Boolean(container.inert)).toBe(false);
     expect(container.getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('closes the navigation drawer when location.pathname changes via browser back navigation', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    const history = createMemoryHistory({ initialEntries: ['/dashboard', '/practica'], initialIndex: 1 });
+
+    render(
+      <Router history={history}>
+        <V2Navi />
+      </Router>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    expect(screen.getByRole('dialog', { name: 'Más opciones' })).toBeInTheDocument();
+
+    act(() => {
+      history.goBack();
+    });
+
+    expect(history.location.pathname).toBe('/dashboard');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

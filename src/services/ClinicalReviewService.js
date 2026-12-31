@@ -1,14 +1,11 @@
-import axios from "axios";
 import BaseService from "./BaseService";
 
 const STATUSES = ["pending", "published", "rejected"];
 
 export default class ClinicalReviewService extends BaseService {
   static async listAllCases(status) {
-    const fetchPage = (page) => {
-      const headers = { ...this.getHeaders(), params: { status, page, per_page: 100 } };
-      return axios.get(BaseService.getURL("clinical_cases"), headers);
-    };
+    const fetchPage = (page) =>
+      this.get("clinical_cases", { params: { status, page, per_page: 100 } });
 
     const first = await fetchPage(1);
     const data = first.data || {};
@@ -31,31 +28,26 @@ export default class ClinicalReviewService extends BaseService {
   }
 
   static getReviewSummary() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("v2/admin/clinical_cases/review_summary"), headers);
+    return this.get("v2/admin/clinical_cases/review_summary");
   }
 
   static async getReviewCounts() {
     const entries = await Promise.all(STATUSES.map(async (status) => {
-      const headers = { ...this.getHeaders(), params: { status, page: 1, per_page: 1 } };
-      const response = await axios.get(BaseService.getURL("clinical_cases"), headers);
+      const response = await this.get("clinical_cases", { params: { status, page: 1, per_page: 1 } });
       return [status, Number(response.data?.total_entries) || 0];
     }));
     return Object.fromEntries(entries);
   }
 
   static getCase(id) {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL(`clinical_cases/${id}`), headers);
+    return this.get(`clinical_cases/${id}`);
   }
 
   static getCategories() {
-    const headers = this.getHeaders();
-    return axios.get(BaseService.getURL("categories"), headers);
+    return this.get("categories");
   }
 
   static saveCorrectAnswers(caseId, questions, selections, moderationNotes) {
-    const headers = this.getHeaders();
     const questionsAttributes = questions.map((question) => {
       const selectedId = selections[String(question.id)];
       const answers = Array.isArray(question.answers) ? question.answers : [];
@@ -77,42 +69,34 @@ export default class ClinicalReviewService extends BaseService {
       clinicalCase.moderation_notes = trimmedNotes;
     }
 
-    return axios.put(
-      BaseService.getURL(`clinical_cases/${caseId}`),
-      { clinical_case: clinicalCase },
-      headers
+    return this.put(
+      `clinical_cases/${caseId}`,
+      { clinical_case: clinicalCase }
     );
   }
 
   static saveModerationNotes(caseId, moderationNotes) {
-    const headers = this.getHeaders();
-    return axios.put(
-      BaseService.getURL(`clinical_cases/${caseId}`),
-      { clinical_case: { moderation_notes: String(moderationNotes || "").trim() } },
-      headers
+    return this.put(
+      `clinical_cases/${caseId}`,
+      { clinical_case: { moderation_notes: String(moderationNotes || "").trim() } }
     );
   }
 
   static reopenCase(id) {
-    const headers = this.getHeaders();
-    return axios.put(
-      BaseService.getURL(`clinical_cases/${id}`),
-      { clinical_case: { status: "pending" } },
-      headers
+    return this.put(
+      `clinical_cases/${id}`,
+      { clinical_case: { status: "pending" } }
     );
   }
 
   static approveCase(id) {
-    const headers = this.getHeaders();
-    return axios.post(BaseService.getURL(`v2/admin/contributions/${id}/approve`), {}, headers);
+    return this.post(`v2/admin/contributions/${id}/approve`, {});
   }
 
   static rejectCase(id, rejectionReason) {
-    const headers = this.getHeaders();
-    return axios.post(
-      BaseService.getURL(`v2/admin/contributions/${id}/reject`),
-      { rejection_reason: String(rejectionReason || "").trim() },
-      headers
+    return this.post(
+      `v2/admin/contributions/${id}/reject`,
+      { rejection_reason: String(rejectionReason || "").trim() }
     );
   }
 }
