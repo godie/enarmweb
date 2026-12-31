@@ -50,6 +50,7 @@ export const ERROR_CODE_MESSAGES = {
   duplicate_answer: 'Ya registraste una respuesta para una de las preguntas de este examen.',
   invalid_key: 'Cada pregunta debe tener una sola respuesta correcta confirmada.',
   ai_api_key_required_on_endpoint_change: 'Debes ingresar una clave de API al cambiar el proveedor o la URL base.',
+  pending_flashcard_cap_exceeded: 'Has alcanzado el límite de 50 flashcards pendientes de aprobación.',
 };
 
 /**
