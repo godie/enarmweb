@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'node:fs';
-import { render, screen, fireEvent, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { MemoryRouter, Router } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 import V2Navi from './V2Navi';
 import Auth from '../../modules/Auth';
 
@@ -441,5 +442,26 @@ describe('V2Navi', () => {
     expect(document.body.style.overflow).toBe('');
     expect(Boolean(container.inert)).toBe(false);
     expect(container.getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('closes the navigation drawer when location.pathname changes via browser back navigation', () => {
+    vi.spyOn(Auth, 'isAdmin').mockReturnValue(false);
+    const history = createMemoryHistory({ initialEntries: ['/dashboard', '/practica'], initialIndex: 1 });
+
+    render(
+      <Router history={history}>
+        <V2Navi />
+      </Router>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    expect(screen.getByRole('dialog', { name: 'Más opciones' })).toBeInTheDocument();
+
+    act(() => {
+      history.goBack();
+    });
+
+    expect(history.location.pathname).toBe('/dashboard');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
