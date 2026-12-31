@@ -1,37 +1,46 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import CaseModerationService from '../../services/CaseModerationService';
-import { confirmDialog } from '../../services/AlertService';
-import V2RowActions from '../components/V2RowActions';
+import ClinicalReviewService from '../../services/ClinicalReviewService';
+import FlashcardService from '../../services/FlashcardService';
 import V2AdminDialog from '../components/V2AdminDialog';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2AdminRevisionClinica from './V2AdminRevisionClinica';
+import V2AdminFlashcardModeration from './V2AdminFlashcardModeration';
 import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import { formatAuthorLabel } from '../utils/moderationFormatting';
-import { parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const OPTION_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const VALID_TABS = new Set(['casos', 'preguntas', 'flashcards']);
+
+const parseTabParam = (search) => {
+    const value = new URLSearchParams(search).get('tab');
+    return VALID_TABS.has(value) ? value : 'casos';
+};
 
 const V2AdminContribuciones = () => {
     const history = useHistory();
-    const [activeTab, setActiveTab] = useState('cases');
-    const [cases, setCases] = useState([]);
+    const location = useLocation();
+    const activeTab = parseTabParam(location.search);
+
+    const [pendingCasesCount, setPendingCasesCount] = useState(0);
     const [pendingQuestions, setPendingQuestions] = useState([]);
+    const [pendingFlashcards, setPendingFlashcards] = useState([]);
     const [categories, setCategories] = useState([]);
     const [categoriesError, setCategoriesError] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-    const [successMessage, setSuccessMessage] = useState(null);
+    const [questionsLoading, setQuestionsLoading] = useState(true);
+    const [flashcardsLoading, setFlashcardsLoading] = useState(true);
     const [questionsError, setQuestionsError] = useState(null);
-    const [processingId, setProcessingId] = useState(null);
+    const [flashcardsError, setFlashcardsError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [processingQuestionId, setProcessingQuestionId] = useState(null);
-    const [notesById, setNotesById] = useState({});
     const [questionFilters, setQuestionFilters] = useState({ categoryId: '', text: '' });
     const [expandedQuestionId, setExpandedQuestionId] = useState(null);
     const [selectedAnswerByQuestion, setSelectedAnswerByQuestion] = useState({});
     const [questionActionError, setQuestionActionError] = useState(null);
-    const [rejectTarget, setRejectTarget] = useState(null);
+    const [rejectQuestionTarget, setRejectQuestionTarget] = useState(null);
     const [rejectReason, setRejectReason] = useState('');
     const [rejectError, setRejectError] = useState(null);
     const [previewTarget, setPreviewTarget] = useState(null);
@@ -39,6 +48,13 @@ const V2AdminContribuciones = () => {
     const [previewLoading, setPreviewLoading] = useState(false);
     const [previewError, setPreviewError] = useState(null);
     const previewRequestRef = useRef(0);
+
+    const handleTabChange = (nextTab) => {
+        if (nextTab === activeTab) return;
+        const params = new URLSearchParams(location.search);
+        params.set('tab', nextTab);
+        history.replace(`${location.pathname}?${params.toString()}`);
+    };
 
     useEffect(() => {
         let active = true;
@@ -54,63 +70,56 @@ const V2AdminContribuciones = () => {
         return () => { active = false; };
     }, []);
 
-    const loadPendingCases = useCallback(async () => {
-        const params = { status: 'pending' };
-        const first = await ExamService.getClinicalCases(1, params);
-        const firstData = first.data || {};
-        const firstList = Array.isArray(firstData.clinical_cases) ? firstData.clinical_cases : [];
-        const { totalPages } = parsePaginationEnvelope(firstData, {
-            fallbackPage: 1,
-            fallbackPerPage: firstList.length || 10,
-            fallbackTotal: firstList.length,
-        });
-
-        let allCases = [...firstList];
-        if (totalPages > 1) {
-            const pages = await Promise.all(
-                Array.from({ length: totalPages - 1 }, (_, index) =>
-                    ExamService.getClinicalCases(index + 2, params)
-                        .then((res) => (Array.isArray(res.data?.clinical_cases) ? res.data.clinical_cases : []))
-                )
-            );
-            pages.forEach((list) => { allCases = allCases.concat(list); });
+    const loadPendingCaseCount = useCallback(async () => {
+        try {
+            const response = await ClinicalReviewService.getReviewSummary();
+            setPendingCasesCount(Number(response?.data?.pending) || 0);
+        } catch {
+            try {
+                const fallback = await ClinicalReviewService.getReviewCounts();
+                setPendingCasesCount(Number(fallback?.pending) || 0);
+            } catch {
+                // Sin resumen ni fallback se conserva el contador conocido.
+            }
         }
-        return allCases.filter((item) => item.status === 'pending');
     }, []);
 
-    const loadPending = useCallback(async () => {
-        setLoading(true);
-        setError(null);
+    const loadPendingQuestions = useCallback(async () => {
+        setQuestionsLoading(true);
         setQuestionsError(null);
-
-        const [casesResult, questionsResult] = await Promise.allSettled([
-            loadPendingCases(),
-            CaseModerationService.getPendingQuestionContributions(),
-        ]);
-
-        if (casesResult.status === 'fulfilled') {
-            setCases(casesResult.value);
-        } else {
-            const err = casesResult.reason;
-            console.error('Error loading pending contributions:', err?.response?.status || err?.message);
-            setCases([]);
-            setError('No se pudieron cargar las contribuciones pendientes.');
-        }
-
-        if (questionsResult.status === 'fulfilled') {
-            const list = Array.isArray(questionsResult.value?.data) ? questionsResult.value.data : [];
+        try {
+            const response = await CaseModerationService.getPendingQuestionContributions();
+            const list = Array.isArray(response?.data) ? response.data : [];
             setPendingQuestions(list.filter((item) => !item.status || item.status === 'pending'));
-        } else {
-            const err = questionsResult.reason;
+        } catch (err) {
             console.error('Error loading pending question contributions:', { status: err?.response?.status ?? 'network_error' });
             setPendingQuestions([]);
             setQuestionsError('No se pudieron cargar las preguntas pendientes.');
+        } finally {
+            setQuestionsLoading(false);
         }
+    }, []);
 
-        setLoading(false);
-    }, [loadPendingCases]);
+    const loadPendingFlashcards = useCallback(async () => {
+        setFlashcardsLoading(true);
+        setFlashcardsError(null);
+        try {
+            const response = await FlashcardService.getPendingFlashcards();
+            setPendingFlashcards(Array.isArray(response?.data) ? response.data : []);
+        } catch (err) {
+            console.error('Error fetching pending flashcards:', { status: err?.response?.status ?? 'network_error' });
+            setPendingFlashcards([]);
+            setFlashcardsError('No se pudieron cargar las flashcards pendientes.');
+        } finally {
+            setFlashcardsLoading(false);
+        }
+    }, []);
 
-    useEffect(() => { loadPending(); }, [loadPending]);
+    useEffect(() => {
+        loadPendingCaseCount();
+        loadPendingQuestions();
+        loadPendingFlashcards();
+    }, [loadPendingCaseCount, loadPendingQuestions, loadPendingFlashcards]);
 
     const categoryMap = useMemo(
         () => new Map(categories.map((cat) => [String(cat.id), cat.name])),
@@ -154,36 +163,6 @@ const V2AdminContribuciones = () => {
         return filteredQuestions[0].id;
     }, [expandedQuestionId, filteredQuestions]);
 
-    const notesFor = (item) => notesById[item.id] ?? item.moderation_notes ?? '';
-
-    const handleNotesChange = (id, value) => {
-        setNotesById((prev) => ({ ...prev, [id]: value }));
-    };
-
-    const handleApproveCase = async (item) => {
-        const confirmed = await confirmDialog(
-            'Aprobar contribución',
-            `¿Seguro que deseas aprobar el caso "${item.name}"?`
-        );
-        if (!confirmed) return;
-        setError(null);
-        setSuccessMessage(null);
-        setProcessingId(item.id);
-        try {
-            await CaseModerationService.moderateCase(item.id, {
-                status: 'published',
-                moderation_notes: notesFor(item).trim(),
-            });
-            setCases((prev) => prev.filter((entry) => entry.id !== item.id));
-            setSuccessMessage('Contribución aprobada y publicada correctamente.');
-        } catch (err) {
-            console.error('Error approving contribution:', err?.response?.status || err?.message);
-            setError('No se pudo actualizar la contribución.');
-        } finally {
-            setProcessingId(null);
-        }
-    };
-
     const handleSelectQuestionAnswer = (questionId, answerId) => {
         setSelectedAnswerByQuestion((prev) => ({ ...prev, [questionId]: answerId }));
         setQuestionActionError(null);
@@ -215,71 +194,38 @@ const V2AdminContribuciones = () => {
         }
     };
 
-    const openCaseReject = (item) => {
-        setRejectTarget({ type: 'case', item });
-        setRejectReason('');
-        setRejectError(null);
-    };
-
     const openQuestionReject = (item) => {
-        setRejectTarget({ type: 'question', item });
+        setRejectQuestionTarget(item);
         setRejectReason('');
         setRejectError(null);
     };
 
-    const isRejecting = Boolean(
-        rejectTarget && (
-            (rejectTarget.type === 'case' && processingId === rejectTarget.item.id)
-            || (rejectTarget.type === 'question' && processingQuestionId === rejectTarget.item.id)
-        )
+    const isRejectingQuestion = Boolean(
+        rejectQuestionTarget && processingQuestionId === rejectQuestionTarget.id
     );
 
-    const closeReject = () => {
-        if (isRejecting) return;
-        setRejectTarget(null);
+    const closeQuestionReject = () => {
+        if (isRejectingQuestion) return;
+        setRejectQuestionTarget(null);
         setRejectReason('');
         setRejectError(null);
     };
 
-    const handleConfirmReject = async () => {
-        if (!rejectTarget) return;
+    const handleConfirmQuestionReject = async () => {
+        if (!rejectQuestionTarget) return;
         const trimmedReason = rejectReason.trim();
         if (!trimmedReason) {
             setRejectError('El motivo de rechazo es obligatorio.');
             return;
         }
         setRejectError(null);
-
-        if (rejectTarget.type === 'case') {
-            setError(null);
-            setSuccessMessage(null);
-            setProcessingId(rejectTarget.item.id);
-            try {
-                await CaseModerationService.moderateCase(rejectTarget.item.id, {
-                    status: 'rejected',
-                    moderation_notes: notesFor(rejectTarget.item).trim(),
-                    rejection_reason: trimmedReason,
-                });
-                setCases((prev) => prev.filter((entry) => entry.id !== rejectTarget.item.id));
-                setRejectTarget(null);
-                setRejectReason('');
-                setSuccessMessage('Contribución rechazada correctamente.');
-            } catch (err) {
-                console.error('Error rejecting contribution:', err?.response?.status || err?.message);
-                setRejectError('No se pudo rechazar la contribución.');
-            } finally {
-                setProcessingId(null);
-            }
-            return;
-        }
-
         setQuestionActionError(null);
         setSuccessMessage(null);
-        setProcessingQuestionId(rejectTarget.item.id);
+        setProcessingQuestionId(rejectQuestionTarget.id);
         try {
-            await CaseModerationService.rejectQuestionContribution(rejectTarget.item.id, trimmedReason);
-            setPendingQuestions((prev) => prev.filter((entry) => entry.id !== rejectTarget.item.id));
-            setRejectTarget(null);
+            await CaseModerationService.rejectQuestionContribution(rejectQuestionTarget.id, trimmedReason);
+            setPendingQuestions((prev) => prev.filter((entry) => entry.id !== rejectQuestionTarget.id));
+            setRejectQuestionTarget(null);
             setRejectReason('');
             setSuccessMessage('Pregunta rechazada correctamente.');
         } catch (err) {
@@ -289,6 +235,10 @@ const V2AdminContribuciones = () => {
             setProcessingQuestionId(null);
         }
     };
+
+    const handleFlashcardModerated = useCallback((cardId) => {
+        setPendingFlashcards((prev) => prev.filter((card) => card.id !== cardId));
+    }, []);
 
     const openPreview = async (item) => {
         previewRequestRef.current += 1;
@@ -318,20 +268,8 @@ const V2AdminContribuciones = () => {
         setPreviewError(null);
     };
 
-    if (loading) {
-        return (
-            <div className="v2-center-state v2-p-40" role="status" aria-label="Cargando contribuciones pendientes">
-                <p className="v2-body-medium v2-opacity-70">Cargando contribuciones pendientes…</p>
-            </div>
-        );
-    }
-
-    const rejectTargetLabel = rejectTarget?.type === 'question'
-        ? `Pregunta #${rejectTarget.item.id}`
-        : rejectTarget?.item?.name;
-
     return (
-        <div className="v2-page-container" aria-live="polite">
+        <div className="v2-page-full v2-rc-page" aria-live="polite">
             <header className="v2-page-header-back">
                 <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
@@ -339,7 +277,7 @@ const V2AdminContribuciones = () => {
                 <div>
                     <h1 className="v2-headline-small v2-m-0">Contribuciones</h1>
                     <p className="v2-body-medium v2-opacity-70 v2-m-0">
-                        Revisa casos clínicos y preguntas enviadas por estudiantes
+                        Revisa casos clínicos, preguntas y flashcards pendientes
                     </p>
                 </div>
             </header>
@@ -349,23 +287,34 @@ const V2AdminContribuciones = () => {
                     id="tab-casos"
                     type="button"
                     role="tab"
-                    aria-selected={activeTab === 'cases'}
+                    aria-selected={activeTab === 'casos'}
                     aria-controls="panel-casos"
-                    className={`v2-admin-tab ${activeTab === 'cases' ? 'v2-admin-tab--active' : ''}`}
-                    onClick={() => setActiveTab('cases')}
+                    className={`v2-admin-tab ${activeTab === 'casos' ? 'v2-admin-tab--active' : ''}`}
+                    onClick={() => handleTabChange('casos')}
                 >
-                    Casos clínicos ({cases.length})
+                    Casos clínicos ({pendingCasesCount})
                 </button>
                 <button
                     id="tab-preguntas"
                     type="button"
                     role="tab"
-                    aria-selected={activeTab === 'questions'}
+                    aria-selected={activeTab === 'preguntas'}
                     aria-controls="panel-preguntas"
-                    className={`v2-admin-tab ${activeTab === 'questions' ? 'v2-admin-tab--active' : ''}`}
-                    onClick={() => setActiveTab('questions')}
+                    className={`v2-admin-tab ${activeTab === 'preguntas' ? 'v2-admin-tab--active' : ''}`}
+                    onClick={() => handleTabChange('preguntas')}
                 >
                     Preguntas ({pendingQuestions.length})
+                </button>
+                <button
+                    id="tab-flashcards"
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'flashcards'}
+                    aria-controls="panel-flashcards"
+                    className={`v2-admin-tab ${activeTab === 'flashcards' ? 'v2-admin-tab--active' : ''}`}
+                    onClick={() => handleTabChange('flashcards')}
+                >
+                    Flashcards ({pendingFlashcards.length})
                 </button>
             </div>
 
@@ -386,90 +335,23 @@ const V2AdminContribuciones = () => {
                 />
             )}
 
-            {activeTab === 'cases' ? (
+            {activeTab === 'casos' && (
                 <section id="panel-casos" role="tabpanel" aria-labelledby="tab-casos">
-                    {error && (
-                        <V2AlertBanner
-                            variant="error"
-                            message={error}
-                            onRetry={loadPending}
-                            className="v2-mb-24"
-                        />
-                    )}
-
-                    {cases.length === 0 ? (
-                        <div className="v2-card">
-                            <p className="v2-body-medium v2-opacity-70 v2-m-0">No hay contribuciones pendientes por revisar.</p>
-                        </div>
-                    ) : (
-                        cases.map((item) => {
-                            const author = item.author;
-                            return (
-                                <article key={item.id} className="v2-card v2-mb-16">
-                                    <div className="v2-flex v2-flex-wrap v2-justify-between v2-align-start v2-gap-12 v2-mb-12">
-                                        <div>
-                                            <h2 className="v2-title-large v2-m-0">{item.name}</h2>
-                                            <p className="v2-label-medium v2-opacity-70 v2-mt-4 v2-mb-0">
-                                                {formatAuthorLabel(author)} · {formatDateEsMx(item.created_at, { preset: 'shortPadded' })} · {categoryMap.get(String(item.category_id)) || 'Sin especialidad'}
-                                            </p>
-                                        </div>
-                                        <span className="v2-badge v2-badge-pending">Pendiente</span>
-                                    </div>
-
-                                    <p className="v2-body-medium v2-mb-16" style={{ whiteSpace: 'pre-line' }}>
-                                        {item.description || 'Sin descripción'}
-                                    </p>
-
-                                    <div className="v2-form-group v2-mb-16">
-                                        <label htmlFor={`moderation-notes-${item.id}`}>Notas de moderación</label>
-                                        <textarea
-                                            id={`moderation-notes-${item.id}`}
-                                            className="v2-input v2-textarea"
-                                            value={notesFor(item)}
-                                            onChange={(event) => handleNotesChange(item.id, event.target.value)}
-                                            placeholder="Notas internas de revisión (opcional)"
-                                        />
-                                    </div>
-
-                                    <div className="v2-flex v2-justify-end">
-                                        <V2RowActions
-                                            actions={[
-                                                {
-                                                    key: 'preview',
-                                                    label: `Ver caso completo ${item.name}`,
-                                                    icon: 'visibility',
-                                                    onClick: () => openPreview(item),
-                                                },
-                                                {
-                                                    key: 'approve',
-                                                    label: `Aprobar contribución ${item.name}`,
-                                                    icon: 'check',
-                                                    disabled: processingId === item.id,
-                                                    onClick: () => handleApproveCase(item),
-                                                },
-                                                {
-                                                    key: 'reject',
-                                                    label: `Rechazar contribución ${item.name}`,
-                                                    icon: 'close',
-                                                    danger: true,
-                                                    disabled: processingId === item.id,
-                                                    onClick: () => openCaseReject(item),
-                                                },
-                                            ]}
-                                        />
-                                    </div>
-                                </article>
-                            );
-                        })
-                    )}
+                    <V2AdminRevisionClinica
+                        embedded
+                        onPendingCountChange={setPendingCasesCount}
+                        onModerationSuccess={setSuccessMessage}
+                    />
                 </section>
-            ) : (
+            )}
+
+            {activeTab === 'preguntas' && (
                 <section id="panel-preguntas" role="tabpanel" aria-labelledby="tab-preguntas">
                     {questionsError && (
                         <V2AlertBanner
                             variant="error"
                             message={questionsError}
-                            onRetry={loadPending}
+                            onRetry={loadPendingQuestions}
                             className="v2-mb-24"
                         />
                     )}
@@ -507,7 +389,11 @@ const V2AdminContribuciones = () => {
                         </div>
                     </div>
 
-                    {filteredQuestions.length === 0 ? (
+                    {questionsLoading ? (
+                        <div className="v2-center-state v2-p-40" role="status" aria-label="Cargando preguntas pendientes">
+                            <p className="v2-body-medium v2-opacity-70">Cargando preguntas pendientes…</p>
+                        </div>
+                    ) : filteredQuestions.length === 0 ? (
                         <div className="v2-card">
                             <p className="v2-body-medium v2-opacity-70 v2-m-0">
                                 {pendingQuestions.length === 0
@@ -640,13 +526,28 @@ const V2AdminContribuciones = () => {
                 </section>
             )}
 
-            {rejectTarget && (
-                <V2AdminDialog labelledBy="reject-dialog-title" onClose={closeReject}>
+            {activeTab === 'flashcards' && (
+                <section id="panel-flashcards" role="tabpanel" aria-labelledby="tab-flashcards">
+                    <V2AdminFlashcardModeration
+                        embedded
+                        externalCards={pendingFlashcards}
+                        externalCategories={categories}
+                        externalLoading={flashcardsLoading}
+                        externalError={flashcardsError}
+                        onRetryExternal={loadPendingFlashcards}
+                        onCardModerated={handleFlashcardModerated}
+                        onSuccessMessage={setSuccessMessage}
+                    />
+                </section>
+            )}
+
+            {rejectQuestionTarget && (
+                <V2AdminDialog labelledBy="reject-dialog-title" onClose={closeQuestionReject}>
                     <h2 id="reject-dialog-title" className="v2-title-large v2-mb-8">
-                        {rejectTarget.type === 'question' ? 'Rechazar pregunta' : 'Rechazar contribución'}
+                        Rechazar pregunta
                     </h2>
                     <p className="v2-body-medium v2-opacity-70 v2-mb-16">
-                        Explica el motivo de rechazo para &quot;{rejectTargetLabel}&quot;.
+                        Explica el motivo de rechazo para &quot;Pregunta #{rejectQuestionTarget.id}&quot;.
                     </p>
                     {rejectError && (
                         <V2AlertBanner
@@ -655,7 +556,7 @@ const V2AdminContribuciones = () => {
                             className="v2-mb-16"
                         />
                     )}
-                    <form noValidate onSubmit={(event) => { event.preventDefault(); handleConfirmReject(); }}>
+                    <form noValidate onSubmit={(event) => { event.preventDefault(); handleConfirmQuestionReject(); }}>
                         <div className="v2-form-group">
                             <label htmlFor="rejection-reason">Motivo de rechazo *</label>
                             <textarea
@@ -668,11 +569,11 @@ const V2AdminContribuciones = () => {
                             />
                         </div>
                         <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
-                            <button type="button" className="v2-btn-tonal v2-btn-sm" onClick={closeReject} disabled={isRejecting}>
+                            <button type="button" className="v2-btn-tonal v2-btn-sm" onClick={closeQuestionReject} disabled={isRejectingQuestion}>
                                 Cancelar
                             </button>
-                            <button type="submit" className="v2-btn-filled v2-btn-sm" disabled={isRejecting}>
-                                {isRejecting ? 'Rechazando…' : 'Rechazar'}
+                            <button type="submit" className="v2-btn-filled v2-btn-sm" disabled={isRejectingQuestion}>
+                                {isRejectingQuestion ? 'Rechazando…' : 'Rechazar'}
                             </button>
                         </div>
                     </form>

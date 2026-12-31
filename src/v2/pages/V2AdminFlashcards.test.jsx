@@ -88,7 +88,7 @@ describe('V2AdminFlashcards', () => {
     expect(deleteButton.disabled).toBe(false);
     expect(deleteButton.className).toContain('v2-btn-flat');
     expect(screen.getByRole('link', { name: /Nueva flashcard/i }).getAttribute('href')).toBe('/admin/flashcards/new');
-    expect(screen.getByRole('link', { name: /Moderar pendientes/i }).getAttribute('href')).toBe('/admin/flashcards/moderacion');
+    expect(screen.getByRole('link', { name: /Moderar pendientes/i }).getAttribute('href')).toBe('/admin/contribuciones?tab=flashcards');
   });
 
   it('deletes a flashcard after confirmation and refreshes the active page', async () => {

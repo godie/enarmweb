@@ -76,12 +76,6 @@ export const ADMIN_SECTIONS = [
     isActive: (pathname) => matchesPrefix(pathname, ['/admin/contribuciones']),
   },
   {
-    label: 'Revisión clínica',
-    icon: 'fact_check',
-    to: '/admin/revision-clinica',
-    isActive: (pathname) => matchesPrefix(pathname, ['/admin/revision-clinica']),
-  },
-  {
     label: 'Inteligencia artificial',
     icon: 'auto_awesome',
     to: '/admin/ia',

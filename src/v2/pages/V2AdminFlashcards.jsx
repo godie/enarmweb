@@ -187,7 +187,7 @@ const V2AdminFlashcards = () => {
             </header>
 
             <div className="v2-flex v2-flex-wrap v2-gap-8 v2-mb-24">
-                <Link to="/admin/flashcards/moderacion" className="v2-btn-tonal">
+                <Link to="/admin/contribuciones?tab=flashcards" className="v2-btn-tonal">
                     <i className="material-icons" aria-hidden="true">fact_check</i>
                     Moderar pendientes
                 </Link>

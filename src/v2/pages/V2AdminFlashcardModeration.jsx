@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
 import ExamService from '../../services/ExamService';
-import { confirmDialog } from '../../services/AlertService';
 import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
+import V2AdminDialog from '../components/V2AdminDialog';
 import V2AlertBanner from '../components/V2AlertBanner';
 import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import { formatAuthorLabel } from '../utils/moderationFormatting';
@@ -17,20 +17,39 @@ const parseTags = (tags) => {
 };
 
 // Moderación de flashcards generadas por IA (status "waiting_approval").
-const V2AdminFlashcardModeration = () => {
+const V2AdminFlashcardModeration = ({
+    embedded = false,
+    externalCards,
+    externalCategories,
+    externalLoading,
+    externalError,
+    onRetryExternal,
+    onCardModerated,
+    onSuccessMessage,
+} = {}) => {
     const history = useHistory();
-    const [cards, setCards] = useState([]);
-    const [categories, setCategories] = useState([]);
+    const isControlled = externalCards !== undefined;
+    const [internalCards, setInternalCards] = useState([]);
+    const [internalCategories, setInternalCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '' });
     const [pageSize, setPageSize] = useState(10);
     const [page, setPage] = useState(1);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
+    const [internalLoading, setInternalLoading] = useState(!isControlled);
+    const [internalError, setInternalError] = useState(null);
+    const [actionError, setActionError] = useState(null);
+    const [successMessage, setSuccessMessage] = useState(null);
     const [moderatingId, setModeratingId] = useState(null);
+    const [rejectTarget, setRejectTarget] = useState(null);
+    const [rejectReason, setRejectReason] = useState('');
+    const [rejectError, setRejectError] = useState(null);
 
     const loadPending = useCallback(async (showLoader = true) => {
-        if (showLoader) setLoading(true);
-        setError(null);
+        if (isControlled) {
+            onRetryExternal?.();
+            return;
+        }
+        if (showLoader) setInternalLoading(true);
+        setInternalError(null);
         try {
             const [cardsResult, categoriesResult] = await Promise.allSettled([
                 FlashcardService.getPendingFlashcards(),
@@ -38,23 +57,38 @@ const V2AdminFlashcardModeration = () => {
             ]);
 
             if (categoriesResult.status === 'fulfilled') {
-                setCategories(Array.isArray(categoriesResult.value?.data) ? categoriesResult.value.data : []);
+                setInternalCategories(Array.isArray(categoriesResult.value?.data) ? categoriesResult.value.data : []);
             }
 
             if (cardsResult.status === 'fulfilled') {
-                setCards(Array.isArray(cardsResult.value?.data) ? cardsResult.value.data : []);
+                setInternalCards(Array.isArray(cardsResult.value?.data) ? cardsResult.value.data : []);
             } else {
                 const err = cardsResult.reason;
                 console.error('Error fetching pending flashcards:', { status: err?.response?.status ?? 'network_error' });
-                setCards([]);
-                setError('No se pudieron cargar las flashcards pendientes.');
+                setInternalCards([]);
+                setInternalError('No se pudieron cargar las flashcards pendientes.');
             }
         } finally {
-            if (showLoader) setLoading(false);
+            if (showLoader) setInternalLoading(false);
         }
-    }, []);
+    }, [isControlled, onRetryExternal]);
 
-    useEffect(() => { loadPending(); }, [loadPending]);
+    useEffect(() => {
+        if (!isControlled) loadPending();
+    }, [isControlled, loadPending]);
+
+    const cards = useMemo(
+        () => (isControlled ? (Array.isArray(externalCards) ? externalCards : []) : internalCards),
+        [isControlled, externalCards, internalCards]
+    );
+    const categories = useMemo(
+        () => (externalCategories !== undefined
+            ? (Array.isArray(externalCategories) ? externalCategories : [])
+            : internalCategories),
+        [externalCategories, internalCategories]
+    );
+    const loading = isControlled ? Boolean(externalLoading) : internalLoading;
+    const loadError = isControlled ? externalError : internalError;
 
     const categoryMap = useMemo(
         () => new Map(categories.map((category) => [String(category.id), category.name])),
@@ -99,43 +133,116 @@ const V2AdminFlashcardModeration = () => {
         setPage(nextPage);
     };
 
-    const moderate = async (card, action) => {
-        if (action === 'reject') {
-            const confirmed = await confirmDialog(
-                '¿Rechazar flashcard?',
-                `¿Seguro que deseas rechazar la flashcard "${card.front}"? Esta acción no se puede deshacer.`
-            );
-            if (!confirmed) return;
+    const notifySuccess = (message) => {
+        if (onSuccessMessage) {
+            onSuccessMessage(message);
+        } else {
+            setSuccessMessage(message);
         }
-        setError(null);
+    };
+
+    const removeModeratedCard = (cardId) => {
+        if (isControlled) {
+            onCardModerated?.(cardId);
+        } else {
+            setInternalCards((prev) => prev.filter((c) => c.id !== cardId));
+        }
+    };
+
+    const handleApprove = async (card) => {
+        setActionError(null);
+        if (!onSuccessMessage) setSuccessMessage(null);
         setModeratingId(card.id);
         try {
-            if (action === 'approve') await FlashcardService.approveFlashcard(card.id);
-            else await FlashcardService.rejectFlashcard(card.id);
-            setCards((prev) => prev.filter((c) => c.id !== card.id));
+            await FlashcardService.approveFlashcard(card.id);
+            removeModeratedCard(card.id);
+            notifySuccess('Flashcard aprobada y publicada correctamente.');
         } catch (err) {
             console.error('Error moderating flashcard:', { status: err?.response?.status ?? 'network_error' });
-            setError('No se pudo guardar la moderación. Reintenta.');
+            setActionError('No se pudo guardar la moderación. Reintenta.');
         } finally {
             setModeratingId(null);
         }
     };
 
-    return (
-        <div className="v2-page-container v2-page-wide" aria-live="polite" aria-busy={loading}>
-            <header className="v2-page-header-back">
-                <button className="v2-btn-icon" onClick={() => history.push('/admin/flashcards')} aria-label="Volver a flashcards">
-                    <i className="material-icons" aria-hidden="true">arrow_back</i>
-                </button>
-                <h1 className="v2-headline-small">Moderación de Flashcards</h1>
-            </header>
-            <p className="v2-body-medium v2-opacity-70 v2-mb-24">Flashcards generadas por IA en espera de aprobación.</p>
+    const openRejectDialog = (card) => {
+        setRejectTarget(card);
+        setRejectReason('');
+        setRejectError(null);
+    };
 
-            {error && (
+    const isRejecting = Boolean(rejectTarget && moderatingId === rejectTarget.id);
+
+    const closeRejectDialog = () => {
+        if (isRejecting) return;
+        setRejectTarget(null);
+        setRejectReason('');
+        setRejectError(null);
+    };
+
+    const handleConfirmReject = async (event) => {
+        event?.preventDefault();
+        if (!rejectTarget) return;
+        const trimmedReason = rejectReason.trim();
+        if (!trimmedReason) {
+            setRejectError('El motivo de rechazo es obligatorio.');
+            return;
+        }
+        setRejectError(null);
+        setActionError(null);
+        if (!onSuccessMessage) setSuccessMessage(null);
+        setModeratingId(rejectTarget.id);
+        try {
+            await FlashcardService.rejectFlashcard(rejectTarget.id, trimmedReason);
+            removeModeratedCard(rejectTarget.id);
+            setRejectTarget(null);
+            setRejectReason('');
+            notifySuccess('Flashcard rechazada correctamente.');
+        } catch (err) {
+            console.error('Error rejecting flashcard:', { status: err?.response?.status ?? 'network_error' });
+            setRejectError('No se pudo rechazar la flashcard. Intenta de nuevo.');
+        } finally {
+            setModeratingId(null);
+        }
+    };
+
+    const content = (
+        <>
+            {!embedded && (
+                <>
+                    <header className="v2-page-header-back">
+                        <button className="v2-btn-icon" onClick={() => history.push('/admin/flashcards')} aria-label="Volver a flashcards">
+                            <i className="material-icons" aria-hidden="true">arrow_back</i>
+                        </button>
+                        <h1 className="v2-headline-small">Moderación de Flashcards</h1>
+                    </header>
+                    <p className="v2-body-medium v2-opacity-70 v2-mb-24">Flashcards generadas por IA en espera de aprobación.</p>
+                </>
+            )}
+
+            {!onSuccessMessage && successMessage && (
+                <V2AlertBanner
+                    variant="success"
+                    message={successMessage}
+                    onDismiss={() => setSuccessMessage(null)}
+                    className="v2-mb-24"
+                />
+            )}
+
+            {loadError && (
                 <V2AlertBanner
                     variant="error"
-                    message={error}
+                    message={loadError}
                     onRetry={() => loadPending()}
+                    className="v2-mb-24"
+                />
+            )}
+
+            {actionError && (
+                <V2AlertBanner
+                    variant="error"
+                    message={actionError}
+                    onDismiss={() => setActionError(null)}
                     className="v2-mb-24"
                 />
             )}
@@ -228,7 +335,7 @@ const V2AdminFlashcardModeration = () => {
                                             <button
                                                 type="button"
                                                 className="v2-btn-flat v2-text-primary"
-                                                onClick={() => moderate(card, 'approve')}
+                                                onClick={() => handleApprove(card)}
                                                 title="Aprobar"
                                                 aria-label={`Aprobar flashcard ${card.front}`}
                                                 disabled={moderatingId === card.id}
@@ -238,7 +345,7 @@ const V2AdminFlashcardModeration = () => {
                                             <button
                                                 type="button"
                                                 className="v2-btn-flat v2-btn-flat-danger"
-                                                onClick={() => moderate(card, 'reject')}
+                                                onClick={() => openRejectDialog(card)}
                                                 title="Rechazar"
                                                 aria-label={`Rechazar flashcard ${card.front}`}
                                                 disabled={moderatingId === card.id}
@@ -268,6 +375,58 @@ const V2AdminFlashcardModeration = () => {
                     onPageChange={goToPage}
                 />
             )}
+
+            {rejectTarget && (
+                <V2AdminDialog labelledBy="reject-flashcard-dialog-title" onClose={closeRejectDialog}>
+                    <h2 id="reject-flashcard-dialog-title" className="v2-title-large v2-mb-8">
+                        Rechazar flashcard
+                    </h2>
+                    <p className="v2-body-medium v2-opacity-70 v2-mb-16">
+                        Explica el motivo de rechazo para &quot;{rejectTarget.front}&quot;.
+                    </p>
+                    {rejectError && (
+                        <V2AlertBanner
+                            variant="error"
+                            message={rejectError}
+                            className="v2-mb-16"
+                        />
+                    )}
+                    <form noValidate onSubmit={handleConfirmReject}>
+                        <div className="v2-form-group">
+                            <label htmlFor="flashcard-rejection-reason">Motivo de rechazo *</label>
+                            <textarea
+                                id="flashcard-rejection-reason"
+                                data-autofocus
+                                className="v2-input v2-textarea"
+                                value={rejectReason}
+                                onChange={(event) => {
+                                    setRejectReason(event.target.value);
+                                    if (rejectError) setRejectError(null);
+                                }}
+                                required
+                            />
+                        </div>
+                        <div className="v2-flex v2-gap-12" style={{ justifyContent: 'flex-end' }}>
+                            <button type="button" className="v2-btn-tonal v2-btn-sm" onClick={closeRejectDialog} disabled={isRejecting}>
+                                Cancelar
+                            </button>
+                            <button type="submit" className="v2-btn-filled v2-btn-sm" disabled={isRejecting}>
+                                {isRejecting ? 'Rechazando…' : 'Rechazar'}
+                            </button>
+                        </div>
+                    </form>
+                </V2AdminDialog>
+            )}
+        </>
+    );
+
+    if (embedded) {
+        return <div aria-busy={loading}>{content}</div>;
+    }
+
+    return (
+        <div className="v2-page-container v2-page-wide" aria-live="polite" aria-busy={loading}>
+            {content}
         </div>
     );
 };

@@ -48,7 +48,6 @@ const V2FlashcardCreator = lazy(() => import("../v2/pages/V2FlashcardCreator"));
 // V2 Admin Pages
 const V2AdminDashboard = lazy(() => import("../v2/pages/V2AdminDashboard"));
 const V2AdminUsers = lazy(() => import("../v2/pages/V2AdminUsers"));
-const V2AdminFlashcardModeration = lazy(() => import("../v2/pages/V2AdminFlashcardModeration"));
 const V2AdminFlashcards = lazy(() => import("../v2/pages/V2AdminFlashcards"));
 const V2AdminFlashcardForm = lazy(() => import("../v2/pages/V2AdminFlashcardForm"));
 const V2AdminEspecialidades = lazy(() => import("../v2/pages/V2AdminEspecialidades"));
@@ -60,7 +59,6 @@ const V2AdminPreguntas = lazy(() => import("../v2/pages/V2AdminPreguntas"));
 const V2AdminExamenes = lazy(() => import("../v2/pages/V2AdminExamenes"));
 const V2AdminExamenForm = lazy(() => import("../v2/pages/V2AdminExamenForm"));
 const V2AdminContribuciones = lazy(() => import("../v2/pages/V2AdminContribuciones"));
-const V2AdminRevisionClinica = lazy(() => import("../v2/pages/V2AdminRevisionClinica"));
 const V2AdminCasoForm = lazy(() => import("../v2/pages/V2AdminCasoForm"));
 const V2AdminQuestionForm = lazy(() => import("../v2/pages/V2AdminQuestionForm"));
 const V2AdminAISettings = lazy(() => import("../v2/pages/V2AdminAISettings"));
@@ -234,7 +232,7 @@ export default function AppRoutes() {
               <Route path="/admin/usuarios" exact render={() => <V2AdminUsers />} />
               <Route path="/admin/players" exact render={() => <Redirect to="/admin/usuarios" />} />
               <Route path="/admin/players/new" exact render={() => <Redirect to="/admin/usuarios" />} />
-              <Route path="/admin/flashcards/moderacion" exact render={() => <V2AdminFlashcardModeration />} />
+              <Route path="/admin/flashcards/moderacion" exact render={() => <Redirect to="/admin/contribuciones?tab=flashcards" />} />
               <Route path="/admin/flashcards" exact render={() => <V2AdminFlashcards />} />
               <Route path="/admin/flashcards/new" exact render={() => <V2AdminFlashcardForm />} />
               <Route path="/admin/flashcards/:id/edit" exact render={() => <V2AdminFlashcardForm />} />
@@ -245,7 +243,7 @@ export default function AppRoutes() {
               <Route path="/admin/logros/edit/:id" exact render={() => <V2AdminLogroForm />} />
               <Route path="/admin/logros" exact render={() => <V2AdminLogros />} />
               <Route path="/admin/contribuciones" exact render={() => <V2AdminContribuciones />} />
-              <Route path="/admin/revision-clinica" exact render={() => <V2AdminRevisionClinica />} />
+              <Route path="/admin/revision-clinica" exact render={() => <Redirect to="/admin/contribuciones?tab=casos" />} />
               <Route path="/admin/ia" exact render={() => <V2AdminAISettings />} />
               <Route path="/admin/questions" exact render={() => <V2AdminPreguntas />} />
               <Route path="/admin/questions/new" exact render={() => <V2AdminQuestionForm />} />
