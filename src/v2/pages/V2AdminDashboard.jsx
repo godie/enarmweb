@@ -136,7 +136,7 @@ const V2AdminDashboard = () => {
                 </div>
             </div>
 
-            <div className="v2-grid-auto-fit v2-gap-32">
+            <div className="v2-admin-dashboard-panels v2-gap-32">
                 <section className="v2-card">
                     <h2 className="v2-title-large v2-mb-24">Acciones Rápidas</h2>
                     <div className="v2-admin-quick-actions-grid">

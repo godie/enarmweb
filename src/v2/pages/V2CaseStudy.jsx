@@ -72,24 +72,25 @@ const V2CaseStudy = ({ adminMode = false }) => {
     return (
         <div className='v2-page-container'>
             {/* Header */}
-            <header className='v2-page-header-back v2-gap-16'>
-                <button
-                    type='button'
-                    className='v2-btn-icon'
-                    onClick={() => goBackOrFallback(history, adminMode ? '/admin/casos/1' : '/practica')}
-                    aria-label='Volver'
-                >
-                    <i className='material-icons' aria-hidden='true'>arrow_back</i>
-                </button>
-                <div>
-                    <div className='v2-label-large v2-text-primary'>Caso clínico</div>
-                    <h1 className='v2-headline-small v2-m-0'>{caseData.name}</h1>
+            <header className='v2-page-header-back v2-case-study-header v2-gap-16'>
+                <div className='v2-case-study-header-main'>
+                    <button
+                        type='button'
+                        className='v2-btn-icon'
+                        onClick={() => goBackOrFallback(history, adminMode ? '/admin/casos/1' : '/practica')}
+                        aria-label='Volver'
+                    >
+                        <i className='material-icons' aria-hidden='true'>arrow_back</i>
+                    </button>
+                    <div className='v2-case-study-header-title'>
+                        <div className='v2-label-large v2-text-primary'>Caso clínico</div>
+                        <h1 className='v2-headline-small v2-m-0'>{caseData.name}</h1>
+                    </div>
                 </div>
                 {adminMode && (
                     <Link
                         to={`/admin/edit/caso/${id}`}
-                        className='v2-btn-filled'
-                        style={{ marginLeft: 'auto' }}
+                        className='v2-btn-filled v2-case-study-edit-btn'
                     >
                         <i className='material-icons' aria-hidden='true'>edit</i>
                         Editar caso
