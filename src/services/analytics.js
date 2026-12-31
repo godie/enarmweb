@@ -8,10 +8,6 @@ const URL_PROPERTY_PATTERN = /(url|referr|path)/i;
 const EMAIL_PATTERN = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
 const MAX_STRING_LENGTH = 200;
 
-const EMPTY_FLAGS = Object.freeze({});
-let flagsSnapshot = EMPTY_FLAGS;
-const flagListeners = new Set();
-
 const readStoredConsent = () => {
     try {
         if (typeof window === 'undefined') return 'unset';
@@ -306,33 +302,6 @@ const sanitizeProperties = (properties = {}) => {
     return sanitized;
 };
 
-const emitFlags = () => {
-    flagListeners.forEach((listener) => {
-        try {
-            listener();
-        } catch {
-            // Un suscriptor roto no debe afectar a la app ni al SDK.
-        }
-    });
-};
-
-const setFlags = (nextFlags) => {
-    const next = Object.freeze(nextFlags);
-    const currentKeys = Object.keys(flagsSnapshot);
-    const nextKeys = Object.keys(next);
-    if (currentKeys.length === nextKeys.length && nextKeys.every((key) => flagsSnapshot[key] === next[key])) return;
-    flagsSnapshot = next;
-    emitFlags();
-};
-
-const subscribeFlags = (listener) => {
-    flagListeners.add(listener);
-    return () => flagListeners.delete(listener);
-};
-
-const getFlagSnapshot = () => flagsSnapshot;
-const getServerFlagSnapshot = () => EMPTY_FLAGS;
-
 const normalizeUserId = (id) => {
     if (typeof id === 'number') {
         return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -344,25 +313,6 @@ const normalizeUserId = (id) => {
         return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
     }
     return null;
-};
-
-const handleFeatureFlags = (enabledFlags, variants, context) => {
-    if (context?.errorsLoading) {
-        setFlags(EMPTY_FLAGS);
-        return;
-    }
-    const next = {};
-    if (variants && typeof variants === 'object') {
-        Object.entries(variants).forEach(([key, value]) => {
-            if (typeof key === 'string' && key) next[key] = Boolean(value);
-        });
-    }
-    if (Array.isArray(enabledFlags)) {
-        enabledFlags.forEach((key) => {
-            if (typeof key === 'string' && key) next[key] = true;
-        });
-    }
-    setFlags(next);
 };
 
 export function getAnalyticsConsent() {
@@ -555,9 +505,6 @@ export function initAnalytics() {
             });
             client = posthog;
             status = 'ready';
-            if (typeof posthog.onFeatureFlags === 'function') {
-                posthog.onFeatureFlags(handleFeatureFlags);
-            }
             if (pendingUserId != null) {
                 const userId = pendingUserId;
                 pendingUserId = null;
@@ -570,7 +517,6 @@ export function initAnalytics() {
             status = 'failed';
             client = null;
             initPromise = null;
-            setFlags(EMPTY_FLAGS);
             return false;
         });
 
@@ -602,7 +548,6 @@ export function identifyUser(id) {
 export function resetAnalytics() {
     pendingUserId = null;
     currentUserId = null;
-    setFlags(EMPTY_FLAGS);
     if (client) {
         try {
             client.reset();
@@ -635,11 +580,6 @@ export function capturePageview(pathname) {
     } catch {
         return false;
     }
-}
-
-export function useFeatureFlag(key) {
-    const flags = useSyncExternalStore(subscribeFlags, getFlagSnapshot, getServerFlagSnapshot);
-    return typeof key === 'string' && key.length > 0 && flags[key] === true;
 }
 
 installStorageSync();

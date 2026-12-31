@@ -1,4 +1,3 @@
-import axios from "axios";
 import BaseService from "./BaseService";
 import Auth from "../modules/Auth";
 
@@ -111,9 +110,7 @@ export default class FeatureService extends BaseService {
     }
 
     const requestVersion = featuresCacheVersion;
-    const headers = this.getHeaders();
-    const promise = axios
-      .get(BaseService.getURL("v2/features"), headers)
+    const promise = this.get("v2/features")
       .then((response) => {
         const normalized = normalizeFeatureFlags(response?.data);
         const isCurrent =

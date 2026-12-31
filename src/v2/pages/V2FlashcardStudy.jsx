@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useHistory, useLocation } from 'react-router-dom';
 import FlashcardService from '../../services/FlashcardService';
+import { trackFlashcardReviewed } from '../../services/analyticsEvents';
 import useMySpecialties from '../hooks/useMySpecialties';
 import {
   enqueuePendingReview,
@@ -530,6 +531,11 @@ const V2FlashcardStudy = () => {
           if (!isMountedRef.current) return;
           setPendingReviews(updatedQueue);
         });
+
+      trackFlashcardReviewed({
+        quality,
+        isLastCard: currentIndex >= flashcards.length - 1,
+      });
 
       // Update session stats
       setSessionStats((prev) => ({

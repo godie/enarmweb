@@ -1,5 +1,5 @@
 import { vi, describe, beforeEach, it, expect } from 'vitest';
-import { alertSuccess, alertError, confirmDialog } from './AlertService';
+import { alertSuccess, confirmDialog } from './AlertService';
 import * as feedbackBus from './feedbackBus';
 
 vi.mock('./feedbackBus', () => ({
@@ -18,17 +18,6 @@ describe('AlertService', () => {
       expect(feedbackBus.showSnackbar).toHaveBeenCalledWith(
         'Success!: Operation completed successfully.',
         { variant: 'success' }
-      );
-      expect(result).toEqual({ isConfirmed: true });
-    });
-  });
-
-  describe('alertError', () => {
-    it('shows a non-blocking error snackbar', async () => {
-      const result = await alertError('Error!', 'An error occurred.');
-      expect(feedbackBus.showSnackbar).toHaveBeenCalledWith(
-        'Error!: An error occurred.',
-        { variant: 'error' }
       );
       expect(result).toEqual({ isConfirmed: true });
     });

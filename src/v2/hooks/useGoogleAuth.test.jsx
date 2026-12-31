@@ -4,6 +4,7 @@ import { Router } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import useGoogleAuth from './useGoogleAuth';
 import UserService from '../../services/UserService';
+import * as analyticsEvents from '../../services/analyticsEvents';
 import Auth from '../../modules/Auth';
 
 vi.mock('../../services/UserService', () => ({
@@ -17,6 +18,12 @@ vi.mock('../../modules/Auth', () => ({
     authenticateUser: vi.fn(),
     saveUserInfo: vi.fn(),
   },
+}));
+
+vi.mock('../../services/analyticsEvents', () => ({
+  trackGoogleAuthCompleted: vi.fn(),
+  trackLoginCompleted: vi.fn(),
+  trackSignupCompleted: vi.fn(),
 }));
 
 const encodeBase64Url = (obj) => {
@@ -249,6 +256,46 @@ describe('useGoogleAuth', () => {
       preferences,
     });
     expect(history.location.pathname).toBe('/admin');
+  });
+
+  it.each([
+    ['login', '/dashboard', '/login'],
+    ['signup', '/onboarding', '/signup'],
+  ])('tracks Google auth completion with screen=%s instead of inferring account creation', async (screen, destination, startPath) => {
+    const history = createMemoryHistory({ initialEntries: [startPath] });
+    const payload = encodeBase64Url({
+      sub: `google-${screen}`,
+      email: `${screen}@example.com`,
+      name: `Google ${screen}`,
+    });
+    const credential = `header.${payload}.sig`;
+    UserService.googleLogin.mockResolvedValueOnce({
+      data: { token: 'jwt-token', id: 88, role: 'player', preferences: {} },
+    });
+
+    renderHook(
+      () => useGoogleAuth({
+        context: screen,
+        getDestination: () => destination,
+        fallbackErrorMessage: 'No se pudo autenticar con Google.',
+        errorLogLabel: `Google ${screen} error`,
+        setLoading: vi.fn(),
+        setFormError: vi.fn(),
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    document.querySelector('script[src*="gsi/client"]').onload();
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(analyticsEvents.trackGoogleAuthCompleted).toHaveBeenCalledWith(screen);
+    expect(analyticsEvents.trackLoginCompleted).not.toHaveBeenCalled();
+    expect(analyticsEvents.trackSignupCompleted).not.toHaveBeenCalled();
+    expect(history.location.pathname).toBe(destination);
   });
 
   it('shows rate-limit message on 429 and calls optional onError callback', async () => {
