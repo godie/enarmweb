@@ -6,6 +6,7 @@ import { retryOnce } from '../utils/retryOnce';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { getPageRange, getTotalPages, paginateLocalList } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 // Stitch: "Admin Achievements Management Desktop View" (generado 2026-12-15).
@@ -51,12 +52,8 @@ const V2AdminLogros = () => {
             return matchesText && matchesIcon;
         });
     }, [logros, search, iconFilter]);
-    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-    const safePage = Math.min(page, totalPages);
-    const startIndex = (safePage - 1) * pageSize;
-    const visible = filtered.slice(startIndex, startIndex + pageSize);
-    const footerStart = filtered.length === 0 ? 0 : startIndex + 1;
-    const footerEnd = startIndex + visible.length;
+    const { items: visible, pagination } = paginateLocalList(filtered, page, pageSize);
+    const { start: footerStart, end: footerEnd } = getPageRange(pagination);
 
     const hasActiveFilters = Boolean(search.trim() || iconFilter);
 
@@ -79,7 +76,7 @@ const V2AdminLogros = () => {
         try {
             await AchievementService.deleteAchievement(logro.id);
             setLogros((prev) => prev.filter((l) => l.id !== logro.id));
-            const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filtered.length - 1) / pageSize));
+            const nextTotalPages = getTotalPages(Math.max(0, filtered.length - 1), pageSize);
             setPage((prev) => Math.min(prev, nextTotalPages));
             setSuccessMessage('Logro eliminado correctamente.');
         } catch (err) {
@@ -219,10 +216,10 @@ const V2AdminLogros = () => {
             <V2TableFooter
                 start={footerStart}
                 end={footerEnd}
-                total={filtered.length}
+                total={pagination.total}
                 itemLabel="logros"
-                page={safePage}
-                totalPages={totalPages}
+                page={pagination.current}
+                totalPages={pagination.totalPages}
                 onPageChange={setPage}
             />
         </div>

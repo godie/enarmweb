@@ -1,17 +1,13 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useHistory } from 'react-router-dom';
 import UserExamService from '../../services/UserExamService';
 import Auth from '../../modules/Auth';
 import { trackMockExamCompleted } from '../../services/analyticsEvents';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2ClinicalVignette from '../components/V2ClinicalVignette';
+import V2ExamTimer from '../components/V2ExamTimer';
 import '../styles/v2-theme.css';
-
-const formatTime = (seconds) => {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
 
 const V2MockExamSession = () => {
   const { id } = useParams();
@@ -21,13 +17,16 @@ const V2MockExamSession = () => {
   const [error, setError] = useState(null);
   const [answers, setAnswers] = useState({});
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [timeElapsed, setTimeElapsed] = useState(0);
+  const [timerResetKey, setTimerResetKey] = useState(0);
+  const timeElapsedRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
 
   const loadUserExam = useCallback(async () => {
     setLoading(true);
     setError(null);
+    timeElapsedRef.current = 0;
+    setTimerResetKey((prev) => prev + 1);
     try {
       const res = await UserExamService.getUserExam(id);
       setUserExam(res.data || null);
@@ -44,11 +43,6 @@ const V2MockExamSession = () => {
     loadUserExam();
   }, [loadUserExam]);
 
-  useEffect(() => {
-    const timer = setInterval(() => setTimeElapsed((prev) => prev + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   const exam = userExam?.exam;
   const examQuestions = useMemo(() => {
     const list = Array.isArray(exam?.exam_questions) ? exam.exam_questions : [];
@@ -57,7 +51,17 @@ const V2MockExamSession = () => {
 
   const currentQuestion = examQuestions[currentIndex];
   const selectedAnswerId = currentQuestion ? answers[currentQuestion.id] : undefined;
-  const allAnswered = examQuestions.length > 0 && examQuestions.every((eq) => answers[eq.id] != null);
+  const allAnswered = useMemo(
+    () => examQuestions.length > 0 && examQuestions.every((eq) => answers[eq.id] != null),
+    [examQuestions, answers]
+  );
+  const isTimerRunning =
+    !loading &&
+    !error &&
+    Boolean(userExam) &&
+    userExam.status !== 'completed' &&
+    examQuestions.length > 0 &&
+    !submitting;
 
   const selectAnswer = (answerId) => {
     if (!currentQuestion) return;
@@ -66,6 +70,7 @@ const V2MockExamSession = () => {
 
   const handleFinish = async () => {
     if (!examQuestions.length) return;
+    const elapsedSeconds = timeElapsedRef.current;
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -80,7 +85,7 @@ const V2MockExamSession = () => {
         totalQuestions: examQuestions.length,
         score,
         maxScore,
-        timeElapsedSeconds: timeElapsed,
+        timeElapsedSeconds: elapsedSeconds,
       });
       history.push({
         pathname: '/simulacro/resumen',
@@ -89,7 +94,7 @@ const V2MockExamSession = () => {
           totalQuestions: examQuestions.length,
           score,
           maxScore,
-          timeElapsed,
+          timeElapsed: elapsedSeconds,
           userId: user?.id,
         },
       });
@@ -145,17 +150,30 @@ const V2MockExamSession = () => {
   }
 
   const question = currentQuestion.question;
+  const clinicalCase = question?.clinical_case || null;
   const options = Array.isArray(question?.answers) ? question.answers : [];
+  const exitButton = (
+    <button
+      type='button'
+      className='v2-btn-tonal'
+      style={{ padding: '8px 16px' }}
+      onClick={() => history.push('/dashboard')}
+    >
+      <i className='material-icons' aria-hidden='true'>close</i>
+      Salir
+    </button>
+  );
 
   return (
     <div className='v2-page-container'>
       <div className='v2-card-tonal v2-flex-justify-between v2-flex-align-center v2-mb-24' style={{ padding: '12px 24px', flexWrap: 'wrap', gap: '12px' }}>
         <span className='v2-label-large v2-text-primary'>{exam?.name || 'Simulacro'}</span>
         <div className='v2-flex-align-center' style={{ gap: '20px' }}>
-          <div className='v2-flex-align-center v2-gap-4'>
-            <i className='material-icons' style={{ fontSize: '18px' }} aria-hidden='true'>timer</i>
-            <span className='v2-label-large'>{formatTime(timeElapsed)}</span>
-          </div>
+          <V2ExamTimer
+            isRunning={isTimerRunning}
+            resetKey={timerResetKey}
+            elapsedRef={timeElapsedRef}
+          />
           {exam?.time_limit ? (
             <span className='v2-label-medium v2-opacity-70'>Límite: {exam.time_limit} min</span>
           ) : null}
@@ -166,17 +184,20 @@ const V2MockExamSession = () => {
         </div>
       </div>
 
+      {clinicalCase && (
+        <V2ClinicalVignette
+          title={clinicalCase.name || 'Caso Clínico'}
+          description={clinicalCase.description}
+          imageUrl={clinicalCase.image_url}
+          className='v2-card-elevated v2-mb-24'
+          headerAction={exitButton}
+        />
+      )}
+
       <section className='v2-card v2-p-32'>
         <div className='v2-flex-justify-between v2-flex-align-center v2-mb-24' style={{ alignItems: 'flex-start' }}>
           <p className='v2-title-large v2-text-semibold v2-m-0'>{question?.text}</p>
-          <button
-            className='v2-btn-tonal'
-            style={{ padding: '8px 16px' }}
-            onClick={() => history.push('/dashboard')}
-          >
-            <i className='material-icons' aria-hidden='true'>close</i>
-            Salir
-          </button>
+          {!clinicalCase && exitButton}
         </div>
 
         <div className='v2-flex-col v2-gap-12'>

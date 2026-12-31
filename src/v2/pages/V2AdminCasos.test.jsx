@@ -4,12 +4,15 @@ import { MemoryRouter, Route } from 'react-router-dom';
 import V2AdminCasos from './V2AdminCasos';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
+import { showSnackbar } from '../../services/feedbackBus';
 
 vi.mock('../../services/ExamService');
 vi.mock('../../services/AlertService', () => ({
   confirmDialog: vi.fn(),
   alertSuccess: vi.fn(),
-  alertError: vi.fn(),
+}));
+vi.mock('../../services/feedbackBus', () => ({
+  showSnackbar: vi.fn(),
 }));
 
 const page1 = {
@@ -170,5 +173,17 @@ describe('V2AdminCasos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     expect(await screen.findByText('Caso A')).toBeTruthy();
     expect(screen.getByLabelText('Buscar caso').value).toBe('');
+  });
+
+  it('muestra un snackbar de error cuando falla la carga de especialidades', async () => {
+    ExamService.loadCategories.mockRejectedValue(new Error('network down'));
+    renderPage();
+
+    await waitFor(() => {
+      expect(showSnackbar).toHaveBeenCalledWith(
+        'No se pudieron cargar las especialidades. Inténtalo de nuevo.',
+        { variant: 'error' }
+      );
+    });
   });
 });

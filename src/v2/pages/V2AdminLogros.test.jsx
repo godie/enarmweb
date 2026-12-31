@@ -10,7 +10,6 @@ vi.mock('../../services/AchievementService');
 vi.mock('../../services/AlertService', () => ({
   confirmDialog: vi.fn(),
   alertSuccess: vi.fn(),
-  alertError: vi.fn(),
 }));
 
 const logros = [
