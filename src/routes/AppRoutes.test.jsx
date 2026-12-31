@@ -486,6 +486,37 @@ describe('AppRoutes', () => {
     await waitFor(() => expect(screen.getByTestId('v2-landing-mock')).toBeInTheDocument());
   });
 
+  it.each([
+    '/practica/subruta',
+    '/admin/contribuciones/subruta',
+    '/admin/edit/caso/55/subruta',
+    '/admin/new/caso/subruta',
+    '/admin/add/caso/subruta',
+  ])('redirects unknown subroute %s to / due to exact matching on grouped routes', async (subroute) => {
+    mockIsAuthenticated = true;
+    const history = createMemoryHistory({ initialEntries: [subroute] });
+    render(
+      <Router history={history}>
+        <AppRoutes />
+      </Router>
+    );
+    await waitFor(() => expect(screen.getByTestId('v2-dashboard-mock')).toBeInTheDocument());
+    expect(history.location.pathname).toBe('/dashboard');
+  });
+
+  it('renders V2PracticaLanding for /practica with query params under exact matching', async () => {
+    mockIsAuthenticated = true;
+    const history = createMemoryHistory({ initialEntries: ['/practica?especialidad=3'] });
+    render(
+      <Router history={history}>
+        <AppRoutes />
+      </Router>
+    );
+    await waitFor(() => expect(screen.getByTestId('v2-practica-mock')).toBeInTheDocument());
+    expect(history.location.pathname).toBe('/practica');
+    expect(history.location.search).toBe('?especialidad=3');
+  });
+
   // ── Route scroll reset ──
   describe('RouteScrollReset', () => {
     it('calls window.scrollTo(0, 0) on mount and whenever pathname changes', async () => {
