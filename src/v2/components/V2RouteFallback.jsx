@@ -5,7 +5,6 @@ const V2RouteFallback = ({ label = 'Cargando página' }) => (
     className="v2-center-state v2-min-h-60vh"
     role="status"
     aria-live="polite"
-    aria-label={label}
   >
     <V2Spinner size="big" label={label} />
   </div>

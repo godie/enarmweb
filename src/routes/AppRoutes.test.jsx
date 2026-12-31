@@ -572,7 +572,7 @@ describe('AppRoutes', () => {
         </MemoryRouter>
       );
 
-      expect(screen.getByRole('status', { name: 'Cargando página' })).toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeInTheDocument();
       expect(screen.getByRole('progressbar', { name: 'Cargando página' })).toBeInTheDocument();
 
       await act(async () => {
@@ -583,7 +583,7 @@ describe('AppRoutes', () => {
       });
 
       expect(await screen.findByTestId('v2-reset-password-resolved')).toBeInTheDocument();
-      expect(screen.queryByRole('status', { name: 'Cargando página' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 
     it('keeps V2AdminApp navigation chrome mounted while a lazy child suspends', async () => {
@@ -615,6 +615,28 @@ describe('AppRoutes', () => {
       expect(await screen.findByTestId('lazy-admin-child-loaded')).toBeInTheDocument();
       expect(screen.getByRole('navigation', { name: 'Secciones de administración' })).toBeInTheDocument();
       expect(screen.queryByRole('progressbar', { name: 'Cargando página' })).not.toBeInTheDocument();
+    });
+
+    it('reloads the page when clicking Reintentar after a lazy route chunk load failure', async () => {
+      const { default: RealV2ErrorBoundary } = await vi.importActual('../v2/components/V2ErrorBoundary');
+      vi.resetModules();
+      vi.doMock('../v2/pages/V2ResetPassword', () =>
+        Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/V2ResetPassword-old.js'))
+      );
+      const { default: FreshAppRoutes } = await import('./AppRoutes');
+
+      render(
+        <MemoryRouter initialEntries={['/reset-password']}>
+          <RealV2ErrorBoundary homePath="/">
+            <FreshAppRoutes />
+          </RealV2ErrorBoundary>
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+
+      expect(window.location.reload).toHaveBeenCalledTimes(1);
     });
 
     it('catches lazy route load failures in V2ErrorBoundary and recovers via navigation home', async () => {
