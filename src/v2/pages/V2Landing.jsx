@@ -94,7 +94,7 @@ const V2Landing = () => {
       </section>
 
       {/* Specialties Grid */}
-      <section className='v2-bg-surface-variant v2-landing-section' style={{ padding: '80px 24px' }}>
+      <section id='especialidades' className='v2-bg-surface-variant v2-landing-section' style={{ padding: '80px 24px' }}>
         <div className='v2-page-hero'>
           <h2 className='v2-headline-medium v2-mb-40 v2-text-center'>Áreas Médicas de Especialización</h2>
           <div className='v2-landing-specialties-grid' style={{ gap: '24px' }}>
@@ -121,7 +121,7 @@ const V2Landing = () => {
       </section>
 
       {/* Stats Section */}
-      <section className='v2-landing-section v2-text-center' style={{ padding: '80px 24px' }}>
+      <section id='comunidad' className='v2-landing-section v2-text-center' style={{ padding: '80px 24px' }}>
         <div className='v2-card v2-bg-primary v2-position-relative v2-overflow-hidden' style={{ padding: '80px 40px', borderRadius: '60px' }}>
           <div className='v2-position-relative v2-z-1'>
             <h2 className='v2-display-large v2-text-bold v2-mb-20'>150,000+</h2>
@@ -148,20 +148,19 @@ const V2Landing = () => {
               La evolución en educación médica continua. Desarrollada por y para médicos especialistas.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '60px' }}>
+          <nav aria-label="Enlaces del pie de página" style={{ display: 'flex', gap: '60px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <span className="v2-label-large" style={{ color: 'var(--md-sys-color-background)' }}>PLATAFORMA</span>
-              <span style={{ opacity: 0.6 }}>Características</span>
-              <span style={{ opacity: 0.6 }}>Simulacros</span>
-              <span style={{ opacity: 0.6 }}>Ranking</span>
+              <a href="#especialidades" className="v2-landing-footer-link">Especialidades</a>
+              <a href="#comunidad" className="v2-landing-footer-link">Comunidad</a>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <span className="v2-label-large" style={{ color: 'var(--md-sys-color-background)' }}>RECURSOS</span>
-              <span style={{ opacity: 0.6 }}>Guías GPC</span>
-              <span style={{ opacity: 0.6 }}>Blog Médico</span>
-              <span style={{ opacity: 0.6 }}>Soporte</span>
+              <span className="v2-label-large" style={{ color: 'var(--md-sys-color-background)' }}>ACCESO</span>
+              <Link to="/signup" className="v2-landing-footer-link">Crear cuenta</Link>
+              <Link to="/login" className="v2-landing-footer-link">Iniciar sesión</Link>
+              <Link to="/forgot-password" className="v2-landing-footer-link">Recuperar contraseña</Link>
             </div>
-          </div>
+          </nav>
         </div>
         <div className='v2-page-hero v2-landing-footer-badge'>
           <V2PixcompBadge tone='inverse' />
