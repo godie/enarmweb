@@ -290,4 +290,164 @@ describe('V2Login', () => {
     );
     expect(screen.getByText('Regístrate aquí')).toBeDefined();
   });
+
+  it('restores saved deep link with pathname, search, and hash after email login', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/login',
+        state: {
+          from: { pathname: '/caso/42', search: '?mode=review', hash: '#q2' },
+        },
+      }],
+    });
+    UserService.login.mockResolvedValueOnce({
+      data: { token: 't', name: 'Dr. Uno', email: 'uno@example.com', id: 1, role: 'player' },
+    });
+
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Login />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    fireEvent.change(screen.getByLabelText('Correo o usuario'), { target: { value: 'uno@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    await waitFor(() => expect(history.location.pathname).toBe('/caso/42'));
+    expect(history.location.search).toBe('?mode=review');
+    expect(history.location.hash).toBe('#q2');
+  });
+
+  it('falls back to /dashboard for non-admin /admin/* or malicious from targets on email login', async () => {
+    for (const badFrom of [{ pathname: '/admin/usuarios' }, 'https://evil.example', '//evil.example']) {
+      const history = createMemoryHistory({
+        initialEntries: [{ pathname: '/login', state: { from: badFrom } }],
+      });
+      UserService.login.mockResolvedValueOnce({
+        data: { token: 't', name: 'Dr. Uno', email: 'uno@example.com', id: 1, role: 'player' },
+      });
+
+      const { unmount } = render(
+        <Router history={history}>
+          <V2FeedbackProvider>
+            <V2Login />
+          </V2FeedbackProvider>
+        </Router>
+      );
+
+      fireEvent.change(screen.getByLabelText('Correo o usuario'), { target: { value: 'uno@example.com' } });
+      fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'secret' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+
+      await waitFor(() => expect(history.location.pathname).toBe('/dashboard'));
+      unmount();
+    }
+  });
+
+  it('retains location.state.from after clearing location.state.message', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/login',
+        state: {
+          message: 'Tu sesión expiró',
+          from: { pathname: '/caso/42', search: '?mode=review' },
+        },
+      }],
+    });
+
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Login />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Tu sesión expiró');
+    await waitFor(() => expect(history.location.state?.message).toBeUndefined());
+    expect(history.location.state?.from).toEqual({ pathname: '/caso/42', search: '?mode=review' });
+  });
+
+  it('routes new Google players (HTTP 201) to /onboarding preserving saved deep link', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/login',
+        state: { from: { pathname: '/caso/42', search: '?mode=review' } },
+      }],
+    });
+    const credential = 'header.eyJzdWIiOiJnLTIwMSIsImVtYWlsIjoibmV3QGV4YW1wbGUuY29tIiwibmFtZSI6IkRyLiBOdWV2byJ9.sig';
+    UserService.googleLogin.mockResolvedValueOnce({
+      status: 201,
+      data: { token: 't-new', id: 10, role: 'player', preferences: {} },
+    });
+
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Login />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(history.location.pathname).toBe('/onboarding');
+    expect(history.location.state).toEqual({ from: '/caso/42?mode=review' });
+  });
+
+  it('routes returning Google users (HTTP 200) to saved deep link and forwards from to /signup link', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/login',
+        state: { from: { pathname: '/admin/usuarios', search: '?page=2', hash: '#top' } },
+      }],
+    });
+    const credential = 'header.eyJzdWIiOiJnLTIwMCIsImVtYWlsIjoiYWRtaW5AZXhhbXBsZS5jb20iLCJuYW1lIjoiQWRtaW4ifQ==.sig';
+    UserService.googleLogin.mockResolvedValueOnce({
+      status: 200,
+      data: { token: 't-admin', id: 11, role: 'admin', preferences: {} },
+    });
+
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Login />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    // Clicking signup link before Google auth should preserve state.from
+    fireEvent.click(screen.getByText('Regístrate aquí'));
+    expect(history.location.pathname).toBe('/signup');
+    expect(history.location.state).toEqual({
+      from: { pathname: '/admin/usuarios', search: '?page=2', hash: '#top' },
+    });
+
+    // Go back to /login and complete Google 200 sign-in as admin
+    act(() => {
+      history.replace({
+        pathname: '/login',
+        state: { from: { pathname: '/admin/usuarios', search: '?page=2', hash: '#top' } },
+      });
+    });
+
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(history.location.pathname).toBe('/admin/usuarios');
+    expect(history.location.search).toBe('?page=2');
+    expect(history.location.hash).toBe('#top');
+  });
 });

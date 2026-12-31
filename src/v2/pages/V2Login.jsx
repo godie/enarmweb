@@ -4,6 +4,7 @@ import UserService from '../../services/UserService';
 import { trackLoginCompleted } from '../../services/analyticsEvents';
 import Auth from '../../modules/Auth';
 import { getErrorMessage, getRateLimitMessage } from '../utils/errorMessages';
+import { resolvePostAuthDestination } from '../utils/postAuthRedirect';
 import { useFeedback } from '../components/V2FeedbackProvider';
 import GoogleSocialButton from '../components/GoogleSocialButton';
 import useGoogleAuth from '../hooks/useGoogleAuth';
@@ -45,7 +46,11 @@ const V2Login = () => {
   
   const { handleGoogleAuth: handleGoogleLogin } = useGoogleAuth({
     context: 'signin',
-    getDestination: (data) => (data.role === 'admin' ? '/admin' : '/dashboard'),
+    getDestination: (data, meta) => resolvePostAuthDestination({
+      from: location?.state?.from,
+      role: data?.role,
+      isNewUser: Boolean(meta?.isNewUser),
+    }),
     fallbackErrorMessage: 'No se pudo iniciar sesión con Google.',
     errorLogLabel: 'Google Login error',
     setLoading,
@@ -77,7 +82,11 @@ const V2Login = () => {
       });
 
       trackLoginCompleted('email');
-      const destination = response.data.role === 'admin' ? '/admin' : '/dashboard';
+      const destination = resolvePostAuthDestination({
+        from: location?.state?.from,
+        role: response.data.role,
+        isNewUser: false,
+      });
       history.push(destination);
     } catch (err) {
       console.error('Error de inicio de sesión', err?.response?.status ?? 'sin estado');
@@ -228,7 +237,10 @@ const V2Login = () => {
         <div className='v2-mt-32 v2-border-top v2-pt-24'>
           <p className='v2-body-medium'>
             ¿No tienes una cuenta?{' '}
-            <Link to='/signup' className='v2-text-primary v2-text-decoration-none v2-text-bold'>
+            <Link
+              to={location?.state?.from ? { pathname: '/signup', state: { from: location.state.from } } : '/signup'}
+              className='v2-text-primary v2-text-decoration-none v2-text-bold'
+            >
               Regístrate aquí
             </Link>
           </p>

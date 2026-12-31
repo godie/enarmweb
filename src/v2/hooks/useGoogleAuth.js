@@ -111,7 +111,8 @@ export default function useGoogleAuth({
       });
 
       trackGoogleAuthCompleted(context === 'signup' ? 'signup' : 'login');
-      history.replace(resolveDestination(res.data));
+      const isNewUser = res.status === 201;
+      history.replace(resolveDestination(res.data, { status: res.status, isNewUser }));
     } catch (err) {
       console.error(logLabel, err?.response?.status ?? 'sin estado');
       const errorMsg = getRateLimitMessage(err)

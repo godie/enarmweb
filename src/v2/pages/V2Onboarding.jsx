@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useHistory } from 'react-router-dom';
+import { Link, useHistory, useLocation } from 'react-router-dom';
 import Auth from '../../modules/Auth';
 import UserService from '../../services/UserService';
 import ExamService from '../../services/ExamService';
 import { trackOnboardingCompleted } from '../../services/analyticsEvents';
 import { normalizePreferences } from '../utils/preferences';
+import { sanitizeRedirectTarget } from '../utils/postAuthRedirect';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
@@ -12,6 +13,11 @@ import '../styles/v2-theme.css';
 const V2Onboarding = () => {
     const [step, setStep] = useState(1);
     const history = useHistory();
+    const location = useLocation();
+    const fallbackDestination = sanitizeRedirectTarget(location?.state?.from, {
+        role: Auth.getUserInfo()?.role,
+        excludePaths: ['/onboarding'],
+    }) || '/dashboard';
     const [categories, setCategories] = useState([]);
     const [categoriesLoading, setCategoriesLoading] = useState(true);
     const [categoriesError, setCategoriesError] = useState(null);
@@ -86,7 +92,7 @@ const V2Onboarding = () => {
                     : '';
                 history.push(`/caso/random${query}`);
             } else {
-                history.push('/dashboard');
+                history.push(fallbackDestination);
             }
         } catch (err) {
             console.error('Error saving onboarding preferences:', err);
@@ -170,7 +176,7 @@ const V2Onboarding = () => {
                         <i className='material-icons' aria-hidden='true'>arrow_forward</i>
                     </button>
                     <div className='v2-mt-16'>
-                        <Link to='/dashboard' className='v2-btn-ghost v2-label-large v2-text-decoration-none'>
+                        <Link to={fallbackDestination} className='v2-btn-ghost v2-label-large v2-text-decoration-none'>
                             Saltar por ahora
                         </Link>
                     </div>
