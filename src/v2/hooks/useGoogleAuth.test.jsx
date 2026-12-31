@@ -258,6 +258,54 @@ describe('useGoogleAuth', () => {
     expect(history.location.pathname).toBe('/admin');
   });
 
+  it('prefers backend-saved name and email over Google account metadata on sign-in', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/login'] });
+    const payload = encodeBase64Url({
+      sub: 'google-sub-456',
+      email: 'google-alias@gmail.com',
+      name: 'Google Account Name',
+    });
+    const credential = `header.${payload}.sig`;
+
+    UserService.googleLogin.mockResolvedValueOnce({
+      data: {
+        token: 'jwt-token-saved',
+        id: 91,
+        name: 'Ana López',
+        email: 'ana.lopez@medical.com',
+        role: 'player',
+        preferences: {},
+      },
+    });
+
+    renderHook(
+      () => useGoogleAuth({
+        context: 'signin',
+        getDestination: () => '/dashboard',
+        fallbackErrorMessage: 'No se pudo iniciar sesión con Google.',
+        errorLogLabel: 'Google Login error',
+        setLoading: vi.fn(),
+        setFormError: vi.fn(),
+      }),
+      { wrapper: createRouterWrapper(history) }
+    );
+
+    document.querySelector('script[src*="gsi/client"]').onload();
+    const { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(Auth.saveUserInfo).toHaveBeenCalledWith({
+      name: 'Ana López',
+      email: 'ana.lopez@medical.com',
+      id: 91,
+      role: 'player',
+      preferences: {},
+    });
+  });
+
   it.each([
     [201, true, { pathname: '/onboarding', state: { from: '/caso/42?mode=review' } }, '/onboarding'],
     [200, false, '/caso/42?mode=review#q2', '/caso/42'],

@@ -3,6 +3,7 @@ import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { getDisplayName } from '../utils/displayName';
 import '../styles/v2-theme.css';
 
 const V2PlayerDashboard = () => {
@@ -22,11 +23,12 @@ const V2PlayerDashboard = () => {
   // Get user from Auth
   const user = useMemo(() => {
     try {
-      return Auth.getUserInfo() || { name: 'Doctor' };
+      return Auth.getUserInfo() || null;
     } catch {
-      return { name: 'Doctor' };
+      return null;
     }
   }, []);
+  const displayName = getDisplayName(user);
 
   // Fetch dashboard data
   const fetchDashboardData = useCallback(async () => {
@@ -103,7 +105,7 @@ const V2PlayerDashboard = () => {
       <header className='v2-page-header-row v2-mb-32'>
         <div>
           <h1 className='v2-headline-medium'>
-            ¡Hola, <span className='v2-text-primary'>Dr. {user.name}</span>!
+            ¡Hola, <span className='v2-text-primary'>{displayName}</span>!
           </h1>
           <p className='v2-body-large v2-opacity-70'>
             Tu preparación va por {stats.accuracy >= 70 ? 'excelente' : 'buen'} camino.

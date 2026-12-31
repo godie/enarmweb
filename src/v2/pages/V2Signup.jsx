@@ -159,7 +159,7 @@ const V2Signup = () => {
                   id='firstName'
                   type='text'
                   name='firstName'
-                  placeholder='Dr. Juan'
+                  placeholder='Juan'
                   value={formData.firstName}
                   onChange={handleChange}
                   required
@@ -211,7 +211,7 @@ const V2Signup = () => {
                   id='username'
                   type='text'
                   name='username'
-                  placeholder='drgarcia'
+                  placeholder='juangarcia'
                   value={formData.username}
                   onChange={handleChange}
                   required

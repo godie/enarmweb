@@ -11,6 +11,7 @@ import { getErrorMessage, getFieldErrors } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import { clearStoredHubSpecialtyIds } from '../utils/flashcardHubSpecialties';
+import { getDisplayName } from '../utils/displayName';
 import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
 
@@ -92,9 +93,9 @@ const V2Profile = () => {
     const history = useHistory();
     const initialUser = useMemo(() => {
         try {
-            return Auth.getUserInfo() || { name: 'García', email: '' };
+            return Auth.getUserInfo() || { name: '', email: '' };
         } catch {
-            return { name: 'García', email: '' };
+            return { name: '', email: '' };
         }
     }, []);
     const [user, setUser] = useState(initialUser);
@@ -528,6 +529,7 @@ const V2Profile = () => {
     const priorityCategory = displayedPriorityId != null
         ? categories.find((cat) => String(cat.id) === String(displayedPriorityId))
         : null;
+    const displayName = getDisplayName(user);
 
     return (
         <div className='v2-page-wide'>
@@ -544,7 +546,7 @@ const V2Profile = () => {
                          <i className='material-icons' style={{ fontSize: '64px' }}>person</i>
                       </div>
                       <div>
-                        <h2 className='v2-title-large'>Dr. {user.name}</h2>
+                        <h2 className='v2-title-large'>{displayName}</h2>
                         <div className='v2-flex-align-center v2-flex-justify-center v2-gap-8'>
                             <p className='v2-label-large v2-opacity-60'>{user.email || 'Correo no asignado'}</p>
                             {user.email && (

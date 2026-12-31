@@ -78,6 +78,8 @@ describe('V2Signup', () => {
     expect(lastName).toBeRequired();
     expect(firstName).toHaveAttribute('name', 'firstName');
     expect(lastName).toHaveAttribute('name', 'lastName');
+    expect(firstName).toHaveAttribute('placeholder', 'Juan');
+    expect(screen.getByLabelText('Nombre de Usuario')).toHaveAttribute('placeholder', 'juangarcia');
     expect(screen.queryByLabelText('Nombre Completo')).toBeNull();
     expect(screen.getAllByRole('button', { name: /Registrarse/i }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Registrarse con Google/i })).toBeDefined();
