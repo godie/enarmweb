@@ -161,13 +161,16 @@ const V2AdminExamenes = () => {
         : localResult.pagination.current;
     const visibleExams = pagination ? filteredExams : localResult.items;
     const footerTotal = pagination ? pagination.total : localResult.pagination.total;
-    const { start: footerStart, end: footerEnd } = visibleExams.length === 0
-        ? { start: 0, end: 0 }
+    const { start: footerStart } = visibleExams.length === 0
+        ? { start: 0 }
         : getPageRange({
             current: safePage,
             perPage: currentPageSize,
             total: footerTotal,
         });
+    const footerEnd = footerStart === 0
+        ? 0
+        : Math.min(footerStart - 1 + visibleExams.length, footerTotal);
 
     if (loading) {
         return (
