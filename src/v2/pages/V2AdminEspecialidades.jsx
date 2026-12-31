@@ -7,6 +7,7 @@ import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminPasswordDialog from '../components/V2AdminPasswordDialog';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { getPageRange, getTotalPages, paginateLocalList } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 // Stitch: "Specialty Management Admin View".
@@ -80,7 +81,7 @@ const V2AdminEspecialidades = () => {
         try {
             await CategoryAdminService.deleteCategory(deleteTarget.id, deletePassword);
             setEspecialidades((prev) => prev.filter((item) => item.id !== deleteTarget.id));
-            const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filtered.length - 1) / pageSize));
+            const nextTotalPages = getTotalPages(Math.max(0, filtered.length - 1), pageSize);
             setPage((prev) => Math.min(prev, nextTotalPages));
             setDeleteTarget(null);
             setDeletePassword('');
@@ -116,12 +117,8 @@ const V2AdminEspecialidades = () => {
             String(item.description || '').toLowerCase().includes(term)
         );
     }, [especialidades, search]);
-    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-    const safePage = Math.min(page, totalPages);
-    const startIndex = (safePage - 1) * pageSize;
-    const visible = filtered.slice(startIndex, startIndex + pageSize);
-    const footerStart = filtered.length === 0 ? 0 : startIndex + 1;
-    const footerEnd = startIndex + visible.length;
+    const { items: visible, pagination } = paginateLocalList(filtered, page, pageSize);
+    const { start: footerStart, end: footerEnd } = getPageRange(pagination);
 
     return (
         <div className="v2-page-container" aria-live="polite" aria-busy={loading}>
@@ -243,10 +240,10 @@ const V2AdminEspecialidades = () => {
             <V2TableFooter
                 start={footerStart}
                 end={footerEnd}
-                total={filtered.length}
+                total={pagination.total}
                 itemLabel="especialidades"
-                page={safePage}
-                totalPages={totalPages}
+                page={pagination.current}
+                totalPages={pagination.totalPages}
                 onPageChange={setPage}
             />
 

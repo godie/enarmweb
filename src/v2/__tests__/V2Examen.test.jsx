@@ -1,10 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
-import { MemoryRouter, Router, Route } from 'react-router-dom';
+import { MemoryRouter, Router, Route, useParams } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import V2Examen from '../pages/V2Examen';
 import { V2FeedbackProvider } from '../components/V2FeedbackProvider';
 import ExamService from '../../services/ExamService';
+import Auth from '../../modules/Auth';
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useParams: vi.fn((...args) => actual.useParams(...args)),
+  };
+});
 
 // Mock services
 vi.mock('../../services/ExamService', () => ({
@@ -1064,5 +1073,62 @@ describe('V2Examen', () => {
 
     expect(screen.getByText('Caso Actual #2')).toBeDefined();
     expect(screen.queryByText('Caso Clínico #100')).toBeNull();
+  });
+
+  it('does not re-render V2Examen root or call Auth.getUserInfo on timer ticks over 10 seconds and passes elapsed seconds to summary', async () => {
+    vi.useFakeTimers();
+    try {
+      const history = createMemoryHistory({ initialEntries: ['/caso/1'] });
+      render(
+        <Router history={history}>
+          <Route path="/caso/:identificador" component={V2Examen} />
+        </Router>
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('00:00')).toBeInTheDocument();
+      expect(Auth.getUserInfo).not.toHaveBeenCalled();
+
+      const rootRenderCountBeforeTicks = useParams.mock.calls.length;
+
+      for (let i = 0; i < 10; i += 1) {
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+      }
+
+      expect(screen.getByText('00:10')).toBeInTheDocument();
+      expect(useParams.mock.calls.length - rootRenderCountBeforeTicks).toBe(0);
+      expect(Auth.getUserInfo).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: /Opción A/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Confirmar respuesta/i }));
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('Perla Médica')).toBeInTheDocument();
+
+      // Timer should remain paused while feedback is visible
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(screen.getByText('00:10')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Ver resumen de sesión/i }));
+
+      expect(Auth.getUserInfo).toHaveBeenCalledTimes(1);
+      expect(history.location.pathname).toBe('/simulacro/resumen');
+      expect(history.location.state).toMatchObject({
+        casoId: 1,
+        timeElapsed: 10,
+        userId: 1,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

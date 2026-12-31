@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import V2ErrorBoundary from '../components/V2ErrorBoundary';
 import V2OverlayShell from '../components/V2OverlayShell';
 import V2PixcompBadge from '../components/V2PixcompBadge';
+import V2RouteFallback from '../components/V2RouteFallback';
 import '../styles/v2-theme.css';
 
 const matchesPrefix = (pathname, prefixes) => prefixes.some(
@@ -202,7 +203,9 @@ const V2AdminApp = ({ children }) => {
 
       <main className='v2-content-wrapper v2-admin-content'>
         <V2ErrorBoundary homePath='/dashboard'>
-          {children}
+          <Suspense fallback={<V2RouteFallback />}>
+            {children}
+          </Suspense>
         </V2ErrorBoundary>
       </main>
     </div>

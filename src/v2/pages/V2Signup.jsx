@@ -3,7 +3,7 @@ import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import { trackSignupCompleted } from '../../services/analyticsEvents';
 import Auth from '../../modules/Auth';
-import { getErrorMessage } from '../utils/errorMessages';
+import { getErrorMessage, getFieldErrors } from '../utils/errorMessages';
 import { resolvePostAuthDestination } from '../utils/postAuthRedirect';
 import GoogleSocialButton from '../components/GoogleSocialButton';
 import useGoogleAuth from '../hooks/useGoogleAuth';
@@ -27,11 +27,20 @@ const V2Signup = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
   const history = useHistory();
   const location = useLocation();
   
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
   };
 
   const { handleGoogleAuth: handleGoogleSignup } = useGoogleAuth({
@@ -45,15 +54,21 @@ const V2Signup = () => {
     errorLogLabel: 'Google Signup error',
     setLoading,
     setFormError,
+    onClearErrors: () => setFieldErrors({}),
   });
 
   // Email Signup Handler
   const handleSignup = async (e) => {
     e.preventDefault();
     setFormError(null);
+    setFieldErrors({});
     const firstName = normalizeNamePart(formData.firstName);
     const lastName = normalizeNamePart(formData.lastName);
     if (!firstName || !lastName) {
+      const missingNameErrors = {};
+      if (!firstName) missingNameErrors.firstName = 'Ingresa tu nombre.';
+      if (!lastName) missingNameErrors.lastName = 'Ingresa tu apellido.';
+      setFieldErrors(missingNameErrors);
       setFormError('Ingresa tu nombre y apellido.');
       return;
     }
@@ -82,11 +97,20 @@ const V2Signup = () => {
       }));
     } catch (err) {
       console.error('Error al registrarse', err?.response?.status ?? 'sin estado');
+      const mappedFields = getFieldErrors(err);
       // 409 = el correo ya existe (enarmapi#146 responde sin token)
-      const errorMsg = err.response?.status === 409
-        ? 'Ese correo ya está registrado'
-        : getErrorMessage(err, 'No se pudo completar el registro. Intenta de nuevo.');
-      setFormError(errorMsg);
+      if (err.response?.status === 409) {
+        const emailMsg = err?.response?.data?.error_code
+          ? getErrorMessage(err, 'Ese correo ya está registrado.')
+          : 'Ese correo ya está registrado.';
+        setFieldErrors(Object.keys(mappedFields).length > 0 ? mappedFields : { email: emailMsg });
+        setFormError(emailMsg);
+      } else if (Object.keys(mappedFields).length > 0) {
+        setFieldErrors(mappedFields);
+        setFormError('Revisa los campos marcados para completar tu registro.');
+      } else {
+        setFormError(getErrorMessage(err, 'No se pudo completar el registro. Intenta de nuevo.'));
+      }
     } finally {
       setLoading(false);
     }
@@ -127,96 +151,150 @@ const V2Signup = () => {
           )}
 
           <div className='v2-auth-form-row'>
-            <div className='v2-input-outlined'>
-              <label htmlFor='firstName'>Nombre(s)</label>
-              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>person</i>
-              <input
-                id='firstName'
-                type='text'
-                name='firstName'
-                placeholder='Dr. Juan'
-                value={formData.firstName}
-                onChange={handleChange}
-                required
-                aria-required='true'
-                className='v2-input-with-prefix'
-              />
+            <div>
+              <div className={`v2-input-outlined${fieldErrors.firstName ? ' v2-input-error' : ''}`}>
+                <label htmlFor='firstName'>Nombre(s)</label>
+                <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>person</i>
+                <input
+                  id='firstName'
+                  type='text'
+                  name='firstName'
+                  placeholder='Dr. Juan'
+                  value={formData.firstName}
+                  onChange={handleChange}
+                  required
+                  aria-required='true'
+                  aria-invalid={fieldErrors.firstName ? 'true' : undefined}
+                  aria-describedby={fieldErrors.firstName ? 'signup-firstName-error' : undefined}
+                  className='v2-input-with-prefix'
+                />
+              </div>
+              {fieldErrors.firstName && (
+                <p id='signup-firstName-error' className='v2-input-helper-error'>
+                  {fieldErrors.firstName}
+                </p>
+              )}
             </div>
 
-            <div className='v2-input-outlined'>
-              <label htmlFor='lastName'>Apellido(s)</label>
-              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>person</i>
-              <input
-                id='lastName'
-                type='text'
-                name='lastName'
-                placeholder='García'
-                value={formData.lastName}
-                onChange={handleChange}
-                required
-                aria-required='true'
-                className='v2-input-with-prefix'
-              />
+            <div>
+              <div className={`v2-input-outlined${fieldErrors.lastName ? ' v2-input-error' : ''}`}>
+                <label htmlFor='lastName'>Apellido(s)</label>
+                <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>person</i>
+                <input
+                  id='lastName'
+                  type='text'
+                  name='lastName'
+                  placeholder='García'
+                  value={formData.lastName}
+                  onChange={handleChange}
+                  required
+                  aria-required='true'
+                  aria-invalid={fieldErrors.lastName ? 'true' : undefined}
+                  aria-describedby={fieldErrors.lastName ? 'signup-lastName-error' : undefined}
+                  className='v2-input-with-prefix'
+                />
+              </div>
+              {fieldErrors.lastName && (
+                <p id='signup-lastName-error' className='v2-input-helper-error'>
+                  {fieldErrors.lastName}
+                </p>
+              )}
             </div>
           </div>
 
           <div className='v2-auth-form-row'>
-            <div className='v2-input-outlined'>
-              <label htmlFor='username'>Nombre de Usuario</label>
-              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>badge</i>
-              <input
-                id='username'
-                type='text'
-                name='username'
-                placeholder='drgarcia'
-                value={formData.username}
-                onChange={handleChange}
-                required
-                aria-required='true'
-                className='v2-input-with-prefix'
-              />
+            <div>
+              <div className={`v2-input-outlined${fieldErrors.username ? ' v2-input-error' : ''}`}>
+                <label htmlFor='username'>Nombre de Usuario</label>
+                <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>badge</i>
+                <input
+                  id='username'
+                  type='text'
+                  name='username'
+                  placeholder='drgarcia'
+                  value={formData.username}
+                  onChange={handleChange}
+                  required
+                  aria-required='true'
+                  aria-invalid={fieldErrors.username ? 'true' : undefined}
+                  aria-describedby={fieldErrors.username ? 'signup-username-error' : 'signup-username-hint'}
+                  className='v2-input-with-prefix'
+                />
+              </div>
+              {fieldErrors.username ? (
+                <p id='signup-username-error' className='v2-input-helper-error'>
+                  {fieldErrors.username}
+                </p>
+              ) : (
+                <p id='signup-username-hint' className='v2-input-helper'>
+                  3 a 30 caracteres: letras, números, _ y .
+                </p>
+              )}
             </div>
 
-            <div className='v2-input-outlined'>
-              <label htmlFor='email'>Correo Electrónico</label>
-              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>mail</i>
-              <input
-                id='email'
-                type='email'
-                name='email'
-                placeholder='doctor@medical.com'
-                value={formData.email}
-                onChange={handleChange}
-                required
-                aria-required='true'
-                className='v2-input-with-prefix'
-              />
+            <div>
+              <div className={`v2-input-outlined${fieldErrors.email ? ' v2-input-error' : ''}`}>
+                <label htmlFor='email'>Correo Electrónico</label>
+                <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>mail</i>
+                <input
+                  id='email'
+                  type='email'
+                  name='email'
+                  placeholder='doctor@medical.com'
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                  aria-required='true'
+                  aria-invalid={fieldErrors.email ? 'true' : undefined}
+                  aria-describedby={fieldErrors.email ? 'signup-email-error' : undefined}
+                  className='v2-input-with-prefix'
+                />
+              </div>
+              {fieldErrors.email && (
+                <p id='signup-email-error' className='v2-input-helper-error'>
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
           </div>
 
-          <div className='v2-input-outlined v2-position-relative'>
-            <label htmlFor='password'>Contraseña</label>
-            <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>lock</i>
-            <input
-              id='password'
-              type={showPassword ? 'text' : 'password'}
-              name='password'
-              placeholder='••••••••'
-              value={formData.password}
-              onChange={handleChange}
-              required
-              aria-required='true'
-              className='v2-input-with-prefix v2-input-with-suffix'
-            />
-            <button
-              type='button'
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-              title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-              className='v2-password-toggle'
-            >
-              <i className='material-icons'>{showPassword ? 'visibility_off' : 'visibility'}</i>
-            </button>
+          <div>
+            <div className={`v2-input-outlined v2-position-relative${fieldErrors.password ? ' v2-input-error' : ''}`}>
+              <label htmlFor='password'>Contraseña</label>
+              <i className='material-icons v2-input-prefix-icon' aria-hidden='true'>lock</i>
+              <input
+                id='password'
+                type={showPassword ? 'text' : 'password'}
+                name='password'
+                placeholder='Mínimo 6 caracteres'
+                value={formData.password}
+                onChange={handleChange}
+                required
+                minLength={6}
+                aria-required='true'
+                aria-invalid={fieldErrors.password ? 'true' : undefined}
+                aria-describedby={fieldErrors.password ? 'signup-password-error' : 'signup-password-hint'}
+                className='v2-input-with-prefix v2-input-with-suffix'
+              />
+              <button
+                type='button'
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                className='v2-password-toggle'
+              >
+                <i className='material-icons'>{showPassword ? 'visibility_off' : 'visibility'}</i>
+              </button>
+            </div>
+            {fieldErrors.password ? (
+              <p id='signup-password-error' className='v2-input-helper-error'>
+                {fieldErrors.password}
+              </p>
+            ) : (
+              <p id='signup-password-hint' className='v2-input-helper'>
+                Mínimo 6 caracteres.
+              </p>
+            )}
           </div>
 
           <button type='submit' className='v2-btn-filled v2-btn-full v2-btn-h-56 v2-mt-4' disabled={loading}>

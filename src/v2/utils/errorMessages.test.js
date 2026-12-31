@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { getErrorMessage, isRetryable, ERROR_CODE_MESSAGES } from './errorMessages';
+import { getErrorMessage, getFieldErrors, isRetryable, ERROR_CODE_MESSAGES } from './errorMessages';
 
 const RAW_ERROR_ACCESS_PATTERN = /\b(?:response\??\.data|data)\??\.errors?\b/;
 
@@ -86,6 +86,17 @@ describe('ERROR_CODE_MESSAGES coverage', () => {
   it.each([
     ['invalid_key', /una sola respuesta correcta/i],
     ['ai_api_key_required_on_endpoint_change', /clave de API/i],
+    ['current_password_incorrect', /contraseña actual es incorrecta/i],
+    ['password_same_as_current', /distinta a la actual/i],
+    ['password_too_short', /al menos 6 caracteres/i],
+    ['password_too_long', /demasiado larga/i],
+    ['password_required', /obligatoria/i],
+    ['password_invalid', /formato válido/i],
+    ['password_confirmation_mismatch', /no coincide/i],
+    ['username_taken', /ya está en uso/i],
+    ['username_invalid', /entre 3 y 30 caracteres/i],
+    ['username_cooldown', /cada 30 días/i],
+    ['email_invalid', /correo electrónico válido/i],
   ])('maps %s to plain Spanish copy', (code, pattern) => {
     expect(ERROR_CODE_MESSAGES[code]).toMatch(pattern);
     const err = {
@@ -95,6 +106,53 @@ describe('ERROR_CODE_MESSAGES coverage', () => {
       },
     };
     expect(getErrorMessage(err)).toMatch(pattern);
+  });
+});
+
+describe('getFieldErrors', () => {
+  it('maps known structured field_errors codes to Spanish copy', () => {
+    const err = {
+      response: {
+        status: 422,
+        data: {
+          error_code: 'validation_failed',
+          field_errors: {
+            username: 'username_taken',
+            password: 'password_too_short',
+            email: 'email_invalid',
+          },
+        },
+      },
+    };
+    expect(getFieldErrors(err)).toEqual({
+      username: 'Este nombre de usuario ya está en uso.',
+      password: 'La contraseña debe tener al menos 6 caracteres.',
+      email: 'Ingresa un correo electrónico válido.',
+    });
+  });
+
+  it('drops unrecognized or raw backend strings in field_errors', () => {
+    const err = {
+      response: {
+        status: 422,
+        data: {
+          field_errors: {
+            username: 'ActiveRecord::RecordInvalid: Username is taken',
+            password: 'password_too_short',
+            other: 123,
+          },
+        },
+      },
+    };
+    expect(getFieldErrors(err)).toEqual({
+      password: 'La contraseña debe tener al menos 6 caracteres.',
+    });
+  });
+
+  it('returns an empty object when field_errors is missing or malformed', () => {
+    expect(getFieldErrors(null)).toEqual({});
+    expect(getFieldErrors({ response: { status: 422, data: {} } })).toEqual({});
+    expect(getFieldErrors({ response: { status: 422, data: { field_errors: ['bad'] } } })).toEqual({});
   });
 });
 

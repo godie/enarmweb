@@ -41,9 +41,40 @@ const mockMessages = [
   { id: 103, content: 'Gracias por reportarlo.', sender_id: 10, created_at: '2025-01-15T10:10:00Z' }
 ];
 
+const setDocumentHidden = (hidden) => {
+  Object.defineProperty(document, 'hidden', {
+    value: hidden,
+    configurable: true,
+  });
+};
+
+const spyOnPollTimer = () => {
+  const scheduled = [];
+  const originalSetTimeout = globalThis.setTimeout;
+  const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation((handler, delay, ...args) => {
+    if (delay === 5000) {
+      scheduled.push(handler);
+      return 1000 + scheduled.length;
+    }
+    return originalSetTimeout.call(globalThis, handler, delay, ...args);
+  });
+  return {
+    scheduled,
+    runNextPoll: async () => {
+      const next = scheduled.shift();
+      expect(next).toBeTypeOf('function');
+      await act(async () => {
+        await next();
+      });
+    },
+    restore: () => spy.mockRestore(),
+  };
+};
+
 describe('V2DirectMessaging', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    setDocumentHidden(false);
     Element.prototype.scrollIntoView = vi.fn();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     MessageService.getConversations.mockResolvedValue({ data: mockConversations });
@@ -55,6 +86,8 @@ describe('V2DirectMessaging', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    setDocumentHidden(false);
     vi.restoreAllMocks();
     delete Element.prototype.scrollIntoView;
   });
@@ -299,15 +332,7 @@ describe('V2DirectMessaging', () => {
   });
 
   it('keeps polling beyond 50 messages by comparing the last message id and requests the newest page', async () => {
-    const intervals = [];
-    const originalSetInterval = globalThis.setInterval;
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
-      if (delay === 5000) {
-        intervals.push(handler);
-        return 1234;
-      }
-      return originalSetInterval.call(globalThis, handler, delay);
-    });
+    const pollTimer = spyOnPollTimer();
     const firstPage = Array.from({ length: 50 }, (_, index) => ({
       id: 1000 + index,
       content: `Mensaje ${index + 1}`,
@@ -331,17 +356,20 @@ describe('V2DirectMessaging', () => {
     fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
     await screen.findByText('Mensaje 50');
     expect(MessageService.getConversation).toHaveBeenNthCalledWith(1, 10, { page: 1, per_page: 50 });
-    expect(intervals).toHaveLength(1);
+    expect(pollTimer.scheduled).toHaveLength(1);
 
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
 
-    expect(MessageService.getConversation).toHaveBeenNthCalledWith(2, 10, { page: 1, per_page: 50 });
+    expect(MessageService.getConversation).toHaveBeenNthCalledWith(
+      2,
+      10,
+      { page: 1, per_page: 50 },
+      { signal: expect.any(AbortSignal) }
+    );
     expect(await screen.findByText('Mensaje nuevo tras 50')).toBeTruthy();
     expect(screen.queryByText('Mensaje 1')).toBeNull();
     expect(document.querySelectorAll('.v2-messaging-bubble').length).toBe(50);
-    intervalSpy.mockRestore();
+    pollTimer.restore();
   });
 
   it('shows the friendly rate-limit message on 429 when sending', async () => {
@@ -428,15 +456,7 @@ describe('V2DirectMessaging', () => {
   });
 
   it('reconciles polled server messages by ID while preserving local failed messages and surfacing sync banner on consecutive failures', async () => {
-    const intervals = [];
-    const originalSetInterval = globalThis.setInterval;
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
-      if (delay === 5000) {
-        intervals.push(handler);
-        return 4321;
-      }
-      return originalSetInterval.call(globalThis, handler, delay);
-    });
+    const pollTimer = spyOnPollTimer();
 
     MessageService.sendMessage.mockRejectedValueOnce(new Error('Offline'));
     MessageService.getConversation
@@ -475,31 +495,23 @@ describe('V2DirectMessaging', () => {
     await screen.findByRole('alert');
 
     // Poll merges new + edited server messages without dropping the local failed message
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
     expect(screen.getByText('Mensaje nuevo del servidor')).toBeDefined();
     expect(screen.getByText('Gracias por reportarlo (editado).')).toBeDefined();
     expect(screen.getByText('Local fallido')).toBeDefined();
 
     // First poll error does not yet show banner; second consecutive failure shows it
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
     expect(screen.queryByText(/Problemas de conexión/i)).toBeNull();
 
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
     expect(screen.getByText(/Problemas de conexión/i)).toBeDefined();
 
     // Next successful poll clears the sync warning banner
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
     expect(screen.queryByText(/Problemas de conexión/i)).toBeNull();
 
-    intervalSpy.mockRestore();
+    pollTimer.restore();
   });
 
   it('renders dynamic date dividers (Hoy, Ayer, older date) and displays participant metadata instead of En línea', async () => {
@@ -556,15 +568,7 @@ describe('V2DirectMessaging', () => {
   });
 
   it('keeps an in-flight optimistic bubble visible when a poll returns without it', async () => {
-    const intervals = [];
-    const originalSetInterval = globalThis.setInterval;
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
-      if (delay === 5000) {
-        intervals.push(handler);
-        return 4321;
-      }
-      return originalSetInterval.call(globalThis, handler, delay);
-    });
+    const pollTimer = spyOnPollTimer();
     let resolveSend;
     const sendPromise = new Promise((resolve) => { resolveSend = resolve; });
     MessageService.sendMessage.mockReturnValueOnce(sendPromise);
@@ -585,7 +589,7 @@ describe('V2DirectMessaging', () => {
     expect(screen.getByText('Mensaje en vuelo')).toBeDefined();
     expect(document.querySelector('.v2-messaging-bubble.sending')).not.toBeNull();
 
-    await act(async () => { await intervals[0](); });
+    await pollTimer.runNextPoll();
     expect(screen.getByText('Mensaje en vuelo')).toBeDefined();
     expect(document.querySelector('.v2-messaging-bubble.sending')).not.toBeNull();
 
@@ -598,7 +602,7 @@ describe('V2DirectMessaging', () => {
     await waitFor(() => expect(document.querySelector('.v2-messaging-bubble.sending')).toBeNull());
     expect(Array.from(document.querySelectorAll('.v2-messaging-messages-area .v2-messaging-bubble'))
       .some((bubble) => bubble.textContent === 'Mensaje en vuelo')).toBe(true);
-    intervalSpy.mockRestore();
+    pollTimer.restore();
   });
 
   it('ignores a stale initial message response after switching conversations quickly', async () => {
@@ -885,15 +889,7 @@ describe('V2DirectMessaging', () => {
   });
 
   it('avoids forced scroll jumps while scrolled up during polling and shows Nuevos mensajes pill', async () => {
-    const intervals = [];
-    const originalSetInterval = globalThis.setInterval;
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
-      if (delay === 5000) {
-        intervals.push(handler);
-        return 5555;
-      }
-      return originalSetInterval.call(globalThis, handler, delay);
-    });
+    const pollTimer = spyOnPollTimer();
 
     MessageService.getConversation
       .mockResolvedValueOnce({ data: mockMessages })
@@ -923,9 +919,7 @@ describe('V2DirectMessaging', () => {
 
     Element.prototype.scrollIntoView.mockClear();
 
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
 
     expect(screen.getByText('Mensaje mientras lees historial')).toBeDefined();
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
@@ -951,27 +945,17 @@ describe('V2DirectMessaging', () => {
       ],
     });
 
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
 
     expect(screen.getByText('Segundo mensaje mientras lees arriba')).toBeDefined();
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /Nuevos mensajes/i })).toBeDefined();
 
-    intervalSpy.mockRestore();
+    pollTimer.restore();
   });
 
   it('discards out-of-order poll responses after loading older history so newer messages stay at the bottom', async () => {
-    const intervals = [];
-    const originalSetInterval = globalThis.setInterval;
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
-      if (delay === 5000) {
-        intervals.push(handler);
-        return 7777;
-      }
-      return originalSetInterval.call(globalThis, handler, delay);
-    });
+    const pollTimer = spyOnPollTimer();
 
     const page1 = Array.from({ length: 50 }, (_, index) => ({
       id: 100 + index,
@@ -1013,14 +997,19 @@ describe('V2DirectMessaging', () => {
     fireEvent.click(screen.getByRole('button', { name: /Cargar mensajes anteriores/i }));
     await screen.findByText('Antiguo 1');
 
-    // Fire two overlapping polls
-    const firstPollExecution = intervals[0]();
-    const secondPollExecution = intervals[0]();
+    // Start first poll, then quickly hide and show the tab to abort it and trigger a fresh catch-up poll
+    const firstPollHandler = pollTimer.scheduled.shift();
+    const firstPollExecution = firstPollHandler();
+
+    setDocumentHidden(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    setDocumentHidden(false);
+    document.dispatchEvent(new Event('visibilitychange'));
 
     // Resolve the newer second poll first
     await act(async () => {
       resolveSecondPoll({ data: newerPage1 });
-      await secondPollExecution;
+      await secondPollPromise;
     });
 
     const bubblesAfterSecond = Array.from(document.querySelectorAll('.v2-messaging-bubble')).map((el) => el.textContent);
@@ -1037,19 +1026,11 @@ describe('V2DirectMessaging', () => {
     expect(bubblesAfterStaleFirst).toEqual(bubblesAfterSecond);
     expect(bubblesAfterStaleFirst[bubblesAfterStaleFirst.length - 1]).toBe('Mensaje más reciente');
 
-    intervalSpy.mockRestore();
+    pollTimer.restore();
   });
 
   it('applies valid polling responses that take longer than a polling interval while still discarding responses after switching threads', async () => {
-    const intervals = [];
-    const originalSetInterval = globalThis.setInterval;
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
-      if (delay === 5000) {
-        intervals.push(handler);
-        return 7778;
-      }
-      return originalSetInterval.call(globalThis, handler, delay);
-    });
+    const pollTimer = spyOnPollTimer();
 
     const initialMessages = [
       { id: 101, content: 'Mensaje inicial', sender_id: 10, created_at: '2025-01-15T10:00:00Z' },
@@ -1095,18 +1076,20 @@ describe('V2DirectMessaging', () => {
     fireEvent.click(conversationItems[0]);
     await screen.findByText('Mensaje inicial');
 
-    // Sustained latency > 5s: Poll 2 starts before Poll 1 resolves
-    const poll1Execution = intervals[0]();
-    const poll2Execution = intervals[0]();
+    // Poll 1 stays in flight; no second poll is scheduled until Poll 1 settles
+    const poll1Execution = pollTimer.scheduled.shift()();
+    expect(pollTimer.scheduled).toHaveLength(0);
 
     await act(async () => {
       resolvePoll1({ data: slowPoll1Data });
       await poll1Execution;
     });
     expect(screen.getByText('Respuesta lenta 1')).toBeDefined();
+    expect(pollTimer.scheduled).toHaveLength(1);
 
-    // Poll 3 starts before Poll 2 resolves
-    const poll3Execution = intervals[0]();
+    // Poll 2 runs after Poll 1 completes
+    const poll2Execution = pollTimer.scheduled.shift()();
+    expect(pollTimer.scheduled).toHaveLength(0);
 
     await act(async () => {
       resolvePoll2({ data: slowPoll2Data });
@@ -1114,8 +1097,13 @@ describe('V2DirectMessaging', () => {
     });
     expect(screen.getByText('Respuesta lenta 2')).toBeDefined();
 
-    // Switch to Dr. López while Poll 3 from Dra. García is still in flight
+    // Start Poll 3, then switch to Dr. López while Poll 3 from Dra. García is still in flight
+    const poll3Execution = pollTimer.scheduled.shift()();
+    const poll3Signal = MessageService.getConversation.mock.calls[3][2]?.signal;
+    expect(poll3Signal?.aborted).toBe(false);
+
     fireEvent.click(conversationItems[1]);
+    expect(poll3Signal?.aborted).toBe(true);
     await screen.findByText('Hola desde Dr. López');
 
     await act(async () => {
@@ -1125,19 +1113,11 @@ describe('V2DirectMessaging', () => {
     expect(screen.queryByText('Mensaje de hilo anterior')).toBeNull();
     expect(screen.getByText('Hola desde Dr. López')).toBeDefined();
 
-    intervalSpy.mockRestore();
+    pollTimer.restore();
   });
 
   it('enables Cargar mensajes anteriores when a 49-message thread grows to 51 via polling and keeps it hidden after history is exhausted', async () => {
-    const intervals = [];
-    const originalSetInterval = globalThis.setInterval;
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
-      if (delay === 5000) {
-        intervals.push(handler);
-        return 8888;
-      }
-      return originalSetInterval.call(globalThis, handler, delay);
-    });
+    const pollTimer = spyOnPollTimer();
 
     const initial49 = Array.from({ length: 49 }, (_, index) => ({
       id: index + 1,
@@ -1176,16 +1156,12 @@ describe('V2DirectMessaging', () => {
     expect(screen.queryByRole('button', { name: /Cargar mensajes anteriores/i })).toBeNull();
 
     // Poll fills page 1 to 50 messages -> button becomes available
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
     expect(screen.getByText('Mensaje 50')).toBeDefined();
     expect(screen.getByRole('button', { name: /Cargar mensajes anteriores/i })).toBeDefined();
 
     // Next poll shifts window to messages 2..51 (51 total) -> button remains available
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
     expect(screen.getByText('Mensaje 51')).toBeDefined();
     expect(screen.queryByText('Mensaje 1')).toBeNull();
     const loadOlderBtn = screen.getByRole('button', { name: /Cargar mensajes anteriores/i });
@@ -1198,26 +1174,16 @@ describe('V2DirectMessaging', () => {
     expect(screen.queryByRole('button', { name: /Cargar mensajes anteriores/i })).toBeNull();
 
     // Subsequent poll must keep exhausted history hidden and retain Mensaje 1
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
     expect(screen.queryByRole('button', { name: /Cargar mensajes anteriores/i })).toBeNull();
     expect(screen.getByText('Mensaje 1')).toBeDefined();
     expect(document.querySelectorAll('.v2-messaging-bubble')).toHaveLength(51);
 
-    intervalSpy.mockRestore();
+    pollTimer.restore();
   });
 
   it('loads older messages with deduplication, preserves scroll offset, and hides button when page returns fewer than 50 items', async () => {
-    const intervals = [];
-    const originalSetInterval = globalThis.setInterval;
-    const intervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation((handler, delay) => {
-      if (delay === 5000) {
-        intervals.push(handler);
-        return 6666;
-      }
-      return originalSetInterval.call(globalThis, handler, delay);
-    });
+    const pollTimer = spyOnPollTimer();
 
     const page1 = Array.from({ length: 50 }, (_, index) => ({
       id: 100 + index,
@@ -1273,13 +1239,11 @@ describe('V2DirectMessaging', () => {
     expect(screen.queryByRole('button', { name: /Cargar mensajes anteriores/i })).toBeNull();
 
     // Subsequent poll preserves older loaded messages
-    await act(async () => {
-      await intervals[0]();
-    });
+    await pollTimer.runNextPoll();
     expect(screen.getByText('Antiguo 1')).toBeDefined();
     expect(document.querySelectorAll('.v2-messaging-bubble')).toHaveLength(52);
 
-    intervalSpy.mockRestore();
+    pollTimer.restore();
   });
 
   it('shows Spanish error view with Reintentar and Buscar usuario when ?userId= profile load fails', async () => {
@@ -1335,5 +1299,357 @@ describe('V2DirectMessaging', () => {
     expect(emptyThread).toHaveTextContent('Dra. García');
     expect(emptyThread).toHaveTextContent('Medicina Interna');
     expect(emptyThread.querySelector('.v2-messaging-avatar')).not.toBeNull();
+  });
+
+  it('pauses polling when the tab is hidden (0 requests over 60s) and resumes immediately on visibilitychange', async () => {
+    vi.useFakeTimers();
+    const resumedMessages = [
+      ...mockMessages,
+      { id: 104, content: 'Mensaje al volver a la pestaña', sender_id: 10, created_at: '2025-01-15T10:15:00Z' },
+    ];
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: mockMessages })
+      .mockResolvedValueOnce({ data: resumedMessages })
+      .mockResolvedValue({ data: resumedMessages });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(1);
+
+    // Hide the tab and advance 60 seconds -> 0 background poll requests
+    setDocumentHidden(true);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(60000);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(1);
+
+    // Return to the tab -> immediate catch-up poll runs without waiting 5s
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(2);
+    expect(MessageService.getConversation).toHaveBeenNthCalledWith(
+      2,
+      10,
+      { page: 1, per_page: 50 },
+      { signal: expect.any(AbortSignal) }
+    );
+    expect(screen.getByText('Mensaje al volver a la pestaña')).toBeDefined();
+
+    // Next poll runs 5 seconds after catch-up poll settled
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4999);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(3);
+  });
+
+  it('skips initial poll scheduling when the tab is already hidden until visibilitychange makes it visible', async () => {
+    vi.useFakeTimers();
+    setDocumentHidden(true);
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60000);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(1);
+
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows at most one in-flight poll request when responses take 8 seconds', async () => {
+    vi.useFakeTimers();
+    let activeRequests = 0;
+    let maxActiveRequests = 0;
+    let resolveSlowPoll;
+
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: mockMessages })
+      .mockImplementationOnce(() => {
+        activeRequests += 1;
+        maxActiveRequests = Math.max(maxActiveRequests, activeRequests);
+        return new Promise((resolve) => {
+          resolveSlowPoll = (value) => {
+            activeRequests -= 1;
+            resolve(value);
+          };
+        });
+      })
+      .mockImplementation(() => {
+        activeRequests += 1;
+        maxActiveRequests = Math.max(maxActiveRequests, activeRequests);
+        return Promise.resolve({ data: mockMessages }).finally(() => {
+          activeRequests -= 1;
+        });
+      });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(1);
+
+    // First poll fires at 5s and remains pending for 8s
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(2);
+    expect(activeRequests).toBe(1);
+
+    // Even after 8 more seconds (past POLL_INTERVAL), no overlapping poll is started
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(2);
+    expect(maxActiveRequests).toBe(1);
+
+    // Once the slow poll finishes, the next poll is scheduled 5s later
+    await act(async () => {
+      resolveSlowPoll({ data: mockMessages });
+      await Promise.resolve();
+    });
+    expect(activeRequests).toBe(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4999);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(3);
+    expect(maxActiveRequests).toBe(1);
+  });
+
+  it('aborts active poll requests on hide, thread switch, and unmount without showing syncWarning', async () => {
+    vi.useFakeTimers();
+    const capturedSignals = [];
+
+    MessageService.getConversation.mockImplementation((_userId, _params, options) => {
+      if (!options?.signal) {
+        return Promise.resolve({ data: mockMessages });
+      }
+      const { signal } = options;
+      capturedSignals.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          const err = new Error('canceled');
+          err.code = 'ERR_CANCELED';
+          err.name = 'CanceledError';
+          reject(err);
+        });
+      });
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const conversationItems = document.querySelectorAll('.v2-messaging-conversation-item');
+    fireEvent.click(conversationItems[0]);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // 1) Abort on tab hide (repeated twice to ensure failure counter is NOT incremented)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(capturedSignals).toHaveLength(1);
+    expect(capturedSignals[0].aborted).toBe(false);
+
+    setDocumentHidden(true);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(capturedSignals[0].aborted).toBe(true);
+
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(capturedSignals).toHaveLength(2);
+    expect(capturedSignals[1].aborted).toBe(false);
+
+    setDocumentHidden(true);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(capturedSignals[1].aborted).toBe(true);
+    expect(screen.queryByText(/Problemas de conexión/i)).toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
+
+    // 2) Abort on thread switch
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(capturedSignals).toHaveLength(3);
+    expect(capturedSignals[2].aborted).toBe(false);
+
+    fireEvent.click(conversationItems[1]);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(capturedSignals[2].aborted).toBe(true);
+    expect(screen.queryByText(/Problemas de conexión/i)).toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
+
+    // 3) Abort on unmount
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(capturedSignals).toHaveLength(4);
+    expect(capturedSignals[3].aborted).toBe(false);
+
+    unmount();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(capturedSignals[3].aborted).toBe(true);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('does not reset the new poll timer when a previously aborted poll settles after hiding and showing the tab quickly', async () => {
+    vi.useFakeTimers();
+    let rejectStaleAbortedPoll;
+    let firstPollSignal;
+    const resumedMessages = [
+      ...mockMessages,
+      { id: 105, content: 'Mensaje tras volver rápido', sender_id: 10, created_at: '2025-01-15T10:16:00Z' },
+    ];
+
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: mockMessages })
+      .mockImplementationOnce((_userId, _params, options) => {
+        firstPollSignal = options?.signal;
+        return new Promise((_resolve, reject) => {
+          rejectStaleAbortedPoll = reject;
+        });
+      })
+      .mockResolvedValueOnce({ data: resumedMessages })
+      .mockResolvedValue({ data: resumedMessages });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(1);
+
+    // Start first poll (stays pending even after abort)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(2);
+    expect(firstPollSignal).toBeInstanceOf(AbortSignal);
+    expect(firstPollSignal.aborted).toBe(false);
+
+    // Hide tab (aborts poll #1, whose promise remains pending) and quickly show tab again
+    setDocumentHidden(true);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(firstPollSignal.aborted).toBe(true);
+
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    // Catch-up poll #2 ran and completed, scheduling the next poll for 5000ms later
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(3);
+    expect(screen.getByText('Mensaje tras volver rápido')).toBeDefined();
+
+    // Advance 3000ms into the new cycle, then let the stale aborted poll #1 finally settle
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      const abortErr = new Error('canceled');
+      abortErr.code = 'ERR_CANCELED';
+      abortErr.name = 'CanceledError';
+      rejectStaleAbortedPoll(abortErr);
+      await Promise.resolve();
+    });
+
+    // Advance the remaining 2000ms: poll #3 must fire on schedule (timer was NOT reset to +5000ms)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1999);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText(/Problemas de conexión/i)).toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
   });
 });

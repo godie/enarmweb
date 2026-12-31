@@ -191,6 +191,73 @@ describe('V2Signup', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Ese correo ya está registrado');
     });
+    expect(screen.getByLabelText('Correo Electrónico')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows proactive username format and password length hints with minLength={6}', () => {
+    render(
+      <MemoryRouter>
+        <V2Signup />
+      </MemoryRouter>
+    );
+
+    const usernameInput = screen.getByLabelText('Nombre de Usuario');
+    const passwordInput = screen.getByLabelText('Contraseña');
+    expect(passwordInput).toHaveAttribute('minLength', '6');
+    expect(screen.getByText('3 a 30 caracteres: letras, números, _ y .')).toBeTruthy();
+    expect(screen.getByText('Mínimo 6 caracteres.')).toBeTruthy();
+    expect(usernameInput).toHaveAttribute('aria-describedby', 'signup-username-hint');
+    expect(passwordInput).toHaveAttribute('aria-describedby', 'signup-password-hint');
+  });
+
+  it('renders inline field errors on HTTP 422, preserves inputs, and clears each error on edit', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    UserService.createUser.mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: {
+          error: 'Raw backend validation error',
+          error_code: 'validation_failed',
+          field_errors: {
+            username: 'username_taken',
+            password: 'password_too_short',
+          },
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2Signup />
+      </MemoryRouter>
+    );
+
+    fillSignup({ username: 'drgarcia', password: 'securepass123' });
+    submitSignup();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Revisa los campos marcados para completar tu registro.');
+    expect(screen.getByText('Este nombre de usuario ya está en uso.')).toBeTruthy();
+    expect(screen.getByText('La contraseña debe tener al menos 6 caracteres.')).toBeTruthy();
+    expect(screen.queryByText('Raw backend validation error')).toBeNull();
+
+    const usernameInput = screen.getByLabelText('Nombre de Usuario');
+    const passwordInput = screen.getByLabelText('Contraseña');
+    expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(usernameInput).toHaveAttribute('aria-describedby', 'signup-username-error');
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+    expect(passwordInput).toHaveAttribute('aria-describedby', 'signup-password-error');
+    expect(usernameInput.value).toBe('drgarcia');
+    expect(passwordInput.value).toBe('securepass123');
+
+    fireEvent.change(usernameInput, { target: { value: 'drgarcia_nuevo' } });
+    expect(screen.queryByText('Este nombre de usuario ya está en uso.')).toBeNull();
+    expect(usernameInput).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('La contraseña debe tener al menos 6 caracteres.')).toBeTruthy();
+
+    fireEvent.change(passwordInput, { target: { value: 'otraClave123' } });
+    expect(screen.queryByText('La contraseña debe tener al menos 6 caracteres.')).toBeNull();
+    expect(passwordInput).not.toHaveAttribute('aria-invalid', 'true');
+    consoleSpy.mockRestore();
   });
 
   it('has login link', () => {
