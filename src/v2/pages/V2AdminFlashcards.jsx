@@ -5,6 +5,7 @@ import { confirmDialog } from '../../services/AlertService';
 import ExamService from '../../services/ExamService';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { getPageRange, getTotalPages, parsePaginationEnvelope } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const STATUS_LABELS = {
@@ -17,7 +18,7 @@ const STATUS_LABELS = {
 const V2AdminFlashcards = () => {
     const history = useHistory();
     const [flashcards, setFlashcards] = useState([]);
-    const [totalEntries, setTotalEntries] = useState(0);
+    const [pagination, setPagination] = useState({ current: 1, perPage: 10, total: 0, totalPages: 1 });
     const [categories, setCategories] = useState([]);
     const [filters, setFilters] = useState({ text: '', categoryId: '', status: '' });
     const [resetKey, setResetKey] = useState(0);
@@ -75,18 +76,30 @@ const V2AdminFlashcards = () => {
 
             const data = flashcardsRes?.data;
             if (data && !Array.isArray(data) && Array.isArray(data.flashcards)) {
-                setFlashcards(data.flashcards);
-                setTotalEntries(Number(data.total_entries ?? data.flashcards.length));
+                const list = data.flashcards;
+                const parsedTotal = Number(data.total_entries);
+                const fallbackTotal = Number.isFinite(parsedTotal) ? parsedTotal : list.length;
+                setFlashcards(list);
+                setPagination(parsePaginationEnvelope(data, {
+                    fallbackPage: page,
+                    fallbackPerPage: pageSize,
+                    fallbackTotal,
+                }));
             } else {
                 const list = Array.isArray(data) ? data : [];
                 setFlashcards(list);
-                setTotalEntries(list.length);
+                setPagination({
+                    current: 1,
+                    perPage: pageSize,
+                    total: list.length,
+                    totalPages: getTotalPages(list.length, pageSize),
+                });
             }
         } catch (err) {
             if (!isMountedRef.current || currentRequestId !== requestIdRef.current) return;
             console.error('Error loading flashcards:', { status: err?.response?.status ?? 'network_error' });
             setFlashcards([]);
-            setTotalEntries(0);
+            setPagination({ current: page, perPage: pageSize, total: 0, totalPages: 1 });
             setError('No se pudieron cargar las flashcards.');
         } finally {
             if (isMountedRef.current && currentRequestId === requestIdRef.current) {
@@ -111,8 +124,8 @@ const V2AdminFlashcards = () => {
         setDeletingId(card.id);
         try {
             await FlashcardService.deleteFlashcard(card.id);
-            const nextTotalEntries = Math.max(0, totalEntries - 1);
-            const nextTotalPages = Math.max(1, Math.ceil(nextTotalEntries / pageSize));
+            const nextTotalEntries = Math.max(0, pagination.total - 1);
+            const nextTotalPages = getTotalPages(nextTotalEntries, pageSize);
             setSuccessMessage('Flashcard eliminada correctamente.');
             if (page > nextTotalPages) {
                 setPage(nextTotalPages);
@@ -141,12 +154,20 @@ const V2AdminFlashcards = () => {
         setResetKey((prev) => prev + 1);
     };
 
-    const totalPages = Math.max(1, Math.ceil(totalEntries / pageSize));
-    const safePage = Math.min(page, totalPages);
-    const startIndex = (safePage - 1) * pageSize;
+    const currentPageSize = pagination.perPage || pageSize;
+    const totalPages = getTotalPages(pagination.total, currentPageSize);
+    const safePage = Math.min(pagination.current || page, totalPages);
     const visibleFlashcards = flashcards;
-    const footerStart = totalEntries === 0 || visibleFlashcards.length === 0 ? 0 : startIndex + 1;
-    const footerEnd = startIndex + visibleFlashcards.length;
+    const { start: footerStart, end: rangeEnd } = visibleFlashcards.length === 0
+        ? { start: 0, end: 0 }
+        : getPageRange({
+            current: safePage,
+            perPage: currentPageSize,
+            total: pagination.total,
+        });
+    const footerEnd = footerStart === 0
+        ? 0
+        : Math.min(rangeEnd, footerStart - 1 + visibleFlashcards.length);
 
     if (loading && !hasLoadedOnce) {
         return (
@@ -162,7 +183,7 @@ const V2AdminFlashcards = () => {
                 <button className="v2-btn-icon" onClick={() => history.push('/admin')} aria-label="Volver al panel">
                     <i className="material-icons" aria-hidden="true">arrow_back</i>
                 </button>
-                <h4 className="v2-headline-small v2-m-0">Flashcards del Sistema ({totalEntries})</h4>
+                <h4 className="v2-headline-small v2-m-0">Flashcards del Sistema ({pagination.total})</h4>
             </header>
 
             <div className="v2-flex v2-flex-wrap v2-gap-8 v2-mb-24">
@@ -308,7 +329,7 @@ const V2AdminFlashcards = () => {
             <V2TableFooter
                 start={footerStart}
                 end={footerEnd}
-                total={totalEntries}
+                total={pagination.total}
                 itemLabel="flashcards"
                 page={safePage}
                 totalPages={totalPages}

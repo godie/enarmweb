@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Router } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import V2ErrorBoundary from './V2ErrorBoundary';
+import { isChunkLoadError } from '../utils/chunkLoadError';
 import V2App from '../layouts/V2App';
 import V2AdminApp from '../layouts/V2AdminApp';
 
@@ -135,5 +136,55 @@ describe('V2ErrorBoundary', () => {
 
     expect(screen.getByRole('navigation', { name: 'Secciones de administración' })).toBeInTheDocument();
     expect(screen.getByText('Algo salió mal')).toBeInTheDocument();
+  });
+
+  describe('chunk load error recovery', () => {
+    const originalLocation = window.location;
+
+    afterEach(() => {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    });
+
+    it('detects dynamic import and chunk load errors via isChunkLoadError', () => {
+      expect(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: /assets/V2Login-abc.js'))).toBe(true);
+      expect(isChunkLoadError(new TypeError('error loading dynamically imported module: /assets/V2Login-abc.js'))).toBe(true);
+      expect(isChunkLoadError(new TypeError('Importing a module script failed.'))).toBe(true);
+      expect(isChunkLoadError(new Error('Loading chunk 42 failed.'))).toBe(true);
+      expect(isChunkLoadError(new Error('Unable to preload CSS for /assets/index.css'))).toBe(true);
+      const namedErr = new Error('network failed');
+      namedErr.name = 'ChunkLoadError';
+      expect(isChunkLoadError(namedErr)).toBe(true);
+
+      expect(isChunkLoadError(new Error('Error temporal'))).toBe(false);
+      expect(isChunkLoadError(null)).toBe(false);
+    });
+
+    it('calls window.location.reload() when clicking Reintentar after a chunk load error', () => {
+      const reload = vi.fn();
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: { ...originalLocation, reload },
+      });
+
+      const ChunkThrowingChild = () => {
+        throw new TypeError('Failed to fetch dynamically imported module: /assets/V2Login-old.js');
+      };
+
+      render(
+        <MemoryRouter initialEntries={['/login']}>
+          <V2ErrorBoundary>
+            <ChunkThrowingChild />
+          </V2ErrorBoundary>
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
   });
 });

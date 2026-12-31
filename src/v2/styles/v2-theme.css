@@ -1665,6 +1665,47 @@ button:focus-visible,
   overflow-y: auto;
   padding-right: 4px;
 }
+.v2-batch-preview-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+.v2-batch-preview-item.is-unselected {
+  opacity: 0.65;
+}
+.v2-batch-preview-checkbox-wrap {
+  padding-top: 2px;
+  flex-shrink: 0;
+}
+.v2-batch-preview-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--md-sys-color-primary);
+  cursor: pointer;
+}
+.v2-batch-preview-content {
+  flex: 1;
+  min-width: 0;
+}
+.v2-batch-remove-btn {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.v2-batch-remove-btn:hover {
+  color: var(--md-sys-color-error);
+  background-color: var(--md-sys-color-error-container);
+}
+.v2-batch-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
 .v2-btn-back {
   width: 48px;
   height: 48px;
@@ -3186,6 +3227,27 @@ button:focus-visible,
 }
 .v2-landing-footer-content {
   /* Uses default flex-direction: row */
+}
+.v2-landing-footer-link {
+  color: color-mix(in srgb, var(--md-sys-color-background) 85%, transparent);
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 20px;
+  width: fit-content;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+}
+.v2-landing-footer-link:hover {
+  color: var(--md-sys-color-background);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.v2-landing-footer-link:focus-visible {
+  color: var(--md-sys-color-background);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  outline: 3px solid var(--md-sys-color-background);
+  outline-offset: 3px;
 }
 
 /* Desktop large (1200px-1399px): 3 columns */
@@ -5361,18 +5423,31 @@ button:focus-visible,
 }
 
 /* Input error state */
-.v2-input-outlined.v2-input-error label {
+.v2-input-outlined.v2-input-error label,
+.v2-input-outlined.v2-input-error .v2-input-prefix-icon,
+.v2-form-group.v2-input-error label {
   color: var(--md-sys-color-error);
 }
 
 .v2-input-outlined.v2-input-error input,
-.v2-input-outlined.v2-input-error textarea {
+.v2-input-outlined.v2-input-error textarea,
+.v2-form-group.v2-input-error .v2-input,
+.v2-input.v2-input-error {
   border-color: var(--md-sys-color-error);
 }
 
 .v2-input-outlined.v2-input-error input:focus,
-.v2-input-outlined.v2-input-error textarea:focus {
+.v2-input-outlined.v2-input-error textarea:focus,
+.v2-form-group.v2-input-error .v2-input:focus,
+.v2-input.v2-input-error:focus {
   border-color: var(--md-sys-color-error);
+}
+
+.v2-input-helper {
+  margin: 6px 0 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .v2-input-helper-error {
@@ -6566,5 +6641,182 @@ button:focus-visible,
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ═══════════════════════════════════════════
+   CLINICAL VIGNETTE & ZOOM LIGHTBOX
+   ═══════════════════════════════════════════ */
+.v2-vignette-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.v2-vignette-description {
+  margin: 0;
+  line-height: 1.75;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-vignette-media-frame {
+  margin-top: 20px;
+  min-height: 220px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background-color: color-mix(in srgb, var(--md-sys-color-secondary-container) 40%, var(--md-sys-color-surface));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.v2-vignette-image-trigger {
+  width: 100%;
+  min-height: 220px;
+  padding: 16px;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-radius: inherit;
+  font-family: inherit;
+}
+
+.v2-vignette-image {
+  max-height: 300px;
+  max-width: 100%;
+  width: auto;
+  object-fit: contain;
+  border-radius: var(--md-sys-shape-corner-medium);
+  display: block;
+}
+
+.v2-vignette-zoom-pill {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface) 95%, transparent);
+  color: var(--md-sys-color-primary);
+  box-shadow: var(--v2-shadow-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  transition: box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.v2-vignette-zoom-pill .material-icons {
+  font-size: 18px;
+}
+
+.v2-vignette-image-trigger:hover .v2-vignette-zoom-pill {
+  box-shadow: var(--v2-shadow-2);
+  transform: translateY(-1px);
+}
+
+.v2-vignette-image-fallback {
+  min-height: 220px;
+  width: 100%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.v2-vignette-image-fallback .material-icons {
+  font-size: 36px;
+}
+
+.v2-vignette-retry-btn {
+  min-height: 36px;
+  padding: 6px 16px;
+}
+
+.v2-vignette-lightbox-backdrop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 1200;
+}
+
+.v2-vignette-lightbox-dialog {
+  max-width: 860px;
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  overflow: hidden;
+  position: relative;
+}
+
+.v2-vignette-lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v2-vignette-lightbox-body {
+  background-color: color-mix(in srgb, var(--md-sys-color-secondary-container) 40%, var(--md-sys-color-surface));
+  border-radius: var(--md-sys-shape-corner-medium);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  min-height: 240px;
+}
+
+.v2-vignette-lightbox-image {
+  max-height: 72vh;
+  max-width: 100%;
+  width: auto;
+  object-fit: contain;
+  border-radius: var(--md-sys-shape-corner-small);
+  display: block;
+}
+
+@media (max-width: 600px) {
+  .v2-vignette-media-frame,
+  .v2-vignette-image-trigger,
+  .v2-vignette-image-fallback {
+    min-height: 180px;
+  }
+
+  .v2-vignette-image {
+    max-height: 240px;
+  }
+
+  .v2-vignette-zoom-pill {
+    bottom: 10px;
+    right: 10px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  .v2-vignette-lightbox-backdrop {
+    padding: 12px;
+  }
+
+  .v2-vignette-lightbox-dialog {
+    padding: 16px;
+  }
+}
+
 
 

@@ -51,6 +51,10 @@ export default class FlashcardService extends BaseService {
     return this.post("v2/flashcards", payload);
   }
 
+  static createFlashcardsBatch(payload) {
+    return this.post("v2/flashcards/batch", payload);
+  }
+
   // Admin moderation/edit/delete endpoints (V2)
   static updateFlashcard(id, flashcard) {
     return this.patch(`v2/admin/flashcards/${id}`, { flashcard });
