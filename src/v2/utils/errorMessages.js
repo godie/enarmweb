@@ -37,9 +37,19 @@ export const ERROR_CODE_MESSAGES = {
   rate_limited: RATE_LIMIT_MESSAGE,
   invalid_credentials: 'Correo o contraseña incorrectos. Revisa tus datos e intenta de nuevo.',
   email_taken: 'Ese correo ya está registrado.',
+  email_invalid: 'Ingresa un correo electrónico válido.',
   current_password_required: 'Debes confirmar tu contraseña actual.',
   current_password_invalid: 'La contraseña actual no tiene un formato válido.',
   current_password_incorrect: 'La contraseña actual es incorrecta.',
+  password_same_as_current: 'La nueva contraseña debe ser distinta a la actual.',
+  password_too_short: 'La contraseña debe tener al menos 6 caracteres.',
+  password_too_long: 'La contraseña es demasiado larga. Usa menos caracteres.',
+  password_required: 'La contraseña es obligatoria.',
+  password_invalid: 'La contraseña no tiene un formato válido.',
+  password_confirmation_mismatch: 'La confirmación de contraseña no coincide.',
+  username_taken: 'Este nombre de usuario ya está en uso.',
+  username_invalid: 'El usuario debe tener entre 3 y 30 caracteres y usar solo letras, números, _ y .',
+  username_cooldown: 'Solo puedes cambiar tu nombre de usuario una vez cada 30 días.',
   category_in_use: 'La especialidad tiene contenido asociado y no se puede eliminar.',
   google_token_required: 'No se pudo completar el inicio de sesión con Google.',
   google_token_invalid: 'No se pudo validar tu sesión con Google. Inténtalo de nuevo.',
@@ -97,6 +107,24 @@ export const getErrorMessage = (err, fallback = 'No se pudo cargar la informaci�
   }
 
   return fallback;
+};
+
+/**
+ * Mapea `field_errors` estructurados del backend a mensajes en español por campo.
+ * Nunca expone cadenas crudas ni códigos no reconocidos en la interfaz.
+ */
+export const getFieldErrors = (err) => {
+  const raw = err?.response?.data?.field_errors;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const mapped = {};
+  Object.entries(raw).forEach(([field, code]) => {
+    if (typeof code === 'string' && Object.prototype.hasOwnProperty.call(ERROR_CODE_MESSAGES, code)) {
+      mapped[field] = ERROR_CODE_MESSAGES[code];
+    }
+  });
+  return mapped;
 };
 
 /**
