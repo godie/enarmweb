@@ -4,14 +4,8 @@ import UserService from '../../services/UserService';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
-
-const formatContributionDate = (dateValue) => {
-    if (!dateValue) return '—';
-    const parsed = new Date(dateValue);
-    if (Number.isNaN(parsed.getTime())) return '—';
-    return parsed.toLocaleDateString('es-MX');
-};
 
 // El backend expone status como pending/published/rejected.
 const getStatusStyle = (status) => {
@@ -195,7 +189,7 @@ const V2MisContribuciones = () => {
                                         const metaPrimary = activeTab === 'cases'
                                             ? (item.category_name || 'General')
                                             : (item.clinical_case_name || (item.clinical_case_id ? `Caso #${item.clinical_case_id}` : 'Pregunta'));
-                                        const formattedDate = formatContributionDate(item.created_at);
+                                        const formattedDate = formatDateEsMx(item.created_at);
                                         const hasRejectionReason = item.status === 'rejected' && Boolean(item.rejection_reason);
 
                                         const handleKeyDown = (e) => {
@@ -291,7 +285,7 @@ const V2MisContribuciones = () => {
                                                         <span>Pregunta</span>
                                                     )}
                                                     <span aria-hidden="true">·</span>
-                                                    <span>{formatContributionDate(selectedItem.created_at)}</span>
+                                                    <span>{formatDateEsMx(selectedItem.created_at)}</span>
                                                 </div>
                                             </div>
                                             <div className="v2-contrib-detail-header-actions">

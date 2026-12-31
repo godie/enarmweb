@@ -8,6 +8,8 @@ import V2AdminDialog from '../components/V2AdminDialog';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2AdminRevisionClinica from './V2AdminRevisionClinica';
 import V2AdminFlashcardModeration from './V2AdminFlashcardModeration';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
+import { formatAuthorLabel } from '../utils/moderationFormatting';
 import '../styles/v2-theme.css';
 
 const OPTION_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -16,18 +18,6 @@ const VALID_TABS = new Set(['casos', 'preguntas', 'flashcards']);
 const parseTabParam = (search) => {
     const value = new URLSearchParams(search).get('tab');
     return VALID_TABS.has(value) ? value : 'casos';
-};
-
-const formatDate = (value) => {
-    if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '—';
-    return date.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
-};
-
-const authorLabel = (author) => {
-    if (!author) return 'Autor desconocido';
-    return author.name || author.username || `Usuario #${author.id}`;
 };
 
 const V2AdminContribuciones = () => {
@@ -157,7 +147,7 @@ const V2AdminContribuciones = () => {
                 question.text,
                 question.clinical_case_name,
                 question.category_name,
-                authorLabel(question.author),
+                formatAuthorLabel(question.author),
                 question.author?.username,
                 `#${question.id}`,
             ].filter(Boolean).join(' ').toLowerCase();
@@ -425,7 +415,7 @@ const V2AdminContribuciones = () => {
                                     <article key={question.id} className="v2-card v2-mb-16">
                                         <div className="v2-flex v2-flex-wrap v2-flex-align-center v2-gap-8 v2-mb-8">
                                             <span className="v2-label-medium v2-opacity-70">
-                                                Pregunta #{question.id} · {authorLabel(question.author)} · {formatDate(question.created_at)} · {specialtyName}
+                                                Pregunta #{question.id} · {formatAuthorLabel(question.author)} · {formatDateEsMx(question.created_at, { preset: 'shortPadded' })} · {specialtyName}
                                             </span>
                                             <span className="v2-badge v2-badge-pending">Pendiente</span>
                                         </div>
@@ -454,7 +444,7 @@ const V2AdminContribuciones = () => {
                                                 <span className="v2-badge v2-badge-pending">Pendiente</span>
                                             </div>
                                             <p className="v2-label-medium v2-opacity-70 v2-mt-4 v2-mb-0">
-                                                {authorLabel(question.author)} · {formatDate(question.created_at)} · {specialtyName}
+                                                {formatAuthorLabel(question.author)} · {formatDateEsMx(question.created_at, { preset: 'shortPadded' })} · {specialtyName}
                                                 {question.clinical_case_name ? ` · Caso: ${question.clinical_case_name}` : ''}
                                             </p>
                                         </div>
@@ -608,7 +598,7 @@ const V2AdminContribuciones = () => {
                     ) : (
                         <>
                             <p className="v2-label-medium v2-opacity-70 v2-mb-12">
-                                {authorLabel(previewData?.author || previewTarget.author)} · {formatDate(previewData?.created_at || previewTarget.created_at)} · {categoryMap.get(String(previewData?.category_id ?? previewTarget.category_id)) || 'Sin especialidad'}
+                                {formatAuthorLabel(previewData?.author || previewTarget.author)} · {formatDateEsMx(previewData?.created_at || previewTarget.created_at, { preset: 'shortPadded' })} · {categoryMap.get(String(previewData?.category_id ?? previewTarget.category_id)) || 'Sin especialidad'}
                             </p>
                             <p className="v2-body-medium v2-mb-16" style={{ whiteSpace: 'pre-line' }}>
                                 {previewData?.description || previewTarget.description || 'Sin descripción'}

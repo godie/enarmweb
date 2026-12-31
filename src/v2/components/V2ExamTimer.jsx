@@ -1,11 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-
-const formatTime = (seconds) => {
-  const safeSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
-  const mins = Math.floor(safeSeconds / 60);
-  const secs = safeSeconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
+import { formatElapsedTime } from '../utils/dateTimeFormatting';
 
 const V2ExamTimerInner = ({
   isRunning,
@@ -37,7 +31,7 @@ const V2ExamTimerInner = ({
     return () => clearInterval(intervalId);
   }, [isRunning, elapsedRef]);
 
-  const formattedTime = formatTime(timeElapsed);
+  const formattedTime = formatElapsedTime(timeElapsed);
   const hasWarningThreshold = typeof warningThresholdSeconds === 'number';
   const isWarning = hasWarningThreshold && timeElapsed > warningThresholdSeconds;
 
