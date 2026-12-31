@@ -581,7 +581,7 @@ const V2FlashcardStudy = () => {
       const previousChain = reviewChainsRef.current.get(cardKey);
       const submitReview = () => FlashcardService.reviewFlashcard(ratedCardId, quality);
       const requestPromise = previousChain
-        ? previousChain.catch(() => {}).then(submitReview)
+        ? previousChain.then(submitReview, submitReview)
         : submitReview();
 
       const currentChain = requestPromise
