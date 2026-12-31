@@ -24,6 +24,12 @@ const mockDueFlashcards = [
   {
     id: 10,
     flashcard_id: 1,
+    interval_previews: {
+      1: { days: 0, label: 'En esta sesión' },
+      3: { days: 1, label: '1 día' },
+      4: { days: 3, label: '3 días' },
+      5: { days: 6, label: '6 días' },
+    },
     flashcard: {
       id: 1,
       front: '¿Cuál es la tríada de Virchow?',
@@ -35,6 +41,12 @@ const mockDueFlashcards = [
   {
     id: 20,
     flashcard_id: 2,
+    interval_previews: {
+      1: { days: 0, label: 'En esta sesión' },
+      3: { days: 4, label: '4 días' },
+      4: { days: 6, label: '6 días' },
+      5: { days: 8, label: '8 días' },
+    },
     flashcard: {
       id: 2,
       front: 'Agente causal de epiglotitis',
@@ -229,7 +241,7 @@ describe('V2FlashcardStudy', () => {
     });
   });
 
-  it('displays quality rating buttons with intervals', async () => {
+  it('displays quality rating buttons with server-computed interval_previews', async () => {
     render(
       <MemoryRouter>
         <V2FlashcardStudy />
@@ -239,11 +251,11 @@ describe('V2FlashcardStudy', () => {
     const flipButton = await screen.findByText('Mostrar Respuesta');
     fireEvent.click(flipButton);
     
-    // Check for interval labels
-    await screen.findByText('< 1 día');
-    await screen.findByText('2-3 días');
-    await screen.findByText('4-6 días');
-    await screen.findByText('7+ días');
+    // Check for server-computed interval labels on card 1 (new card)
+    await screen.findByText('En esta sesión');
+    await screen.findByText('1 día');
+    await screen.findByText('3 días');
+    await screen.findByText('6 días');
 
     const grid = document.querySelector('.v2-rating-grid');
     expect(grid).not.toBeNull();
@@ -251,7 +263,15 @@ describe('V2FlashcardStudy', () => {
     expect(icons.length).toBe(4);
     expect(icons[0].style.color).toBe('var(--v2-rating-again)');
     expect(icons[2].style.color).toBe('var(--v2-rating-good)');
-  });  // Empty state behavior tested in "shows empty state when API returns empty array (no due cards)"
+
+    // Move to card 2 and verify its distinct server-computed interval labels
+    fireEvent.click(screen.getByText('Bien'));
+    fireEvent.click(await screen.findByText('Mostrar Respuesta'));
+    await screen.findByText('En esta sesión');
+    await screen.findByText('4 días');
+    await screen.findByText('6 días');
+    await screen.findByText('8 días');
+  });
 
   it('calls reviewFlashcard API when rating a card', async () => {
     render(
@@ -664,5 +684,350 @@ describe('V2FlashcardStudy', () => {
     expect(screen.getByText('Tratamiento de primera línea en IC-FEr')).toBeInTheDocument();
     expect(screen.queryByText('Agente causal de epiglotitis aguda')).not.toBeInTheDocument();
     expect(screen.getByText('Filtro: Cardiología')).toBeInTheDocument();
+  });
+
+  it('re-queues a card rated Otra vez at the end of the session with a repeat badge until passed', async () => {
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Card 1: flip and rate Otra vez (quality 1)
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    // Queue grows from 2 to 3; now on card 2
+    expect(await screen.findByText(/Agente causal de epiglotitis/)).toBeInTheDocument();
+    expect(screen.getByText(/2 \/ 3/)).toBeInTheDocument();
+    expect(screen.queryByText('Repaso en esta sesión')).not.toBeInTheDocument();
+
+    // Card 2: flip and rate Bien (quality 4)
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+
+    // Card 1 reappears as 3 / 3 with repeat badge, unflipped
+    expect(await screen.findByText(/tríada de Virchow/)).toBeInTheDocument();
+    expect(screen.getByText(/3 \/ 3/)).toBeInTheDocument();
+    expect(screen.getByText('Repaso en esta sesión')).toBeInTheDocument();
+    expect(screen.getByText('Mostrar Respuesta')).toBeInTheDocument();
+
+    // Rate card 1 as Bien -> session completes
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+  });
+
+  it('re-queues the last card when rated Otra vez and deduplicates offline retries without looping', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[0]],
+    });
+    FlashcardService.reviewFlashcard.mockRejectedValue(new Error('Offline'));
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Rate only card as Otra vez while offline
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    // Does NOT complete session; reappears unflipped with repeat indicator
+    expect(screen.queryByText('¡Sesión Completada!')).not.toBeInTheDocument();
+    expect(await screen.findByText('Repaso en esta sesión')).toBeInTheDocument();
+    expect(screen.getByText(/2 \/ 2/)).toBeInTheDocument();
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+
+    // Rate it as Bien while still offline -> completes session and keeps deduplicated single pending entry
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+    const stored = JSON.parse(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous'));
+    expect(stored).toHaveLength(1);
+    expect(stored[0].flashcardId).toBe(1);
+    expect(stored[0].quality).toBe(4);
+    errorSpy.mockRestore();
+  });
+
+  it('serializes review submissions for the same card and preserves the latest rating when responses are delayed', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[0]],
+    });
+
+    let rejectFirstReview;
+    let resolveSecondReview;
+    const firstReviewPromise = new Promise((_, reject) => {
+      rejectFirstReview = reject;
+    });
+    const secondReviewPromise = new Promise((resolve) => {
+      resolveSecondReview = resolve;
+    });
+
+    FlashcardService.reviewFlashcard
+      .mockImplementationOnce(() => firstReviewPromise)
+      .mockImplementationOnce(() => secondReviewPromise);
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Rate card 1 as Otra vez (quality 1) — first request stays pending
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(1);
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(1, 1, 1);
+
+    // Card reappears immediately; rate it Bien (quality 4) while first request is still pending
+    expect(await screen.findByText('Repaso en esta sesión')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    // Second request must wait for the first request to settle (strictly serialized per card)
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(1);
+
+    // Delayed rejection of the superseded first request must not enqueue quality 1 and must dispatch quality 4 next
+    await act(async () => {
+      rejectFirstReview(new Error('Delayed network error'));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(2, 1, 4);
+    expect(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous')).toBeNull();
+
+    await act(async () => {
+      resolveSecondReview({ data: { success: true } });
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText(/repaso pendiente de sincronizar/)).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous')).toBeNull();
+    errorSpy.mockRestore();
+  });
+
+  it('falls back to legacy interval labels and disables same-session re-queue when API does not provide interval_previews', async () => {
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [
+        {
+          id: 99,
+          flashcard_id: 99,
+          flashcard: {
+            id: 99,
+            front: 'Pregunta sin interval_previews',
+            back: 'Respuesta legacy',
+            category: 'Cardiología',
+          },
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Pregunta sin interval_previews');
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+
+    expect(screen.getByText('< 1 día')).toBeInTheDocument();
+    expect(screen.getByText('2-3 días')).toBeInTheDocument();
+    expect(screen.getByText('4-6 días')).toBeInTheDocument();
+    expect(screen.getByText('7+ días')).toBeInTheDocument();
+    expect(screen.queryByText('En esta sesión')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    // Should complete session instead of re-queuing in-session
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    expect(screen.queryByText('Repaso en esta sesión')).not.toBeInTheDocument();
+  });
+
+  it('uses server-returned interval_previews on a repeated card', async () => {
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[1]],
+    });
+    FlashcardService.reviewFlashcard.mockResolvedValueOnce({
+      data: {
+        id: 20,
+        interval_previews: {
+          1: { days: 0, label: 'En esta sesión' },
+          3: { days: 1, label: '1 día' },
+          4: { days: 2, label: '2 días' },
+          5: { days: 5, label: '5 días' },
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Initial intervals from GET /flashcards/due: 4 días, 6 días, 8 días
+    await screen.findByText(/Agente causal de epiglotitis/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    expect(screen.getByText('4 días')).toBeInTheDocument();
+    expect(screen.getByText('8 días')).toBeInTheDocument();
+
+    // Rate Otra vez -> re-queued card should receive server-returned interval_previews
+    fireEvent.click(screen.getByText('Otra vez'));
+    expect(await screen.findByText('Repaso en esta sesión')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    expect(await screen.findByText('1 día')).toBeInTheDocument();
+    expect(screen.getByText('2 días')).toBeInTheDocument();
+    expect(screen.getByText('5 días')).toBeInTheDocument();
+    expect(screen.queryByText('4 días')).not.toBeInTheDocument();
+    expect(screen.queryByText('8 días')).not.toBeInTheDocument();
+  });
+
+  it('serializes an in-flight pending resend with a new live rating on the same card and preserves the newer queued replacement', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[0]],
+    });
+
+    let resolveResend;
+    let rejectLiveRating;
+    const resendPromise = new Promise((resolve) => {
+      resolveResend = resolve;
+    });
+    const liveRatingPromise = new Promise((_, reject) => {
+      rejectLiveRating = reject;
+    });
+
+    FlashcardService.reviewFlashcard
+      .mockRejectedValueOnce(new Error('Offline')) // 1st: live Otra vez (quality 1) fails -> queued
+      .mockImplementationOnce(() => resendPromise) // 2nd: pending resend of quality 1 (in-flight)
+      .mockImplementationOnce(() => liveRatingPromise); // 3rd: live Bien (quality 4) after resend
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Rate card 1 as Otra vez while offline -> queued locally and re-queued in session
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    expect(await screen.findByText('Repaso en esta sesión')).toBeInTheDocument();
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(1);
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(1, 1, 1);
+
+    // Reconnect starts resending pending (1, 1) — kept in-flight
+    fireEvent(window, new Event('online'));
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(2, 1, 1);
+
+    // While pending resend is still in-flight, user rates the same card live as Bien (quality 4)
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    // Live rating must wait for the in-flight pending resend of the same card
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+
+    // Resolve the older pending resend -> newer live rating (1, 4) dispatches next
+    await act(async () => {
+      resolveResend({ data: { success: true } });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(3);
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(3, 1, 4);
+
+    // If the newer live rating fails, it is saved in the local queue and not wiped by the older resend
+    await act(async () => {
+      rejectLiveRating(new Error('Network blip'));
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+    const stored = JSON.parse(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous'));
+    expect(stored).toHaveLength(1);
+    expect(stored[0].flashcardId).toBe(1);
+    expect(stored[0].quality).toBe(4);
+    errorSpy.mockRestore();
+  });
+
+  it('skips resending a superseded pending review when reconnect fires while a newer live rating is in-flight', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[0]],
+    });
+
+    let resolveLiveRating;
+    const liveRatingPromise = new Promise((resolve) => {
+      resolveLiveRating = resolve;
+    });
+
+    FlashcardService.reviewFlashcard
+      .mockRejectedValueOnce(new Error('Offline')) // 1st: Otra vez (quality 1) fails -> queued
+      .mockImplementationOnce(() => liveRatingPromise); // 2nd: live Bien (quality 4) in-flight
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    expect(await screen.findByText('Repaso en esta sesión')).toBeInTheDocument();
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+
+    // Start a newer live rating (quality 4) — kept in-flight
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(2, 1, 4);
+
+    // Reconnect fires while live (1, 4) is still in-flight
+    fireEvent(window, new Event('online'));
+    // Must not send stale (1, 1) concurrently
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+
+    // Resolve live (1, 4) -> stale pending (1, 1) is superseded and never sent
+    await act(async () => {
+      resolveLiveRating({ data: { success: true } });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/repaso pendiente de sincronizar/)).not.toBeInTheDocument();
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    expect(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous')).toBeNull();
+    errorSpy.mockRestore();
   });
 });
