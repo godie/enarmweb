@@ -583,27 +583,21 @@ const V2Contribuir = () => {
             const res = await ExamService.saveCaso(payload);
             const createdCaseId = res?.data?.id;
 
+            let imageUploadFailed = false;
             if (selectedImageFile && createdCaseId) {
                 try {
                     await ExamService.uploadClinicalCaseImage(createdCaseId, selectedImageFile);
                 } catch (imgErr) {
                     console.error('Error uploading clinical case image:', { status: imgErr?.response?.status ?? 'network_error' });
-                    resetDirtyAndDraft();
-                    setRejectionReason('');
-                    setIsCorrection(false);
-                    setCaseForm((prev) => createEmptyCaseForm(prev.categoria));
-                    setActiveQuestionIdx(0);
-                    if (selectedImagePreviewUrl) {
-                        URL.revokeObjectURL(selectedImagePreviewUrl);
-                    }
-                    setSelectedImageFile(null);
-                    setSelectedImagePreviewUrl(null);
-                    showSnackbar('Tu caso fue enviado a revisión, pero la imagen no pudo subirse.', { variant: 'warning' });
-                    return;
+                    imageUploadFailed = true;
                 }
             }
 
-            showSnackbar('¡Aporte enviado! Tu caso clínico fue enviado a revisión con éxito.', { variant: 'success' });
+            if (imageUploadFailed) {
+                showSnackbar('Tu caso fue enviado a revisión, pero la imagen no pudo subirse.', { variant: 'warning' });
+            } else {
+                showSnackbar('¡Aporte enviado! Tu caso clínico fue enviado a revisión con éxito.', { variant: 'success' });
+            }
             resetDirtyAndDraft();
             setRejectionReason('');
             setIsCorrection(false);

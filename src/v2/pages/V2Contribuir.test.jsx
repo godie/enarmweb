@@ -148,6 +148,47 @@ describe('V2Contribuir Component', () => {
     );
   });
 
+  it('clears the file input value and resets form when case creation succeeds but image upload fails', async () => {
+    ExamService.uploadClinicalCaseImage.mockRejectedValueOnce({
+      response: { status: 500 },
+    });
+
+    render(
+      <MemoryRouter>
+        <V2FeedbackProvider>
+          <V2Contribuir />
+        </V2FeedbackProvider>
+      </MemoryRouter>
+    );
+    await screen.findByLabelText(/Especialidad \/ Categoría/i);
+    fillCaseForm();
+
+    const fileInput = screen.getByLabelText(/Seleccionar imagen clínica/i);
+    const pngFile = new File(['png-bytes'], 'ecg_fallido.png', { type: 'image/png' });
+    let simulatedInputValue = 'C:\\fakepath\\ecg_fallido.png';
+    Object.defineProperty(fileInput, 'value', {
+      configurable: true,
+      get: () => simulatedInputValue,
+      set: (nextValue) => {
+        simulatedInputValue = nextValue;
+      },
+    });
+
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+    expect(screen.getByText(/ecg_fallido\.png/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Enviar para Revisión/i }));
+
+    await waitFor(() => {
+      expect(ExamService.uploadClinicalCaseImage).toHaveBeenCalledWith(99, pngFile);
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Tu caso fue enviado a revisión, pero la imagen no pudo subirse.'
+    );
+    expect(fileInput.value).toBe('');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-preview-url');
+  });
+
   it('rejects non-PNG/JPG images and files larger than 5 MB on the client', async () => {
     render(
       <MemoryRouter>
