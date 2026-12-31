@@ -18,9 +18,17 @@ const V2ClinicalVignette = ({
   const triggerRef = useRef(null);
   const lightboxTitleId = useId();
 
-  const normalizedImageUrl = typeof imageUrl === 'string' && imageUrl.trim() !== ''
-    ? imageUrl.trim()
-    : null;
+  // Solo se permiten URLs absolutas http(s) o rutas relativas seguras (que
+  // empiezan con / y no son protocol-relative //). Evita esquemas como
+  // javascript: o data: que podrían ejecutar código o filtrar información.
+  const isSafeImageUrl = (url) => {
+    if (typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (trimmed === '') return false;
+    return /^https?:\/\//i.test(trimmed) || (/^\//.test(trimmed) && !/^\/\//.test(trimmed));
+  };
+
+  const normalizedImageUrl = isSafeImageUrl(imageUrl) ? imageUrl.trim() : null;
   const imageFailed = Boolean(normalizedImageUrl) && failedUrl === normalizedImageUrl;
   const isLightboxOpen = Boolean(normalizedImageUrl)
     && !imageFailed

@@ -133,4 +133,25 @@ describe('V2ClinicalVignette', () => {
     const secondImg = screen.getByRole('img', { name: 'Imagen clínica: Caso 2' });
     expect(secondImg).toHaveAttribute('src', 'https://api.example.com/second.png');
   });
+
+  it('does not render an image for unsafe URL schemes', () => {
+    ['javascript:alert(1)', 'data:text/html,<svg>', '//api.example.com/evil.png', '  javascript:alert(2)  '].forEach((url) => {
+      const { unmount } = render(<V2ClinicalVignette title='Caso' imageUrl={url} />);
+      expect(screen.queryByRole('img')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Ampliar imagen/i })).toBeNull();
+      unmount();
+    });
+  });
+
+  it('renders https and safe relative paths', () => {
+    const { unmount: u1 } = render(
+      <V2ClinicalVignette title='Caso' imageUrl='https://api.example.com/img.png' />
+    );
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'https://api.example.com/img.png');
+    u1();
+
+    const { unmount: u2 } = render(<V2ClinicalVignette title='Caso' imageUrl='/uploads/clinical.png' />);
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/uploads/clinical.png');
+    u2();
+  });
 });
