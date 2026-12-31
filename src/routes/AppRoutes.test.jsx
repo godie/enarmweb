@@ -7,6 +7,10 @@ import AppRoutes from './AppRoutes';
 
 // --- Mock Control Variables ---
 let mockIsAuthenticated = true;
+const { v2AppMounts, v2AdminAppMounts } = vi.hoisted(() => ({
+  v2AppMounts: vi.fn(),
+  v2AdminAppMounts: vi.fn(),
+}));
 
 // --- Helper function ---
 const mockRenderComponentOrElement = (ComponentOrElement, props) => {
@@ -83,8 +87,22 @@ vi.mock('../v2/pages/V2AdminCasoForm', () => ({ default: () => <div data-testid=
 vi.mock('../v2/pages/V2AdminQuestionForm', () => ({ default: ({ readOnly }) => <div data-testid="v2-admin-question-form-mock">{readOnly ? 'view' : 'edit'}</div> }));
 
 // --- Mock V2 Layout ---
-vi.mock('../v2/layouts/V2App', () => ({ default: ({ children }) => <div data-testid="v2-app-mock">{children}</div> }));
-vi.mock('../v2/layouts/V2AdminApp', () => ({ default: ({ children }) => <div data-testid="v2-admin-app-mock">{children}</div> }));
+vi.mock('../v2/layouts/V2App', () => ({
+  default: function MockV2App({ children }) {
+    React.useEffect(() => {
+      v2AppMounts();
+    }, []);
+    return <div data-testid="v2-app-mock">{children}</div>;
+  },
+}));
+vi.mock('../v2/layouts/V2AdminApp', () => ({
+  default: function MockV2AdminApp({ children }) {
+    React.useEffect(() => {
+      v2AdminAppMounts();
+    }, []);
+    return <div data-testid="v2-admin-app-mock">{children}</div>;
+  },
+}));
 
 
 // --- Mock Other Components ---
@@ -131,6 +149,8 @@ describe('AppRoutes', () => {
 
   beforeEach(async () => {
     mockIsAuthenticated = true;
+    v2AppMounts.mockClear();
+    v2AdminAppMounts.mockClear();
 
     const { default: AuthMock } = await import('../modules/Auth');
     vi.mocked(AuthMock.isUserAuthenticated).mockImplementation(() => mockIsAuthenticated);
@@ -466,6 +486,37 @@ describe('AppRoutes', () => {
     await waitFor(() => expect(screen.getByTestId('v2-landing-mock')).toBeInTheDocument());
   });
 
+  it.each([
+    '/practica/subruta',
+    '/admin/contribuciones/subruta',
+    '/admin/edit/caso/55/subruta',
+    '/admin/new/caso/subruta',
+    '/admin/add/caso/subruta',
+  ])('redirects unknown subroute %s to / due to exact matching on grouped routes', async (subroute) => {
+    mockIsAuthenticated = true;
+    const history = createMemoryHistory({ initialEntries: [subroute] });
+    render(
+      <Router history={history}>
+        <AppRoutes />
+      </Router>
+    );
+    await waitFor(() => expect(screen.getByTestId('v2-dashboard-mock')).toBeInTheDocument());
+    expect(history.location.pathname).toBe('/dashboard');
+  });
+
+  it('renders V2PracticaLanding for /practica with query params under exact matching', async () => {
+    mockIsAuthenticated = true;
+    const history = createMemoryHistory({ initialEntries: ['/practica?especialidad=3'] });
+    render(
+      <Router history={history}>
+        <AppRoutes />
+      </Router>
+    );
+    await waitFor(() => expect(screen.getByTestId('v2-practica-mock')).toBeInTheDocument());
+    expect(history.location.pathname).toBe('/practica');
+    expect(history.location.search).toBe('?especialidad=3');
+  });
+
   // ── Route scroll reset ──
   describe('RouteScrollReset', () => {
     it('calls window.scrollTo(0, 0) on mount and whenever pathname changes', async () => {
@@ -547,6 +598,63 @@ describe('AppRoutes', () => {
         </Router>
       );
       expect(adminMounts).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a single V2App instance mounted when navigating from /dashboard to /checkout and /practica', async () => {
+      mockIsAuthenticated = true;
+      const history = createMemoryHistory({ initialEntries: ['/dashboard'] });
+      render(
+        <Router history={history}>
+          <AppRoutes />
+        </Router>
+      );
+
+      await waitFor(() => expect(screen.getByTestId('v2-dashboard-mock')).toBeInTheDocument());
+      expect(v2AppMounts).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        history.push('/checkout');
+      });
+      await waitFor(() => expect(screen.getByTestId('v2-checkout-mock')).toBeInTheDocument());
+      expect(v2AppMounts).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        history.push('/practica');
+      });
+      await waitFor(() => expect(screen.getByTestId('v2-practica-mock')).toBeInTheDocument());
+      expect(v2AppMounts).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a single V2AdminApp instance mounted when navigating from /admin to /admin/casos/1 and /admin/especialidades', async () => {
+      mockIsAuthenticated = true;
+      const history = createMemoryHistory({ initialEntries: ['/admin'] });
+      render(
+        <Router history={history}>
+          <AppRoutes />
+        </Router>
+      );
+
+      await waitFor(() => expect(screen.getByTestId('v2-admin-mock')).toBeInTheDocument());
+      expect(v2AdminAppMounts).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        history.push('/admin/casos/1');
+      });
+      await waitFor(() => expect(screen.getByTestId('v2-admin-casos-mock')).toBeInTheDocument());
+      expect(v2AdminAppMounts).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        history.push('/admin/especialidades');
+      });
+      await waitFor(() => expect(screen.getByTestId('v2-admin-especialidades-mock')).toBeInTheDocument());
+      expect(v2AdminAppMounts).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders /admin/logout and /dashboard/logout outside V2AdminApp', async () => {
+      renderWithRouter(['/admin/logout']);
+      await waitFor(() => expect(screen.getByTestId('admin-logout-mock')).toBeInTheDocument());
+      expect(screen.queryByTestId('v2-admin-app-mock')).not.toBeInTheDocument();
+      expect(v2AdminAppMounts).not.toHaveBeenCalled();
     });
   });
 

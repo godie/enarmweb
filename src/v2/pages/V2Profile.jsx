@@ -155,10 +155,12 @@ const V2Profile = () => {
         return true;
     };
 
-    const loadCategories = useCallback(async () => {
+    const loadCategories = useCallback(async (forceRefresh = false) => {
         setCategoriesError(null);
         try {
-            const res = await ExamService.loadCategories();
+            const res = forceRefresh
+                ? await ExamService.loadCategories({ forceRefresh: true })
+                : await ExamService.loadCategories();
             setCategories(Array.isArray(res.data) ? res.data : []);
         } catch (err) {
             console.error('Error loading categories:', err?.response?.status ?? 'sin estado');
@@ -168,7 +170,7 @@ const V2Profile = () => {
     }, []);
 
     useEffect(() => {
-        loadCategories();
+        loadCategories(false);
     }, [loadCategories]);
 
     useEffect(() => {
@@ -524,7 +526,7 @@ const V2Profile = () => {
                             <V2AlertBanner
                                 variant='error'
                                 message={categoriesError}
-                                onRetry={loadCategories}
+                                onRetry={() => loadCategories(true)}
                             />
                         ) : categories.length === 0 ? (
                             <p className='v2-body-medium v2-opacity-70'>No hay especialidades disponibles.</p>
