@@ -89,12 +89,29 @@ export const savePendingReviews = (entries) => {
   }
 };
 
+export const matchesPendingReviewEntry = (entry, expectedEntry) => (
+  Boolean(entry && expectedEntry)
+  && String(entry.flashcardId) === String(expectedEntry.flashcardId)
+  && Number(entry.quality) === Number(expectedEntry.quality)
+  && entry.queuedAt === expectedEntry.queuedAt
+);
+
 export const enqueuePendingReview = (flashcardId, quality) => {
   const existing = loadPendingReviews();
+  const previousForCard = existing.find(
+    (item) => String(item.flashcardId) === String(flashcardId)
+  );
+  let queuedAtMs = Date.now();
+  if (previousForCard) {
+    const prevMs = Date.parse(previousForCard.queuedAt);
+    if (Number.isFinite(prevMs) && queuedAtMs <= prevMs) {
+      queuedAtMs = prevMs + 1;
+    }
+  }
   const nextEntry = normalizeEntry({
     flashcardId,
     quality,
-    queuedAt: new Date().toISOString(),
+    queuedAt: new Date(queuedAtMs).toISOString(),
   });
   const filtered = existing.filter((item) => String(item.flashcardId) !== String(flashcardId));
   const updated = [...filtered, nextEntry];
@@ -102,9 +119,13 @@ export const enqueuePendingReview = (flashcardId, quality) => {
   return updated;
 };
 
-export const removePendingReview = (flashcardId) => {
+export const removePendingReview = (flashcardId, expectedEntry = null) => {
   const existing = loadPendingReviews();
-  const updated = existing.filter((item) => String(item.flashcardId) !== String(flashcardId));
+  const updated = existing.filter((item) => {
+    if (String(item.flashcardId) !== String(flashcardId)) return true;
+    if (!expectedEntry) return false;
+    return !matchesPendingReviewEntry(item, expectedEntry);
+  });
   savePendingReviews(updated);
   return updated;
 };
@@ -138,14 +159,17 @@ export const flushPendingReviews = async (reviewFn, options = {}) => {
     }
 
     try {
-      await reviewFn(item.flashcardId, item.quality);
-      removePendingReview(item.flashcardId);
+      const reviewResult = await reviewFn(item.flashcardId, item.quality, item);
+      if (reviewResult && reviewResult.skipped) {
+        continue;
+      }
+      removePendingReview(item.flashcardId, item);
       syncedCount += 1;
     } catch (err) {
       const status = getErrorStatus(err);
       console.error('Error syncing queued flashcard review:', { status });
       if (isDiscardableReviewError(err)) {
-        removePendingReview(item.flashcardId);
+        removePendingReview(item.flashcardId, item);
         discardedCount += 1;
       } else {
         failedCount += 1;

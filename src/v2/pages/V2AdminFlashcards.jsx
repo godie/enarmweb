@@ -5,6 +5,7 @@ import { confirmDialog } from '../../services/AlertService';
 import ExamService from '../../services/ExamService';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { getPageRange, getTotalPages, paginateLocalList } from '../utils/pagination';
 import '../styles/v2-theme.css';
 
 const STATUS_LABELS = {
@@ -62,7 +63,7 @@ const V2AdminFlashcards = () => {
         try {
             await FlashcardService.deleteFlashcard(card.id);
             setFlashcards((prev) => prev.filter((item) => item.id !== card.id));
-            const nextTotalPages = Math.max(1, Math.ceil(Math.max(0, filteredFlashcards.length - 1) / pageSize));
+            const nextTotalPages = getTotalPages(Math.max(0, filteredFlashcards.length - 1), pageSize);
             setPage((prev) => Math.min(prev, nextTotalPages));
             setSuccessMessage('Flashcard eliminada correctamente.');
         } catch (err) {
@@ -98,12 +99,8 @@ const V2AdminFlashcards = () => {
         });
     }, [flashcards, filters]);
 
-    const totalPages = Math.max(1, Math.ceil(filteredFlashcards.length / pageSize));
-    const safePage = Math.min(page, totalPages);
-    const startIndex = (safePage - 1) * pageSize;
-    const visibleFlashcards = filteredFlashcards.slice(startIndex, startIndex + pageSize);
-    const footerStart = filteredFlashcards.length === 0 ? 0 : startIndex + 1;
-    const footerEnd = startIndex + visibleFlashcards.length;
+    const { items: visibleFlashcards, pagination } = paginateLocalList(filteredFlashcards, page, pageSize);
+    const { start: footerStart, end: footerEnd } = getPageRange(pagination);
 
     if (loading) {
         return (
@@ -265,10 +262,10 @@ const V2AdminFlashcards = () => {
             <V2TableFooter
                 start={footerStart}
                 end={footerEnd}
-                total={filteredFlashcards.length}
+                total={pagination.total}
                 itemLabel="flashcards"
-                page={safePage}
-                totalPages={totalPages}
+                page={pagination.current}
+                totalPages={pagination.totalPages}
                 onPageChange={setPage}
             />
         </div>

@@ -17,6 +17,14 @@ export default class FlashcardService extends BaseService {
     return this.post(`flashcards/${id}/review`, { quality });
   }
 
+  static enrollFlashcard(id) {
+    return this.post(`flashcards/${id}/enroll`, {});
+  }
+
+  static enrollDeck(categoryId) {
+    return this.post("flashcards/enroll_deck", { category_id: categoryId });
+  }
+
   // Moderation (admin): AI-generated cards waiting approval
   static getPendingFlashcards() {
     return this.get("v2/admin/flashcards/pending");
@@ -34,6 +42,10 @@ export default class FlashcardService extends BaseService {
 
   static createFlashcard(payload) {
     return this.post("v2/flashcards", payload);
+  }
+
+  static createFlashcardsBatch(payload) {
+    return this.post("v2/flashcards/batch", payload);
   }
 
   // Admin moderation/edit/delete endpoints (V2)
