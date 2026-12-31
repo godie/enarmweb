@@ -816,8 +816,6 @@ const V2DirectMessaging = () => {
         if (activeController === controller) {
           activeController = null;
           inFlight = false;
-        }
-        if (!cancelled && !document.hidden && !inFlight) {
           scheduleNextPoll();
         }
       }

@@ -1565,4 +1565,91 @@ describe('V2DirectMessaging', () => {
     expect(capturedSignals[3].aborted).toBe(true);
     expect(console.error).not.toHaveBeenCalled();
   });
+
+  it('does not reset the new poll timer when a previously aborted poll settles after hiding and showing the tab quickly', async () => {
+    vi.useFakeTimers();
+    let rejectStaleAbortedPoll;
+    let firstPollSignal;
+    const resumedMessages = [
+      ...mockMessages,
+      { id: 105, content: 'Mensaje tras volver rápido', sender_id: 10, created_at: '2025-01-15T10:16:00Z' },
+    ];
+
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: mockMessages })
+      .mockImplementationOnce((_userId, _params, options) => {
+        firstPollSignal = options?.signal;
+        return new Promise((_resolve, reject) => {
+          rejectStaleAbortedPoll = reject;
+        });
+      })
+      .mockResolvedValueOnce({ data: resumedMessages })
+      .mockResolvedValue({ data: resumedMessages });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.click(document.querySelector('.v2-messaging-conversation-item'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(1);
+
+    // Start first poll (stays pending even after abort)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(2);
+    expect(firstPollSignal).toBeInstanceOf(AbortSignal);
+    expect(firstPollSignal.aborted).toBe(false);
+
+    // Hide tab (aborts poll #1, whose promise remains pending) and quickly show tab again
+    setDocumentHidden(true);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(firstPollSignal.aborted).toBe(true);
+
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    // Catch-up poll #2 ran and completed, scheduling the next poll for 5000ms later
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(3);
+    expect(screen.getByText('Mensaje tras volver rápido')).toBeDefined();
+
+    // Advance 3000ms into the new cycle, then let the stale aborted poll #1 finally settle
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      const abortErr = new Error('canceled');
+      abortErr.code = 'ERR_CANCELED';
+      abortErr.name = 'CanceledError';
+      rejectStaleAbortedPoll(abortErr);
+      await Promise.resolve();
+    });
+
+    // Advance the remaining 2000ms: poll #3 must fire on schedule (timer was NOT reset to +5000ms)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1999);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(MessageService.getConversation).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText(/Problemas de conexión/i)).toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
+  });
 });
