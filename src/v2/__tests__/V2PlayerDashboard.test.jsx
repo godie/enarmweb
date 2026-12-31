@@ -58,7 +58,9 @@ describe('V2PlayerDashboard', () => {
   it('renders user name and real stats from /users/me/stats', async () => {
     renderPage();
 
-    expect(await screen.findByText(/Dr. García/)).toBeDefined();
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading.textContent).toBe('¡Hola, García!');
+    expect(heading.textContent).not.toContain('Dr.');
     expect(screen.getByText('75%')).toBeDefined();
     expect(screen.getByText('Preguntas')).toBeDefined();
     expect(screen.getByText('12')).toBeDefined();
@@ -154,7 +156,7 @@ describe('V2PlayerDashboard', () => {
   it('does not show the payment return notice when payment query param is absent', async () => {
     renderPage();
 
-    expect(await screen.findByText(/Dr. García/)).toBeDefined();
+    expect(await screen.findByText('García')).toBeDefined();
     expect(screen.queryByText(/Pago en proceso de confirmación/i)).toBeNull();
   });
 
@@ -171,8 +173,24 @@ describe('V2PlayerDashboard', () => {
     Auth.getUserInfo.mockReturnValue({ name: 'García' });
     renderPage();
 
-    expect(await screen.findByText(/Dr. García/)).toBeDefined();
+    expect(await screen.findByText('García')).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Ver todos los logros' })).toBeNull();
     expect(UserService.getAchievements).not.toHaveBeenCalled();
+  });
+
+  it('renders exact saved name without prepending Dr. and falls back to Estudiante when missing', async () => {
+    Auth.getUserInfo.mockReturnValue({ name: 'Dra. Ana López', id: 7 });
+    const first = renderPage();
+
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading.textContent).toBe('¡Hola, Dra. Ana López!');
+    expect(heading.textContent).not.toContain('Dr. Dra.');
+    first.unmount();
+
+    Auth.getUserInfo.mockReturnValue(null);
+    renderPage();
+
+    const fallbackHeading = await screen.findByRole('heading', { level: 1 });
+    expect(fallbackHeading.textContent).toBe('¡Hola, Estudiante!');
   });
 });

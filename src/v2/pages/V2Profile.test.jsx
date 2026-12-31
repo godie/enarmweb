@@ -98,11 +98,31 @@ describe('V2Profile', () => {
   it('renders profile information and real categories from API', async () => {
     renderPage();
 
-    expect(screen.getByText('Dr. Test Doctor')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Test Doctor' })).toBeTruthy();
+    expect(screen.queryByText(/Dr\. Test Doctor/)).toBeNull();
     expect(await screen.findByText('Urgencias')).toBeTruthy();
     expect(screen.getByText('Pediatria')).toBeTruthy();
     expect(screen.getByText('General')).toBeTruthy();
     expect(screen.queryByText('Aspirante: Pediatría')).toBeNull();
+  });
+
+  it('shows neutral Estudiante fallback instead of García when session info is missing', async () => {
+    setSession(null);
+    renderPage();
+
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Estudiante' })).toBeTruthy();
+    expect(screen.queryByText(/García/)).toBeNull();
+    expect(screen.getByLabelText('Nombre').value).toBe('');
+  });
+
+  it('renders legacy Dra. name verbatim without prepending Dr.', async () => {
+    setSession({ ...mockUser, name: 'Dra. Ana López' });
+    renderPage();
+
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Dra. Ana López' })).toBeTruthy();
+    expect(screen.queryByText(/Dr\. Dra\./)).toBeNull();
   });
 
   it('handles copy email to clipboard', async () => {
@@ -235,7 +255,8 @@ describe('V2Profile', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
 
     await waitFor(() => expect(UserService.updateUser).toHaveBeenCalledWith(123, { name: 'Nueva Doctora' }));
-    expect((await screen.findAllByText('Dr. Nueva Doctora')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Nueva Doctora')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Dr. Nueva Doctora')).toBeNull();
     expect(await screen.findByText('Nombre actualizado.')).toBeTruthy();
     expect(Auth.saveUserInfo).toHaveBeenCalledWith(expect.objectContaining({ name: 'Nueva Doctora' }));
     expect(activeSession()).not.toHaveProperty('token');
@@ -311,7 +332,7 @@ describe('V2Profile', () => {
     expect(Auth.authenticateUser).toHaveBeenCalledWith('new-token');
     expect(Auth.deauthenticateUser).not.toHaveBeenCalled();
     expect(Auth.saveUserInfo).not.toHaveBeenCalled();
-    expect(screen.getByText('Dr. Test Doctor')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Test Doctor' })).toBeTruthy();
 
     Auth.getToken.mockReturnValue('new-token');
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Doctor Renovado' } });

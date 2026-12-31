@@ -5586,19 +5586,18 @@ button:focus-visible,
   letter-spacing: -0.01em;
 }
 
-.v2-public-profile-verified {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background-color: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
-  display: flex;
+.v2-public-profile-verified-badge {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  border: 2px solid var(--md-sys-color-surface);
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  margin-top: 8px;
 }
 
 .v2-public-profile-specialty-pill {

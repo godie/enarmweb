@@ -62,7 +62,29 @@ describe('V2SessionSummary', () => {
     expect(screen.getByText(/\+400/)).toBeTruthy();
     expect(screen.getByText(/02:00/)).toBeTruthy();
     // Using regex as text might be split across nodes
-    expect(screen.getByText(/Buen trabajo, Dr\. García\./)).toBeTruthy();
+    expect(screen.getByText(/Buen trabajo, García\./)).toBeTruthy();
+    expect(screen.queryByText(/Dr\. García/)).toBeNull();
+  });
+
+  it('renders exact saved name without prepending Dr. and falls back to Estudiante when unnamed', () => {
+    Auth.getUserInfo.mockReturnValue({ id: '123', name: 'Dra. Ana López' });
+    const first = render(
+      <MemoryRouter initialEntries={[{ pathname: '/simulacro/resumen', state: sessionState }]}>
+        <V2SessionSummary />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/Buen trabajo, Dra\. Ana López\./)).toBeTruthy();
+    expect(screen.queryByText(/Dr\. Dra\./)).toBeNull();
+    first.unmount();
+
+    Auth.getUserInfo.mockReturnValue(null);
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/simulacro/resumen', state: sessionState }]}>
+        <V2SessionSummary />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/Buen trabajo, Estudiante\./)).toBeTruthy();
+    expect(screen.queryByText(/Doctor/)).toBeNull();
   });
 
   it('navigates to practice on "Nueva Sesión" click', async () => {

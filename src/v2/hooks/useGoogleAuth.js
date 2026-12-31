@@ -103,8 +103,8 @@ export default function useGoogleAuth({
 
       Auth.authenticateUser(res.data.token);
       Auth.saveUserInfo({
-        name: googleUser.name,
-        email: googleUser.email,
+        name: res.data.name || googleUser.name,
+        email: res.data.email || googleUser.email,
         id: res.data.id,
         role: res.data.role,
         preferences: res.data.preferences,

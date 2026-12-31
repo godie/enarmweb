@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useHistory, useLocation, Link } from 'react-router-dom';
 import LeaderboardService from '../../services/LeaderboardService';
 import Auth from '../../modules/Auth';
+import { getDisplayName } from '../utils/displayName';
 import '../styles/v2-theme.css';
 
 const isNonNegativeInteger = (value) => Number.isInteger(value) && value >= 0;
@@ -59,6 +60,7 @@ const V2SessionSummary = () => {
   
   // User info
   const user = useMemo(() => Auth.getUserInfo(), []);
+  const displayName = getDisplayName(user);
   
   // Format time
   const formatTime = (seconds) => {
@@ -193,7 +195,7 @@ const V2SessionSummary = () => {
           {isGoodPerformance ? '¡Sesión Completada!' : 'Sesión en Revisión'}
         </h1>
         <p className='v2-body-large v2-opacity-70'>
-          {user?.name ? `Buen trabajo, Dr. ${user.name}.` : 'Buen trabajo, Doctor.'} {getPerformanceMessage()}
+          {`Buen trabajo, ${displayName}.`} {getPerformanceMessage()}
         </p>
       </header>
 
