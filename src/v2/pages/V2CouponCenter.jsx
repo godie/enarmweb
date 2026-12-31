@@ -7,6 +7,7 @@ import V2UnderConstruction from '../components/V2UnderConstruction';
 import useFeatureFlags from '../hooks/useFeatureFlags';
 import { copyTextWithFeedback } from '../utils/clipboard';
 import { formatCouponDiscountSummary } from '../utils/couponFormatting';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import { getErrorMessage } from '../utils/errorMessages';
 import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
@@ -16,13 +17,6 @@ const EMPTY_COUPONS = { active: [], used: [] };
 const TYPE_LABELS = {
     percentage: 'Porcentaje',
     fixed: 'Monto fijo',
-};
-
-const formatExpiration = (value) => {
-    if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '—';
-    return date.toLocaleDateString('es-MX');
 };
 
 const V2CouponCenter = () => {
@@ -159,7 +153,7 @@ const V2CouponCenter = () => {
                                             {showSeparateDescription && (
                                                 <p className='v2-body-medium v2-mb-8'>{coupon.description}</p>
                                             )}
-                                            <div className='v2-label-small v2-opacity-70'>Vence: {formatExpiration(coupon.expiration_date)}</div>
+                                            <div className='v2-label-small v2-opacity-70'>Vence: {formatDateEsMx(coupon.expiration_date)}</div>
 
                                             <div className='v2-flex-col v2-gap-8 v2-mt-24'>
                                                 {canUseInCheckout && (

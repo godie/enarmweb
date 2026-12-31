@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useHistory, useLocation, Link } from 'react-router-dom';
 import LeaderboardService from '../../services/LeaderboardService';
 import Auth from '../../modules/Auth';
+import { formatElapsedTime } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
 
 const isNonNegativeInteger = (value) => Number.isInteger(value) && value >= 0;
@@ -59,13 +60,6 @@ const V2SessionSummary = () => {
   
   // User info
   const user = useMemo(() => Auth.getUserInfo(), []);
-  
-  // Format time
-  const formatTime = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
 
   // Fetch current rank from the real national leaderboard
   useEffect(() => {
@@ -221,7 +215,7 @@ const V2SessionSummary = () => {
         <div className='v2-card v2-p-20'>
           <i className='material-icons' style={{ color: 'var(--md-sys-color-tertiary)', fontSize: '32px' }} aria-hidden='true'>timer</i>
           <h2 className='v2-headline-medium' style={{ margin: '12px 0 4px' }}>
-            {formatTime(timeElapsed)}
+            {formatElapsedTime(timeElapsed)}
           </h2>
           <span className='v2-label-large v2-opacity-70'>Tiempo Total</span>
         </div>
