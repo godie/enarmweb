@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ClinicalReviewService from '../../services/ClinicalReviewService';
 import Auth from '../../modules/Auth';
+import { showSnackbar } from '../../services/feedbackBus';
 import V2AdminDialog from '../components/V2AdminDialog';
 import '../styles/v2-theme.css';
 import '../styles/v2-admin-revision-clinica.css';
@@ -107,7 +108,11 @@ const V2AdminRevisionClinica = ({ embedded = false, onPendingCountChange, onMode
                 if (!active) return;
                 setCategories(Array.isArray(response.data) ? response.data : []);
             })
-            .catch(() => {});
+            .catch(() => {
+                if (active) {
+                    showSnackbar('No se pudieron cargar las especialidades. Inténtalo de nuevo.', { variant: 'error' });
+                }
+            });
         return () => { active = false; };
     }, []);
 

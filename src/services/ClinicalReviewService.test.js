@@ -5,7 +5,6 @@ import BaseService from './BaseService';
 import Auth from '../modules/Auth';
 import { MOCK_TOKEN } from '../test/testConstants';
 
-vi.mock('./BaseService');
 vi.mock('../modules/Auth');
 vi.mock('axios');
 
@@ -14,8 +13,8 @@ const baseApiUrl = 'http://api.example.com';
 describe('ClinicalReviewService', () => {
   beforeEach(() => {
     vi.mocked(Auth.getToken).mockReturnValue(MOCK_TOKEN);
-    vi.mocked(BaseService.getURL).mockImplementation((path) => `${baseApiUrl}/${path}`);
-    vi.mocked(BaseService.getHeaders).mockReturnValue({
+    vi.spyOn(BaseService, 'getURL').mockImplementation((path) => `${baseApiUrl}/${path}`);
+    vi.spyOn(BaseService, 'getHeaders').mockReturnValue({
       headers: { Authorization: `bearer ${MOCK_TOKEN}`, 'Content-Type': 'application/json', accept: 'application/json' },
     });
     vi.mocked(axios.get).mockResolvedValue({ data: {} });
@@ -24,6 +23,7 @@ describe('ClinicalReviewService', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
