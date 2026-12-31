@@ -5,7 +5,7 @@ const PrivateRoute = ({ component: Component, render, children, ...rest }) => (
   <Route
     {...rest}
     render={(props) => {
-      if (!(Auth.isUserAuthenticated() && Auth.isAdmin())) {
+      if (!Auth.isUserAuthenticated()) {
         return (
           <Redirect
             to={{
@@ -14,6 +14,9 @@ const PrivateRoute = ({ component: Component, render, children, ...rest }) => (
             }}
           />
         );
+      }
+      if (!Auth.isAdmin()) {
+        return <Redirect to="/dashboard" />;
       }
       if (typeof render === "function") {
         return render(props);

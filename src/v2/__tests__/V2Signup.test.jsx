@@ -202,13 +202,19 @@ describe('V2Signup', () => {
     expect(screen.getByText('Inicia sesión')).toBeDefined();
   });
 
-  it('persists preferences and navigates to /onboarding on Google signup success', async () => {
-    const history = createMemoryHistory({ initialEntries: ['/signup'] });
+  it('persists preferences and navigates to /onboarding on Google signup HTTP 201 success', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/signup',
+        state: { from: { pathname: '/caso/42', search: '?mode=review' } },
+      }],
+    });
     const payload = btoa(JSON.stringify({ sub: 'g-signup-1', email: 'newdoc@example.com', name: 'Dr. Nuevo' }));
     const credential = `header.${payload}.sig`;
     const preferences = { specialties: [2, 5], priority_category_id: 2 };
 
     UserService.googleLogin.mockResolvedValueOnce({
+      status: 201,
       data: {
         token: 'google-signup-token',
         id: 88,
@@ -248,6 +254,85 @@ describe('V2Signup', () => {
       preferences,
     });
     expect(history.location.pathname).toBe('/onboarding');
+    expect(history.location.state).toEqual({ from: '/caso/42?mode=review' });
+  });
+
+  it('bypasses /onboarding for returning Google players and admins (HTTP 200) on /signup', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/signup',
+        state: { from: { pathname: '/caso/99', search: '?tab=summary', hash: '#score' } },
+      }],
+    });
+    const payload = btoa(JSON.stringify({ sub: 'g-ret-1', email: 'returning@example.com', name: 'Dr. Regreso' }));
+    const credential = `header.${payload}.sig`;
+
+    UserService.googleLogin.mockResolvedValueOnce({
+      status: 200,
+      data: { token: 'ret-token', id: 89, role: 'player', preferences: {} },
+    });
+
+    const { unmount } = render(
+      <Router history={history}>
+        <V2Signup />
+      </Router>
+    );
+
+    const script = document.querySelector('script[src*="gsi/client"]');
+    script?.onload?.();
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    let { callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0];
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(history.location.pathname).toBe('/caso/99');
+    expect(history.location.search).toBe('?tab=summary');
+    expect(history.location.hash).toBe('#score');
+    unmount();
+
+    const adminHistory = createMemoryHistory({ initialEntries: ['/signup'] });
+    UserService.googleLogin.mockResolvedValueOnce({
+      status: 200,
+      data: { token: 'admin-token', id: 90, role: 'admin', preferences: {} },
+    });
+
+    render(
+      <Router history={adminHistory}>
+        <V2Signup />
+      </Router>
+    );
+
+    await waitFor(() => expect(window.google.accounts.id.initialize).toHaveBeenCalled());
+    ({ callback } = window.google.accounts.id.initialize.mock.calls.at(-1)[0]);
+
+    await act(async () => {
+      await callback({ credential });
+    });
+
+    expect(adminHistory.location.pathname).toBe('/admin');
+  });
+
+  it('forwards location.state.from when clicking the login link on /signup', () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/signup',
+        state: { from: { pathname: '/caso/42', search: '?mode=review' } },
+      }],
+    });
+
+    render(
+      <Router history={history}>
+        <V2Signup />
+      </Router>
+    );
+
+    fireEvent.click(screen.getByText('Inicia sesión'));
+    expect(history.location.pathname).toBe('/login');
+    expect(history.location.state).toEqual({
+      from: { pathname: '/caso/42', search: '?mode=review' },
+    });
   });
 
   it('shows a friendly rate limit message on Google signup 429 without V2FeedbackProvider', async () => {

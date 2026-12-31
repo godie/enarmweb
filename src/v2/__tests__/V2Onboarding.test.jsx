@@ -172,4 +172,39 @@ describe('V2Onboarding', () => {
     expect(history.location.pathname).toBe('/onboarding');
     consoleErrorSpy.mockRestore();
   });
+
+  it('uses saved from deep link on Step 1 skip link and Step 2 skip action', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/onboarding',
+        state: { from: '/caso/42?mode=review#q2' },
+      }],
+    });
+    renderPage(history);
+
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Saltar por ahora/i }).getAttribute('href')).toBe('/caso/42?mode=review#q2');
+
+    fireEvent.click(screen.getByRole('button', { name: /Urgencias/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Saltar por ahora/i }));
+
+    await waitFor(() => expect(UserService.updateUser).toHaveBeenCalled());
+    expect(history.location.pathname).toBe('/caso/42');
+    expect(history.location.search).toBe('?mode=review');
+    expect(history.location.hash).toBe('#q2');
+  });
+
+  it('falls back to /dashboard when onboarding receives an unsafe or unauthorized from target', async () => {
+    const history = createMemoryHistory({
+      initialEntries: [{
+        pathname: '/onboarding',
+        state: { from: '/admin/usuarios' },
+      }],
+    });
+    renderPage(history);
+
+    expect(await screen.findByText('Urgencias')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Saltar por ahora/i }).getAttribute('href')).toBe('/dashboard');
+  });
 });

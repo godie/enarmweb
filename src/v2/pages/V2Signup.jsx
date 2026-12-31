@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useHistory, Link } from 'react-router-dom';
+import { useHistory, useLocation, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import { trackSignupCompleted } from '../../services/analyticsEvents';
 import Auth from '../../modules/Auth';
 import { getErrorMessage } from '../utils/errorMessages';
+import { resolvePostAuthDestination } from '../utils/postAuthRedirect';
 import GoogleSocialButton from '../components/GoogleSocialButton';
 import useGoogleAuth from '../hooks/useGoogleAuth';
 import V2AlertBanner from '../components/V2AlertBanner';
@@ -27,6 +28,7 @@ const V2Signup = () => {
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState(null);
   const history = useHistory();
+  const location = useLocation();
   
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -34,7 +36,11 @@ const V2Signup = () => {
 
   const { handleGoogleAuth: handleGoogleSignup } = useGoogleAuth({
     context: 'signup',
-    getDestination: () => '/onboarding',
+    getDestination: (data, meta) => resolvePostAuthDestination({
+      from: location?.state?.from,
+      role: data?.role,
+      isNewUser: Boolean(meta?.isNewUser),
+    }),
     fallbackErrorMessage: 'No se pudo registrar con Google.',
     errorLogLabel: 'Google Signup error',
     setLoading,
@@ -69,7 +75,11 @@ const V2Signup = () => {
         preferences: response.data.preferences
       });
       trackSignupCompleted('email');
-      history.push('/onboarding');
+      history.push(resolvePostAuthDestination({
+        from: location?.state?.from,
+        role: response.data.role,
+        isNewUser: true,
+      }));
     } catch (err) {
       console.error('Error al registrarse', err?.response?.status ?? 'sin estado');
       // 409 = el correo ya existe (enarmapi#146 responde sin token)
@@ -227,7 +237,10 @@ const V2Signup = () => {
         <div className='v2-mt-20 v2-border-top v2-pt-16'>
           <p className='v2-body-medium v2-m-0'>
             ¿Ya tienes cuenta?{' '}
-            <Link to='/login' className='v2-text-primary v2-text-decoration-none v2-text-bold'>
+            <Link
+              to={location?.state?.from ? { pathname: '/login', state: { from: location.state.from } } : '/login'}
+              className='v2-text-primary v2-text-decoration-none v2-text-bold'
+            >
               Inicia sesión
             </Link>
           </p>

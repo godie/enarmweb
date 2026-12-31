@@ -37,7 +37,10 @@ export const installAuthInterceptor = ({ history, axiosInstance = axios } = {}) 
           Auth.deauthenticateUser();
           if (history) {
             if (history.location?.pathname !== '/login') {
-              history.push('/login');
+              history.push({
+                pathname: '/login',
+                state: { from: history.location },
+              });
             }
           } else if (typeof window !== 'undefined' && window.location?.pathname !== '/login') {
             window.location.assign('/login');
