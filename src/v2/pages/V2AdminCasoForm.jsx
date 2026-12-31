@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { alertSuccess } from '../../services/AlertService';
@@ -23,6 +23,9 @@ import {
 import '../styles/v2-theme.css';
 
 const DESCRIPTION_MAX_LENGTH = 2000;
+const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg'];
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+const ERROR_REJECTION_REASON_REQUIRED = 'Indica el motivo de rechazo antes de guardar.';
 
 const createEmptyQuestion = () => ({
   id: 0,
@@ -36,6 +39,7 @@ const createInitialForm = () => ({
   name: '',
   category_id: '',
   status: 'pending',
+  rejection_reason: '',
   description: '',
   questions: [createEmptyQuestion()],
 });
@@ -44,6 +48,7 @@ const mapLoadedCase = (data) => ({
   name: data?.name || '',
   category_id: data?.category_id != null ? String(data.category_id) : '',
   status: data?.status || 'pending',
+  rejection_reason: data?.rejection_reason || '',
   description: data?.description || '',
   questions: (Array.isArray(data?.questions) ? data.questions : []).map((question) => {
     const id = Number(question?.id) > 0 ? Number(question.id) : 0;
@@ -58,6 +63,7 @@ const mapLoadedCase = (data) => ({
 });
 
 const ERROR_SAVE = 'No se pudo guardar el caso clínico. Intenta de nuevo.';
+const ERROR_IMAGE_UPLOAD = 'El caso se guardó, pero no se pudo subir la imagen clínica. Intenta de nuevo.';
 
 const V2AdminCasoForm = () => {
   const history = useHistory();
@@ -66,10 +72,17 @@ const V2AdminCasoForm = () => {
   const isEdit = Number.isInteger(caseId) && caseId > 0;
 
   const [form, setForm] = useState(createInitialForm);
+  const [initialStatus, setInitialStatus] = useState(null);
+  const [createdCaseId, setCreatedCaseId] = useState(null);
+  const [existingImageUrl, setExistingImageUrl] = useState('');
+  const [selectedImageFile, setSelectedImageFile] = useState(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState('');
+  const [imageError, setImageError] = useState(null);
   const [removedQuestionIds, setRemovedQuestionIds] = useState([]);
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState(null);
+  const fileInputRef = useRef(null);
   const {
     loading,
     setLoading,
@@ -86,6 +99,12 @@ const V2AdminCasoForm = () => {
     confirmLeave,
   } = useAdminFormLifecycle(history, { initialLoading: isEdit });
 
+  useEffect(() => () => {
+    if (imagePreviewUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(imagePreviewUrl);
+    }
+  }, [imagePreviewUrl]);
+
   const loadCategories = useCallback(async () => {
     setCategoriesLoading(true);
     setCategoriesError(null);
@@ -93,7 +112,7 @@ const V2AdminCasoForm = () => {
       const response = await ExamService.loadCategories();
       setCategories(Array.isArray(response?.data) ? response.data : []);
     } catch (err) {
-      console.error('Error loading categories for case form:', err?.response?.status ?? err?.message ?? 'sin estado');
+      console.error('Error loading categories for case form:', { status: err?.response?.status ?? 'network_error' });
       setCategories([]);
       setCategoriesError('No se pudieron cargar las especialidades.');
     } finally {
@@ -108,11 +127,17 @@ const V2AdminCasoForm = () => {
     try {
       const response = await ExamService.getCaso(caseId);
       const data = response?.data || {};
-      setForm(mapLoadedCase(data));
+      const mapped = mapLoadedCase(data);
+      setForm(mapped);
+      setInitialStatus(mapped.status);
+      setExistingImageUrl(data?.image_url || '');
+      setSelectedImageFile(null);
+      setImagePreviewUrl('');
+      setImageError(null);
       setRemovedQuestionIds([]);
       clearDirty();
     } catch (err) {
-      console.error('Error loading clinical case:', err?.response?.status ?? err?.message ?? 'sin estado');
+      console.error('Error loading clinical case:', { status: err?.response?.status ?? 'network_error' });
       setLoadError('No se pudo cargar el caso clínico.');
     } finally {
       setLoading(false);
@@ -124,11 +149,49 @@ const V2AdminCasoForm = () => {
     if (isEdit) loadCase();
   }, [loadCategories, loadCase, isEdit]);
 
+  const effectiveCaseId = isEdit ? caseId : createdCaseId;
+  const isUpdating = Number.isInteger(effectiveCaseId) && effectiveCaseId > 0;
+  const isChangingToRejected = form.status === 'rejected' && (!isUpdating || initialStatus !== 'rejected');
+
   const handleFieldChange = (event) => {
     const { name, value } = event.target;
     markDirty();
     setForm((prev) => ({ ...prev, [name]: value }));
     setFormError(null);
+  };
+
+  const handleImageChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setImageError('La imagen debe ser PNG o JPG.');
+      event.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setImageError('La imagen no debe superar 5 MB.');
+      event.target.value = '';
+      return;
+    }
+
+    setImageError(null);
+    setSelectedImageFile(file);
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      setImagePreviewUrl(URL.createObjectURL(file));
+    }
+    markDirty();
+    setFormError(null);
+  };
+
+  const handleClearSelectedImage = () => {
+    setSelectedImageFile(null);
+    setImagePreviewUrl('');
+    setImageError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   };
 
   const updateQuestion = (questionIndex, updater) => {
@@ -186,6 +249,9 @@ const V2AdminCasoForm = () => {
         || question.answers.some((answer) => !answer.text.trim())
       ));
     if (hasMissingRequiredFields) return ERROR_VALIDATION;
+    if (isChangingToRejected && !form.rejection_reason.trim()) {
+      return ERROR_REJECTION_REASON_REQUIRED;
+    }
     const hasLoadedInvalidKey = form.questions.some((question) => (
       question.id > 0 && getCorrectAnswerCount(question.answers) !== 1
     ));
@@ -205,11 +271,15 @@ const V2AdminCasoForm = () => {
     removedQuestionIds.forEach((id) => {
       questionsAttributes.push({ id, _destroy: true });
     });
+    const shouldIncludeStatus = !isUpdating || form.status !== initialStatus;
+    const trimmedRejectionReason = form.rejection_reason.trim();
+    const shouldIncludeRejectionReason = form.status === 'rejected' && (isChangingToRejected || Boolean(trimmedRejectionReason));
     return {
-      ...(isEdit ? { id: caseId } : {}),
+      ...(isUpdating ? { id: effectiveCaseId } : {}),
       name: form.name.trim(),
       description: form.description.trim(),
-      status: form.status,
+      ...(shouldIncludeStatus ? { status: form.status } : {}),
+      ...(shouldIncludeRejectionReason ? { rejection_reason: trimmedRejectionReason } : {}),
       category_id: Number(form.category_id),
       questions_attributes: questionsAttributes,
     };
@@ -226,12 +296,33 @@ const V2AdminCasoForm = () => {
     }
     setSaving(true);
     try {
-      await ExamService.saveCaso(buildPayload());
+      const saveResponse = await ExamService.saveCaso(buildPayload());
+      const targetId = isUpdating ? effectiveCaseId : Number(saveResponse?.data?.id);
+      if (!isUpdating && Number.isInteger(targetId) && targetId > 0) {
+        setCreatedCaseId(targetId);
+        setInitialStatus(form.status);
+      }
+
+      if (selectedImageFile && Number.isInteger(targetId) && targetId > 0) {
+        try {
+          const uploadRes = await ExamService.uploadClinicalCaseImage(targetId, selectedImageFile);
+          if (uploadRes?.data?.image_url) {
+            setExistingImageUrl(uploadRes.data.image_url);
+          }
+          setSelectedImageFile(null);
+          setImagePreviewUrl('');
+        } catch (uploadErr) {
+          console.error('Error uploading clinical case image:', { status: uploadErr?.response?.status ?? 'network_error' });
+          setFormError(getErrorMessage(uploadErr, ERROR_IMAGE_UPLOAD));
+          return;
+        }
+      }
+
       clearDirty();
       await alertSuccess('Caso Clínico', 'Se ha guardado correctamente');
       history.push('/admin/casos/1');
     } catch (err) {
-      console.error('Error saving clinical case:', err?.response?.status ?? err?.message ?? 'sin estado');
+      console.error('Error saving clinical case:', { status: err?.response?.status ?? 'network_error' });
       const apiError = getErrorMessage(err, ERROR_SAVE);
       setFormError(apiError);
     } finally {
@@ -245,6 +336,7 @@ const V2AdminCasoForm = () => {
   );
 
   const title = isEdit ? 'Editar caso clínico' : 'Nuevo caso clínico';
+  const displayedImageUrl = imagePreviewUrl || existingImageUrl;
 
   return (
     <V2AdminFormShell
@@ -328,9 +420,82 @@ const V2AdminCasoForm = () => {
               >
                 <option value='pending'>Borrador</option>
                 <option value='published'>Publicado</option>
-                <option value='rejected' disabled>Rechazado (Próximamente)</option>
+                <option value='rejected'>Rechazado</option>
               </select>
+              {form.status === 'pending' && (
+                <p className='v2-body-small v2-opacity-70 v2-mt-8 v2-mb-0'>
+                  Puedes guardar cambios mientras el caso siga en borrador
+                </p>
+              )}
             </div>
+          </div>
+
+          {form.status === 'rejected' && (
+            <div className='v2-form-group'>
+              <label htmlFor='rejection_reason'>
+                Motivo de rechazo{isChangingToRejected ? ' *' : ''}
+              </label>
+              <textarea
+                id='rejection_reason'
+                name='rejection_reason'
+                className='v2-input v2-textarea'
+                value={form.rejection_reason}
+                onChange={handleFieldChange}
+                aria-required={isChangingToRejected ? 'true' : undefined}
+                placeholder='Describe el motivo por el cual se rechaza este caso clínico...'
+              />
+            </div>
+          )}
+
+          <div className='v2-form-group'>
+            <label htmlFor='case-image-input'>Imagen clínica (opcional)</label>
+            <div className='v2-media-upload-box'>
+              <div className='v2-media-upload-main'>
+                {displayedImageUrl && (
+                  <img
+                    src={displayedImageUrl}
+                    alt='Vista previa de la imagen clínica'
+                    className='v2-media-upload-preview'
+                  />
+                )}
+                <input
+                  ref={fileInputRef}
+                  id='case-image-input'
+                  type='file'
+                  accept='image/png,image/jpeg'
+                  className='v2-sr-only'
+                  onChange={handleImageChange}
+                />
+                <div className='v2-media-upload-actions'>
+                  <button
+                    type='button'
+                    className='v2-btn-tonal v2-btn-sm'
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={saving}
+                  >
+                    {displayedImageUrl ? 'Cambiar imagen' : 'Seleccionar imagen'}
+                  </button>
+                  {selectedImageFile && (
+                    <button
+                      type='button'
+                      className='v2-btn-flat v2-btn-sm'
+                      onClick={handleClearSelectedImage}
+                      disabled={saving}
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className='v2-body-small v2-opacity-70 v2-m-0'>
+                PNG o JPG · Máximo 5 MB · Visible en la viñeta clínica
+              </p>
+            </div>
+            {imageError && (
+              <p className='v2-media-upload-error' role='alert'>
+                {imageError}
+              </p>
+            )}
           </div>
 
           <div className='v2-form-group v2-mb-0'>
