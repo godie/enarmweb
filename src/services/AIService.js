@@ -140,7 +140,11 @@ export default class AIService extends BaseService {
     }
 
     if (response?.status === 202 && response?.data?.job_id) {
-      return this.pollJob(response.data.job_id, pollOptions);
+      const mergedPollOptions =
+        signal !== undefined
+          ? { ...pollOptions, signal }
+          : pollOptions;
+      return this.pollJob(response.data.job_id, mergedPollOptions);
     }
     return response;
   }

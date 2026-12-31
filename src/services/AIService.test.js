@@ -225,6 +225,40 @@ describe('AIService async job polling', () => {
     );
   });
 
+  it('propagates requestOptions.signal to polling GET and aborts after 202', async () => {
+    const controller = new AbortController();
+    axios.post.mockResolvedValueOnce({
+      status: 202,
+      data: { job_id: 104, status: 'queued' },
+    });
+    axios.get.mockImplementationOnce(async () => {
+      setTimeout(() => controller.abort(), 15);
+      return {
+        status: 200,
+        data: { job_id: 104, status: 'running' },
+      };
+    });
+
+    const promise = AIService.postAndPoll(
+      'v2/ai/generate-flashcards',
+      { topic: 'IAMCEST' },
+      { intervalMs: 1000, timeoutMs: 5000 },
+      { signal: controller.signal }
+    );
+
+    await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
+    expect(axios.post).toHaveBeenCalledWith(
+      'http://api.example.com/v2/ai/generate-flashcards',
+      { topic: 'IAMCEST' },
+      { ...HEADERS, signal: controller.signal }
+    );
+    expect(axios.get).toHaveBeenCalledTimes(1);
+    expect(axios.get).toHaveBeenCalledWith(
+      'http://api.example.com/v2/ai/jobs/104',
+      { ...HEADERS, signal: controller.signal }
+    );
+  });
+
   it('normalizes Axios ERR_CANCELED and CanceledError to AbortError during post and poll', async () => {
     const controller = new AbortController();
     const axiosCanceled = new Error('canceled');
