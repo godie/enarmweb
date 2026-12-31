@@ -204,4 +204,86 @@ describe('V2PublicProfile', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
     expect(mockPush).toHaveBeenCalledWith('/leaderboard');
   });
+
+  it('does not render verification badge for students with achievements when specialistVerified is absent or false', async () => {
+    UserService.getPublicProfile.mockResolvedValue({
+      data: {
+        ...mockProfile,
+        verified: true,
+        specialistVerified: false,
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dr. Test')).toBeTruthy();
+    expect(screen.getByText('Test Achievement')).toBeTruthy();
+    expect(screen.queryByText('Especialista verificado')).toBeNull();
+    expect(screen.queryByTitle('Perfil verificado')).toBeNull();
+  });
+
+  it('renders an accessible Especialista verificado badge only when specialistVerified is true', async () => {
+    UserService.getPublicProfile.mockResolvedValue({
+      data: {
+        ...mockProfile,
+        nickname: 'Ana López',
+        name: 'Ana López',
+        avatar: null,
+        verified: true,
+        specialistVerified: true,
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Ana López')).toBeTruthy();
+    expect(screen.getByText('Especialista verificado')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Ana López' }).textContent).toBe('AL');
+  });
+
+  it('keeps initials extraction resilient to legacy Dra. names and falls back to Estudiante when unnamed', async () => {
+    UserService.getPublicProfile.mockResolvedValueOnce({
+      data: {
+        ...mockProfile,
+        nickname: 'Dra. Ana López',
+        name: 'Dra. Ana López',
+        avatar: null,
+      }
+    });
+
+    const first = render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Dra. Ana López')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Dra. Ana López' }).textContent).toBe('AL');
+    first.unmount();
+
+    UserService.getPublicProfile.mockResolvedValueOnce({
+      data: {
+        ...mockProfile,
+        nickname: '',
+        name: '',
+        avatar: null,
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <V2PublicProfile />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Estudiante')).toBeTruthy();
+  });
 });

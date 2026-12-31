@@ -11,14 +11,9 @@ import { getErrorMessage, getFieldErrors } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
 import { filterSpecialtyOptions, getOrderedPreferredIds } from '../hooks/useMySpecialties';
 import { clearStoredHubSpecialtyIds } from '../utils/flashcardHubSpecialties';
+import { getDisplayName } from '../utils/displayName';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
-
-const formatDate = (value) => {
-    if (!value) return null;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return null;
-    return date.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' });
-};
 
 const readSession = () => {
     try {
@@ -98,9 +93,9 @@ const V2Profile = () => {
     const history = useHistory();
     const initialUser = useMemo(() => {
         try {
-            return Auth.getUserInfo() || { name: 'García', email: '' };
+            return Auth.getUserInfo() || { name: '', email: '' };
         } catch {
-            return { name: 'García', email: '' };
+            return { name: '', email: '' };
         }
     }, []);
     const [user, setUser] = useState(initialUser);
@@ -338,7 +333,7 @@ const V2Profile = () => {
                 const errorCode = err?.response?.data?.error_code;
                 const mappedFields = getFieldErrors(err);
                 if (errorCode === 'username_cooldown') {
-                    const formattedNext = formatDate(nextChange);
+                    const formattedNext = formatDateEsMx(nextChange, { preset: 'longNumeric', fallback: null });
                     const cooldownMessage = formattedNext
                         ? `${getErrorMessage(err)} Podrás cambiarlo de nuevo el ${formattedNext}.`
                         : getErrorMessage(err);
@@ -534,6 +529,7 @@ const V2Profile = () => {
     const priorityCategory = displayedPriorityId != null
         ? categories.find((cat) => String(cat.id) === String(displayedPriorityId))
         : null;
+    const displayName = getDisplayName(user);
 
     return (
         <div className='v2-page-wide'>
@@ -550,7 +546,7 @@ const V2Profile = () => {
                          <i className='material-icons' style={{ fontSize: '64px' }}>person</i>
                       </div>
                       <div>
-                        <h2 className='v2-title-large'>Dr. {user.name}</h2>
+                        <h2 className='v2-title-large'>{displayName}</h2>
                         <div className='v2-flex-align-center v2-flex-justify-center v2-gap-8'>
                             <p className='v2-label-large v2-opacity-60'>{user.email || 'Correo no asignado'}</p>
                             {user.email && (
@@ -706,14 +702,14 @@ const V2Profile = () => {
                                     className='v2-mb-16'
                                 />
                             )}
-                            {formatDate(user.username_changed_at) && (
+                            {formatDateEsMx(user.username_changed_at, { preset: 'longNumeric', fallback: null }) && (
                                 <p className='v2-body-medium v2-opacity-70 v2-m-0 v2-mb-8'>
-                                    Último cambio: {formatDate(user.username_changed_at)}
+                                    Último cambio: {formatDateEsMx(user.username_changed_at, { preset: 'longNumeric', fallback: null })}
                                 </p>
                             )}
-                            {usernameOnCooldown && formatDate(user.username_changeable_at) && (
+                            {usernameOnCooldown && formatDateEsMx(user.username_changeable_at, { preset: 'longNumeric', fallback: null }) && (
                                 <p className='v2-body-medium v2-opacity-70 v2-m-0 v2-mb-8'>
-                                    Podrás cambiar tu usuario de nuevo el {formatDate(user.username_changeable_at)}.
+                                    Podrás cambiar tu usuario de nuevo el {formatDateEsMx(user.username_changeable_at, { preset: 'longNumeric', fallback: null })}.
                                 </p>
                             )}
                             <div className={`v2-form-group${usernameFieldError ? ' v2-input-error' : ''}`}>

@@ -9,6 +9,7 @@ import {
   getErrorStatus,
   isDiscardableReviewError,
   loadPendingReviews,
+  matchesPendingReviewEntry,
   removePendingReview,
 } from '../../utils/flashcardReviewQueue';
 import '../styles/v2-theme.css';
@@ -273,13 +274,66 @@ const Flashcard = ({ card, isFlipped, onFlip }) => (
   </div>
 );
 
+const LEGACY_INTERVAL_SUBLABELS = {
+  1: '< 1 día',
+  3: '2-3 días',
+  4: '4-6 días',
+  5: '7+ días',
+};
+
+const hasServerIntervalPreviews = (intervalPreviews) => {
+  if (!intervalPreviews || typeof intervalPreviews !== 'object' || Array.isArray(intervalPreviews)) {
+    return false;
+  }
+  return [1, 3, 4, 5].some((quality) => {
+    const preview = intervalPreviews[quality] ?? intervalPreviews[String(quality)];
+    return (
+      (typeof preview === 'string' && preview.trim().length > 0)
+      || (preview && typeof preview === 'object' && (
+        (typeof preview.label === 'string' && preview.label.trim().length > 0)
+        || typeof preview.days === 'number'
+      ))
+    );
+  });
+};
+
+const supportsSameSessionRepeat = (intervalPreviews) => {
+  if (!hasServerIntervalPreviews(intervalPreviews)) return false;
+  const againPreview = intervalPreviews[1] ?? intervalPreviews['1'];
+  if (!againPreview) return false;
+  if (typeof againPreview === 'string') {
+    return againPreview.trim().toLowerCase() === 'en esta sesión';
+  }
+  if (typeof againPreview === 'object') {
+    if (typeof againPreview.days === 'number') return againPreview.days <= 0;
+    if (typeof againPreview.label === 'string') {
+      return againPreview.label.trim().toLowerCase() === 'en esta sesión';
+    }
+  }
+  return false;
+};
+
+const getIntervalSublabel = (intervalPreviews, quality) => {
+  if (!hasServerIntervalPreviews(intervalPreviews)) {
+    return LEGACY_INTERVAL_SUBLABELS[quality] || '';
+  }
+  const preview = intervalPreviews[quality] ?? intervalPreviews[String(quality)];
+  if (typeof preview === 'string' && preview.trim()) return preview;
+  if (preview && typeof preview.label === 'string' && preview.label.trim()) return preview.label;
+  if (preview && typeof preview.days === 'number') {
+    if (preview.days <= 0) return 'En esta sesión';
+    return preview.days === 1 ? '1 día' : `${preview.days} días`;
+  }
+  return LEGACY_INTERVAL_SUBLABELS[quality] || '';
+};
+
 // Quality rating buttons (SM-2 mapped to UI)
-const QualityButtons = ({ onRate, disabled }) => {
+const QualityButtons = ({ onRate, disabled, intervalPreviews }) => {
   const buttons = [
-    { quality: 1, label: 'Otra vez', shortcut: '1', sublabel: '< 1 día', variant: 'again', color: 'var(--v2-rating-again)', icon: 'replay' },
-    { quality: 3, label: 'Difícil', shortcut: '2', sublabel: '2-3 días', variant: 'hard', color: 'var(--v2-rating-hard)', icon: 'schedule' },
-    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', sublabel: '4-6 días', variant: 'good', color: 'var(--v2-rating-good)', icon: 'check_circle' },
-    { quality: 5, label: 'Fácil', shortcut: '4', sublabel: '7+ días', variant: 'easy', color: 'var(--v2-rating-easy)', icon: 'bolt' },
+    { quality: 1, label: 'Otra vez', shortcut: '1', variant: 'again', color: 'var(--v2-rating-again)', icon: 'replay' },
+    { quality: 3, label: 'Difícil', shortcut: '2', variant: 'hard', color: 'var(--v2-rating-hard)', icon: 'schedule' },
+    { quality: 4, label: 'Bien', shortcut: '3 / Espacio', variant: 'good', color: 'var(--v2-rating-good)', icon: 'check_circle' },
+    { quality: 5, label: 'Fácil', shortcut: '4', variant: 'easy', color: 'var(--v2-rating-easy)', icon: 'bolt' },
   ];
 
   return (
@@ -305,7 +359,7 @@ const QualityButtons = ({ onRate, disabled }) => {
               <span className='v2-flashcard-quality-shortcut'> [{btn.shortcut}]</span>
             </span>
             <span className='v2-label-small v2-opacity-70'>
-              {btn.sublabel}
+              {getIntervalSublabel(intervalPreviews, btn.quality)}
             </span>
           </span>
         </button>
@@ -357,6 +411,9 @@ const V2FlashcardStudy = () => {
   const isFlushingRef = useRef(false);
   const isMountedRef = useRef(true);
   const fetchRequestIdRef = useRef(0);
+  const reviewChainsRef = useRef(new Map());
+  const latestReviewSeqRef = useRef(new Map());
+  const cardInstanceIdRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -407,6 +464,26 @@ const V2FlashcardStudy = () => {
     return (currentIndex / flashcards.length) * 100;
   }, [currentIndex, flashcards.length]);
 
+  // Serialize live and pending review submissions per card so older requests
+  // cannot complete after or overwrite newer ratings for the same card.
+  const enqueueCardReview = useCallback((flashcardId, task) => {
+    const cardKey = String(flashcardId);
+    const previousChain = reviewChainsRef.current.get(cardKey);
+    const runTask = () => task();
+    const requestPromise = previousChain
+      ? previousChain.then(runTask, runTask)
+      : runTask();
+
+    const currentChain = Promise.resolve(requestPromise).finally(() => {
+      if (reviewChainsRef.current.get(cardKey) === currentChain) {
+        reviewChainsRef.current.delete(cardKey);
+      }
+    });
+
+    reviewChainsRef.current.set(cardKey, currentChain);
+    return currentChain;
+  }, []);
+
   // Sync queued reviews against backend
   const syncPendingReviews = useCallback(async (options = {}) => {
     if (isFlushingRef.current) return;
@@ -420,7 +497,20 @@ const V2FlashcardStudy = () => {
 
     try {
       const result = await flushPendingReviews(
-        (flashcardId, quality) => FlashcardService.reviewFlashcard(flashcardId, quality),
+        (flashcardId, quality, pendingEntry) => {
+          const cardKey = String(flashcardId);
+          const seqAtSchedule = latestReviewSeqRef.current.get(cardKey) || 0;
+          return enqueueCardReview(flashcardId, () => {
+            const hasNewerLiveRating = (latestReviewSeqRef.current.get(cardKey) || 0) !== seqAtSchedule;
+            const stillQueued = loadPendingReviews().some(
+              (entry) => matchesPendingReviewEntry(entry, pendingEntry)
+            );
+            if (hasNewerLiveRating || !stillQueued) {
+              return { skipped: true };
+            }
+            return FlashcardService.reviewFlashcard(flashcardId, quality);
+          });
+        },
         options
       );
 
@@ -444,7 +534,7 @@ const V2FlashcardStudy = () => {
       isFlushingRef.current = false;
       if (isMountedRef.current) setIsSyncingQueue(false);
     }
-  }, []);
+  }, [enqueueCardReview]);
 
   // Auto-flush queued reviews when browser reconnects
   useEffect(() => {
@@ -470,10 +560,14 @@ const V2FlashcardStudy = () => {
       // GET /flashcards/due devuelve user_flashcards con la flashcard anidada.
       const cards = data.map((item) => {
         const card = item?.flashcard || item;
+        const serverPreviews = item?.interval_previews || card?.interval_previews || null;
         return {
           ...card,
           id: item?.flashcard ? item.flashcard.id : (item?.flashcard_id ?? item?.id),
           category: card?.category || 'General',
+          interval_previews: hasServerIntervalPreviews(serverPreviews) ? serverPreviews : null,
+          isRepeat: false,
+          _instanceId: ++cardInstanceIdRef.current,
         };
       });
       setFlashcards(cards);
@@ -508,33 +602,61 @@ const V2FlashcardStudy = () => {
     if (isSubmitting || !currentCard) return;
 
     const ratedCardId = currentCard.id;
+    const cardKey = String(ratedCardId);
+    const reviewSeq = (latestReviewSeqRef.current.get(cardKey) || 0) + 1;
+    latestReviewSeqRef.current.set(cardKey, reviewSeq);
     setIsSubmitting(true);
 
     try {
-      // Send review request; on failure, persist in local queue for retry
-      FlashcardService.reviewFlashcard(ratedCardId, quality)
-        .then(() => {
-          if (!isMountedRef.current) return;
-          if (loadPendingReviews().length > 0) {
-            syncPendingReviews({ excludeFlashcardId: ratedCardId });
-          }
-        })
-        .catch((err) => {
-          console.error('Error submitting flashcard review:', { status: getErrorStatus(err) });
-          if (isDiscardableReviewError(err)) {
-            const updatedQueue = removePendingReview(ratedCardId);
+      const shouldRequeue = quality < 3 && supportsSameSessionRepeat(currentCard.interval_previews);
+      const requeuedInstanceId = shouldRequeue ? ++cardInstanceIdRef.current : null;
+
+      // Serialize review submissions per card so repeated ratings and pending resends preserve order
+      enqueueCardReview(ratedCardId, () => (
+        FlashcardService.reviewFlashcard(ratedCardId, quality)
+          .then((res) => {
+            const isLatestForCard = latestReviewSeqRef.current.get(cardKey) === reviewSeq;
+            if (requeuedInstanceId !== null && isMountedRef.current) {
+              const serverPreviews = res?.data?.interval_previews;
+              if (hasServerIntervalPreviews(serverPreviews)) {
+                setFlashcards((prev) => prev.map((card) => (
+                  card._instanceId === requeuedInstanceId
+                    ? { ...card, interval_previews: serverPreviews }
+                    : card
+                )));
+              }
+            }
+            if (!isLatestForCard) return;
+
+            if (loadPendingReviews().length > 0) {
+              const updatedQueue = removePendingReview(ratedCardId);
+              if (!isMountedRef.current) return;
+              setPendingReviews(updatedQueue);
+              if (updatedQueue.length > 0) {
+                syncPendingReviews({ excludeFlashcardId: ratedCardId });
+              }
+            }
+          })
+          .catch((err) => {
+            console.error('Error submitting flashcard review:', { status: getErrorStatus(err) });
+            const isLatestForCard = latestReviewSeqRef.current.get(cardKey) === reviewSeq;
+            if (!isLatestForCard) return;
+
+            if (isDiscardableReviewError(err)) {
+              const updatedQueue = removePendingReview(ratedCardId);
+              if (!isMountedRef.current) return;
+              setPendingReviews(updatedQueue);
+              return;
+            }
+            const updatedQueue = enqueuePendingReview(ratedCardId, quality);
             if (!isMountedRef.current) return;
             setPendingReviews(updatedQueue);
-            return;
-          }
-          const updatedQueue = enqueuePendingReview(ratedCardId, quality);
-          if (!isMountedRef.current) return;
-          setPendingReviews(updatedQueue);
-        });
+          })
+      ));
 
       trackFlashcardReviewed({
         quality,
-        isLastCard: currentIndex >= flashcards.length - 1,
+        isLastCard: !shouldRequeue && currentIndex >= flashcards.length - 1,
       });
 
       // Update session stats
@@ -544,8 +666,19 @@ const V2FlashcardStudy = () => {
         again: quality < 3 ? prev.again + 1 : prev.again,
       }));
 
-      // Move to next card cleanly (Flashcard is keyed by card id/index so it remounts unflipped)
-      if (currentIndex < flashcards.length - 1) {
+      // Re-queue cards rated "Otra vez" (quality < 3) at the end of the current session
+      // only when the API explicitly supports same-session repetition.
+      if (shouldRequeue) {
+        const requeuedCard = {
+          ...currentCard,
+          _instanceId: requeuedInstanceId,
+          isRepeat: true,
+          repeatCount: (currentCard.repeatCount || 0) + 1,
+        };
+        setFlashcards((prev) => [...prev, requeuedCard]);
+        setIsFlipped(false);
+        setCurrentIndex((prev) => prev + 1);
+      } else if (currentIndex < flashcards.length - 1) {
         setIsFlipped(false);
         setCurrentIndex((prev) => prev + 1);
       } else {
@@ -555,7 +688,7 @@ const V2FlashcardStudy = () => {
     } finally {
       setIsSubmitting(false);
     }
-  }, [currentCard, currentIndex, flashcards.length, isSubmitting, syncPendingReviews]);
+  }, [currentCard, currentIndex, enqueueCardReview, flashcards.length, isSubmitting, syncPendingReviews]);
 
   // Manual retry handler
   const handleManualSync = useCallback(() => {
@@ -678,6 +811,12 @@ const V2FlashcardStudy = () => {
               <span className='v2-badge v2-badge-primary'>
                 {currentCardCategoryLabel}
               </span>
+              {currentCard?.isRepeat && (
+                <span className='v2-badge v2-badge-tertiary v2-flashcard-repeat-badge'>
+                  <i className='material-icons' aria-hidden='true'>replay</i>
+                  Repaso en esta sesión
+                </span>
+              )}
               {specialtyId && (
                 <>
                   <span className='v2-badge v2-badge-tertiary'>
@@ -750,7 +889,7 @@ const V2FlashcardStudy = () => {
       {currentCard && (
         <>
           <Flashcard
-            key={currentCard.id ?? currentIndex}
+            key={`${currentCard.id ?? 'card'}-${currentIndex}`}
             card={currentCard}
             isFlipped={isFlipped}
             onFlip={handleFlip}
@@ -761,6 +900,7 @@ const V2FlashcardStudy = () => {
             <QualityButtons
               onRate={handleRate}
               disabled={isSubmitting}
+              intervalPreviews={currentCard.interval_previews}
             />
           )}
 

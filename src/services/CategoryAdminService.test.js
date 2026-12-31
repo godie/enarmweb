@@ -1,15 +1,22 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import axios from 'axios';
 import CategoryAdminService from './CategoryAdminService';
+import ExamService from './ExamService';
 
 vi.mock('axios');
 
 describe('CategoryAdminService transport', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    ExamService.clearCategoriesCache();
+    axios.get.mockResolvedValue({ data: [] });
     axios.post.mockResolvedValue({ data: {} });
     axios.put.mockResolvedValue({ data: {} });
     axios.delete.mockResolvedValue({ data: {} });
+  });
+
+  afterEach(() => {
+    ExamService.clearCategoriesCache();
   });
 
   it('sends current_password in DELETE body and never in the URL', async () => {
@@ -36,5 +43,39 @@ describe('CategoryAdminService transport', () => {
       { category: { id: 3, name: 'Editada' }, current_password: 'secret-admin-pass' },
       expect.anything()
     );
+  });
+
+  it('invalidates the ExamService categories cache after createCategory, updateCategory, and deleteCategory', async () => {
+    axios.get
+      .mockResolvedValueOnce({ data: [{ id: 1, name: 'Inicial' }] })
+      .mockResolvedValueOnce({ data: [{ id: 1, name: 'Inicial' }, { id: 2, name: 'Nueva' }] })
+      .mockResolvedValueOnce({ data: [{ id: 1, name: 'Editada' }] })
+      .mockResolvedValueOnce({ data: [] });
+
+    await ExamService.loadCategories();
+    expect(axios.get).toHaveBeenCalledTimes(1);
+
+    await CategoryAdminService.createCategory({ name: 'Nueva' }, 'secret-admin-pass');
+    await ExamService.loadCategories();
+    expect(axios.get).toHaveBeenCalledTimes(2);
+
+    await CategoryAdminService.updateCategory(1, { id: 1, name: 'Editada' }, 'secret-admin-pass');
+    await ExamService.loadCategories();
+    expect(axios.get).toHaveBeenCalledTimes(3);
+
+    await CategoryAdminService.deleteCategory(1, 'secret-admin-pass');
+    await ExamService.loadCategories();
+    expect(axios.get).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not invalidate the categories cache when a mutation rejects', async () => {
+    axios.get.mockResolvedValueOnce({ data: [{ id: 1, name: 'Inicial' }] });
+    axios.delete.mockRejectedValueOnce(new Error('forbidden'));
+
+    await ExamService.loadCategories();
+    await expect(CategoryAdminService.deleteCategory(1, 'wrong-pass')).rejects.toThrow('forbidden');
+
+    await ExamService.loadCategories();
+    expect(axios.get).toHaveBeenCalledTimes(1);
   });
 });

@@ -3044,15 +3044,95 @@ button:focus-visible,
   line-height: 1.45;
   word-break: break-word;
 }
+.v2-flashcards-hub-enroll-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 14px 20px;
+  margin-bottom: 20px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+}
+.v2-flashcards-hub-enroll-strip-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.v2-flashcards-hub-enroll-strip-btn {
+  padding: 8px 16px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
 .v2-flashcards-hub-card-footer {
   margin-top: auto;
   padding-top: 16px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
   display: flex;
-  justify-content: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
 }
 .v2-flashcards-hub-toggle-btn {
   padding: 8px 16px;
   font-size: 13px;
+}
+.v2-flashcards-hub-enroll-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  min-height: 36px;
+  border-radius: var(--md-sys-shape-corner-full);
+  border: 1px solid var(--md-sys-color-primary);
+  background-color: transparent;
+  color: var(--md-sys-color-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.v2-flashcards-hub-enroll-btn:hover:not(:disabled) {
+  background-color: var(--md-sys-color-primary-container);
+}
+.v2-flashcards-hub-enroll-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.v2-flashcards-hub-enroll-btn:focus-visible {
+  outline: 3px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+.v2-flashcards-hub-enrolled-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  min-height: 36px;
+  border-radius: var(--md-sys-shape-corner-full);
+  border: none;
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: default;
+}
+.v2-flashcards-hub-enrolled-pill .material-icons {
+  font-size: 16px;
+}
+.v2-flashcard-repeat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.v2-flashcard-repeat-badge .material-icons {
+  font-size: 14px;
 }
 
 /* ═══════════════════════════════════════════
@@ -5799,19 +5879,18 @@ button:focus-visible,
   letter-spacing: -0.01em;
 }
 
-.v2-public-profile-verified {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background-color: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
-  display: flex;
+.v2-public-profile-verified-badge {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  border: 2px solid var(--md-sys-color-surface);
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  margin-top: 8px;
 }
 
 .v2-public-profile-specialty-pill {

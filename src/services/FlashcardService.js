@@ -1,12 +1,29 @@
 import BaseService from "./BaseService";
 
 export default class FlashcardService extends BaseService {
-  static getFlashcards(categoryId) {
-    return this.get("flashcards", categoryId ? { params: { category_id: categoryId } } : undefined);
+  static getFlashcards(optionsOrCategoryId) {
+    if (optionsOrCategoryId && typeof optionsOrCategoryId === "object") {
+      const params = {};
+      Object.entries(optionsOrCategoryId).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === "") return;
+        if (Array.isArray(value) && value.length === 0) return;
+        params[key] = value;
+      });
+      return this.get("flashcards", Object.keys(params).length > 0 ? { params } : undefined);
+    }
+
+    return this.get(
+      "flashcards",
+      optionsOrCategoryId ? { params: { category_id: optionsOrCategoryId } } : undefined
+    );
   }
 
   static getFlashcard(id) {
     return this.get(`flashcards/${id}`);
+  }
+
+  static getDueSummary() {
+    return this.get("flashcards/due_summary");
   }
 
   static getDueFlashcards(categoryId) {
@@ -15,6 +32,14 @@ export default class FlashcardService extends BaseService {
 
   static reviewFlashcard(id, quality) {
     return this.post(`flashcards/${id}/review`, { quality });
+  }
+
+  static enrollFlashcard(id) {
+    return this.post(`flashcards/${id}/enroll`, {});
+  }
+
+  static enrollDeck(categoryId) {
+    return this.post("flashcards/enroll_deck", { category_id: categoryId });
   }
 
   // Moderation (admin): AI-generated cards waiting approval

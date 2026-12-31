@@ -103,15 +103,16 @@ export default function useGoogleAuth({
 
       Auth.authenticateUser(res.data.token);
       Auth.saveUserInfo({
-        name: googleUser.name,
-        email: googleUser.email,
+        name: res.data.name || googleUser.name,
+        email: res.data.email || googleUser.email,
         id: res.data.id,
         role: res.data.role,
         preferences: res.data.preferences,
       });
 
       trackGoogleAuthCompleted(context === 'signup' ? 'signup' : 'login');
-      history.replace(resolveDestination(res.data));
+      const isNewUser = res.status === 201;
+      history.replace(resolveDestination(res.data, { status: res.status, isNewUser }));
     } catch (err) {
       console.error(logLabel, err?.response?.status ?? 'sin estado');
       const errorMsg = getRateLimitMessage(err)

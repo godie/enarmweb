@@ -11,6 +11,56 @@ describe("FlashcardService", () => {
     vi.clearAllMocks();
   });
 
+  it("requests due summary with auth headers", async () => {
+    const headers = { headers: { Authorization: "bearer token" }, params: {} };
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/flashcards/due_summary");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
+    vi.mocked(axios.get).mockResolvedValue({ data: { total_due: 3, by_category: { "1": 2 } } });
+
+    await FlashcardService.getDueSummary();
+
+    expect(BaseService.getURL).toHaveBeenCalledWith("flashcards/due_summary");
+    expect(axios.get).toHaveBeenCalledWith("http://api.example.com/flashcards/due_summary", headers);
+  });
+
+  it("requests flashcards with legacy categoryId and with structured query options", async () => {
+    const headers = { headers: { Authorization: "bearer token" }, params: {} };
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/flashcards");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
+    vi.mocked(axios.get).mockResolvedValue({ data: [] });
+
+    await FlashcardService.getFlashcards();
+    expect(axios.get).toHaveBeenCalledWith("http://api.example.com/flashcards", headers);
+
+    await FlashcardService.getFlashcards("12");
+    expect(axios.get).toHaveBeenCalledWith("http://api.example.com/flashcards", {
+      headers: { Authorization: "bearer token" },
+      params: { category_id: "12" },
+    });
+
+    await FlashcardService.getFlashcards({
+      page: 2,
+      per_page: 24,
+      category_ids: ["1", "2"],
+      include_uncategorized: true,
+      status: "published",
+      q: "framingham",
+      category_id: "",
+      uncategorized_only: undefined,
+    });
+    expect(axios.get).toHaveBeenLastCalledWith("http://api.example.com/flashcards", {
+      headers: { Authorization: "bearer token" },
+      params: {
+        page: 2,
+        per_page: 24,
+        category_ids: ["1", "2"],
+        include_uncategorized: true,
+        status: "published",
+        q: "framingham",
+      },
+    });
+  });
+
   it("requests due flashcards with auth headers", async () => {
     const headers = { headers: { Authorization: "bearer token" }, params: {} };
     vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/flashcards/due");
@@ -73,6 +123,30 @@ describe("FlashcardService", () => {
 
     expect(BaseService.getURL).toHaveBeenCalledWith("flashcards/3/review");
     expect(axios.post).toHaveBeenCalledWith("http://api.example.com/flashcards/3/review", { quality: 5 }, headers);
+  });
+
+  it("enrolls a single flashcard via enroll endpoint", async () => {
+    const headers = { headers: { Authorization: "bearer token" }, params: {} };
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/flashcards/12/enroll");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
+    vi.mocked(axios.post).mockResolvedValue({ data: { enrolled: true } });
+
+    await FlashcardService.enrollFlashcard(12);
+
+    expect(BaseService.getURL).toHaveBeenCalledWith("flashcards/12/enroll");
+    expect(axios.post).toHaveBeenCalledWith("http://api.example.com/flashcards/12/enroll", {}, headers);
+  });
+
+  it("enrolls a specialty deck via enroll_deck endpoint", async () => {
+    const headers = { headers: { Authorization: "bearer token" }, params: {} };
+    vi.spyOn(BaseService, "getURL").mockReturnValue("http://api.example.com/flashcards/enroll_deck");
+    vi.spyOn(BaseService, "getHeaders").mockReturnValue(headers);
+    vi.mocked(axios.post).mockResolvedValue({ data: { enrolled_count: 5 } });
+
+    await FlashcardService.enrollDeck(4);
+
+    expect(BaseService.getURL).toHaveBeenCalledWith("flashcards/enroll_deck");
+    expect(axios.post).toHaveBeenCalledWith("http://api.example.com/flashcards/enroll_deck", { category_id: 4 }, headers);
   });
 
   it("posts batch flashcards to v2/flashcards/batch", async () => {

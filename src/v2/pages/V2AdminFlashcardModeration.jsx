@@ -5,20 +5,10 @@ import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
 import V2AdminToolbar, { V2PaginationControls, V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
+import { formatAuthorLabel } from '../utils/moderationFormatting';
 import { canNavigateToPage, getPageRange, paginateLocalList } from '../utils/pagination';
 import '../styles/v2-theme.css';
-
-const formatDate = (value) => {
-    if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '—';
-    return date.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
-};
-
-const authorLabel = (author) => {
-    if (!author) return 'Autor desconocido';
-    return author.name || author.username || `Usuario #${author.id}`;
-};
 
 const parseTags = (tags) => {
     if (!tags) return [];
@@ -93,7 +83,7 @@ const V2AdminFlashcardModeration = () => {
                 card.back,
                 card.category_name,
                 categoryMap.get(String(card.category_id)),
-                authorLabel(card.author),
+                formatAuthorLabel(card.author),
                 card.author?.username,
                 Array.isArray(card.tags) ? card.tags.join(' ') : card.tags,
             ].filter(Boolean).join(' ').toLowerCase();
@@ -215,7 +205,7 @@ const V2AdminFlashcardModeration = () => {
                                         <td className="v2-body-medium v2-px-16 v2-py-16">{card.front}</td>
                                         <td className="v2-body-medium v2-px-16 v2-py-16">{card.back}</td>
                                         <td className="v2-body-medium v2-px-16 v2-py-16" style={{ whiteSpace: 'nowrap' }}>{specialty}</td>
-                                        <td className="v2-body-medium v2-px-16 v2-py-16" style={{ whiteSpace: 'nowrap' }}>{authorLabel(card.author)}</td>
+                                        <td className="v2-body-medium v2-px-16 v2-py-16" style={{ whiteSpace: 'nowrap' }}>{formatAuthorLabel(card.author)}</td>
                                         <td className="v2-body-medium v2-px-16 v2-py-16">
                                             {tags.length > 0 ? (
                                                 <div className="v2-flashcard-tags">
@@ -225,7 +215,7 @@ const V2AdminFlashcardModeration = () => {
                                                 </div>
                                             ) : '—'}
                                         </td>
-                                        <td className="v2-body-medium v2-px-16 v2-py-16" style={{ whiteSpace: 'nowrap' }}>{formatDate(card.created_at)}</td>
+                                        <td className="v2-body-medium v2-px-16 v2-py-16" style={{ whiteSpace: 'nowrap' }}>{formatDateEsMx(card.created_at, { preset: 'shortPadded' })}</td>
                                         <td className="v2-text-right v2-px-16 v2-py-16" style={{ whiteSpace: 'nowrap' }}>
                                             <Link
                                                 to={`/admin/flashcards/${card.id}/edit`}

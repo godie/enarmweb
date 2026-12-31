@@ -3,6 +3,7 @@ import { useParams, useHistory } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
 import V2Spinner from '../components/V2Spinner';
+import { getPublicDisplayName } from '../utils/displayName';
 import { goBackOrFallback } from '../utils/navigation';
 import '../styles/v2-theme.css';
 
@@ -90,7 +91,7 @@ const V2PublicProfile = () => {
     const totalPoints = Number.isFinite(Number(stats.totalPoints)) ? Number(stats.totalPoints) : 0;
     const casesSolved = Number.isFinite(Number(stats.casesSolved)) ? Number(stats.casesSolved) : 0;
     const accuracy = Number.isFinite(Number(stats.accuracy)) ? Number(stats.accuracy) : 0;
-    const displayName = user.nickname || user.name || 'Usuario';
+    const displayName = getPublicDisplayName(user);
     const initials = getInitials(displayName);
     const showAvatarImage = Boolean(user.avatar) && failedAvatarUrl !== user.avatar;
     const isOwnProfile = currentUserId != null && String(currentUserId) === String(user.id ?? userId);
@@ -133,14 +134,15 @@ const V2PublicProfile = () => {
                                 {initials || <i className='material-icons' style={{ fontSize: '44px' }} aria-hidden='true'>person</i>}
                             </div>
                         )}
-                        {user.verified && (
-                            <span className='v2-public-profile-verified' title='Perfil verificado'>
-                                <i className='material-icons' style={{ fontSize: '16px' }} aria-hidden='true'>verified</i>
-                            </span>
-                        )}
                     </div>
 
                     <h1 className='v2-title-large v2-m-0'>{displayName}</h1>
+                    {user.specialistVerified && (
+                        <span className='v2-public-profile-verified-badge'>
+                            <i className='material-icons' style={{ fontSize: '16px' }} aria-hidden='true'>verified</i>
+                            <span>Especialista verificado</span>
+                        </span>
+                    )}
                     <span className='v2-public-profile-specialty-pill'>
                         {user.specialty || 'Sin especialidad registrada'}
                     </span>

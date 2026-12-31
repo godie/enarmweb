@@ -3,6 +3,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import KnowledgeBaseService from '../../services/KnowledgeBaseService';
 import { getErrorMessage } from '../utils/errorMessages';
 import { renderArticleContent } from '../utils/renderArticleContent';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -14,17 +15,6 @@ const buildQueryString = (qValue, articuloValue) => {
     if (articuloValue) params.set('articulo', articuloValue);
     const serialized = params.toString();
     return serialized ? `?${serialized}` : '';
-};
-
-const formatUpdatedDate = (dateValue) => {
-    if (!dateValue) return null;
-    const parsed = new Date(dateValue);
-    if (Number.isNaN(parsed.getTime())) return null;
-    return parsed.toLocaleDateString('es-MX', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric'
-    });
 };
 
 const V2KnowledgeBase = () => {
@@ -265,7 +255,7 @@ const V2KnowledgeBase = () => {
     }
 
     const renderedBody = selectedArticle ? renderArticleContent(selectedArticle.content) : null;
-    const formattedUpdatedAt = formatUpdatedDate(selectedArticle?.updated_at);
+    const formattedUpdatedAt = formatDateEsMx(selectedArticle?.updated_at, { preset: 'shortPadded', fallback: null });
 
     return (
         <div className='v2-page-hero'>
