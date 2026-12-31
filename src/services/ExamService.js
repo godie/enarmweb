@@ -55,10 +55,22 @@ export default class ExamService extends BaseService {
     );
   }
 
-  static uploadClinicalCaseImage(id, file) {
+  static uploadClinicalCaseImage(caseId, file) {
     const formData = new FormData();
     formData.append("image", file);
-    return this.post(`clinical_cases/${id}/image`, formData);
+    return this.post(`clinical_cases/${caseId}/image`, formData);
+  }
+
+  static createQuestionContribution(caseId, { text, answers_attributes }) {
+    const sanitizedAnswers = (Array.isArray(answers_attributes) ? answers_attributes : []).map((answer) => ({
+      text: typeof answer === "string" ? answer : answer?.text,
+    }));
+    return this.post(`clinical_cases/${caseId}/question_contributions`, {
+      question: {
+        text,
+        answers_attributes: sanitizedAnswers,
+      },
+    });
   }
 
   static sendAnswers(playerAnswers) {

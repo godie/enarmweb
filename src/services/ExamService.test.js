@@ -168,21 +168,6 @@ describe("ExamService", () => {
     });
   });
 
-  describe("uploadClinicalCaseImage", () => {
-    it("posts FormData with image field to clinical_cases/:id/image", async () => {
-      const file = new File(["png-bytes"], "ecg.png", { type: "image/png" });
-      await ExamService.uploadClinicalCaseImage(42, file);
-
-      expect(BaseService.getURL).toHaveBeenCalledWith("clinical_cases/42/image");
-      expect(axios.post).toHaveBeenCalledTimes(1);
-      const [url, body, config] = vi.mocked(axios.post).mock.calls[0];
-      expect(url).toBe(`${baseApiUrl}/clinical_cases/42/image`);
-      expect(body).toBeInstanceOf(FormData);
-      expect(body.get("image")).toBe(file);
-      expect(config).toEqual(simpleHeaders);
-    });
-  });
-
   describe("sendAnswers", () => {
     const answersNew = { questionId: 1, answer: "A" }; // No ID
     const answersExisting = { id: 1, questionId: 1, answer: "B" };
@@ -283,6 +268,48 @@ describe("ExamService", () => {
         params: { offset: 10, limit: 20 },
       });
       getHeadersSpy.mockRestore();
+    });
+  });
+
+  describe("uploadClinicalCaseImage", () => {
+    it("posts multipart FormData with image field to clinical_cases/:id/image", async () => {
+      const file = new File(["img"], "ecg.png", { type: "image/png" });
+      await ExamService.uploadClinicalCaseImage(42, file);
+
+      expect(BaseService.getURL).toHaveBeenCalledWith("clinical_cases/42/image");
+      expect(axios.post).toHaveBeenCalledTimes(1);
+      const [url, body, config] = vi.mocked(axios.post).mock.calls[0];
+      expect(url).toBe(`${baseApiUrl}/clinical_cases/42/image`);
+      expect(body).toBeInstanceOf(FormData);
+      expect(body.get("image")).toBe(file);
+      expect(config).toEqual(simpleHeaders);
+    });
+  });
+
+  describe("createQuestionContribution", () => {
+    it("posts sanitized question payload without is_correct flags to clinical_cases/:id/question_contributions", async () => {
+      await ExamService.createQuestionContribution(15, {
+        text: "¿Diagnóstico más probable?",
+        answers_attributes: [
+          { text: "Opción A", is_correct: true },
+          { text: "Opción B", is_correct: false },
+        ],
+      });
+
+      expect(BaseService.getURL).toHaveBeenCalledWith("clinical_cases/15/question_contributions");
+      expect(axios.post).toHaveBeenCalledWith(
+        `${baseApiUrl}/clinical_cases/15/question_contributions`,
+        {
+          question: {
+            text: "¿Diagnóstico más probable?",
+            answers_attributes: [
+              { text: "Opción A" },
+              { text: "Opción B" },
+            ],
+          },
+        },
+        simpleHeaders
+      );
     });
   });
 });

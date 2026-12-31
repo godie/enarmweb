@@ -117,4 +117,28 @@ describe('flashcardReviewQueue', () => {
     expect(errorSpy).toHaveBeenCalledWith('Error syncing queued flashcard review:', { status: 400 });
     expect(errorSpy).toHaveBeenCalledWith('Error syncing queued flashcard review:', { status: 'network_error' });
   });
+
+  it('removes only the exact resent entry and preserves a newer replacement enqueued while flushing', async () => {
+    enqueuePendingReview(10, 1);
+
+    let resolveResend;
+    const reviewFn = vi.fn(() => new Promise((resolve) => {
+      resolveResend = resolve;
+    }));
+
+    const flushPromise = flushPendingReviews(reviewFn);
+    expect(reviewFn).toHaveBeenCalledTimes(1);
+    expect(reviewFn).toHaveBeenCalledWith(10, 1, expect.objectContaining({ flashcardId: 10, quality: 1 }));
+
+    // A newer rating replaces card 10 in localStorage while the older resend is still in-flight
+    enqueuePendingReview(10, 4);
+
+    resolveResend({ data: { success: true } });
+    const result = await flushPromise;
+
+    expect(result.syncedCount).toBe(1);
+    expect(result.remaining).toHaveLength(1);
+    expect(result.remaining[0].flashcardId).toBe(10);
+    expect(result.remaining[0].quality).toBe(4);
+  });
 });
