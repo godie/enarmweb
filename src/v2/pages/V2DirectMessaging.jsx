@@ -66,7 +66,7 @@ const isDraftConversation = (conversation) => (
   String(conversation?.id ?? '').startsWith('new-')
 );
 
-const mergeRefreshedConversations = (prevConversations, serverConversations, selectedParticipantId) => {
+const mergeRefreshedConversations = (prevConversations, serverConversations) => {
   const prevByParticipantId = new Map(
     prevConversations.map((conv) => [String(conv.participant.id), conv])
   );
@@ -77,7 +77,6 @@ const mergeRefreshedConversations = (prevConversations, serverConversations, sel
   const mergedServer = serverConversations.map((serverConv) => {
     const participantKey = String(serverConv.participant.id);
     const prevConv = prevByParticipantId.get(participantKey);
-    const isSelected = selectedParticipantId != null && participantKey === String(selectedParticipantId);
 
     let lastMessage = serverConv.last_message;
     let lastMessageTime = serverConv.last_message_time;
@@ -94,7 +93,7 @@ const mergeRefreshedConversations = (prevConversations, serverConversations, sel
       ...serverConv,
       last_message: lastMessage,
       last_message_time: lastMessageTime,
-      unread_count: isSelected ? 0 : serverConv.unread_count,
+      unread_count: serverConv.unread_count,
     };
   });
 
@@ -571,7 +570,9 @@ const V2DirectMessaging = () => {
   const messagesEndRef = useRef(null);
   const pollRef = useRef(null);
   const sidebarPollRef = useRef(null);
-  const sidebarRefreshInFlightRef = useRef(false);
+  const sidebarInFlightCountRef = useRef(0);
+  const sidebarRequestSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
   const conversationsRef = useRef([]);
   const inputRef = useRef(null);
   const newChatButtonRef = useRef(null);
@@ -621,8 +622,13 @@ const V2DirectMessaging = () => {
     selectedParticipantIdRef.current = selectedConversation?.participant?.id ?? null;
   }, [selectedConversation]);
 
-  useEffect(() => () => {
-    messagesRequestIdRef.current += 1;
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      messagesRequestIdRef.current += 1;
+      sidebarRequestSeqRef.current += 1;
+    };
   }, []);
 
   useEffect(() => {
@@ -680,47 +686,53 @@ const V2DirectMessaging = () => {
 
   // Fetch conversations (initial load & explicit retry)
   const fetchConversations = useCallback(async () => {
+    const requestSeq = ++sidebarRequestSeqRef.current;
     try {
       const res = await MessageService.getConversations();
+      if (!isMountedRef.current || requestSeq !== sidebarRequestSeqRef.current) return;
       const data = Array.isArray(res.data) ? res.data : [];
       const normalized = data.map(normalizeContact);
       const merged = mergeRefreshedConversations(
         conversationsRef.current,
-        normalized,
-        selectedParticipantIdRef.current
+        normalized
       );
       conversationsRef.current = merged;
       setConversations(merged);
       setError(null);
     } catch (err) {
+      if (!isMountedRef.current || requestSeq !== sidebarRequestSeqRef.current) return;
       console.error('Error fetching conversations:', { status: err?.response?.status ?? 'network_error' });
       conversationsRef.current = [];
       setConversations([]);
       setError('No se pudieron cargar las conversaciones.');
     } finally {
-      setLoadingConversations(false);
+      if (isMountedRef.current && requestSeq === sidebarRequestSeqRef.current) {
+        setLoadingConversations(false);
+      }
     }
   }, []);
 
-  // Background refresh for the conversation sidebar (preserves active thread, drafts, and existing messages on error)
-  const refreshConversations = useCallback(async () => {
-    if (sidebarRefreshInFlightRef.current) return;
-    sidebarRefreshInFlightRef.current = true;
+  // Background refresh for the conversation sidebar (preserves drafts and existing messages on error)
+  const refreshConversations = useCallback(async ({ force = false } = {}) => {
+    if (!force && sidebarInFlightCountRef.current > 0) return;
+    sidebarInFlightCountRef.current += 1;
+    const requestSeq = ++sidebarRequestSeqRef.current;
     try {
       const res = await MessageService.getConversations();
+      if (!isMountedRef.current || requestSeq !== sidebarRequestSeqRef.current) return;
       const data = Array.isArray(res.data) ? res.data : [];
       const normalized = data.map(normalizeContact);
       const merged = mergeRefreshedConversations(
         conversationsRef.current,
-        normalized,
-        selectedParticipantIdRef.current
+        normalized
       );
       conversationsRef.current = merged;
       setConversations(merged);
     } catch (err) {
+      if (!isMountedRef.current || requestSeq !== sidebarRequestSeqRef.current) return;
       console.error('Error refreshing conversations:', { status: err?.response?.status ?? 'network_error' });
     } finally {
-      sidebarRefreshInFlightRef.current = false;
+      sidebarInFlightCountRef.current = Math.max(0, sidebarInFlightCountRef.current - 1);
     }
   }, []);
 
@@ -749,14 +761,8 @@ const V2DirectMessaging = () => {
       setMessagesError(null);
       consecutivePollFailuresRef.current = 0;
       setSyncWarning(false);
-      // Clear local sidebar unread badge and refresh server unread summary after confirmed read
-      const updatedConversations = conversationsRef.current.map((c) => (
-        String(c.participant.id) === String(conversation.participant.id)
-          ? { ...c, unread_count: 0 }
-          : c
-      ));
-      conversationsRef.current = updatedConversations;
-      setConversations(updatedConversations);
+      // Refresh sidebar counts and server unread summary from the server after confirmed read
+      refreshConversations({ force: true });
       refreshUnreadSummary();
     } catch (err) {
       if (requestId !== messagesRequestIdRef.current) return;
@@ -769,7 +775,7 @@ const V2DirectMessaging = () => {
         setLoadingMessages(false);
       }
     }
-  }, [refreshUnreadSummary]);
+  }, [refreshConversations, refreshUnreadSummary]);
 
   // Load older page of messages and preserve scroll position
   const handleLoadOlderMessages = useCallback(async () => {
@@ -802,6 +808,7 @@ const V2DirectMessaging = () => {
         setHasOlderMessages(false);
       }
       if (olderMessages.length > 0) {
+        refreshConversations({ force: true });
         refreshUnreadSummary();
       }
     } catch (err) {
@@ -813,7 +820,7 @@ const V2DirectMessaging = () => {
         setLoadingOlderMessages(false);
       }
     }
-  }, [selectedConversation, loadingOlderMessages, hasOlderMessages, currentPage, refreshUnreadSummary]);
+  }, [selectedConversation, loadingOlderMessages, hasOlderMessages, currentPage, refreshConversations, refreshUnreadSummary]);
 
   const handleJumpToLatest = useCallback(() => {
     shouldForceScrollRef.current = false;
@@ -897,6 +904,7 @@ const V2DirectMessaging = () => {
           setHasOlderMessages(data.length >= MESSAGE_PAGE_SIZE);
         }
         if (hasIncomingNew) {
+          refreshConversations({ force: true });
           refreshUnreadSummary();
           if (!isNearBottomRef.current) {
             setHasNewMessages(true);
@@ -946,7 +954,7 @@ const V2DirectMessaging = () => {
       clearScheduledPoll();
       abortActivePoll();
     };
-  }, [selectedConversation, refreshUnreadSummary]);
+  }, [selectedConversation, refreshConversations, refreshUnreadSummary]);
 
   // Initial load
   useEffect(() => {

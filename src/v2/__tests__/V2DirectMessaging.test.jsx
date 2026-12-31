@@ -1362,10 +1362,36 @@ describe('V2DirectMessaging', () => {
     await screen.findByText('Dra. García');
     expect(refreshUnreadSummary).not.toHaveBeenCalled();
 
-    // Select Dra. García -> refreshes server unread summary after confirmed read
+    // Select Dra. García -> refreshes server unread summary and sidebar counts after confirmed read
+    MessageService.getConversations.mockResolvedValueOnce({
+      data: [
+        {
+          id: 10,
+          name: 'Dra. García',
+          username: 'dra_garcia',
+          specialty: 'Medicina Interna',
+          last_message: 'Hola',
+          last_message_time: '2026-12-30T10:00:00Z',
+          unread_count: 0,
+        },
+        {
+          id: 11,
+          name: 'Dr. López',
+          username: 'dr_lopez',
+          specialty: 'Pediatría',
+          last_message: 'Nos vemos',
+          last_message_time: '2026-12-30T09:00:00Z',
+          unread_count: 0,
+        },
+      ],
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Conversación con Dra. García' }));
     await screen.findByText('¡Hola! Bienvenido a la comunidad ENARM V2.');
     expect(refreshUnreadSummary).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      const draItem = screen.getByRole('button', { name: 'Conversación con Dra. García' });
+      expect(draItem.querySelector('.v2-messaging-unread-badge')).toBeNull();
+    });
 
     // Type a draft message in the active chat input to ensure sidebar poll does not disrupt it
     const chatInput = screen.getByPlaceholderText('Escribe un mensaje...');
@@ -1390,7 +1416,7 @@ describe('V2DirectMessaging', () => {
           specialty: 'Medicina Interna',
           last_message: 'Hola',
           last_message_time: '2026-12-30T10:00:00Z',
-          unread_count: 1, // Active thread must stay 0 locally
+          unread_count: 0,
         },
       ],
     });
@@ -1412,6 +1438,149 @@ describe('V2DirectMessaging', () => {
     expect(refreshUnreadSummary).toHaveBeenCalledTimes(1);
 
     intervalSpy.mockRestore();
+  });
+
+  it('keeps server-returned sidebar unread_count for the active conversation when unread messages remain on older pages until those pages are loaded', async () => {
+    const firstPage = Array.from({ length: 50 }, (_, index) => ({
+      id: 300 + index,
+      content: `Reciente ${index + 1}`,
+      sender_id: index % 2 === 0 ? 1 : 10,
+      created_at: '2026-12-30T10:00:00Z',
+    }));
+    const secondPage = [
+      { id: 200, content: 'No leído antiguo 1', sender_id: 10, created_at: '2026-12-29T09:00:00Z' },
+      { id: 201, content: 'No leído antiguo 2', sender_id: 10, created_at: '2026-12-29T09:05:00Z' },
+      { id: 202, content: 'No leído antiguo 3', sender_id: 10, created_at: '2026-12-29T09:10:00Z' },
+    ];
+
+    const draGarciaConv = (unreadCount) => ({
+      id: 10,
+      name: 'Dra. García',
+      username: 'dra_garcia',
+      specialty: 'Medicina Interna',
+      last_message: 'Último mensaje',
+      last_message_time: '2026-12-30T10:00:00Z',
+      unread_count: unreadCount,
+    });
+
+    MessageService.getConversations
+      .mockResolvedValueOnce({ data: [draGarciaConv(5)] })
+      .mockResolvedValueOnce({ data: [draGarciaConv(3)] })
+      .mockResolvedValueOnce({ data: [draGarciaConv(3)] })
+      .mockResolvedValueOnce({ data: [draGarciaConv(0)] });
+
+    MessageService.getConversation
+      .mockResolvedValueOnce({ data: firstPage })
+      .mockResolvedValueOnce({ data: secondPage });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Dra. García');
+    const draItemInitial = screen.getByRole('button', { name: 'Conversación con Dra. García' });
+    expect(draItemInitial.querySelector('.v2-messaging-unread-badge')?.textContent).toBe('5');
+
+    // Opening page 1 only marks page 1 read on the server; 3 unread messages remain on older pages
+    fireEvent.click(draItemInitial);
+    await screen.findByText('Reciente 50');
+
+    await waitFor(() => {
+      const draItemAfterPage1 = screen.getByRole('button', { name: 'Conversación con Dra. García' });
+      expect(draItemAfterPage1).toHaveClass('selected');
+      expect(draItemAfterPage1.querySelector('.v2-messaging-unread-badge')?.textContent).toBe('3');
+    });
+
+    // Background sidebar refresh while active thread is open must keep server count (3), not force 0
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(MessageService.getConversations).toHaveBeenCalledTimes(3);
+    });
+    expect(
+      screen.getByRole('button', { name: 'Conversación con Dra. García' })
+        .querySelector('.v2-messaging-unread-badge')?.textContent
+    ).toBe('3');
+
+    // Loading page 2 marks the remaining older unread messages as read -> server now returns 0
+    fireEvent.click(screen.getByRole('button', { name: /Cargar mensajes anteriores/i }));
+    await screen.findByText('No leído antiguo 1');
+
+    await waitFor(() => {
+      expect(MessageService.getConversations).toHaveBeenCalledTimes(4);
+      expect(
+        screen.getByRole('button', { name: 'Conversación con Dra. García' })
+          .querySelector('.v2-messaging-unread-badge')
+      ).toBeNull();
+    });
+  });
+
+  it('does not change the sidebar unread_count when loading a conversation fails, including across sidebar refreshes', async () => {
+    const draGarciaConv = (unreadCount) => ({
+      id: 10,
+      name: 'Dra. García',
+      username: 'dra_garcia',
+      specialty: 'Medicina Interna',
+      last_message: 'Hola',
+      last_message_time: '2026-12-30T10:00:00Z',
+      unread_count: unreadCount,
+    });
+
+    MessageService.getConversations
+      .mockResolvedValueOnce({ data: [draGarciaConv(4)] })
+      .mockResolvedValueOnce({ data: [draGarciaConv(4)] })
+      .mockResolvedValueOnce({ data: [draGarciaConv(0)] });
+
+    MessageService.getConversation
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ data: mockMessages });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Dra. García');
+    const draItem = screen.getByRole('button', { name: 'Conversación con Dra. García' });
+    expect(draItem.querySelector('.v2-messaging-unread-badge')?.textContent).toBe('4');
+
+    // Opening conversation fails -> sidebar count stays 4 and no post-read sidebar refresh is fired
+    fireEvent.click(draItem);
+    await screen.findByText('No se pudieron cargar los mensajes.');
+    expect(MessageService.getConversations).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('button', { name: 'Conversación con Dra. García' })
+        .querySelector('.v2-messaging-unread-badge')?.textContent
+    ).toBe('4');
+
+    // A sidebar refresh while the failed conversation is still selected must preserve server count (4)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(MessageService.getConversations).toHaveBeenCalledTimes(2);
+    });
+    expect(
+      screen.getByRole('button', { name: 'Conversación con Dra. García' })
+        .querySelector('.v2-messaging-unread-badge')?.textContent
+    ).toBe('4');
+
+    // Retrying succeeds -> server confirms read and returns 0
+    fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+    await screen.findByText('¡Hola! Bienvenido a la comunidad ENARM V2.');
+    await waitFor(() => {
+      expect(MessageService.getConversations).toHaveBeenCalledTimes(3);
+      expect(
+        screen.getByRole('button', { name: 'Conversación con Dra. García' })
+          .querySelector('.v2-messaging-unread-badge')
+      ).toBeNull();
+    });
   });
 
   it('keeps server unread summary as source of truth when unread conversations exist outside the first inbox page and refreshes it after a confirmed read', async () => {
