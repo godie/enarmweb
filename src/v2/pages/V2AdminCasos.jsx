@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useHistory, useParams } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
+import { showSnackbar } from '../../services/feedbackBus';
 import V2RowActions from '../components/V2RowActions';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
@@ -42,7 +43,11 @@ const V2AdminCasos = () => {
             .then((res) => {
                 if (active) setCategories(Array.isArray(res.data) ? res.data : []);
             })
-            .catch(() => {});
+            .catch(() => {
+                if (active) {
+                    showSnackbar('No se pudieron cargar las especialidades. Inténtalo de nuevo.', { variant: 'error' });
+                }
+            });
         return () => { active = false; };
     }, []);
 
