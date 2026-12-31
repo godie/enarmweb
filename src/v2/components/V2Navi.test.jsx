@@ -142,9 +142,10 @@ describe('V2Navi', () => {
 
     const recursos = within(dialog).getByRole('region', { name: 'Recursos' });
     expect(within(recursos).getByRole('link', { name: 'Imágenes' })).toHaveAttribute('href', '/imagenes');
-    const bibliotecaLink = within(recursos).getByRole('link', { name: /Biblioteca/i });
+    const bibliotecaLink = within(recursos).getByRole('link', { name: 'Biblioteca' });
     expect(bibliotecaLink).toHaveAttribute('href', '/biblioteca');
-    expect(within(bibliotecaLink).getByText('Pronto')).toBeInTheDocument();
+    expect(within(bibliotecaLink).queryByText('Pronto')).toBeNull();
+    expect(within(dialog).queryByText('Pronto')).toBeNull();
 
     const comunidad = within(dialog).getByRole('region', { name: 'Comunidad' });
     expect(within(comunidad).getByRole('link', { name: 'Ranking' })).toHaveAttribute('href', '/leaderboard');
@@ -399,6 +400,12 @@ describe('V2Navi', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
     const dialog = screen.getByRole('dialog', { name: 'Más opciones' });
+    const recursos = within(dialog).getByRole('region', { name: 'Recursos' });
+    const bibliotecaLink = within(recursos).getByRole('link', { name: 'Biblioteca' });
+    expect(bibliotecaLink).toHaveAttribute('href', '/biblioteca');
+    expect(within(bibliotecaLink).queryByText('Pronto')).toBeNull();
+    expect(within(bibliotecaLink).queryByText('Próximamente')).toBeNull();
+
     const cuenta = within(dialog).getByRole('region', { name: 'Cuenta' });
 
     expect(within(cuenta).queryByRole('link', { name: 'Suscripción' })).toBeNull();
