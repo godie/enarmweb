@@ -43,4 +43,30 @@ describe('MessageService', () => {
       params: {},
     });
   });
+
+  it('forwards AbortSignal alongside pagination params', async () => {
+    const controller = new AbortController();
+    await MessageService.getConversation(10, { page: 1, per_page: 50 }, { signal: controller.signal });
+    expect(axios.get).toHaveBeenCalledWith('http://api.example.com/messages/10', {
+      headers: { Authorization: 'bearer test-token' },
+      params: { page: 1, per_page: 50 },
+      signal: controller.signal,
+    });
+  });
+
+  it('forwards AbortSignal even when pagination params are omitted', async () => {
+    const controller = new AbortController();
+    await MessageService.getConversation(10, undefined, { signal: controller.signal });
+    expect(axios.get).toHaveBeenCalledWith('http://api.example.com/messages/10', {
+      headers: { Authorization: 'bearer test-token' },
+      params: {},
+      signal: controller.signal,
+    });
+  });
+
+  it('passes undefined options to BaseService.get when both params and signal are absent', async () => {
+    const getSpy = vi.spyOn(BaseService, 'get');
+    await MessageService.getConversation(10, {}, {});
+    expect(getSpy).toHaveBeenCalledWith('messages/10', undefined);
+  });
 });

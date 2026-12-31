@@ -816,6 +816,8 @@ const V2DirectMessaging = () => {
   useEffect(() => {
     if (!selectedConversation) return undefined;
     let cancelled = false;
+    let inFlight = false;
+    let activeController = null;
     let latestPollSeq = 0;
     let lastAppliedPollSeq = 0;
     consecutivePollFailuresRef.current = 0;
@@ -823,13 +825,55 @@ const V2DirectMessaging = () => {
 
     const participantId = selectedConversation.participant.id;
 
+    const clearScheduledPoll = () => {
+      if (pollRef.current !== null) {
+        clearTimeout(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+
+    const abortActivePoll = () => {
+      if (activeController) {
+        activeController.abort();
+        activeController = null;
+      }
+      inFlight = false;
+    };
+
+    const isAbortError = (err, signal) =>
+      Boolean(signal?.aborted) ||
+      err?.code === 'ERR_CANCELED' ||
+      err?.name === 'AbortError' ||
+      err?.name === 'CanceledError';
+
+    const scheduleNextPoll = () => {
+      clearScheduledPoll();
+      if (cancelled || document.hidden) return;
+      pollRef.current = setTimeout(poll, POLL_INTERVAL);
+    };
+
     const poll = async () => {
+      if (cancelled || document.hidden || inFlight) return;
+      clearScheduledPoll();
+      inFlight = true;
+      const controller = new AbortController();
+      activeController = controller;
       const pollSeq = ++latestPollSeq;
       const requestId = messagesRequestIdRef.current;
+
       try {
-        const res = await MessageService.getConversation(participantId, NEWEST_PAGE_PARAMS);
+        const res = await MessageService.getConversation(
+          participantId,
+          NEWEST_PAGE_PARAMS,
+          { signal: controller.signal }
+        );
         const data = normalizeMessages(res.data);
-        if (cancelled || pollSeq <= lastAppliedPollSeq || requestId !== messagesRequestIdRef.current) {
+        if (
+          cancelled ||
+          controller.signal.aborted ||
+          pollSeq <= lastAppliedPollSeq ||
+          requestId !== messagesRequestIdRef.current
+        ) {
           return;
         }
         lastAppliedPollSeq = pollSeq;
@@ -846,7 +890,12 @@ const V2DirectMessaging = () => {
           setHasNewMessages(true);
         }
       } catch (err) {
-        if (cancelled || pollSeq <= lastAppliedPollSeq || requestId !== messagesRequestIdRef.current) {
+        if (
+          cancelled ||
+          isAbortError(err, controller.signal) ||
+          pollSeq <= lastAppliedPollSeq ||
+          requestId !== messagesRequestIdRef.current
+        ) {
           return;
         }
         console.error('Error polling messages:', { status: err?.response?.status ?? 'network_error' });
@@ -854,13 +903,35 @@ const V2DirectMessaging = () => {
         if (consecutivePollFailuresRef.current >= SYNC_WARNING_THRESHOLD) {
           setSyncWarning(true);
         }
+      } finally {
+        if (activeController === controller) {
+          activeController = null;
+          inFlight = false;
+          scheduleNextPoll();
+        }
       }
     };
 
-    pollRef.current = setInterval(poll, POLL_INTERVAL);
+    const handleVisibilityChange = () => {
+      if (cancelled) return;
+      if (document.hidden) {
+        clearScheduledPoll();
+        abortActivePoll();
+      } else {
+        poll();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    if (!document.hidden) {
+      scheduleNextPoll();
+    }
+
     return () => {
       cancelled = true;
-      clearInterval(pollRef.current);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      clearScheduledPoll();
+      abortActivePoll();
     };
   }, [selectedConversation]);
 

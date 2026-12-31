@@ -11,7 +11,6 @@ vi.mock('../../modules/Auth');
 vi.mock('../../services/AlertService', () => ({
   confirmDialog: vi.fn(),
   alertSuccess: vi.fn(),
-  alertError: vi.fn(),
 }));
 
 const baseUsers = [

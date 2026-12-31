@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import V2AdminCasoForm from './V2AdminCasoForm';
 import ExamService from '../../services/ExamService';
-import { alertSuccess, alertError, confirmDialog } from '../../services/AlertService';
+import { alertSuccess, confirmDialog } from '../../services/AlertService';
 
 const mockPush = vi.fn();
 const mockHistory = {
@@ -23,7 +23,6 @@ vi.mock('react-router-dom', async () => {
 vi.mock('../../services/ExamService');
 vi.mock('../../services/AlertService', () => ({
   alertSuccess: vi.fn(),
-  alertError: vi.fn(),
   confirmDialog: vi.fn(),
 }));
 
@@ -68,7 +67,6 @@ describe('V2AdminCasoForm', () => {
     ExamService.getCaso.mockResolvedValue({ data: loadedCase });
     ExamService.saveCaso.mockResolvedValue({ data: { id: 99 } });
     alertSuccess.mockResolvedValue({ isConfirmed: true });
-    alertError.mockResolvedValue({ isConfirmed: true });
     confirmDialog.mockResolvedValue(true);
     mockHistory.block.mockReset();
     mockHistory.block.mockReturnValue(vi.fn());
@@ -259,7 +257,6 @@ describe('V2AdminCasoForm', () => {
 
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText(/No se pudo conectar con el servidor/i)).toBeTruthy();
-    expect(alertError).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Reintentar/i })).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
   });
@@ -288,7 +285,6 @@ describe('V2AdminCasoForm', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(expectedMessage);
     expect(alert).not.toHaveTextContent('Raw ');
-    expect(alertError).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
   });
 

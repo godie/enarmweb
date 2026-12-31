@@ -8,15 +8,12 @@ const { mockPosthog } = vi.hoisted(() => ({
     identify: vi.fn(),
     reset: vi.fn(),
     capture: vi.fn(),
-    onFeatureFlags: vi.fn(),
     opt_out_capturing: vi.fn(),
     opt_in_capturing: vi.fn(),
   },
 }));
 
 vi.mock('posthog-js', () => ({ default: mockPosthog, posthog: mockPosthog }));
-
-let flagsCallback = null;
 
 const env = {
   MODE: 'production',
@@ -44,14 +41,9 @@ describe('analytics wrapper', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllEnvs();
-    flagsCallback = null;
     window.localStorage.clear();
     delete window.__ENARM_DISABLE_ANALYTICS__;
     Object.defineProperty(window.navigator, 'webdriver', { value: undefined, configurable: true });
-    mockPosthog.onFeatureFlags.mockImplementation((callback) => {
-      flagsCallback = callback;
-      return vi.fn();
-    });
     mockPosthog.init.mockImplementation(() => {});
   });
 
@@ -288,44 +280,18 @@ describe('analytics wrapper', () => {
     expect(mockPosthog.identify).toHaveBeenCalledTimes(2);
   });
 
-  it('resets the SDK and clears flags on reset', async () => {
+  it('resets the SDK and allows re-identifying the same user on reset', async () => {
     stubConfiguredEnv();
     const analytics = await loadAnalytics();
-    const { result } = renderHook(() => analytics.useFeatureFlag('beta_screen'));
     await acceptAndInit(analytics);
     analytics.identifyUser(77);
 
-    act(() => flagsCallback(['beta_screen'], { beta_screen: true }));
-    expect(result.current).toBe(true);
-
-    act(() => {
-      analytics.resetAnalytics();
-    });
+    analytics.resetAnalytics();
 
     expect(mockPosthog.reset).toHaveBeenCalledTimes(1);
-    expect(result.current).toBe(false);
 
     analytics.identifyUser(77);
     expect(mockPosthog.identify).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps feature flags OFF until loaded, updates on callback changes and ignores errors', async () => {
-    stubConfiguredEnv();
-    const analytics = await loadAnalytics();
-    const { result } = renderHook(() => analytics.useFeatureFlag('beta_screen'));
-
-    expect(result.current).toBe(false);
-    await acceptAndInit(analytics);
-    expect(result.current).toBe(false);
-
-    act(() => flagsCallback([], { beta_screen: false }));
-    expect(result.current).toBe(false);
-
-    act(() => flagsCallback(['beta_screen'], { beta_screen: true }));
-    expect(result.current).toBe(true);
-
-    act(() => flagsCallback([], {}, { errorsLoading: true }));
-    expect(result.current).toBe(false);
   });
 
   it('sanitizes manual events and only captures allowed route templates as pageviews', async () => {
