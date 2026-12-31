@@ -1,6 +1,6 @@
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import React from 'react';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Router, Route } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
 import AppRoutes from './AppRoutes';
@@ -547,6 +547,125 @@ describe('AppRoutes', () => {
         </Router>
       );
       expect(adminMounts).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ── Lazy Route Loading & Error Recovery ──
+  describe('Lazy Route Loading & Error Recovery', () => {
+    afterEach(() => {
+      vi.doUnmock('../v2/pages/V2ResetPassword');
+      vi.resetModules();
+    });
+
+    it('renders accessible Suspense fallback while a lazy route loads and resolves to the page', async () => {
+      let resolveModule;
+      const pendingModule = new Promise((resolve) => {
+        resolveModule = resolve;
+      });
+      vi.resetModules();
+      vi.doMock('../v2/pages/V2ResetPassword', () => pendingModule);
+      const { default: FreshAppRoutes } = await import('./AppRoutes');
+
+      render(
+        <MemoryRouter initialEntries={['/reset-password']}>
+          <FreshAppRoutes />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Cargando página' })).toBeInTheDocument();
+
+      await act(async () => {
+        resolveModule({
+          default: () => <div data-testid="v2-reset-password-resolved">Reset Password Ready</div>,
+        });
+        await pendingModule;
+      });
+
+      expect(await screen.findByTestId('v2-reset-password-resolved')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('keeps V2AdminApp navigation chrome mounted while a lazy child suspends', async () => {
+      const { default: RealV2AdminApp } = await vi.importActual('../v2/layouts/V2AdminApp');
+      let resolveChild;
+      const LazyAdminChild = React.lazy(
+        () => new Promise((resolve) => {
+          resolveChild = resolve;
+        })
+      );
+
+      render(
+        <MemoryRouter initialEntries={['/admin/usuarios']}>
+          <RealV2AdminApp>
+            <LazyAdminChild />
+          </RealV2AdminApp>
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('navigation', { name: 'Secciones de administración' })).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Cargando página' })).toBeInTheDocument();
+
+      await act(async () => {
+        resolveChild({
+          default: () => <div data-testid="lazy-admin-child-loaded">Usuarios cargados</div>,
+        });
+      });
+
+      expect(await screen.findByTestId('lazy-admin-child-loaded')).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: 'Secciones de administración' })).toBeInTheDocument();
+      expect(screen.queryByRole('progressbar', { name: 'Cargando página' })).not.toBeInTheDocument();
+    });
+
+    it('reloads the page when clicking Reintentar after a lazy route chunk load failure', async () => {
+      const { default: RealV2ErrorBoundary } = await vi.importActual('../v2/components/V2ErrorBoundary');
+      vi.resetModules();
+      vi.doMock('../v2/pages/V2ResetPassword', () =>
+        Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/V2ResetPassword-old.js'))
+      );
+      const { default: FreshAppRoutes } = await import('./AppRoutes');
+
+      render(
+        <MemoryRouter initialEntries={['/reset-password']}>
+          <RealV2ErrorBoundary homePath="/">
+            <FreshAppRoutes />
+          </RealV2ErrorBoundary>
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }));
+
+      expect(window.location.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('catches lazy route load failures in V2ErrorBoundary and recovers via navigation home', async () => {
+      const { default: RealV2ErrorBoundary } = await vi.importActual('../v2/components/V2ErrorBoundary');
+      vi.resetModules();
+      vi.doMock('../v2/pages/V2ResetPassword', () => Promise.reject(new Error('ChunkLoadError: failed to fetch')));
+      const { default: FreshAppRoutes } = await import('./AppRoutes');
+
+      mockIsAuthenticated = false;
+      const history = createMemoryHistory({ initialEntries: ['/reset-password'] });
+      render(
+        <Router history={history}>
+          <RealV2ErrorBoundary homePath="/">
+            <FreshAppRoutes />
+          </RealV2ErrorBoundary>
+        </Router>
+      );
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.getByText('Algo salió mal')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Reintentar/i })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Volver al inicio/i }));
+
+      await waitFor(() => {
+        expect(history.location.pathname).toBe('/');
+        expect(screen.getByTestId('v2-landing-mock')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('Algo salió mal')).not.toBeInTheDocument();
     });
   });
 });
