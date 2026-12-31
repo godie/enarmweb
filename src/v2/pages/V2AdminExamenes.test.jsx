@@ -4,11 +4,15 @@ import { MemoryRouter } from 'react-router-dom';
 import V2AdminExamenes from './V2AdminExamenes';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
+import { showSnackbar } from '../../services/feedbackBus';
 
 vi.mock('../../services/ExamService');
 vi.mock('../../services/AlertService', () => ({
   confirmDialog: vi.fn(),
   alertSuccess: vi.fn(),
+}));
+vi.mock('../../services/feedbackBus', () => ({
+  showSnackbar: vi.fn(),
 }));
 
 const mockExams = [
@@ -270,5 +274,17 @@ describe('V2AdminExamenes', () => {
     expect(rows.length).toBe(2);
     expect(rows[0].children[2].textContent).toBe('15');
     expect(rows[1].children[2].textContent).toBe('0');
+  });
+
+  it('muestra un snackbar de error cuando falla la carga de especialidades', async () => {
+    ExamService.loadCategories.mockRejectedValue(new Error('network down'));
+    renderPage();
+
+    await waitFor(() => {
+      expect(showSnackbar).toHaveBeenCalledWith(
+        'No se pudieron cargar las especialidades. Inténtalo de nuevo.',
+        { variant: 'error' }
+      );
+    });
   });
 });

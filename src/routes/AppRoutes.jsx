@@ -1,9 +1,11 @@
+import { lazy, Suspense } from "react";
 import { Route, Redirect, Switch, generatePath } from "react-router-dom";
 import Auth from "../modules/Auth";
 
-// V2 Layouts
+// V2 Layouts & Fallbacks
 import V2App from "../v2/layouts/V2App";
-import V2AdminApp from "../v2/layouts/V2AdminApp";
+import V2RouteFallback from "../v2/components/V2RouteFallback";
+const V2AdminApp = lazy(() => import("../v2/layouts/V2AdminApp"));
 
 // Auth & Route Guards
 import PrivateRoute from "./PrivateRoute";
@@ -12,56 +14,56 @@ import RouteScrollReset from "./RouteScrollReset";
 import Logout, { AdminLogout } from "../components/Logout";
 
 // V2 Public Pages
-import V2Landing from "../v2/pages/V2Landing";
-import V2Login from "../v2/pages/V2Login";
-import V2Signup from "../v2/pages/V2Signup";
-import V2ForgotPassword from "../v2/pages/V2ForgotPassword";
-import V2ResetPassword from "../v2/pages/V2ResetPassword";
+const V2Landing = lazy(() => import("../v2/pages/V2Landing"));
+const V2Login = lazy(() => import("../v2/pages/V2Login"));
+const V2Signup = lazy(() => import("../v2/pages/V2Signup"));
+const V2ForgotPassword = lazy(() => import("../v2/pages/V2ForgotPassword"));
+const V2ResetPassword = lazy(() => import("../v2/pages/V2ResetPassword"));
 
 // V2 Player Pages
-import V2PlayerDashboard from "../v2/pages/V2PlayerDashboard";
-import V2Examen from "../v2/pages/V2Examen";
-import V2Profile from "../v2/pages/V2Profile";
-import V2PracticaLanding from "../v2/pages/V2PracticaLanding";
-import V2Contribuir from "../v2/pages/V2Contribuir";
-import V2MisContribuciones from "../v2/pages/V2MisContribuciones";
-import V2Onboarding from "../v2/pages/V2Onboarding";
-import V2MockExamSetup from "../v2/pages/V2MockExamSetup";
-import V2MockExamSession from "../v2/pages/V2MockExamSession";
-import V2SessionSummary from "../v2/pages/V2SessionSummary";
-import V2NationalLeaderboard from "../v2/pages/V2NationalLeaderboard";
-import V2ImageBank from "../v2/pages/V2ImageBank";
-import V2FlashcardStudy from "../v2/pages/V2FlashcardStudy";
-import V2FlashcardsHub from "../v2/pages/V2FlashcardsHub";
-import V2KnowledgeBase from "../v2/pages/V2KnowledgeBase";
-import V2ErrorReview from "../v2/pages/V2ErrorReview";
-import V2PublicProfile from "../v2/pages/V2PublicProfile";
-import V2Checkout from "../v2/pages/V2Checkout";
-import V2CaseStudy from "../v2/pages/V2CaseStudy";
-import V2DirectMessaging from "../v2/pages/V2DirectMessaging";
-import V2SubscriptionManagement from "../v2/pages/V2SubscriptionManagement";
-import V2CouponCenter from "../v2/pages/V2CouponCenter";
-import V2FlashcardCreator from "../v2/pages/V2FlashcardCreator";
+const V2PlayerDashboard = lazy(() => import("../v2/pages/V2PlayerDashboard"));
+const V2Examen = lazy(() => import("../v2/pages/V2Examen"));
+const V2Profile = lazy(() => import("../v2/pages/V2Profile"));
+const V2PracticaLanding = lazy(() => import("../v2/pages/V2PracticaLanding"));
+const V2Contribuir = lazy(() => import("../v2/pages/V2Contribuir"));
+const V2MisContribuciones = lazy(() => import("../v2/pages/V2MisContribuciones"));
+const V2Onboarding = lazy(() => import("../v2/pages/V2Onboarding"));
+const V2MockExamSetup = lazy(() => import("../v2/pages/V2MockExamSetup"));
+const V2MockExamSession = lazy(() => import("../v2/pages/V2MockExamSession"));
+const V2SessionSummary = lazy(() => import("../v2/pages/V2SessionSummary"));
+const V2NationalLeaderboard = lazy(() => import("../v2/pages/V2NationalLeaderboard"));
+const V2ImageBank = lazy(() => import("../v2/pages/V2ImageBank"));
+const V2FlashcardStudy = lazy(() => import("../v2/pages/V2FlashcardStudy"));
+const V2FlashcardsHub = lazy(() => import("../v2/pages/V2FlashcardsHub"));
+const V2KnowledgeBase = lazy(() => import("../v2/pages/V2KnowledgeBase"));
+const V2ErrorReview = lazy(() => import("../v2/pages/V2ErrorReview"));
+const V2PublicProfile = lazy(() => import("../v2/pages/V2PublicProfile"));
+const V2Checkout = lazy(() => import("../v2/pages/V2Checkout"));
+const V2CaseStudy = lazy(() => import("../v2/pages/V2CaseStudy"));
+const V2DirectMessaging = lazy(() => import("../v2/pages/V2DirectMessaging"));
+const V2SubscriptionManagement = lazy(() => import("../v2/pages/V2SubscriptionManagement"));
+const V2CouponCenter = lazy(() => import("../v2/pages/V2CouponCenter"));
+const V2FlashcardCreator = lazy(() => import("../v2/pages/V2FlashcardCreator"));
 
 // V2 Admin Pages
-import V2AdminDashboard from "../v2/pages/V2AdminDashboard";
-import V2AdminUsers from "../v2/pages/V2AdminUsers";
-import V2AdminFlashcardModeration from "../v2/pages/V2AdminFlashcardModeration";
-import V2AdminFlashcards from "../v2/pages/V2AdminFlashcards";
-import V2AdminFlashcardForm from "../v2/pages/V2AdminFlashcardForm";
-import V2AdminEspecialidades from "../v2/pages/V2AdminEspecialidades";
-import V2AdminEspecialidadForm from "../v2/pages/V2AdminEspecialidadForm";
-import V2AdminLogros from "../v2/pages/V2AdminLogros";
-import V2AdminLogroForm from "../v2/pages/V2AdminLogroForm";
-import V2AdminCasos from "../v2/pages/V2AdminCasos";
-import V2AdminPreguntas from "../v2/pages/V2AdminPreguntas";
-import V2AdminExamenes from "../v2/pages/V2AdminExamenes";
-import V2AdminExamenForm from "../v2/pages/V2AdminExamenForm";
-import V2AdminContribuciones from "../v2/pages/V2AdminContribuciones";
-import V2AdminRevisionClinica from "../v2/pages/V2AdminRevisionClinica";
-import V2AdminCasoForm from "../v2/pages/V2AdminCasoForm";
-import V2AdminQuestionForm from "../v2/pages/V2AdminQuestionForm";
-import V2AdminAISettings from "../v2/pages/V2AdminAISettings";
+const V2AdminDashboard = lazy(() => import("../v2/pages/V2AdminDashboard"));
+const V2AdminUsers = lazy(() => import("../v2/pages/V2AdminUsers"));
+const V2AdminFlashcardModeration = lazy(() => import("../v2/pages/V2AdminFlashcardModeration"));
+const V2AdminFlashcards = lazy(() => import("../v2/pages/V2AdminFlashcards"));
+const V2AdminFlashcardForm = lazy(() => import("../v2/pages/V2AdminFlashcardForm"));
+const V2AdminEspecialidades = lazy(() => import("../v2/pages/V2AdminEspecialidades"));
+const V2AdminEspecialidadForm = lazy(() => import("../v2/pages/V2AdminEspecialidadForm"));
+const V2AdminLogros = lazy(() => import("../v2/pages/V2AdminLogros"));
+const V2AdminLogroForm = lazy(() => import("../v2/pages/V2AdminLogroForm"));
+const V2AdminCasos = lazy(() => import("../v2/pages/V2AdminCasos"));
+const V2AdminPreguntas = lazy(() => import("../v2/pages/V2AdminPreguntas"));
+const V2AdminExamenes = lazy(() => import("../v2/pages/V2AdminExamenes"));
+const V2AdminExamenForm = lazy(() => import("../v2/pages/V2AdminExamenForm"));
+const V2AdminContribuciones = lazy(() => import("../v2/pages/V2AdminContribuciones"));
+const V2AdminRevisionClinica = lazy(() => import("../v2/pages/V2AdminRevisionClinica"));
+const V2AdminCasoForm = lazy(() => import("../v2/pages/V2AdminCasoForm"));
+const V2AdminQuestionForm = lazy(() => import("../v2/pages/V2AdminQuestionForm"));
+const V2AdminAISettings = lazy(() => import("../v2/pages/V2AdminAISettings"));
 
 // <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
 function redirectWithParams(to) {
@@ -76,6 +78,7 @@ export default function AppRoutes() {
   return (
     <>
     <RouteScrollReset />
+    <Suspense fallback={<V2RouteFallback />}>
     <Switch>
       {/* ── Redirects from old /v2/ paths ── */}
       <Route path="/v2" exact><Redirect to="/dashboard" /></Route>
@@ -213,6 +216,7 @@ export default function AppRoutes() {
         <Redirect to="/" />
       </Route>
     </Switch>
+    </Suspense>
     </>
   );
 }
