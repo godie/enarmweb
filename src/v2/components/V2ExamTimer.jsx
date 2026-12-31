@@ -17,9 +17,8 @@ const V2ExamTimerInner = ({
   const secondsRef = useRef(0);
 
   useEffect(() => {
-    secondsRef.current = 0;
     if (elapsedRef) {
-      elapsedRef.current = 0;
+      elapsedRef.current = secondsRef.current;
     }
   }, [elapsedRef]);
 

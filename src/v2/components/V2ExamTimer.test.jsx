@@ -95,6 +95,33 @@ describe('V2ExamTimer', () => {
     expect(elapsedRef.current).toBe(2);
   });
 
+  it('keeps displayed time and elapsedRef synchronized when elapsedRef reference changes without changing resetKey', () => {
+    vi.useFakeTimers();
+    const firstElapsedRef = { current: 0 };
+    const secondElapsedRef = { current: 99 };
+
+    const { rerender } = render(
+      <V2ExamTimer isRunning resetKey='case-1' elapsedRef={firstElapsedRef} />
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByText('00:05')).toBeInTheDocument();
+    expect(firstElapsedRef.current).toBe(5);
+
+    rerender(<V2ExamTimer isRunning resetKey='case-1' elapsedRef={secondElapsedRef} />);
+
+    expect(screen.getByText('00:05')).toBeInTheDocument();
+    expect(secondElapsedRef.current).toBe(5);
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByText('00:07')).toBeInTheDocument();
+    expect(secondElapsedRef.current).toBe(7);
+  });
+
   it('applies error color and bold weight above warningThresholdSeconds (300s)', () => {
     vi.useFakeTimers();
     const elapsedRef = { current: 0 };
