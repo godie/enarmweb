@@ -38,7 +38,9 @@ const V2AdminPreguntas = () => {
                 if (active) setCategories(Array.isArray(res.data) ? res.data : []);
             })
             .catch(() => {
-                showSnackbar('No se pudieron cargar las especialidades. Inténtalo de nuevo.', { variant: 'error' });
+                if (active) {
+                    showSnackbar('No se pudieron cargar las especialidades. Inténtalo de nuevo.', { variant: 'error' });
+                }
             });
         return () => { active = false; };
     }, []);

@@ -109,7 +109,9 @@ const V2AdminRevisionClinica = () => {
                 setCategories(Array.isArray(response.data) ? response.data : []);
             })
             .catch(() => {
-                showSnackbar('No se pudieron cargar las especialidades. Inténtalo de nuevo.', { variant: 'error' });
+                if (active) {
+                    showSnackbar('No se pudieron cargar las especialidades. Inténtalo de nuevo.', { variant: 'error' });
+                }
             });
         return () => { active = false; };
     }, []);

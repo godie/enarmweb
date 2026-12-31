@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
 import { confirmDialog } from '../../services/AlertService';
-import { showSnackbar } from '../../services/feedbackBus';import V2RowActions from '../components/V2RowActions';
+import { showSnackbar } from '../../services/feedbackBus';
+import V2RowActions from '../components/V2RowActions';
 import V2AdminToolbar, { V2TableFooter } from '../components/V2AdminToolbar';
 import V2AlertBanner from '../components/V2AlertBanner';
 import '../styles/v2-theme.css';
@@ -84,7 +85,9 @@ const V2AdminExamenes = () => {
                 if (active) setCategories(Array.isArray(res.data) ? res.data : []);
             })
             .catch(() => {
-                showSnackbar('No se pudieron cargar las especialidades. Inténtalo de nuevo.', { variant: 'error' });
+                if (active) {
+                    showSnackbar('No se pudieron cargar las especialidades. Inténtalo de nuevo.', { variant: 'error' });
+                }
             });
         return () => { active = false; };
     }, []);
