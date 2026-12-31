@@ -1,8 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Switch } from 'react-router-dom';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { MemoryRouter, Route, Switch, useParams } from 'react-router-dom';
 import V2MockExamSession from '../pages/V2MockExamSession';
 import UserExamService from '../../services/UserExamService';
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useParams: vi.fn((...args) => actual.useParams(...args)),
+  };
+});
 
 vi.mock('../../services/UserExamService', () => ({
   default: { getUserExam: vi.fn(), completeExam: vi.fn() },
@@ -171,5 +179,98 @@ describe('V2MockExamSession', () => {
     expect(screen.queryByRole('heading', { name: 'Neumonía adquirida en la comunidad' })).toBeNull();
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.getByRole('button', { name: /Salir/i })).toBeTruthy();
+  });
+
+  it('keeps timer stopped during loading and completed states, ticks without root re-renders when active, and sends elapsed seconds to summary', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveExam;
+      UserExamService.getUserExam.mockImplementationOnce(
+        () => new Promise((resolve) => {
+          resolveExam = resolve;
+        })
+      );
+
+      renderPage();
+      expect(screen.getByText('Cargando simulacro...')).toBeInTheDocument();
+
+      // Advance 5s while loading: no timer should run or accumulate time
+      const rendersWhileLoadingBefore = useParams.mock.calls.length;
+      for (let i = 0; i < 5; i += 1) {
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+      }
+      expect(useParams.mock.calls.length - rendersWhileLoadingBefore).toBe(0);
+
+      await act(async () => {
+        resolveExam({ data: mockUserExam });
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('¿Pregunta 1?')).toBeInTheDocument();
+      expect(screen.getByText('00:00')).toBeInTheDocument();
+
+      // Advance 10s while active: timer displays 00:10 with 0 root re-renders
+      const rendersBeforeTicks = useParams.mock.calls.length;
+      for (let i = 0; i < 10; i += 1) {
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+      }
+
+      expect(screen.getByText('00:10')).toBeInTheDocument();
+      expect(useParams.mock.calls.length - rendersBeforeTicks).toBe(0);
+
+      // Complete all questions and finish
+      fireEvent.click(screen.getByRole('button', { name: /Opción A: Respuesta A/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Opción B: Respuesta D/i }));
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Finalizar Simulacro/i }));
+        await Promise.resolve();
+      });
+
+      const summary = screen.getByTestId('summary-route');
+      const summaryState = JSON.parse(summary.textContent);
+      expect(summaryState).toMatchObject({
+        totalQuestions: 2,
+        score: 3,
+        maxScore: 3,
+        timeElapsed: 10,
+        userId: 7,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not run a timer interval or re-render when the mock exam is already completed', async () => {
+    vi.useFakeTimers();
+    try {
+      UserExamService.getUserExam.mockResolvedValueOnce({
+        data: { ...mockUserExam, status: 'completed' },
+      });
+      renderPage();
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText('Este simulacro ya fue completado')).toBeInTheDocument();
+      const rendersBeforeTicks = useParams.mock.calls.length;
+
+      for (let i = 0; i < 10; i += 1) {
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+      }
+
+      expect(useParams.mock.calls.length - rendersBeforeTicks).toBe(0);
+      expect(screen.queryByText('00:10')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

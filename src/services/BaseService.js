@@ -20,7 +20,7 @@ class BaseService {
     return { headers: { Authorization: token }, params: {} };
   }
 
-  static buildRequestConfig({ auth = true, headers, params, data } = {}) {
+  static buildRequestConfig({ auth = true, headers, params, data, signal } = {}) {
     const baseConfig = auth ? this.getHeaders() : {};
     const config = { ...baseConfig };
 
@@ -32,6 +32,9 @@ class BaseService {
     }
     if (data !== undefined) {
       config.data = data;
+    }
+    if (signal !== undefined) {
+      config.signal = signal;
     }
 
     if (!auth && Object.keys(config).length === 0) {
