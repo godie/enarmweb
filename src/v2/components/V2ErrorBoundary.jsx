@@ -1,5 +1,6 @@
 import React from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
+import { isChunkLoadError } from '../utils/chunkLoadError';
 import '../styles/v2-theme.css';
 
 class V2ErrorBoundaryClass extends React.Component {
@@ -7,18 +8,23 @@ class V2ErrorBoundaryClass extends React.Component {
     super(props);
     this.state = {
       hasError: false,
+      isChunkError: false,
       lastResetKey: props.resetKey,
     };
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      isChunkError: isChunkLoadError(error),
+    };
   }
 
   static getDerivedStateFromProps(nextProps, prevState) {
     if (nextProps.resetKey !== prevState.lastResetKey) {
       return {
         hasError: false,
+        isChunkError: false,
         lastResetKey: nextProps.resetKey,
       };
     }
@@ -30,11 +36,15 @@ class V2ErrorBoundaryClass extends React.Component {
   }
 
   handleRetry = () => {
-    this.setState({ hasError: false });
+    if (this.state.isChunkError) {
+      window.location.reload();
+      return;
+    }
+    this.setState({ hasError: false, isChunkError: false });
   };
 
   handleGoHome = () => {
-    this.setState({ hasError: false });
+    this.setState({ hasError: false, isChunkError: false });
     if (typeof this.props.onGoHome === 'function') {
       this.props.onGoHome();
     }
