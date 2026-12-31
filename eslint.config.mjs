@@ -96,5 +96,25 @@ export default [
             ],
         },
     },
+    {
+        // Guardrail: no promise catch con callback vacío — los errores deben mostrar feedback al usuario.
+        files: ['src/**/*.{js,jsx}'],
+        ignores: [
+            'src/**/*.test.{js,jsx}',
+        ],
+        rules: {
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: 'CallExpression[callee.property.name="catch"] > ArrowFunctionExpression > BlockStatement[body.length=0]',
+                    message: '.catch(() => {}) silencia el error sin dar feedback al usuario. Usa .catch((err) => showSnackbar(...)) o una función con nombre que maneje el error.',
+                },
+                {
+                    selector: 'CallExpression[callee.property.name="catch"] > ArrowFunctionExpression[body.type="Identifier"][body.name="undefined"]',
+                    message: '.catch(() => undefined) silencia el error sin dar feedback al usuario. Usa .catch((err) => showSnackbar(...)) o una función con nombre que maneje el error.',
+                },
+            ],
+        },
+    },
     prettier, // Siempre al final para desactivar reglas que choquen
 ];
