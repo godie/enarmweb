@@ -566,7 +566,7 @@ const UserSearchPanel = ({ onClose, onSelectUser, returnFocusRef, shouldRestoreF
 const V2DirectMessaging = () => {
   const history = useHistory();
   const location = useLocation();
-  const { syncUnreadCounts } = useUnreadMessages();
+  const { refreshUnreadSummary } = useUnreadMessages();
   const messagesAreaRef = useRef(null);
   const messagesEndRef = useRef(null);
   const pollRef = useRef(null);
@@ -691,7 +691,6 @@ const V2DirectMessaging = () => {
       );
       conversationsRef.current = merged;
       setConversations(merged);
-      syncUnreadCounts(merged);
       setError(null);
     } catch (err) {
       console.error('Error fetching conversations:', { status: err?.response?.status ?? 'network_error' });
@@ -701,7 +700,7 @@ const V2DirectMessaging = () => {
     } finally {
       setLoadingConversations(false);
     }
-  }, [syncUnreadCounts]);
+  }, []);
 
   // Background refresh for the conversation sidebar (preserves active thread, drafts, and existing messages on error)
   const refreshConversations = useCallback(async () => {
@@ -718,13 +717,12 @@ const V2DirectMessaging = () => {
       );
       conversationsRef.current = merged;
       setConversations(merged);
-      syncUnreadCounts(merged);
     } catch (err) {
       console.error('Error refreshing conversations:', { status: err?.response?.status ?? 'network_error' });
     } finally {
       sidebarRefreshInFlightRef.current = false;
     }
-  }, [syncUnreadCounts]);
+  }, []);
 
   // Fetch messages for a conversation
   const fetchMessages = useCallback(async (conversation) => {
@@ -751,6 +749,15 @@ const V2DirectMessaging = () => {
       setMessagesError(null);
       consecutivePollFailuresRef.current = 0;
       setSyncWarning(false);
+      // Clear local sidebar unread badge and refresh server unread summary after confirmed read
+      const updatedConversations = conversationsRef.current.map((c) => (
+        String(c.participant.id) === String(conversation.participant.id)
+          ? { ...c, unread_count: 0 }
+          : c
+      ));
+      conversationsRef.current = updatedConversations;
+      setConversations(updatedConversations);
+      refreshUnreadSummary();
     } catch (err) {
       if (requestId !== messagesRequestIdRef.current) return;
       console.error('Error fetching messages:', { status: err?.response?.status ?? 'network_error' });
@@ -762,7 +769,7 @@ const V2DirectMessaging = () => {
         setLoadingMessages(false);
       }
     }
-  }, []);
+  }, [refreshUnreadSummary]);
 
   // Load older page of messages and preserve scroll position
   const handleLoadOlderMessages = useCallback(async () => {
@@ -794,6 +801,9 @@ const V2DirectMessaging = () => {
       if (olderMessages.length < MESSAGE_PAGE_SIZE) {
         setHasOlderMessages(false);
       }
+      if (olderMessages.length > 0) {
+        refreshUnreadSummary();
+      }
     } catch (err) {
       if (requestId !== messagesRequestIdRef.current) return;
       console.error('Error loading older messages:', { status: err?.response?.status ?? 'network_error' });
@@ -803,7 +813,7 @@ const V2DirectMessaging = () => {
         setLoadingOlderMessages(false);
       }
     }
-  }, [selectedConversation, loadingOlderMessages, hasOlderMessages, currentPage]);
+  }, [selectedConversation, loadingOlderMessages, hasOlderMessages, currentPage, refreshUnreadSummary]);
 
   const handleJumpToLatest = useCallback(() => {
     shouldForceScrollRef.current = false;
@@ -886,8 +896,11 @@ const V2DirectMessaging = () => {
         if (!hasLoadedOlderPages) {
           setHasOlderMessages(data.length >= MESSAGE_PAGE_SIZE);
         }
-        if (hasIncomingNew && !isNearBottomRef.current) {
-          setHasNewMessages(true);
+        if (hasIncomingNew) {
+          refreshUnreadSummary();
+          if (!isNearBottomRef.current) {
+            setHasNewMessages(true);
+          }
         }
       } catch (err) {
         if (
@@ -933,7 +946,7 @@ const V2DirectMessaging = () => {
       clearScheduledPoll();
       abortActivePoll();
     };
-  }, [selectedConversation]);
+  }, [selectedConversation, refreshUnreadSummary]);
 
   // Initial load
   useEffect(() => {
@@ -999,16 +1012,7 @@ const V2DirectMessaging = () => {
     setSyncWarning(false);
     setOlderMessagesError(null);
     fetchMessages(conversation);
-    // Mark as read locally and synchronize the shared unread counter immediately
-    const updated = conversationsRef.current.map((c) => (
-      String(c.participant.id) === String(conversation.participant.id)
-        ? { ...c, unread_count: 0 }
-        : c
-    ));
-    conversationsRef.current = updated;
-    setConversations(updated);
-    syncUnreadCounts(updated);
-  }, [fetchMessages, syncUnreadCounts]);
+  }, [fetchMessages]);
 
   // Shared delivery helper for initial send and failed-message retry
   const deliverMessage = useCallback(async ({ tempId, text, conversationId, participantId }) => {

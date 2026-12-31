@@ -8,7 +8,6 @@ const DEFAULT_UNREAD_CONTEXT = {
   unreadConversationsCount: 0,
   latestMessageAt: null,
   refreshUnreadSummary: () => Promise.resolve(),
-  syncUnreadCounts: () => {},
 };
 
 const UnreadMessagesContext = createContext(DEFAULT_UNREAD_CONTEXT);
@@ -28,12 +27,12 @@ export const UnreadMessagesProvider = ({ children }) => {
 
   const isMountedRef = useRef(true);
   const requestSeqRef = useRef(0);
-  const inFlightRef = useRef(false);
+  const inFlightCountRef = useRef(0);
   const intervalRef = useRef(null);
 
-  const fetchUnreadSummary = useCallback(async () => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
+  const fetchUnreadSummary = useCallback(async ({ force = false } = {}) => {
+    if (!force && inFlightCountRef.current > 0) return;
+    inFlightCountRef.current += 1;
     const seq = ++requestSeqRef.current;
 
     try {
@@ -62,39 +61,14 @@ export const UnreadMessagesProvider = ({ children }) => {
     } catch {
       // Keep previous unread counts on transient network/auth errors.
     } finally {
-      inFlightRef.current = false;
+      inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
     }
   }, []);
 
-  const syncUnreadCounts = useCallback((conversations) => {
-    if (!Array.isArray(conversations)) return;
-    // Advance request sequence so any older in-flight poll cannot overwrite fresher local state.
-    requestSeqRef.current += 1;
-
-    let totalUnread = 0;
-    let unreadConversationsCount = 0;
-    for (const conv of conversations) {
-      const count = Math.max(0, Number(conv?.unread_count) || 0);
-      if (count > 0) {
-        totalUnread += count;
-        unreadConversationsCount += 1;
-      }
-    }
-
-    setSummary((prev) => {
-      if (
-        prev.totalUnread === totalUnread
-        && prev.unreadConversationsCount === unreadConversationsCount
-      ) {
-        return prev;
-      }
-      return {
-        ...prev,
-        totalUnread,
-        unreadConversationsCount,
-      };
-    });
-  }, []);
+  const refreshUnreadSummary = useCallback(
+    () => fetchUnreadSummary({ force: true }),
+    [fetchUnreadSummary]
+  );
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -153,9 +127,8 @@ export const UnreadMessagesProvider = ({ children }) => {
     totalUnread: summary.totalUnread,
     unreadConversationsCount: summary.unreadConversationsCount,
     latestMessageAt: summary.latestMessageAt,
-    refreshUnreadSummary: fetchUnreadSummary,
-    syncUnreadCounts,
-  }), [summary, fetchUnreadSummary, syncUnreadCounts]);
+    refreshUnreadSummary,
+  }), [summary, refreshUnreadSummary]);
 
   return (
     <UnreadMessagesContext.Provider value={value}>

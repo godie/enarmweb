@@ -462,7 +462,6 @@ describe('V2Navi', () => {
           unreadConversationsCount: 2,
           latestMessageAt: null,
           refreshUnreadSummary: vi.fn(),
-          syncUnreadCounts: vi.fn(),
         }}
       >
         <MemoryRouter initialEntries={['/dashboard']}>

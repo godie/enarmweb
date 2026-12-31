@@ -172,13 +172,20 @@ describe('UnreadMessagesContext', () => {
     expect(MessageService.getUnreadSummary).toHaveBeenCalledTimes(2);
   });
 
-  it('syncUnreadCounts updates counts immediately and ignores stale in-flight polls', async () => {
-    let resolveInFlight;
-    MessageService.getUnreadSummary.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveInFlight = resolve;
-      })
-    );
+  it('refreshUnreadSummary forces a fresh server request even while a poll is in-flight and ignores the stale response', async () => {
+    let resolveStalePoll;
+    let resolveFreshSummary;
+    MessageService.getUnreadSummary
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveStalePoll = resolve;
+        })
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFreshSummary = resolve;
+        })
+      );
 
     let latestCtx = null;
     render(
@@ -187,19 +194,32 @@ describe('UnreadMessagesContext', () => {
       </UnreadMessagesProvider>
     );
 
+    expect(MessageService.getUnreadSummary).toHaveBeenCalledTimes(1);
+
+    // Confirmed read triggers refreshUnreadSummary while initial poll is still in-flight
     act(() => {
-      latestCtx.syncUnreadCounts([
-        { id: 10, unread_count: 0 },
-        { id: 11, unread_count: 2 },
-      ]);
+      latestCtx.refreshUnreadSummary();
+    });
+    expect(MessageService.getUnreadSummary).toHaveBeenCalledTimes(2);
+
+    // Resolve fresh post-read summary first
+    await act(async () => {
+      resolveFreshSummary({
+        data: {
+          total_unread: 4,
+          unread_conversations_count: 2,
+          latest_message_at: '2026-12-30T10:30:00Z',
+        },
+      });
+      await Promise.resolve();
     });
 
-    expect(screen.getByTestId('total-unread').textContent).toBe('2');
-    expect(screen.getByTestId('unread-convos').textContent).toBe('1');
+    expect(screen.getByTestId('total-unread').textContent).toBe('4');
+    expect(screen.getByTestId('unread-convos').textContent).toBe('2');
 
-    // Resolve older in-flight poll with stale data -> must not overwrite local synced state
+    // Resolve older in-flight poll with stale pre-read data -> must not overwrite fresher server summary
     await act(async () => {
-      resolveInFlight({
+      resolveStalePoll({
         data: {
           total_unread: 9,
           unread_conversations_count: 4,
@@ -209,7 +229,7 @@ describe('UnreadMessagesContext', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByTestId('total-unread').textContent).toBe('2');
-    expect(screen.getByTestId('unread-convos').textContent).toBe('1');
+    expect(screen.getByTestId('total-unread').textContent).toBe('4');
+    expect(screen.getByTestId('unread-convos').textContent).toBe('2');
   });
 });

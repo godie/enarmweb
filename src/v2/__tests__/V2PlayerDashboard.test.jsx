@@ -185,7 +185,6 @@ describe('V2PlayerDashboard', () => {
           unreadConversationsCount: 2,
           latestMessageAt: '2026-12-30T10:42:00Z',
           refreshUnreadSummary: vi.fn(),
-          syncUnreadCounts: vi.fn(),
         }}
       >
         <MemoryRouter>
