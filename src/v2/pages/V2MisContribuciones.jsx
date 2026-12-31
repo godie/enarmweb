@@ -1,17 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, Link } from 'react-router-dom';
 import UserService from '../../services/UserService';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
+import { formatDateEsMx } from '../utils/dateTimeFormatting';
 import '../styles/v2-theme.css';
-
-const formatContributionDate = (dateValue) => {
-    if (!dateValue) return '—';
-    const parsed = new Date(dateValue);
-    if (Number.isNaN(parsed.getTime())) return '—';
-    return parsed.toLocaleDateString('es-MX');
-};
 
 // El backend expone status como pending/published/rejected.
 const getStatusStyle = (status) => {
@@ -87,8 +81,32 @@ const V2MisContribuciones = () => {
     const handleCreateCorrectedVersion = (caseItem) => {
         history.push('/contribuir', {
             prefill: {
+                mode: 'case',
+                name: caseItem.name || '',
                 description: caseItem.description || '',
+                categoryId: caseItem.category_id ?? null,
                 categoryName: caseItem.category_name || '',
+                imageUrl: caseItem.image_url || null,
+                questions: Array.isArray(caseItem.questions) ? caseItem.questions : [],
+                rejectionReason: caseItem.rejection_reason || '',
+                sourceContributionId: caseItem.id,
+            },
+        });
+    };
+
+    const handleCreateCorrectedQuestion = (questionItem) => {
+        const query = questionItem.clinical_case_id
+            ? `/contribuir?mode=question&caseId=${questionItem.clinical_case_id}`
+            : '/contribuir?mode=question';
+        history.push(query, {
+            prefill: {
+                mode: 'question',
+                clinicalCaseId: questionItem.clinical_case_id ?? null,
+                clinicalCaseName: questionItem.clinical_case_name || '',
+                questionText: questionItem.question_text || '',
+                answers: Array.isArray(questionItem.answers) ? questionItem.answers : [],
+                rejectionReason: questionItem.rejection_reason || '',
+                sourceContributionId: questionItem.id,
             },
         });
     };
@@ -170,17 +188,19 @@ const V2MisContribuciones = () => {
                                             : (item.question_text || 'Pregunta sin texto');
                                         const metaPrimary = activeTab === 'cases'
                                             ? (item.category_name || 'General')
-                                            : (item.clinical_case_id ? `Caso #${item.clinical_case_id}` : 'Pregunta');
-                                        const formattedDate = formatContributionDate(item.created_at);
+                                            : (item.clinical_case_name || (item.clinical_case_id ? `Caso #${item.clinical_case_id}` : 'Pregunta'));
+                                        const formattedDate = formatDateEsMx(item.created_at);
                                         const hasRejectionReason = item.status === 'rejected' && Boolean(item.rejection_reason);
 
                                         const handleKeyDown = (e) => {
+                                            if (e.target.closest('a, button')) return;
                                             if (e.key === 'Enter' || e.key === ' ') {
                                                 e.preventDefault();
                                                 handleSelectItem(item.id, e.currentTarget);
                                             }
                                         };
                                         const handleClick = (e) => {
+                                            if (e.target.closest('a, button')) return;
                                             handleSelectItem(item.id, e.currentTarget);
                                         };
 
@@ -199,7 +219,18 @@ const V2MisContribuciones = () => {
                                                     <div className="v2-contrib-card-info">
                                                         <h2 className="v2-contrib-card-title">{itemTitle}</h2>
                                                         <div className="v2-contrib-card-meta">
-                                                            <span>{metaPrimary}</span>
+                                                            {activeTab === 'questions' && item.clinical_case_id ? (
+                                                                <Link
+                                                                    to={`/caso-estudio/${item.clinical_case_id}`}
+                                                                    className="v2-contrib-case-link"
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                >
+                                                                    <i className="material-icons" style={{ fontSize: '15px' }} aria-hidden="true">open_in_new</i>
+                                                                    <span>{metaPrimary}</span>
+                                                                </Link>
+                                                            ) : (
+                                                                <span>{metaPrimary}</span>
+                                                            )}
                                                             <span aria-hidden="true">·</span>
                                                             <span>{formattedDate}</span>
                                                         </div>
@@ -240,13 +271,21 @@ const V2MisContribuciones = () => {
                                                         : 'Pregunta contribuida'}
                                                 </h2>
                                                 <div className="v2-contrib-card-meta">
-                                                    <span>
-                                                        {activeTab === 'cases'
-                                                            ? (selectedItem.category_name || 'General')
-                                                            : (selectedItem.clinical_case_id ? `Caso clínico #${selectedItem.clinical_case_id}` : 'Pregunta')}
-                                                    </span>
+                                                    {activeTab === 'cases' ? (
+                                                        <span>{selectedItem.category_name || 'General'}</span>
+                                                    ) : selectedItem.clinical_case_id ? (
+                                                        <Link
+                                                            to={`/caso-estudio/${selectedItem.clinical_case_id}`}
+                                                            className="v2-contrib-case-link"
+                                                        >
+                                                            <i className="material-icons" style={{ fontSize: '15px' }} aria-hidden="true">open_in_new</i>
+                                                            <span>{selectedItem.clinical_case_name || `Caso clínico #${selectedItem.clinical_case_id}`}</span>
+                                                        </Link>
+                                                    ) : (
+                                                        <span>Pregunta</span>
+                                                    )}
                                                     <span aria-hidden="true">·</span>
-                                                    <span>{formatContributionDate(selectedItem.created_at)}</span>
+                                                    <span>{formatDateEsMx(selectedItem.created_at)}</span>
                                                 </div>
                                             </div>
                                             <div className="v2-contrib-detail-header-actions">
@@ -288,11 +327,35 @@ const V2MisContribuciones = () => {
                                             </div>
                                         </div>
 
+                                        {activeTab === 'questions' && Array.isArray(selectedItem.answers) && selectedItem.answers.length > 0 && (
+                                            <div>
+                                                <h3 className="v2-contrib-section-label">Opciones enviadas</h3>
+                                                <ul className="v2-contrib-options-list">
+                                                    {selectedItem.answers.map((answerText, idx) => (
+                                                        <li key={idx} className="v2-contrib-option-item">
+                                                            <span className="v2-contrib-option-letter">{String.fromCharCode(65 + idx)}.</span>
+                                                            <span>{answerText}</span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+
                                         {activeTab === 'cases' && selectedItem.status === 'rejected' && (
                                             <button
                                                 type="button"
                                                 className="v2-btn-filled v2-btn-full v2-btn-justify-center"
                                                 onClick={() => handleCreateCorrectedVersion(selectedItem)}
+                                            >
+                                                Crear versión corregida
+                                            </button>
+                                        )}
+
+                                        {activeTab === 'questions' && selectedItem.status === 'rejected' && (
+                                            <button
+                                                type="button"
+                                                className="v2-btn-filled v2-btn-full v2-btn-justify-center"
+                                                onClick={() => handleCreateCorrectedQuestion(selectedItem)}
                                             >
                                                 Crear versión corregida
                                             </button>

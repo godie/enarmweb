@@ -5,6 +5,7 @@ import Auth from '../../modules/Auth';
 import { trackMockExamCompleted } from '../../services/analyticsEvents';
 import { getErrorMessage } from '../utils/errorMessages';
 import V2AlertBanner from '../components/V2AlertBanner';
+import V2ClinicalVignette from '../components/V2ClinicalVignette';
 import V2ExamTimer from '../components/V2ExamTimer';
 import '../styles/v2-theme.css';
 
@@ -149,7 +150,19 @@ const V2MockExamSession = () => {
   }
 
   const question = currentQuestion.question;
+  const clinicalCase = question?.clinical_case || null;
   const options = Array.isArray(question?.answers) ? question.answers : [];
+  const exitButton = (
+    <button
+      type='button'
+      className='v2-btn-tonal'
+      style={{ padding: '8px 16px' }}
+      onClick={() => history.push('/dashboard')}
+    >
+      <i className='material-icons' aria-hidden='true'>close</i>
+      Salir
+    </button>
+  );
 
   return (
     <div className='v2-page-container'>
@@ -171,17 +184,20 @@ const V2MockExamSession = () => {
         </div>
       </div>
 
+      {clinicalCase && (
+        <V2ClinicalVignette
+          title={clinicalCase.name || 'Caso Clínico'}
+          description={clinicalCase.description}
+          imageUrl={clinicalCase.image_url}
+          className='v2-card-elevated v2-mb-24'
+          headerAction={exitButton}
+        />
+      )}
+
       <section className='v2-card v2-p-32'>
         <div className='v2-flex-justify-between v2-flex-align-center v2-mb-24' style={{ alignItems: 'flex-start' }}>
           <p className='v2-title-large v2-text-semibold v2-m-0'>{question?.text}</p>
-          <button
-            className='v2-btn-tonal'
-            style={{ padding: '8px 16px' }}
-            onClick={() => history.push('/dashboard')}
-          >
-            <i className='material-icons' aria-hidden='true'>close</i>
-            Salir
-          </button>
+          {!clinicalCase && exitButton}
         </div>
 
         <div className='v2-flex-col v2-gap-12'>

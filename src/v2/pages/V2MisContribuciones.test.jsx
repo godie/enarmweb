@@ -33,7 +33,19 @@ const mockContributions = {
                 name: 'Apendicitis Aguda',
                 description: 'Paciente masculino de 24 años con dolor en fosa ilíaca derecha.',
                 status: 'rejected',
+                category_id: 4,
                 category_name: 'Cirugía General',
+                image_url: 'https://api.example.com/blobs/apendicitis.png',
+                questions: [
+                    {
+                        id: 30,
+                        text: '¿Cuál es el signo clínico más característico?',
+                        answers: [
+                            { id: 301, text: 'Signo de Murphy', is_correct: false, description: '' },
+                            { id: 302, text: 'Signo de McBurney', is_correct: true, description: 'Dolor en punto de McBurney.' },
+                        ],
+                    },
+                ],
                 rejection_reason: 'Falta especificar signos vitales y hallazgos de laboratorio.',
                 created_at: '2026-02-28T00:00:00Z'
             }
@@ -43,6 +55,8 @@ const mockContributions = {
                 id: 101,
                 question_text: '¿Cuál es el estudio de imagen inicial de elección?',
                 clinical_case_id: 12,
+                clinical_case_name: 'Colecistitis Aguda',
+                answers: ['Ultrasonido abdominal', 'Tomografía'],
                 status: 'published',
                 rejection_reason: null,
                 created_at: '2026-03-02T00:00:00Z'
@@ -51,6 +65,8 @@ const mockContributions = {
                 id: 102,
                 question_text: '¿Qué antibiótico está contraindicado en este paciente?',
                 clinical_case_id: 15,
+                clinical_case_name: 'Neumonía Adquirida en la Comunidad',
+                answers: ['Amoxicilina', 'Cloranfenicol', 'Azitromicina'],
                 status: 'rejected',
                 rejection_reason: 'Falta sustentar la respuesta con guía de práctica clínica.',
                 created_at: '2026-03-03T00:00:00Z'
@@ -184,17 +200,34 @@ describe('V2MisContribuciones Component', () => {
         expect(history.location.pathname).toBe('/contribuir');
         expect(history.location.state).toEqual({
             prefill: {
+                mode: 'case',
+                name: 'Apendicitis Aguda',
                 description: 'Paciente masculino de 24 años con dolor en fosa ilíaca derecha.',
+                categoryId: 4,
                 categoryName: 'Cirugía General',
+                imageUrl: 'https://api.example.com/blobs/apendicitis.png',
+                questions: [
+                    {
+                        id: 30,
+                        text: '¿Cuál es el signo clínico más característico?',
+                        answers: [
+                            { id: 301, text: 'Signo de Murphy', is_correct: false, description: '' },
+                            { id: 302, text: 'Signo de McBurney', is_correct: true, description: 'Dolor en punto de McBurney.' },
+                        ],
+                    },
+                ],
+                rejectionReason: 'Falta especificar signos vitales y hallazgos de laboratorio.',
+                sourceContributionId: 3,
             },
         });
     });
 
-    it('switches to Preguntas tab and displays question details and rejection reason inline', async () => {
+    it('switches to Preguntas tab, links every question to its parent case, and allows creating corrected version for rejected questions', async () => {
+        const history = createMemoryHistory({ initialEntries: ['/mis-contribuciones'] });
         render(
-            <MemoryRouter>
+            <Router history={history}>
                 <V2MisContribuciones />
-            </MemoryRouter>
+            </Router>
         );
 
         await screen.findByText('Apendicitis Aguda');
@@ -204,6 +237,11 @@ describe('V2MisContribuciones Component', () => {
         expect(questionsTab).toHaveAttribute('aria-selected', 'true');
 
         expect(screen.getByText('¿Cuál es el estudio de imagen inicial de elección?')).toBeDefined();
+        const publishedCaseLink = screen.getByRole('link', { name: /Colecistitis Aguda/i });
+        expect(publishedCaseLink).toHaveAttribute('href', '/caso-estudio/12');
+        const rejectedCaseLink = screen.getByRole('link', { name: /Neumonía Adquirida en la Comunidad/i });
+        expect(rejectedCaseLink).toHaveAttribute('href', '/caso-estudio/15');
+
         const rejectedQuestionCard = screen.getByLabelText(/Ver detalles de contribución: ¿Qué antibiótico está contraindicado/i);
         expect(screen.getByText(/Motivo: Falta sustentar la respuesta con guía de práctica clínica\./i)).toBeDefined();
 
@@ -211,7 +249,24 @@ describe('V2MisContribuciones Component', () => {
         const detailPanel = screen.getByLabelText('Detalle de contribución');
         expect(within(detailPanel).getByText('Motivo de rechazo')).toBeDefined();
         expect(within(detailPanel).getByText('Falta sustentar la respuesta con guía de práctica clínica.')).toBeDefined();
-        expect(within(detailPanel).queryByRole('button', { name: /Crear versión corregida/i })).toBeNull();
+        expect(within(detailPanel).getByRole('link', { name: /Neumonía Adquirida en la Comunidad/i })).toHaveAttribute('href', '/caso-estudio/15');
+
+        const retryBtn = within(detailPanel).getByRole('button', { name: /Crear versión corregida/i });
+        fireEvent.click(retryBtn);
+
+        expect(history.location.pathname).toBe('/contribuir');
+        expect(history.location.search).toBe('?mode=question&caseId=15');
+        expect(history.location.state).toEqual({
+            prefill: {
+                mode: 'question',
+                clinicalCaseId: 15,
+                clinicalCaseName: 'Neumonía Adquirida en la Comunidad',
+                questionText: '¿Qué antibiótico está contraindicado en este paciente?',
+                answers: ['Amoxicilina', 'Cloranfenicol', 'Azitromicina'],
+                rejectionReason: 'Falta sustentar la respuesta con guía de práctica clínica.',
+                sourceContributionId: 102,
+            },
+        });
     });
 
     it('renders V2Spinner while loading contributions', () => {
