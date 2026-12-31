@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useHistory } from 'react-router-dom';
 import ExamService from '../../services/ExamService';
+import Auth from '../../modules/Auth';
 import { getErrorMessage } from '../utils/errorMessages';
 import { useFeedback } from '../components/V2FeedbackProvider';
 import useUnsavedChangesGuard from '../hooks/useUnsavedChangesGuard';
@@ -8,7 +9,10 @@ import V2AlertBanner from '../components/V2AlertBanner';
 import V2Spinner from '../components/V2Spinner';
 import '../styles/v2-theme.css';
 
-const DRAFT_STORAGE_KEY = 'v2_contribuir_draft_v1';
+const DRAFT_STORAGE_KEY_PREFIX = 'v2_contribuir_draft_v1';
+
+const contributionDraftStorageKey = (userId) => `${DRAFT_STORAGE_KEY_PREFIX}:${userId ?? 'anonymous'}`;
+
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg'];
 const QUESTION_TEXT_MAX_LENGTH = 1000;
@@ -106,9 +110,9 @@ const mapPrefillQuestionOptions = (rawAnswers) => {
     return texts;
 };
 
-const readSessionDraft = () => {
+const readSessionDraft = (userId) => {
     try {
-        const raw = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+        const raw = window.sessionStorage.getItem(contributionDraftStorageKey(userId));
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         return parsed && typeof parsed === 'object' ? parsed : null;
@@ -117,17 +121,17 @@ const readSessionDraft = () => {
     }
 };
 
-const writeSessionDraft = (draft) => {
+const writeSessionDraft = (draft, userId) => {
     try {
-        window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+        window.sessionStorage.setItem(contributionDraftStorageKey(userId), JSON.stringify(draft));
     } catch {
         // Ignore storage quota or private mode errors
     }
 };
 
-const clearSessionDraft = () => {
+const clearSessionDraft = (userId) => {
     try {
-        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        window.sessionStorage.removeItem(contributionDraftStorageKey(userId));
     } catch {
         // Ignore storage errors
     }
@@ -165,8 +169,11 @@ const V2Contribuir = () => {
     const prefill = location.state?.prefill || null;
     const hasIncomingContext = Boolean(prefill) || queryMode === 'question' || Boolean(queryCaseId);
 
+    const currentUser = useMemo(() => Auth.getUserInfo() || null, []);
+    const currentUserId = currentUser?.id ?? null;
+
     const initialBootstrap = useMemo(() => {
-        const savedDraft = hasIncomingContext ? null : readSessionDraft();
+        const savedDraft = hasIncomingContext ? null : readSessionDraft(currentUserId);
         const initialMode = prefill?.mode === 'question' || queryMode === 'question' || Boolean(queryCaseId)
             ? 'question'
             : prefill?.mode === 'case' || Boolean(prefill?.description)
@@ -235,7 +242,7 @@ const V2Contribuir = () => {
             restoredFromDraft: Boolean(savedDraft),
             lastSavedAt: typeof savedDraft?.updatedAt === 'number' ? savedDraft.updatedAt : null,
         };
-    }, [hasIncomingContext, prefill, queryCaseId, queryMode]);
+    }, [hasIncomingContext, prefill, queryCaseId, queryMode, currentUserId]);
 
     const prefillCategoryName = typeof prefill?.categoryName === 'string' ? prefill.categoryName : '';
     const prefillCategoryId = prefill?.categoryId != null ? String(prefill.categoryId) : '';
@@ -284,25 +291,28 @@ const V2Contribuir = () => {
 
     const persistDraft = useCallback((nextMode, nextCaseForm, nextQuestionForm, nextRejection = rejectionReason, nextIsCorrection = isCorrection) => {
         const now = Date.now();
-        writeSessionDraft({
-            mode: nextMode,
-            caseForm: nextCaseForm,
-            questionForm: nextQuestionForm,
-            rejectionReason: nextRejection,
-            isCorrection: nextIsCorrection,
-            updatedAt: now,
-        });
+        writeSessionDraft(
+            {
+                mode: nextMode,
+                caseForm: nextCaseForm,
+                questionForm: nextQuestionForm,
+                rejectionReason: nextRejection,
+                isCorrection: nextIsCorrection,
+                updatedAt: now,
+            },
+            currentUserId
+        );
         setLastSavedAt(now);
         setIsDirty(true);
         markGuardDirty();
-    }, [isCorrection, markGuardDirty, rejectionReason]);
+    }, [isCorrection, markGuardDirty, rejectionReason, currentUserId]);
 
     const resetDirtyAndDraft = useCallback(() => {
         clearGuardDirty();
-        clearSessionDraft();
+        clearSessionDraft(currentUserId);
         setIsDirty(false);
         setLastSavedAt(null);
-    }, [clearGuardDirty]);
+    }, [clearGuardDirty, currentUserId]);
 
     const loadCategories = useCallback(async () => {
         setCategoriesLoading(true);

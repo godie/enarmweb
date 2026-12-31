@@ -5,6 +5,7 @@ import { createMemoryHistory } from 'history';
 import V2Contribuir from './V2Contribuir';
 import V2FeedbackProvider from '../components/V2FeedbackProvider';
 import ExamService from '../../services/ExamService';
+import Auth from '../../modules/Auth';
 
 vi.mock('../../services/ExamService', () => ({
   default: {
@@ -15,6 +16,10 @@ vi.mock('../../services/ExamService', () => ({
     getCaso: vi.fn(),
     createQuestionContribution: vi.fn(),
   }
+}));
+
+vi.mock('../../modules/Auth', () => ({
+  default: { getUserInfo: vi.fn(() => null) },
 }));
 
 const mockCategories = [
@@ -44,6 +49,7 @@ describe('V2Contribuir Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    Auth.getUserInfo.mockReturnValue(null);
     window.sessionStorage.clear();
     URL.createObjectURL = vi.fn(() => 'blob:mock-preview-url');
     URL.revokeObjectURL = vi.fn();
@@ -355,7 +361,41 @@ describe('V2Contribuir Component', () => {
 
     const blockCallback2 = blockSpy2.mock.calls[0][0];
     expect(blockCallback2()).toBeUndefined();
-    expect(window.sessionStorage.getItem('v2_contribuir_draft_v1')).toBeNull();
+    expect(window.sessionStorage.getItem('v2_contribuir_draft_v1:anonymous')).toBeNull();
+  });
+
+  it('scopes the session draft by user id so another user cannot restore it', async () => {
+    // User A starts drafting a case
+    Auth.getUserInfo.mockReturnValue({ id: 'user-a' });
+    const { unmount } = render(
+      <MemoryRouter>
+        <V2FeedbackProvider>
+          <V2Contribuir />
+        </V2FeedbackProvider>
+      </MemoryRouter>
+    );
+    await screen.findByLabelText(/Especialidad \/ Categoría/i);
+    fireEvent.change(screen.getByLabelText(/Título del caso/i), { target: { value: 'Borrador del usuario A' } });
+
+    // Draft is stored under user A's key only
+    expect(window.sessionStorage.getItem('v2_contribuir_draft_v1:user-a')).toContain('Borrador del usuario A');
+    expect(window.sessionStorage.getItem('v2_contribuir_draft_v1:anonymous')).toBeNull();
+    unmount();
+
+    // User B opens the same tab with a different user id -> must not restore user A's draft
+    Auth.getUserInfo.mockReturnValue({ id: 'user-b' });
+    const history = createMemoryHistory({ initialEntries: ['/contribuir'] });
+    render(
+      <Router history={history}>
+        <V2FeedbackProvider>
+          <V2Contribuir />
+        </V2FeedbackProvider>
+      </Router>
+    );
+
+    await screen.findByLabelText(/Especialidad \/ Categoría/i);
+    expect(screen.getByLabelText(/Título del caso/i).value).toBe('');
+    expect(window.sessionStorage.getItem('v2_contribuir_draft_v1:user-b')).toBeNull();
   });
 
   it('shows error with Reintentar when save fails and retries', async () => {
