@@ -9,6 +9,7 @@ import {
   getErrorStatus,
   isDiscardableReviewError,
   loadPendingReviews,
+  matchesPendingReviewEntry,
   removePendingReview,
 } from '../../utils/flashcardReviewQueue';
 import '../styles/v2-theme.css';
@@ -463,6 +464,26 @@ const V2FlashcardStudy = () => {
     return (currentIndex / flashcards.length) * 100;
   }, [currentIndex, flashcards.length]);
 
+  // Serialize live and pending review submissions per card so older requests
+  // cannot complete after or overwrite newer ratings for the same card.
+  const enqueueCardReview = useCallback((flashcardId, task) => {
+    const cardKey = String(flashcardId);
+    const previousChain = reviewChainsRef.current.get(cardKey);
+    const runTask = () => task();
+    const requestPromise = previousChain
+      ? previousChain.then(runTask, runTask)
+      : runTask();
+
+    const currentChain = Promise.resolve(requestPromise).finally(() => {
+      if (reviewChainsRef.current.get(cardKey) === currentChain) {
+        reviewChainsRef.current.delete(cardKey);
+      }
+    });
+
+    reviewChainsRef.current.set(cardKey, currentChain);
+    return currentChain;
+  }, []);
+
   // Sync queued reviews against backend
   const syncPendingReviews = useCallback(async (options = {}) => {
     if (isFlushingRef.current) return;
@@ -476,7 +497,20 @@ const V2FlashcardStudy = () => {
 
     try {
       const result = await flushPendingReviews(
-        (flashcardId, quality) => FlashcardService.reviewFlashcard(flashcardId, quality),
+        (flashcardId, quality, pendingEntry) => {
+          const cardKey = String(flashcardId);
+          const seqAtSchedule = latestReviewSeqRef.current.get(cardKey) || 0;
+          return enqueueCardReview(flashcardId, () => {
+            const hasNewerLiveRating = (latestReviewSeqRef.current.get(cardKey) || 0) !== seqAtSchedule;
+            const stillQueued = loadPendingReviews().some(
+              (entry) => matchesPendingReviewEntry(entry, pendingEntry)
+            );
+            if (hasNewerLiveRating || !stillQueued) {
+              return { skipped: true };
+            }
+            return FlashcardService.reviewFlashcard(flashcardId, quality);
+          });
+        },
         options
       );
 
@@ -500,7 +534,7 @@ const V2FlashcardStudy = () => {
       isFlushingRef.current = false;
       if (isMountedRef.current) setIsSyncingQueue(false);
     }
-  }, []);
+  }, [enqueueCardReview]);
 
   // Auto-flush queued reviews when browser reconnects
   useEffect(() => {
@@ -577,59 +611,48 @@ const V2FlashcardStudy = () => {
       const shouldRequeue = quality < 3 && supportsSameSessionRepeat(currentCard.interval_previews);
       const requeuedInstanceId = shouldRequeue ? ++cardInstanceIdRef.current : null;
 
-      // Serialize review submissions per card so repeated ratings preserve the latest quality
-      const previousChain = reviewChainsRef.current.get(cardKey);
-      const submitReview = () => FlashcardService.reviewFlashcard(ratedCardId, quality);
-      const requestPromise = previousChain
-        ? previousChain.then(submitReview, submitReview)
-        : submitReview();
-
-      const currentChain = requestPromise
-        .then((res) => {
-          const isLatestForCard = latestReviewSeqRef.current.get(cardKey) === reviewSeq;
-          if (requeuedInstanceId !== null && isMountedRef.current) {
-            const serverPreviews = res?.data?.interval_previews;
-            if (hasServerIntervalPreviews(serverPreviews)) {
-              setFlashcards((prev) => prev.map((card) => (
-                card._instanceId === requeuedInstanceId
-                  ? { ...card, interval_previews: serverPreviews }
-                  : card
-              )));
+      // Serialize review submissions per card so repeated ratings and pending resends preserve order
+      enqueueCardReview(ratedCardId, () => (
+        FlashcardService.reviewFlashcard(ratedCardId, quality)
+          .then((res) => {
+            const isLatestForCard = latestReviewSeqRef.current.get(cardKey) === reviewSeq;
+            if (requeuedInstanceId !== null && isMountedRef.current) {
+              const serverPreviews = res?.data?.interval_previews;
+              if (hasServerIntervalPreviews(serverPreviews)) {
+                setFlashcards((prev) => prev.map((card) => (
+                  card._instanceId === requeuedInstanceId
+                    ? { ...card, interval_previews: serverPreviews }
+                    : card
+                )));
+              }
             }
-          }
-          if (!isLatestForCard) return;
+            if (!isLatestForCard) return;
 
-          if (loadPendingReviews().length > 0) {
-            const updatedQueue = removePendingReview(ratedCardId);
+            if (loadPendingReviews().length > 0) {
+              const updatedQueue = removePendingReview(ratedCardId);
+              if (!isMountedRef.current) return;
+              setPendingReviews(updatedQueue);
+              if (updatedQueue.length > 0) {
+                syncPendingReviews({ excludeFlashcardId: ratedCardId });
+              }
+            }
+          })
+          .catch((err) => {
+            console.error('Error submitting flashcard review:', { status: getErrorStatus(err) });
+            const isLatestForCard = latestReviewSeqRef.current.get(cardKey) === reviewSeq;
+            if (!isLatestForCard) return;
+
+            if (isDiscardableReviewError(err)) {
+              const updatedQueue = removePendingReview(ratedCardId);
+              if (!isMountedRef.current) return;
+              setPendingReviews(updatedQueue);
+              return;
+            }
+            const updatedQueue = enqueuePendingReview(ratedCardId, quality);
             if (!isMountedRef.current) return;
             setPendingReviews(updatedQueue);
-            if (updatedQueue.length > 0) {
-              syncPendingReviews({ excludeFlashcardId: ratedCardId });
-            }
-          }
-        })
-        .catch((err) => {
-          console.error('Error submitting flashcard review:', { status: getErrorStatus(err) });
-          const isLatestForCard = latestReviewSeqRef.current.get(cardKey) === reviewSeq;
-          if (!isLatestForCard) return;
-
-          if (isDiscardableReviewError(err)) {
-            const updatedQueue = removePendingReview(ratedCardId);
-            if (!isMountedRef.current) return;
-            setPendingReviews(updatedQueue);
-            return;
-          }
-          const updatedQueue = enqueuePendingReview(ratedCardId, quality);
-          if (!isMountedRef.current) return;
-          setPendingReviews(updatedQueue);
-        })
-        .finally(() => {
-          if (reviewChainsRef.current.get(cardKey) === currentChain) {
-            reviewChainsRef.current.delete(cardKey);
-          }
-        });
-
-      reviewChainsRef.current.set(cardKey, currentChain);
+          })
+      ));
 
       trackFlashcardReviewed({
         quality,
@@ -665,7 +688,7 @@ const V2FlashcardStudy = () => {
     } finally {
       setIsSubmitting(false);
     }
-  }, [currentCard, currentIndex, flashcards.length, isSubmitting, syncPendingReviews]);
+  }, [currentCard, currentIndex, enqueueCardReview, flashcards.length, isSubmitting, syncPendingReviews]);
 
   // Manual retry handler
   const handleManualSync = useCallback(() => {

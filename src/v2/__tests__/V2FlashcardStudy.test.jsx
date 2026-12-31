@@ -900,4 +900,134 @@ describe('V2FlashcardStudy', () => {
     expect(screen.queryByText('4 días')).not.toBeInTheDocument();
     expect(screen.queryByText('8 días')).not.toBeInTheDocument();
   });
+
+  it('serializes an in-flight pending resend with a new live rating on the same card and preserves the newer queued replacement', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[0]],
+    });
+
+    let resolveResend;
+    let rejectLiveRating;
+    const resendPromise = new Promise((resolve) => {
+      resolveResend = resolve;
+    });
+    const liveRatingPromise = new Promise((_, reject) => {
+      rejectLiveRating = reject;
+    });
+
+    FlashcardService.reviewFlashcard
+      .mockRejectedValueOnce(new Error('Offline')) // 1st: live Otra vez (quality 1) fails -> queued
+      .mockImplementationOnce(() => resendPromise) // 2nd: pending resend of quality 1 (in-flight)
+      .mockImplementationOnce(() => liveRatingPromise); // 3rd: live Bien (quality 4) after resend
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    // Rate card 1 as Otra vez while offline -> queued locally and re-queued in session
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    expect(await screen.findByText('Repaso en esta sesión')).toBeInTheDocument();
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(1);
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(1, 1, 1);
+
+    // Reconnect starts resending pending (1, 1) — kept in-flight
+    fireEvent(window, new Event('online'));
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(2, 1, 1);
+
+    // While pending resend is still in-flight, user rates the same card live as Bien (quality 4)
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    // Live rating must wait for the in-flight pending resend of the same card
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+
+    // Resolve the older pending resend -> newer live rating (1, 4) dispatches next
+    await act(async () => {
+      resolveResend({ data: { success: true } });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(3);
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(3, 1, 4);
+
+    // If the newer live rating fails, it is saved in the local queue and not wiped by the older resend
+    await act(async () => {
+      rejectLiveRating(new Error('Network blip'));
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+    const stored = JSON.parse(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous'));
+    expect(stored).toHaveLength(1);
+    expect(stored[0].flashcardId).toBe(1);
+    expect(stored[0].quality).toBe(4);
+    errorSpy.mockRestore();
+  });
+
+  it('skips resending a superseded pending review when reconnect fires while a newer live rating is in-flight', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    FlashcardService.getDueFlashcards.mockResolvedValue({
+      data: [mockDueFlashcards[0]],
+    });
+
+    let resolveLiveRating;
+    const liveRatingPromise = new Promise((resolve) => {
+      resolveLiveRating = resolve;
+    });
+
+    FlashcardService.reviewFlashcard
+      .mockRejectedValueOnce(new Error('Offline')) // 1st: Otra vez (quality 1) fails -> queued
+      .mockImplementationOnce(() => liveRatingPromise); // 2nd: live Bien (quality 4) in-flight
+
+    render(
+      <MemoryRouter>
+        <V2FlashcardStudy />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/tríada de Virchow/);
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Otra vez'));
+
+    expect(await screen.findByText('Repaso en esta sesión')).toBeInTheDocument();
+    expect(await screen.findByText('1 repaso pendiente de sincronizar')).toBeInTheDocument();
+
+    // Start a newer live rating (quality 4) — kept in-flight
+    fireEvent.click(screen.getByText('Mostrar Respuesta'));
+    fireEvent.click(screen.getByText('Bien'));
+    expect(await screen.findByText('¡Sesión Completada!')).toBeInTheDocument();
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    expect(FlashcardService.reviewFlashcard).toHaveBeenNthCalledWith(2, 1, 4);
+
+    // Reconnect fires while live (1, 4) is still in-flight
+    fireEvent(window, new Event('online'));
+    // Must not send stale (1, 1) concurrently
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+
+    // Resolve live (1, 4) -> stale pending (1, 1) is superseded and never sent
+    await act(async () => {
+      resolveLiveRating({ data: { success: true } });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/repaso pendiente de sincronizar/)).not.toBeInTheDocument();
+    });
+    expect(FlashcardService.reviewFlashcard).toHaveBeenCalledTimes(2);
+    expect(window.localStorage.getItem('enarm_pending_flashcard_reviews_v1:anonymous')).toBeNull();
+    errorSpy.mockRestore();
+  });
 });
