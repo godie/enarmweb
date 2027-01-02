@@ -36,6 +36,14 @@ describe('MessageService', () => {
     });
   });
 
+  it('requests GET /messages/unread_summary for the unread summary endpoint', async () => {
+    await MessageService.getUnreadSummary();
+    expect(axios.get).toHaveBeenCalledWith('http://api.example.com/messages/unread_summary', {
+      headers: { Authorization: 'bearer test-token' },
+      params: {},
+    });
+  });
+
   it('forwards AbortSignal alongside pagination params', async () => {
     const controller = new AbortController();
     await MessageService.getConversation(10, { page: 1, per_page: 50 }, { signal: controller.signal });

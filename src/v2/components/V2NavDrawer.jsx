@@ -107,7 +107,11 @@ const V2NavDrawer = ({
                           <span className="v2-label-large">{item.label}</span>
                         </span>
                         {item.badge && (
-                          <span className="v2-nav-drawer-badge">{item.badge}</span>
+                          <span
+                            className={`v2-nav-drawer-badge ${item.badgeVariant === 'unread' ? 'v2-nav-drawer-badge-unread' : ''}`.trim()}
+                          >
+                            {item.badge}
+                          </span>
                         )}
                       </Link>
                     );

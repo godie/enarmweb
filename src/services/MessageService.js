@@ -5,6 +5,10 @@ export default class MessageService extends BaseService {
     return this.get("messages");
   }
 
+  static getUnreadSummary() {
+    return this.get("messages/unread_summary");
+  }
+
   static getConversation(userId, params, options) {
     const requestOptions = {};
     if (params && Object.keys(params).length > 0) {

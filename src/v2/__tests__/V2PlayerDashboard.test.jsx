@@ -5,6 +5,7 @@ import { createMemoryHistory } from 'history';
 import V2PlayerDashboard from '../pages/V2PlayerDashboard';
 import UserService from '../../services/UserService';
 import Auth from '../../modules/Auth';
+import UnreadMessagesContext from '../contexts/UnreadMessagesContext';
 
 vi.mock('../../services/UserService', () => ({
   default: {
@@ -176,6 +177,35 @@ describe('V2PlayerDashboard', () => {
     expect(await screen.findByText('García')).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Ver todos los logros' })).toBeNull();
     expect(UserService.getAchievements).not.toHaveBeenCalled();
+  });
+
+  it('renders a compact unread messages cue linking to /mensajes when totalUnread > 0', async () => {
+    render(
+      <UnreadMessagesContext.Provider
+        value={{
+          totalUnread: 3,
+          unreadConversationsCount: 2,
+          latestMessageAt: '2026-12-30T10:42:00Z',
+          refreshUnreadSummary: vi.fn(),
+        }}
+      >
+        <MemoryRouter>
+          <V2PlayerDashboard />
+        </MemoryRouter>
+      </UnreadMessagesContext.Provider>
+    );
+
+    expect(await screen.findByText('Tienes 3 mensajes sin leer')).toBeDefined();
+    expect(screen.getByText('En 2 conversaciones de estudio')).toBeDefined();
+    const link = screen.getByRole('link', { name: /Ver mensajes/i });
+    expect(link).toHaveAttribute('href', '/mensajes');
+  });
+
+  it('does not render the unread messages cue when totalUnread is 0', async () => {
+    renderPage();
+
+    expect(await screen.findByText('García')).toBeDefined();
+    expect(screen.queryByText(/mensajes? sin leer/i)).toBeNull();
   });
 
   it('renders exact saved name without prepending Dr. and falls back to Estudiante when missing', async () => {
