@@ -158,17 +158,6 @@ const GoogleTagManager = ({ gtmId }) => {
 
     document.head.appendChild(script);
 
-    const noscript = document.createElement('noscript');
-    const iframe = document.createElement('iframe');
-    iframe.src = `https://www.googletagmanager.com/ns.html?id=${encodedGtmId}`;
-    iframe.height = '0';
-    iframe.width = '0';
-    iframe.style.display = 'none';
-    iframe.style.visibility = 'hidden';
-    noscript.appendChild(iframe);
-
-    document.body.insertBefore(noscript, document.body.firstChild);
-
     return () => {
       if (script.parentNode) {
         script.parentNode.removeChild(script);
@@ -176,9 +165,6 @@ const GoogleTagManager = ({ gtmId }) => {
       document.head
         .querySelectorAll(`script[src*="googletagmanager.com/gtm.js?id=${encodedGtmId}"]`)
         .forEach((el) => el.parentNode && el.parentNode.removeChild(el));
-      if (noscript.parentNode) {
-        noscript.parentNode.removeChild(noscript);
-      }
     };
   }, [gtmId, isResetRoute]);
 

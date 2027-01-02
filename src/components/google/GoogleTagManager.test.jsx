@@ -33,7 +33,6 @@ describe('GoogleTagManager reset-route policy', () => {
     vi.restoreAllMocks();
     Reflect.deleteProperty(document, 'referrer');
     document.head.querySelectorAll('script').forEach((el) => el.remove());
-    document.body.querySelectorAll('noscript').forEach((el) => el.remove());
   });
 
   it('identifies reset-password routes', () => {
@@ -44,7 +43,7 @@ describe('GoogleTagManager reset-route policy', () => {
     expect(isResetPasswordRoute('/forgot-password')).toBe(false);
   });
 
-  it('does not initialize GTM scripts or noscript iframe on /reset-password routes', () => {
+  it('does not initialize GTM scripts on /reset-password routes', () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/reset-password#token=secret-hash-token']}>
         <GoogleTagManager gtmId="G-TEST-123" />
@@ -52,7 +51,6 @@ describe('GoogleTagManager reset-route policy', () => {
     );
 
     expect(document.head.querySelectorAll('script').length).toBe(0);
-    expect(document.body.querySelectorAll('noscript').length).toBe(0);
     unmount();
 
     render(
@@ -62,7 +60,6 @@ describe('GoogleTagManager reset-route policy', () => {
     );
 
     expect(document.head.querySelectorAll('script').length).toBe(0);
-    expect(document.body.querySelectorAll('noscript').length).toBe(0);
   });
 
   it('initializes GTM on non-reset routes and defers initialization until leaving /reset-password', () => {
@@ -75,7 +72,6 @@ describe('GoogleTagManager reset-route policy', () => {
     );
 
     expect(document.head.querySelectorAll('script').length).toBe(0);
-    expect(document.body.querySelectorAll('noscript').length).toBe(0);
 
     fireEvent.click(getByText('Go to login'));
 
@@ -83,16 +79,13 @@ describe('GoogleTagManager reset-route policy', () => {
     const gtmLoaderScript = document.head.querySelector(
       'script[src*="googletagmanager.com/gtm.js?id=G-TEST-123"]'
     );
-    const noscripts = document.body.querySelectorAll('noscript');
     expect(gtmLoaderScript).not.toBeNull();
     expect(allScripts.every((el) => Boolean(el.getAttribute('src')) && !el.innerHTML.trim())).toBe(true);
     expect(window.dataLayer.some((entry) => entry.event === 'gtm.js' && typeof entry['gtm.start'] === 'number')).toBe(true);
-    expect(noscripts.length).toBe(1);
 
     fireEvent.click(getByText('Back to reset'));
 
     expect(document.head.querySelectorAll('script').length).toBe(0);
-    expect(document.body.querySelectorAll('noscript').length).toBe(0);
   });
 
   it('suppresses automatic page_view events on /reset-password and /v2/reset-password', () => {
