@@ -128,7 +128,7 @@ export default class ExamService extends BaseService {
   }
 
   static sendAnswers(playerAnswers) {
-    return this.upsert("user_answers", playerAnswers.id, playerAnswers);
+    return this.post("user_answers", playerAnswers);
   }
 
   static saveCategory(category) {

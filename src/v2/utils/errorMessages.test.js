@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { getErrorMessage, getFieldErrors, isRetryable, ERROR_CODE_MESSAGES } from './errorMessages';
+import { getErrorMessage, getFieldErrors, ERROR_CODE_MESSAGES } from './errorMessages';
 
 const RAW_ERROR_ACCESS_PATTERN = /\b(?:response\??\.data|data)\??\.errors?\b/;
 
@@ -65,20 +65,6 @@ describe('getErrorMessage', () => {
   it('falls back when there is no specific message', () => {
     const err = { response: { status: 422, data: {} } };
     expect(getErrorMessage(err, 'No se pudo cargar')).toBe('No se pudo cargar');
-  });
-});
-
-describe('isRetryable', () => {
-  it('is retryable for 5xx and network failures', () => {
-    expect(isRetryable({ response: { status: 500 } })).toBe(true);
-    expect(isRetryable({ response: { status: 503 } })).toBe(true);
-    expect(isRetryable(new Error('Network Error'))).toBe(true);
-  });
-
-  it('is not retryable for client errors', () => {
-    expect(isRetryable({ response: { status: 401 } })).toBe(false);
-    expect(isRetryable({ response: { status: 404 } })).toBe(false);
-    expect(isRetryable({ response: { status: 422 } })).toBe(false);
   });
 });
 

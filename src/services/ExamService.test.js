@@ -248,29 +248,19 @@ describe("ExamService", () => {
   });
 
   describe("sendAnswers", () => {
-    const answersNew = { questionId: 1, answer: "A" }; // No ID
-    const answersExisting = { id: 1, questionId: 1, answer: "B" };
+    const playerAnswers = { question_id: 1, answer_id: "A" };
 
     const simpleHeaders = {
       headers: { Authorization: `bearer ${MOCK_TOKEN}` }
     }
 
-    it("should call axios.post for new answers", async () => {
+    it("should call axios.post to user_answers", async () => {
       const expectedUrl = `${baseApiUrl}/user_answers`;
-      await ExamService.sendAnswers(answersNew);
+      await ExamService.sendAnswers(playerAnswers);
       expect(BaseService.getURL).toHaveBeenCalledWith("user_answers");
       expect(Auth.getToken).toHaveBeenCalled();
-      expect(axios.post).toHaveBeenCalledWith(expectedUrl, answersNew, simpleHeaders);
+      expect(axios.post).toHaveBeenCalledWith(expectedUrl, playerAnswers, simpleHeaders);
       expect(axios.put).not.toHaveBeenCalled();
-    });
-
-    it("should call axios.put for existing answers", async () => {
-      const expectedUrl = `${baseApiUrl}/user_answers/${answersExisting.id}`;
-      await ExamService.sendAnswers(answersExisting);
-      expect(BaseService.getURL).toHaveBeenCalledWith(`user_answers/${answersExisting.id}`);
-      expect(Auth.getToken).toHaveBeenCalled();
-      expect(axios.put).toHaveBeenCalledWith(expectedUrl, answersExisting, simpleHeaders);
-      expect(axios.post).not.toHaveBeenCalled();
     });
   });
 

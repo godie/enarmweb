@@ -127,11 +127,3 @@ export const getFieldErrors = (err) => {
   });
   return mapped;
 };
-
-/**
- * Indica si el fallo conviene reintentar (5xx o error de red).
- */
-export const isRetryable = (err) => {
-  const status = err?.response?.status;
-  return !status || status >= 500;
-};
