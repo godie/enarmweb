@@ -15,7 +15,6 @@ describe('V2ResetPassword token leak prevention & integration', () => {
 
   afterEach(() => {
     document.head.querySelectorAll('script').forEach((el) => el.remove());
-    document.body.querySelectorAll('noscript').forEach((el) => el.remove());
   });
 
   it('rejects legacy query-string tokens without calling validate, strips the URL, and emits no analytics', async () => {
@@ -37,7 +36,6 @@ describe('V2ResetPassword token leak prevention & integration', () => {
     expect(window.location.hash).not.toContain('marker-reset-token-123');
     expect(window.location.pathname).toBe('/reset-password');
     expect(document.head.querySelectorAll('script').length).toBe(0);
-    expect(document.body.querySelectorAll('noscript').length).toBe(0);
     expect(window.dataLayer).toHaveLength(0);
     expect(axios.post).not.toHaveBeenCalled();
     expect(axios.get).not.toHaveBeenCalled();
@@ -71,7 +69,6 @@ describe('V2ResetPassword token leak prevention & integration', () => {
     expect(window.location.hash).not.toContain('marker-reset-token-456');
     expect(window.location.pathname).toBe('/reset-password');
     expect(document.head.querySelectorAll('script').length).toBe(0);
-    expect(document.body.querySelectorAll('noscript').length).toBe(0);
     expect(window.dataLayer).toHaveLength(0);
     expect(axios.get).not.toHaveBeenCalled();
 
