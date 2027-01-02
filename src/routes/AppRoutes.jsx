@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Redirect, Switch, generatePath } from "react-router-dom";
+import { Route, Redirect, Switch } from "react-router-dom";
 import Auth from "../modules/Auth";
 
 // V2 Layouts & Fallbacks
@@ -62,13 +62,6 @@ const V2AdminContribuciones = lazy(() => import("../v2/pages/V2AdminContribucion
 const V2AdminCasoForm = lazy(() => import("../v2/pages/V2AdminCasoForm"));
 const V2AdminQuestionForm = lazy(() => import("../v2/pages/V2AdminQuestionForm"));
 const V2AdminAISettings = lazy(() => import("../v2/pages/V2AdminAISettings"));
-
-// <Redirect> anidado en <Route> no interpola :params; hay que generarlos desde match
-function redirectWithParams(to) {
-  return function RedirectWithParams({ match }) {
-    return <Redirect to={generatePath(to, match.params)} />;
-  };
-}
 
 const PLAYER_ROUTE_PATHS = [
   "/dashboard",
@@ -138,38 +131,6 @@ export default function AppRoutes() {
     <RouteScrollReset />
     <Suspense fallback={<V2RouteFallback />}>
     <Switch>
-      {/* ── Redirects from old /v2/ paths ── */}
-      <Route path="/v2" exact><Redirect to="/dashboard" /></Route>
-      <Route path="/v2/dashboard"><Redirect to="/dashboard" /></Route>
-      <Route path="/v2/leaderboard"><Redirect to="/leaderboard" /></Route>
-      <Route path="/v2/imagenes"><Redirect to="/imagenes" /></Route>
-      <Route path="/v2/flashcards/repaso"><Redirect to="/flashcards/repaso" /></Route>
-      <Route path="/v2/biblioteca"><Redirect to="/biblioteca" /></Route>
-      <Route path="/v2/errores"><Redirect to="/errores" /></Route>
-      <Route path="/v2/caso/:identificador" render={({ match }) => <Redirect to={`/caso/${match.params.identificador}`} />} />
-      <Route path="/v2/perfil" exact><Redirect to="/perfil" /></Route>
-      <Route path="/v2/practica"><Redirect to="/practica" /></Route>
-      <Route path="/v2/contribuir"><Redirect to="/contribuir" /></Route>
-      <Route path="/v2/mis-contribuciones"><Redirect to="/mis-contribuciones" /></Route>
-      <Route path="/v2/onboarding"><Redirect to="/onboarding" /></Route>
-      <Route path="/v2/simulacro/setup"><Redirect to="/simulacro/setup" /></Route>
-      <Route path="/v2/simulacro/resumen"><Redirect to="/simulacro/resumen" /></Route>
-      <Route path="/v2/perfil/publico/:userId" render={({ match }) => <Redirect to={`/perfil/publico/${match.params.userId}`} />} />
-      <Route path="/v2/checkout"><Redirect to="/checkout" /></Route>
-      <Route path="/v2/caso-estudio/:id" render={({ match }) => <Redirect to={`/caso-estudio/${match.params.id}`} />} />
-      <Route path="/v2/mensajes"><Redirect to="/mensajes" /></Route>
-      <Route path="/v2/suscripcion"><Redirect to="/suscripcion" /></Route>
-      <Route path="/v2/cupones"><Redirect to="/cupones" /></Route>
-      <Route path="/v2/flashcards/crear"><Redirect to="/flashcards/crear" /></Route>
-      <Route path="/v2/flashcards/generar"><Redirect to="/flashcards/crear?mode=ai" /></Route>
-      <Route path="/v2/admin" exact><Redirect to="/admin" /></Route>
-      <Route path="/v2/admin/usuarios"><Redirect to="/admin/usuarios" /></Route>
-      <Route path="/v2/landing"><Redirect to="/" /></Route>
-      <Route path="/v2/login"><Redirect to="/login" /></Route>
-      <Route path="/v2/signup"><Redirect to="/signup" /></Route>
-      <Route path="/v2/forgot-password"><Redirect to="/forgot-password" /></Route>
-      <Route path="/v2/reset-password"><Redirect to="/reset-password" /></Route>
-
       {/* ── Redirects from old V1 paths ── */}
       <Route path="/loginfb" exact><Redirect to="/login" /></Route>
       <Route path="/flashcards/nueva" exact><Redirect to="/flashcards/crear" /></Route>
@@ -263,29 +224,6 @@ export default function AppRoutes() {
           </V2AdminApp>
         )}
       />
-
-      {/* Rutas V1 viejas de admin: se redirigen al path nuevo */}
-      <Route path="/dashboard/casos/:page" exact render={redirectWithParams("/admin/casos/:page")} />
-      <Route path="/dashboard/especialidades"><Redirect to="/admin/especialidades" /></Route>
-      <Route path="/dashboard/examenes"><Redirect to="/admin/examenes" /></Route>
-      <Route path="/dashboard/players" exact><Redirect to="/admin/players" /></Route>
-      <Route path="/dashboard/questions" exact><Redirect to="/admin/questions" /></Route>
-      <Route path="/dashboard/flashcards" exact><Redirect to="/admin/flashcards" /></Route>
-      <Route path="/dashboard/logros" exact><Redirect to="/admin/logros" /></Route>
-      <Route path="/dashboard/edit/caso/:identificador" render={redirectWithParams("/admin/edit/caso/:identificador")} />
-      <Route path="/dashboard/edit/especialidad/:identificador" render={redirectWithParams("/admin/edit/especialidad/:identificador")} />
-      <Route path="/dashboard/edit/exam/:identificador" render={redirectWithParams("/admin/edit/exam/:identificador")} />
-      <Route path="/dashboard/new/caso"><Redirect to="/admin/new/caso" /></Route>
-      <Route path="/dashboard/add/caso"><Redirect to="/admin/add/caso" /></Route>
-      <Route path="/dashboard/new/especialidad"><Redirect to="/admin/new/especialidad" /></Route>
-      <Route path="/dashboard/new/exam"><Redirect to="/admin/new/exam" /></Route>
-      <Route path="/dashboard/players/new"><Redirect to="/admin/usuarios" /></Route>
-      <Route path="/dashboard/questions/new"><Redirect to="/admin/questions/new" /></Route>
-      <Route path="/dashboard/questions/:id/edit" render={redirectWithParams("/admin/questions/:id/edit")} />
-      <Route path="/dashboard/questions/:id" render={redirectWithParams("/admin/questions/:id")} />
-      <Route path="/dashboard/flashcards/new"><Redirect to="/admin/flashcards/new" /></Route>
-      <Route path="/dashboard/logros/new"><Redirect to="/admin/logros/new" /></Route>
-      <Route path="/dashboard/logros/edit/:id" render={redirectWithParams("/admin/logros/edit/:id")} />
 
       {/* ── Catch-all ── */}
       <Route path="*">
