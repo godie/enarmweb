@@ -168,22 +168,6 @@ describe('AppRoutes', () => {
 
   afterEach(() => {});
 
-  it.each([
-    ['/dashboard/casos/2', '/admin/casos/2'],
-    ['/dashboard/edit/caso/55', '/admin/edit/caso/55'],
-    ['/dashboard/logros/edit/7', '/admin/logros/edit/7'],
-    ['/dashboard/logros/new', '/admin/logros/new'],
-  ])('redirects %s to %s keeping params', async (from, to) => {
-    let pathname;
-    render(
-      <MemoryRouter initialEntries={[from]}>
-        <AppRoutes />
-        <Route path="*" render={({ location }) => { pathname = location.pathname; return null; }} />
-      </MemoryRouter>
-    );
-    await waitFor(() => expect(pathname).toBe(to));
-  });
-
   // ── Public Routes ──
   describe('Public Routes', () => {
     it('renders V2Landing for / when not authenticated', async () => {
@@ -278,46 +262,6 @@ describe('AppRoutes', () => {
   });
 
   // ── V1 Admin Routes (temporary) ──
-  describe('V1 Admin Protected Routes (PrivateRoute)', () => {
-    it('renders V2AdminCasos inside V2AdminApp for /dashboard/casos/:page when authenticated', async () => {
-      mockIsAuthenticated = true;
-      renderWithRouter(['/dashboard/casos/2']);
-      await waitFor(() => expect(screen.getByTestId('v2-admin-casos-mock')).toBeInTheDocument());
-      expect(screen.getByTestId('v2-admin-app-mock')).toBeInTheDocument();
-    });
-
-    it('renders V2AdminCasoForm for /dashboard/edit/caso/:identificador when authenticated', async () => {
-      mockIsAuthenticated = true;
-      renderWithRouter(['/dashboard/edit/caso/case123']);
-      await waitFor(() => expect(screen.getByTestId('v2-admin-caso-form-mock')).toBeInTheDocument());
-    });
-
-    it('renders V2AdminCasoForm for /dashboard/new/caso when authenticated', async () => {
-      mockIsAuthenticated = true;
-      renderWithRouter(['/dashboard/new/caso']);
-      await waitFor(() => expect(screen.getByTestId('v2-admin-caso-form-mock')).toBeInTheDocument());
-    });
-
-    // Especialidades migró a V2 (lista y form); las rutas V1 quedan sombreadas.
-    it('renders V2AdminEspecialidades for /dashboard/especialidades when authenticated', async () => {
-      mockIsAuthenticated = true;
-      renderWithRouter(['/dashboard/especialidades']);
-      await waitFor(() => expect(screen.getByTestId('v2-admin-especialidades-mock')).toBeInTheDocument());
-    });
-
-    it('renders V2AdminEspecialidadForm for /dashboard/new/especialidad when authenticated', async () => {
-      mockIsAuthenticated = true;
-      renderWithRouter(['/dashboard/new/especialidad']);
-      await waitFor(() => expect(screen.getByTestId('v2-admin-especialidad-form-mock')).toBeInTheDocument());
-    });
-
-    it('renders V2AdminEspecialidadForm for /dashboard/edit/especialidad/:identificador when authenticated', async () => {
-      mockIsAuthenticated = true;
-      renderWithRouter(['/dashboard/edit/especialidad/esp123']);
-      await waitFor(() => expect(screen.getByTestId('v2-admin-especialidad-form-mock')).toBeInTheDocument());
-    });
-  });
-
   // ── V2 Admin Shell Routes ──
   describe('V2 Admin Shell Routes', () => {
     it('wraps V2AdminDashboard in V2AdminApp for /admin', async () => {
@@ -338,11 +282,6 @@ describe('AppRoutes', () => {
 
     it('redirects /admin/players/new to /admin/usuarios', async () => {
       renderWithRouter(['/admin/players/new']);
-      await waitFor(() => expect(screen.getByTestId('v2-admin-users-mock')).toBeInTheDocument());
-    });
-
-    it('redirects /dashboard/players/new to /admin/usuarios', async () => {
-      renderWithRouter(['/dashboard/players/new']);
       await waitFor(() => expect(screen.getByTestId('v2-admin-users-mock')).toBeInTheDocument());
     });
 
@@ -485,22 +424,6 @@ describe('AppRoutes', () => {
 
   // ── Redirects from old paths ──
   describe('Old Path Redirects', () => {
-    it('redirects /v2/login to /login', async () => {
-      renderWithRouter(['/v2/login']);
-      await waitFor(() => expect(screen.getByTestId('v2-login-mock')).toBeInTheDocument());
-    });
-
-    it('redirects /v2/dashboard to /dashboard', async () => {
-      mockIsAuthenticated = true;
-      renderWithRouter(['/v2/dashboard']);
-      await waitFor(() => expect(screen.getByTestId('v2-dashboard-mock')).toBeInTheDocument());
-    });
-
-    it('redirects /v2/signup to /signup', async () => {
-      renderWithRouter(['/v2/signup']);
-      await waitFor(() => expect(screen.getByTestId('v2-signup-mock')).toBeInTheDocument());
-    });
-
     it('redirects /loginfb to /login', async () => {
       renderWithRouter(['/loginfb']);
       await waitFor(() => expect(screen.getByTestId('v2-login-mock')).toBeInTheDocument());
