@@ -686,6 +686,7 @@ const V2DirectMessaging = () => {
 
   // Fetch conversations (initial load & explicit retry)
   const fetchConversations = useCallback(async () => {
+    sidebarInFlightCountRef.current += 1;
     const requestSeq = ++sidebarRequestSeqRef.current;
     try {
       const res = await MessageService.getConversations();
@@ -706,6 +707,7 @@ const V2DirectMessaging = () => {
       setConversations([]);
       setError('No se pudieron cargar las conversaciones.');
     } finally {
+      sidebarInFlightCountRef.current = Math.max(0, sidebarInFlightCountRef.current - 1);
       if (isMountedRef.current && requestSeq === sidebarRequestSeqRef.current) {
         setLoadingConversations(false);
       }
@@ -728,11 +730,15 @@ const V2DirectMessaging = () => {
       );
       conversationsRef.current = merged;
       setConversations(merged);
+      setError(null);
     } catch (err) {
       if (!isMountedRef.current || requestSeq !== sidebarRequestSeqRef.current) return;
       console.error('Error refreshing conversations:', { status: err?.response?.status ?? 'network_error' });
     } finally {
       sidebarInFlightCountRef.current = Math.max(0, sidebarInFlightCountRef.current - 1);
+      if (isMountedRef.current && requestSeq === sidebarRequestSeqRef.current) {
+        setLoadingConversations(false);
+      }
     }
   }, []);
 

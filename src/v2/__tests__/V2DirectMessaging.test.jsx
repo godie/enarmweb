@@ -1719,6 +1719,77 @@ describe('V2DirectMessaging', () => {
     expect(screen.getByRole('button', { name: 'Conversación con Dra. García' })).toBeInTheDocument();
   });
 
+  it('allows the initial inbox load to finish and clears the loading indicator when returning to the tab while loading', async () => {
+    let resolveInitialLoad;
+    const initialLoadPromise = new Promise((resolve) => {
+      resolveInitialLoad = resolve;
+    });
+
+    MessageService.getConversations
+      .mockReturnValueOnce(initialLoadPromise)
+      .mockResolvedValueOnce({
+        data: [
+          ...mockConversations,
+          {
+            id: 12,
+            name: 'Dra. Morales',
+            username: 'dra_morales',
+            specialty: 'Cirugía',
+            last_message: 'Nuevo mensaje tras refresco',
+            last_message_time: '2025-01-15T11:00:00Z',
+            unread_count: 1,
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter>
+        <V2DirectMessaging />
+      </MemoryRouter>
+    );
+
+    // Loading skeleton is visible while initial inbox request is still pending
+    expect(document.querySelector('.v2-messaging-skeleton')).not.toBeNull();
+    expect(MessageService.getConversations).toHaveBeenCalledTimes(1);
+
+    // User leaves and returns to the tab / focuses window while initial load is in flight
+    setDocumentHidden(true);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      await Promise.resolve();
+    });
+
+    // Background refresh does not supersede or duplicate the in-flight initial load
+    expect(MessageService.getConversations).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.v2-messaging-skeleton')).not.toBeNull();
+
+    // Once the initial load resolves, the skeleton clears and conversations render
+    await act(async () => {
+      resolveInitialLoad({ data: mockConversations });
+      await initialLoadPromise;
+    });
+
+    expect(document.querySelector('.v2-messaging-skeleton')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Conversación con Dra. García' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conversación con Dr. López' })).toBeInTheDocument();
+
+    // Subsequent focus refreshes continue working normally after the initial load settles
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(MessageService.getConversations).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByRole('button', { name: 'Conversación con Dra. Morales' })).toBeInTheDocument();
+  });
+
   it('renders an inline error alert with Reintentar when loading older messages fails and loads page 2 on retry', async () => {
     const firstPage = Array.from({ length: 50 }, (_, index) => ({
       id: 200 + index,
